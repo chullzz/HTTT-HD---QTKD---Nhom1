@@ -7,6 +7,7 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
 {
     public void Configure(EntityTypeBuilder<Department> builder)
     {
+        builder.ToTable("departments");
         builder.Property(d => d.Code).HasMaxLength(50);
         builder.Property(d => d.Name).HasMaxLength(200);
         builder.HasIndex(d => d.Code).IsUnique();
@@ -18,6 +19,7 @@ public class RoleConfiguration : IEntityTypeConfiguration<Role>
 {
     public void Configure(EntityTypeBuilder<Role> builder)
     {
+        builder.ToTable("roles");
         builder.Property(r => r.Code).HasMaxLength(50);
         builder.Property(r => r.Name).HasMaxLength(200);
         builder.HasIndex(r => r.Code).IsUnique();
@@ -29,6 +31,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 {
     public void Configure(EntityTypeBuilder<User> builder)
     {
+        builder.ToTable("users");
         builder.Property(u => u.FullName).HasMaxLength(200);
         builder.Property(u => u.Email).HasMaxLength(256);
         builder.HasIndex(u => u.Email).IsUnique();

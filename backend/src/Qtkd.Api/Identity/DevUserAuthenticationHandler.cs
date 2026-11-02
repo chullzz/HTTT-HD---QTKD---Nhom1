@@ -33,7 +33,7 @@ public sealed class DevUserAuthenticationHandler(
             return AuthenticateResult.Fail($"Header {HeaderName} không phải id hợp lệ.");
         }
 
-        var user = await db.Users
+        var user = await db.Set<User>()
             .AsNoTracking()
             .Include(u => u.Department)
             .Include(u => u.Role)

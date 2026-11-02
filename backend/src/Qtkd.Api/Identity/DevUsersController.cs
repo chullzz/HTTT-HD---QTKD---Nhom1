@@ -22,7 +22,7 @@ public class DevUsersController(AppDbContext db, IWebHostEnvironment environment
             return NotFound();
         }
 
-        return await db.Users
+        return await db.Set<User>()
             .AsNoTracking()
             .OrderBy(u => u.Department.Name)
             .ThenBy(u => u.FullName)

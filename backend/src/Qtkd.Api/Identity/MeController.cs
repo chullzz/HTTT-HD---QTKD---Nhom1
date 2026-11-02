@@ -14,7 +14,7 @@ public class MeController(AppDbContext db, ICurrentUser currentUser) : Controlle
     [HttpGet]
     public async Task<ActionResult<UserSummary>> Get(CancellationToken cancellationToken)
     {
-        var me = await db.Users
+        var me = await db.Set<User>()
             .AsNoTracking()
             .Where(u => u.Id == currentUser.Id)
             .Select(u => new UserSummary(u.Id, u.FullName, u.Email, u.Department.Name, u.Role.Code, u.Role.Name))
