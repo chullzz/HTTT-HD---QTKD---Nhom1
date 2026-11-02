@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { UserRound } from 'lucide-react';
 import { apiFetch, getDevUserId, setDevUserId } from '../../services/api';
 
-// Ô "Đang đóng vai" của đăng nhập giả Sprint 1: chọn người dùng mẫu để thao tác thay họ.
-// Đổi vai thì tải lại trang để mọi màn hình lấy dữ liệu theo người dùng mới.
+function initials(fullName) {
+  const words = fullName.trim().split(/\s+/);
+  return (words.length > 1 ? words[words.length - 2][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
+}
+
+// Khối người dùng ở chân sidebar (DESIGN.md: User Anchor) kèm ô "Đang đóng vai" của đăng nhập giả
+// Sprint 1. Đổi vai thì tải lại trang để mọi màn hình lấy dữ liệu theo người dùng mới.
+// Sprint 2 (PB-07): bỏ ô chọn, chỉ hiện người đã đăng nhập.
 export default function DevUserSwitcher() {
   const [users, setUsers] = useState([]);
   const [selectedId, setSelectedId] = useState(getDevUserId() ?? '');
@@ -27,24 +32,38 @@ export default function DevUserSwitcher() {
   };
 
   if (error) {
-    return <span className="text-[#BE123C] text-xs font-medium">{error}</span>;
+    return <p className="text-[#BE123C] text-xs font-medium px-2">{error}</p>;
   }
 
+  const current = users.find((u) => u.id === selectedId);
+
   return (
-    <label className="flex items-center gap-2 text-[#475569]">
-      <UserRound size={17} />
-      <span className="font-medium whitespace-nowrap">Đang đóng vai</span>
-      <select
-        value={selectedId}
-        onChange={handleChange}
-        className="h-9 rounded-md border border-[#E2E8F0] bg-white px-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
-      >
-        {users.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.fullName} · {u.roleName}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="flex flex-col gap-2">
+      {current && (
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center text-[#0F766E] font-bold text-xs tracking-wider shrink-0">
+            {initials(current.fullName)}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#0F172A] leading-tight truncate">{current.fullName}</p>
+            <p className="text-xs text-[#475569] truncate">{current.roleName}</p>
+          </div>
+        </div>
+      )}
+      <label className="flex flex-col gap-1 text-xs text-[#64748B]">
+        <span className="font-medium">Đang đóng vai (chỉ môi trường dev)</span>
+        <select
+          value={selectedId}
+          onChange={handleChange}
+          className="h-8 w-full rounded-md border border-[#E2E8F0] bg-white px-2 text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
+        >
+          {users.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.fullName} · {u.roleName}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }
