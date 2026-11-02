@@ -57,20 +57,27 @@ Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `mai
 Các cột (status) trên board:
 
 ```
-To Do → In Progress → In Review → Done
+Blocked ⇄ To Do → In Progress → In Review → Done
 ```
 
 | Chuyển status | Ai làm |
 |---------------|--------|
-| `To Do` → `In Progress` | **Tự chuyển tay** khi bắt đầu làm |
-| `In Progress` → `In Review` | **Tự chuyển tay** ngay khi mở PR (kể cả Draft) |
+| `To Do` → `Blocked` | **Tự chuyển thủ công** khi issue còn issue chặn đang mở |
+| `Blocked` → `To Do` | **Tự chuyển thủ công** khi mọi issue chặn đã đóng |
+| `To Do` → `In Progress` | **Tự chuyển thủ công** khi bắt đầu làm |
+| `In Progress` → `In Review` | **Tự chuyển thủ công** ngay khi mở PR (kể cả Draft) |
 | `In Review` → `Done` | **Tự động**: PR merge vào `main` → issue được đóng nhờ `Closes #<số>` → board chuyển sang `Done` |
 
 ### Issue bị block
 
-Board không có cột `Blocked`. Thay vào đó dùng tính năng **Relationships → Blocked by** ngay trên trang issue để ghi lại issue này đang chờ issue nào.
+Quan hệ chặn ghi bằng tính năng **Relationships → Blocked by** ngay trên trang issue (issue này đang chờ issue nào). Trạng thái chặn hiện ở hai chỗ:
 
-- Issue bị block vẫn nằm ở `To Do`, nhưng **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`. Trong danh sách issue, GitHub tự hiện huy hiệu **Blocked** cho các issue này và tự gỡ khi issue chặn được đóng.
+- **Huy hiệu Blocked** trong danh sách issue: GitHub tự hiện và tự gỡ khi issue chặn được đóng.
+- **Cột `Blocked`** trên board: phải **chuyển thủ công**. Nếu hai chỗ lệch nhau thì tin huy hiệu, rồi kéo thẻ cho khớp.
+
+Quy tắc:
+
+- Issue bị block **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
 - Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người phụ trách issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue)).
 
 ### Issue bị huỷ
@@ -344,7 +351,7 @@ Thường làm trong lúc kiểm thử end-to-end hoặc ngay trước Sprint Re
 
 Issue tự đóng và tự chuyển sang `Done` nhờ dòng `Closes #<số>` trong PR ([Bước 6](#bước-6-mở-pull-request)). Nếu issue vẫn mở (quên `Closes`), tự đóng tay và kéo sang `Done`.
 
-Mở mục **Relationships** của issue vừa xong, xem nó đang **block** những issue nào. Nếu các issue đó không còn blocker nào khác, **báo ngay cho người đảm nhận** để họ bắt tay vào làm - đây là chiều ngược lại của quy tắc hối thúc blocker ở [Bước 1](#bước-1-nhận-issue-trên-github).
+Mở mục **Relationships** của issue vừa xong, xem nó đang **block** những issue nào. Nếu các issue đó không còn blocker nào khác, **báo ngay cho người đảm nhận** để họ chuyển thẻ từ `Blocked` về `To Do` và bắt tay vào làm - đây là chiều ngược lại của quy tắc hối thúc blocker ở [Bước 1](#bước-1-nhận-issue-trên-github).
 
 ---
 
