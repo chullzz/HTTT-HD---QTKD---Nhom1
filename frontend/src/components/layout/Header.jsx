@@ -1,5 +1,6 @@
 import React from 'react';
 import { Bell, ChevronRight } from 'lucide-react';
+import DevUserSwitcher from './DevUserSwitcher';
 
 export default function Header({ activeModule, breadcrumbDetail }) {
   const moduleName = activeModule === 'customers' ? 'Khách hàng' : 'Hợp đồng';
@@ -23,7 +24,9 @@ export default function Header({ activeModule, breadcrumbDetail }) {
 
       {/* Right User Bar */}
       <div className="flex items-center gap-5 text-sm">
-        <button 
+        <DevUserSwitcher />
+
+        <button
           type="button"
           className="text-[#475569] hover:text-[#0F172A] font-medium transition-colors"
           onClick={() => alert('Đang hiển thị ngôn ngữ: Tiếng Việt')}
