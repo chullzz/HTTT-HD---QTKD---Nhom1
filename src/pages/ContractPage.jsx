@@ -17,6 +17,8 @@ import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
+import ContractApprovalModal from '../components/approval/ContractApprovalModal';
+import { submitContractForApproval } from '../services/contractApprovalService';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
@@ -34,6 +36,14 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [searchQuery, setSearchQuery] = useState('');
   const [hasDateError, setHasDateError] = useState(false);
   const [isSubmittedForApproval, setIsSubmittedForApproval] = useState(false);
+  const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
+  const [approvalProgress, setApprovalProgress] = useState(null);
+  const isLockedForApproval = isSubmittedForApproval || formData.status === 'pending_approval';
+  const approvalLoggedAt = approvalProgress?.submittedAt
+    ? new Date(approvalProgress.submittedAt).toLocaleString('vi-VN')
+    : null;
 
   // Update customer if preSelectedCustomer changes
   useEffect(() => {
@@ -87,6 +97,59 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     setHasDateError(false);
     setIsDropdownOpen(false);
     setMode('view');
+  };
+
+  const getApprovalChecks = () => [
+    {
+      label: 'Đã điền mã và tên hợp đồng',
+      valid: Boolean(formData.id?.trim() && formData.name?.trim())
+    },
+    {
+      label: 'Khách hàng hợp lệ và đang hoạt động',
+      valid: Boolean(formData.customer?.id && formData.customer.status === 'active')
+    },
+    {
+      label: 'Thời gian hiệu lực hợp lệ',
+      valid: Boolean(formData.startDate && formData.endDate && !validateDates(formData.startDate, formData.endDate))
+    },
+    {
+      label: 'Đã nhập đầy đủ điều khoản bắt buộc',
+      valid: Boolean(formData.paymentTerms?.trim() && formData.serviceTerms?.trim())
+    },
+    {
+      label: 'Đã điền giá trị và đơn vị tiền tệ',
+      valid: Boolean(formData.value?.trim() && formData.currency?.trim())
+    }
+  ];
+
+  const openApprovalModal = () => {
+    setApprovalError('');
+    setIsApprovalModalOpen(true);
+  };
+
+  const handleApprovalSubmit = async (note) => {
+    setApprovalError('');
+    setIsSubmittingApproval(true);
+    try {
+      const result = await submitContractForApproval(formData, note, {
+        id: formData.creatorId,
+        name: formData.creator,
+        department: formData.department
+      });
+      setApprovalProgress(result);
+      setIsSubmittedForApproval(true);
+      setFormData(prev => ({
+        ...prev,
+        status: 'pending_approval',
+        statusText: 'Chờ duyệt'
+      }));
+      setMode('view');
+      setIsApprovalModalOpen(false);
+    } catch (error) {
+      setApprovalError(error.message);
+    } finally {
+      setIsSubmittingApproval(false);
+    }
   };
 
   // Quick preset loader to test PDF states organically
@@ -176,10 +239,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         <button
           type="button"
           onClick={() => {
+            if (isLockedForApproval) return;
             setMode('edit');
             setHasDateError(false);
             setIsDropdownOpen(false);
           }}
+          disabled={isLockedForApproval}
+          title={isLockedForApproval ? 'Hồ sơ đang chờ duyệt và đã bị khóa chỉnh sửa' : undefined}
           className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3 transition-colors"
         >
           <ArrowLeft size={16} className="mr-2" />
@@ -234,7 +300,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           <AlertBanner
             type="warning"
             title="Đã gửi Ban Giám đốc phê duyệt"
-            message={`Hồ sơ hợp đồng ${formData.id} đã được chuyển sang quy trình phê duyệt (Pending Approval).`}
+            message={`Hồ sơ hợp đồng ${formData.id} đã được chuyển sang quy trình phê duyệt. Bước hiện tại: ${approvalProgress?.currentStep || 'Pháp chế'}.`}
           />
         )
       )}
@@ -246,6 +312,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           {mode === 'edit' ? (
             /* --- EDIT MODE FORM --- */
             <form onSubmit={handleSubmit} className="space-y-6">
+              <fieldset disabled={isLockedForApproval} className={isLockedForApproval ? 'opacity-75' : ''}>
               {/* Card 1: Thông tin chung */}
               <Card
                 title="Thông tin chung"
@@ -428,6 +495,8 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 </div>
               </Card>
 
+              </fieldset>
+
               {/* Action Footer Bar */}
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                 <div className="flex items-center text-sm text-[#475569]">
@@ -540,15 +609,16 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     variant="secondary"
                     icon={Edit3}
                     onClick={() => setMode('edit')}
+                    disabled={isLockedForApproval}
                   >
-                    Chỉnh sửa
+                    {isLockedForApproval ? 'Đã khóa chỉnh sửa' : 'Chỉnh sửa'}
                   </Button>
 
                   <Button
                     variant="primary"
                     icon={SendHorizontal}
                     disabled={isSubmittedForApproval}
-                    onClick={() => setIsSubmittedForApproval(true)}
+                    onClick={openApprovalModal}
                   >
                     {isSubmittedForApproval ? 'Đã gửi duyệt' : 'Gửi duyệt'}
                   </Button>
@@ -605,7 +675,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               </h3>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Người tạo</p>
-                <p className="text-sm font-semibold text-[#0F172A]">{formData.creator || 'Nguyễn Minh Anh'}</p>
+                <p className="text-sm font-semibold text-[#0F172A]">{formData.creator || '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Ngày tạo</p>
@@ -613,13 +683,52 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               </div>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Bộ phận</p>
-                <p className="text-sm font-medium text-[#0F172A]">{formData.department || 'Kinh doanh'}</p>
+                <p className="text-sm font-medium text-[#0F172A]">
+                  {approvalProgress?.department || formData.department || 'Kinh doanh'}
+                </p>
               </div>
+              {isSubmittedForApproval && (
+                <div className="space-y-3 border-t border-[#F1F5F9] pt-3">
+                  <div>
+                    <p className="text-xs text-[#64748B] mb-0.5">Hành động gần nhất</p>
+                    <p className="text-sm font-semibold text-[#0F766E]">
+                      {approvalProgress?.action || 'Gửi hồ sơ trình duyệt'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-[#64748B] mb-0.5">Người thực hiện</p>
+                    <p className="text-sm font-medium text-[#0F172A]">
+                      {approvalProgress?.actor || formData.creator || '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-[#64748B] mb-0.5">Thời điểm ghi nhận</p>
+                    <p className="text-sm font-medium text-[#0F172A] tabular-nums">
+                      {approvalLoggedAt || 'Vừa ghi nhận'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-[#64748B] mb-0.5">Trạng thái</p>
+                    <p className="text-sm text-[#475569]">
+                      {approvalProgress?.previousStatus || 'Nháp'} → {approvalProgress?.statusText || 'Chờ duyệt'}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
+      {isApprovalModalOpen && (
+        <ContractApprovalModal
+          contract={formData}
+          checks={getApprovalChecks()}
+          onClose={() => setIsApprovalModalOpen(false)}
+          onConfirm={handleApprovalSubmit}
+          isSubmitting={isSubmittingApproval}
+          error={approvalError}
+        />
+      )}
     </div>
   );
 }
-

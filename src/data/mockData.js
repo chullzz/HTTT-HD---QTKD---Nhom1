@@ -66,4 +66,3 @@ export const MOCK_CONTRACT = {
   creator: 'Nguyễn Minh Anh',
   department: 'Kinh doanh'
 };
-
