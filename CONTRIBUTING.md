@@ -45,7 +45,7 @@ Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `mai
 | 3 | Code và commit | Các commit nhỏ (khuyến khích), message tiếng Anh |
 | 4 | Push branch lên remote | Branch đã có trên GitHub |
 | 5 | Rebase `main` mới nhất vào branch và xử lý hết conflict | Branch không còn lệch `main`, hết conflict |
-| 6 | Mở Pull Request (có `Closes #<số issue>`), chuyển issue sang `In Review`, **tự review lại toàn bộ diff**, chuyển **Ready for review** | PR đúng định dạng tiêu đề, đã điền template, chủ PR hiểu rõ mọi thay đổi |
+| 6 | Mở Pull Request (có `Closes #<số issue GitHub>`), chuyển issue sang `In Review`, **tự review lại toàn bộ diff**, chuyển **Ready for review** | PR đúng định dạng tiêu đề, đã điền template, chủ PR hiểu rõ mọi thay đổi |
 | 7 | Request review, sửa theo góp ý | Đủ approve, mọi conversation đã resolve, CI pass |
 | 8 | **Squash and merge** vào `main` | `main` có thêm đúng 1 commit; issue tự đóng và tự sang `Done` |
 | 9 | Xoá branch (remote + local nếu muốn), báo người đang bị issue này block | Branch đã dọn, người bị block biết để bắt đầu |
@@ -79,7 +79,7 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 
 ### Quy tắc
 
-- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Issue task gắn với User Story qua dòng `Parent: PB-xx` trong body.
+- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Issue task gắn với User Story qua dòng `Parent: PB-xx` trong body. Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
 - Khi bắt đầu làm, **tự assign** issue cho mình.
 - Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
 
@@ -92,24 +92,24 @@ Luôn tách branch từ `main` **mới nhất**, không tách từ branch của 
 ```bash
 git checkout main
 git pull origin main
-git checkout -b Task-14-add-create-customer-form
+git checkout -b Task-06-add-create-customer-form
 ```
 
-> **Mẹo:** Trên trang issue, khung bên phải có mục **Development → Create a branch**. GitHub tự sinh tên branch từ số và tiêu đề issue, đồng thời tự liên kết branch với issue. Vì tiêu đề issue của nhóm là tiếng Việt, hãy **sửa phần mô tả sang tiếng Anh** trước khi bấm tạo.
+> **Mẹo:** Trên trang issue, khung bên phải có mục **Development → Create a branch**. GitHub tự sinh tên branch từ số và tiêu đề issue, đồng thời tự liên kết branch với issue. Tên GitHub sinh ra dùng số `#` và tiêu đề tiếng Việt, nên hãy **sửa lại toàn bộ tên** theo quy tắc bên dưới (mã TASK + mô tả tiếng Anh) trước khi bấm tạo.
 
 ### Quy tắc đặt tên branch
 
 ```
-Task-<số-issue>-<mô-tả-ngắn-gọn>
+Task-<mã-task>-<mô-tả-ngắn-gọn>
 ```
 
 | Thành phần | Mô tả |
 |------------|-------|
 | `Task` | Tiền tố cố định |
-| Số issue | Số issue trên GitHub, ví dụ `14` cho issue `#14`. Nếu là sub-task thì dùng dấu chấm, ví dụ `7.2` cho sub-task `#7.2` |
+| Mã task | Mã TASK trong tiêu đề issue, **không phải** số `#` của GitHub. Ví dụ issue `#14` có tiêu đề `[TASK-06] ...` thì dùng `06`. Sub-task dùng dấu chấm như trong tiêu đề, ví dụ `07.2` cho `[TASK-07.2]` |
 | Mô tả ngắn gọn | Kebab-case, mô tả công việc |
 
-**Ví dụ:** `Task-14-add-create-customer-form`, `Task-7.2-add-contract-form`
+**Ví dụ:** `Task-06-add-create-customer-form`, `Task-07.2-add-contract-form`
 
 - Tiền tố `Task-` viết hoa chữ T, chữ còn lại thường.
 - Phần mô tả viết chữ thường, không dùng khoảng trắng.
@@ -140,7 +140,7 @@ git commit -m "add create customer form"
 ## Bước 4: Đẩy branch lên remote
 
 ```bash
-git push -u origin Task-14-add-create-customer-form   # lần đầu tiên
+git push -u origin Task-06-add-create-customer-form   # lần đầu tiên
 git push                                         # các lần sau
 ```
 
@@ -179,7 +179,7 @@ Quy ước của nhóm: nếu conflict nằm ở phần code của người khá
 ### Tiêu đề PR
 
 ```
-Task-<số-issue> <type>: <mô tả ngắn gọn>
+Task-<mã-task> <type>: <mô tả ngắn gọn>
 ```
 
 | Type | Ý nghĩa |
@@ -194,7 +194,7 @@ Task-<số-issue> <type>: <mô tả ngắn gọn>
 | `perf` | Cải thiện hiệu năng |
 | `ci` | Thay đổi CI/CD |
 
-**Ví dụ:** `Task-14 feat: add create customer form`, `Task-7.2 feat: add contract form`
+**Ví dụ:** `Task-06 feat: add create customer form`, `Task-07.2 feat: add contract form`
 
 > **Lưu ý:** Phần `<mô tả ngắn gọn>` trong tiêu đề PR phải viết bằng **tiếng Anh**. Tiêu đề PR sẽ trở thành commit message trên `main` sau khi squash merge, nên hãy viết cho rõ nghĩa.
 
@@ -202,7 +202,7 @@ Task-<số-issue> <type>: <mô tả ngắn gọn>
 
 Điền đầy đủ template PR (`.github/pull_request_template.md`): issue liên quan, loại thay đổi, thay đổi gì, vì sao, cách giải quyết, cách kiểm thử (nếu có thay đổi code), ảnh chụp màn hình (nếu có thay đổi giao diện) và checklist.
 
-**Bắt buộc** có dòng `Closes #<số-issue>` trong nội dung PR. Dòng này liên kết PR với issue, và khi PR được merge thì GitHub tự đóng issue, board tự chuyển sang `Done`.
+**Bắt buộc** có dòng `Closes #<số issue GitHub>` trong nội dung PR. Ở đây dùng số `#` của GitHub, không dùng mã TASK: ví dụ PR `Task-06 feat: ...` cho issue `#14` ghi `Closes #14`. Dòng này liên kết PR với issue, và khi PR được merge thì GitHub tự đóng issue, board tự chuyển sang `Done`.
 
 > **Lưu ý:** Có thể dùng AI hỗ trợ soạn tiêu đề và mô tả PR, nhưng chủ PR phải **đọc lại toàn bộ trước khi chuyển PR sang Ready for review**, đảm bảo nội dung phản ánh đúng và đầy đủ thay đổi thực tế.
 
@@ -315,10 +315,10 @@ Sau khi PR đã merge, branch coi như xong nhiệm vụ.
 ```bash
 git checkout main
 git pull origin main
-git branch -D Task-14-add-create-customer-form    # xoá branch ở local
+git branch -D Task-06-add-create-customer-form    # xoá branch ở local
 ```
 
-> **Vì sao là `-D` chứ không phải `-d`:** nhóm dùng **Squash and merge**, GitHub tạo ra một commit hoàn toàn mới trên `main` chứ không giữ lại các commit của branch. Git vì thế không nhận ra branch đã được merge và `git branch -d` sẽ báo `error: the branch 'Task-14-...' is not fully merged`. Chỉ dùng `-D` sau khi đã chắc chắn PR đã merge thành công.
+> **Vì sao là `-D` chứ không phải `-d`:** nhóm dùng **Squash and merge**, GitHub tạo ra một commit hoàn toàn mới trên `main` chứ không giữ lại các commit của branch. Git vì thế không nhận ra branch đã được merge và `git branch -d` sẽ báo `error: the branch 'Task-06-...' is not fully merged`. Chỉ dùng `-D` sau khi đã chắc chắn PR đã merge thành công.
 
 ### Status issue sau khi merge
 
