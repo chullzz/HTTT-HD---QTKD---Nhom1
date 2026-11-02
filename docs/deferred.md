@@ -1,0 +1,53 @@
+# Câu hỏi mở và việc hoãn sau Sprint 1
+
+Sprint 1 chỉ nhắm MVP: chạy xuyên suốt BUC1 "Đăng ký sử dụng dịch vụ" và BUC2 "Thỏa thuận và ký kết hợp đồng" (PB-01..06). Mọi thứ dưới đây đã được bàn, có hướng xử lý, nhưng cố ý để sau. Thuật ngữ xem [CONTEXT.md](../CONTEXT.md), quyết định đã chốt xem [docs/adr/](adr/).
+
+## Câu hỏi mở
+
+- **Postgres chạy bằng Docker hay cài trực tiếp trên máy?** Đang chờ nhóm quyết. Không ảnh hưởng code (chỉ khác connection string), nhưng ảnh hưởng hướng dẫn cài đặt và CI.
+
+## Gửi người làm ERD (TASK-04, #12)
+
+Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người phụ trách ERD xem và quyết. Trong lúc chờ, Sprint 1 lấy **điều kiện nghiệm thu của PB-01..06** làm chuẩn cho các trường dữ liệu; khi ERD chốt, thêm một migration để khớp lại (xem ADR 0002).
+
+- **USER:** bỏ các cột không thuộc đề tài (`DIEM`, `NGAY_DANG_KY`, `ANH_DAI_DIEN`, `TRANG_THAI_ND` trùng `USER_STATUS`). Giữ `MA_VAI_TRO` (mỗi người đúng 1 vai trò), thêm `DEPARTMENT_ID`.
+- **Bảng mới:** `DEPARTMENT`, `ROLE`; Sprint 2 thêm `ROLE_PERMISSION` (vai trò nào dùng quyền nào; danh sách quyền cố định trong code).
+- **Bảng phê duyệt (cần cho Sprint 1):** quy trình, bước duyệt, lượt duyệt, bước của lượt, lịch sử hành động.
+- **CUSTOMER:** trạng thái chỉ còn Hoạt động / Tạm ngưng (bỏ `BLOCK`); thêm mã khách hàng, chức vụ người đại diện, người liên hệ, SĐT, email; bỏ `TRANG_THAI_ND`.
+- **CONTRACT:** thêm tên, giá trị + loại tiền, điều khoản thanh toán, điều khoản dịch vụ, người tạo, thời điểm tạo/sửa; cột version chống sửa đè (cần từ PB-17); sửa chính tả `EFFECTTIVE`.
+- **ATTACHMENTS:** thêm cột chỉ tệp thuộc hồ sơ nào (loại hồ sơ + id hồ sơ). Tệp nằm trên đĩa, DB chỉ giữ thông tin mô tả.
+- **Khóa và mã:** khóa chính kiểu UUID thống nhất cho mọi bảng; mã nghiệp vụ (`KH-YYYY-NNNN`, `HD-YYYY-NNNN`) do hệ thống sinh, không nhập tay; mã số thuế không trùng.
+- **Đặt tên:** bảng/cột viết thường có gạch dưới (`contract`, `customer_id`). Việc này cấu hình tự động trong code, ERD không bắt buộc đổi.
+
+## Phê duyệt: hoãn sang Sprint 2+
+
+- Màn hình cấu hình quy trình và loại hồ sơ (PB-14/15/16). Sprint 1 seed sẵn quy trình hợp đồng: Pháp chế → Ban Giám đốc.
+- Phiên bản quy trình (PB-15/22). Sprint 1 chỉ có phiên bản 1.
+- Hai người bấm duyệt cùng lúc (PB-12). Sprint 2 xử lý bằng khóa lạc quan hoặc khóa dòng.
+- Header Idempotency-Key. Sprint 1 chặn gửi trùng bằng ràng buộc duy nhất trong DB.
+- Outbox, Notification.
+- Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
+- Bảng `ROLE_PERMISSION` và kiểm tra quyền theo chức năng (PB-09).
+
+## Hợp đồng: hoãn sang sprint sau
+
+- **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Demo Sprint 1 dừng ở **Đã duyệt**.
+- **Sửa hợp đồng** (PB-17, Sprint 2). Sprint 1 chỉ cho thấy Hợp đồng chuyển sang Yêu cầu sửa kèm lý do. Nếu TASK-07 xong sớm thì cho sửa ở Nháp và Yêu cầu sửa bằng chính form tạo, như phần làm thêm.
+- **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
+
+## Kế toán: hoãn
+
+- **Phân công** (PB-51): Trưởng phòng Kế toán chọn nhân viên Kế toán làm Người phụ trách bảng thanh toán. Nhân viên Kế toán không tự chọn Hồ sơ và chỉ thấy Hồ sơ mình phụ trách.
+
+## Tài liệu thiết kế cần xem lại
+
+- Activity diagram BUC1/BUC2 có object `:Phiếu đặt cọc`, nhưng đề bài không có nghiệp vụ đặt cọc. Cần kiểm tra, có thể là phần sót từ bản nháp.
+- `:Phiếu đăng ký` là giấy tờ ngoài hệ thống. Trong hệ thống, BUC1 kết thúc bằng việc tạo Khách hàng.
+
+## Ảnh hưởng tới các task Sprint 1
+
+- TASK-08, 09, 10, 11 đều dựa trên cùng phần phê duyệt (ADR 0005, 0006). Nên có một task dựng khung phần phê duyệt làm trước, và 4 task kia đặt "Blocked by" vào task đó. Sprint plan hiện chưa có task này.
+- Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy Hợp đồng mình phụ trách, còn Trưởng phòng Kinh doanh thấy tất cả. Seed cần có 1 Trưởng phòng Kinh doanh.
+- Seed người dùng cho demo: ít nhất 2 nhân viên Kinh doanh, 1 Trưởng phòng Kinh doanh, 1 Pháp chế, 1 Ban Giám đốc. Thêm 1 Pháp chế thứ hai nếu muốn demo "người xử lý trước thì bước hoàn thành".
+- Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
+- Đăng nhập Sprint 1 là đăng nhập giả, chỉ bật ở môi trường dev: chọn vai trên giao diện, backend đọc người dùng hiện tại từ đúng một chỗ. Sprint 2 thay bằng đăng nhập thật (PB-07).
