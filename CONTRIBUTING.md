@@ -289,7 +289,7 @@ Mục đích: mỗi lần reviewer được gọi vào là một lần PR thực
 - **CI pass toàn bộ.** CI (`.github/workflows/ci.yml`) chạy trên mọi PR và mỗi lần push lên `main`, gồm 3 check:
   - **Backend (.NET):** `dotnet restore --locked-mode` (thư viện phải đúng phiên bản trong `packages.lock.json`), `dotnet build`, `dotnet format --verify-no-changes` (code đúng định dạng chuẩn), `dotnet test` (chạy trên PostgreSQL thật). Mọi thành viên cài **.NET 10 SDK** (`global.json`) để build giống CI.
   - **Frontend (React):** `npm ci` (thư viện phải đúng `package-lock.json`) và `npm run build`.
-  - **Quét bí mật (gitleaks):** CI báo đỏ nếu commit có mật khẩu, key hoặc token. Gặp trường hợp này thì xoá bí mật khỏi lịch sử branch và **đổi mật khẩu/key đó**, vì nó đã lộ lên GitHub.
+  - **Secret scan (gitleaks)** (quét bí mật): CI báo đỏ nếu commit có mật khẩu, key hoặc token. Gặp trường hợp này thì xoá bí mật khỏi lịch sử branch và **đổi mật khẩu/key đó**, vì nó đã lộ lên GitHub.
   - Cách chạy các check này ở máy: xem `README.md`, mục "Kiểm tra trước khi mở PR".
 - Nhánh phải được **rebase lên `main` mới nhất** trước khi merge (xem [Bước 5](#bước-5-đồng-bộ-với-main)).
 

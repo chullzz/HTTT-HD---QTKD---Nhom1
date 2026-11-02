@@ -29,18 +29,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # Database tạm của CI, mật khẩu chỉ dùng trong job này.
+      # Throwaway CI database; this password exists only inside this job.
       ConnectionStrings__Test: Host=localhost;Port=5432;Database=qtkd_test;Username=postgres;Password=postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Restore (đúng phiên bản trong packages.lock.json)
+      - name: Restore (locked to packages.lock.json)
         run: dotnet restore Qtkd.slnx --locked-mode
       - name: Build
         run: dotnet build Qtkd.slnx --no-restore
-      - name: Kiểm tra định dạng code
+      - name: Check code format
         run: dotnet format Qtkd.slnx --verify-no-changes --no-restore
       - name: Test
         run: dotnet test Qtkd.slnx --no-build
@@ -58,13 +58,13 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Cài đúng phiên bản trong package-lock.json
+      - name: Install (locked to package-lock.json)
         run: npm ci
       - name: Build
         run: npm run build
 
   secrets:
-    name: Quét bí mật (gitleaks)
+    name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     permissions:
       contents: read
