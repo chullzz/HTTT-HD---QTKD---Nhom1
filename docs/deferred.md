@@ -4,7 +4,7 @@ Sprint 1 chỉ nhắm MVP: chạy xuyên suốt BUC1 "Đăng ký sử dụng d�
 
 ## Câu hỏi mở
 
-- **Postgres chạy bằng Docker hay cài trực tiếp trên máy?** Đang chờ nhóm quyết. Không ảnh hưởng code (chỉ khác connection string), nhưng ảnh hưởng hướng dẫn cài đặt và CI.
+- **Postgres chạy bằng Docker hay cài trực tiếp trên máy?** Đang chờ nhóm quyết. Không ảnh hưởng code: walking skeleton chạy được với cả hai, chỉ cần connection string trong `backend/.env`. CI dùng Postgres service của GitHub Actions nên cũng không phụ thuộc lựa chọn này.
 
 ## Gửi người làm ERD (TASK-04, #12)
 
@@ -17,7 +17,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người p
 - **CONTRACT:** thêm tên, giá trị + loại tiền, điều khoản thanh toán, điều khoản dịch vụ, người tạo, thời điểm tạo/sửa; cột version chống sửa đè (cần từ PB-17); sửa chính tả `EFFECTTIVE`.
 - **ATTACHMENTS:** thêm cột chỉ tệp thuộc hồ sơ nào (loại hồ sơ + id hồ sơ). Tệp nằm trên đĩa, DB chỉ giữ thông tin mô tả.
 - **Khóa và mã:** khóa chính kiểu UUID thống nhất cho mọi bảng; mã nghiệp vụ (`KH-YYYY-NNNN`, `HD-YYYY-NNNN`) do hệ thống sinh, không nhập tay; mã số thuế không trùng.
-- **Đặt tên:** bảng/cột viết thường có gạch dưới (`contract`, `customer_id`). Việc này cấu hình tự động trong code, ERD không bắt buộc đổi.
+- **Đặt tên:** đề xuất bảng/cột viết thường có gạch dưới (`contract`, `customer_id`), cấu hình tự động trong code, ERD không bắt buộc đổi. Hiện migration đầu tiên (walking skeleton) dùng tên mặc định của EF Core (`Users`, `DepartmentId`). Nếu chốt snake_case thì đổi bằng một migration; làm càng sớm càng ít bảng phải đổi.
 
 ## Phê duyệt: hoãn sang Sprint 2+
 
@@ -50,4 +50,4 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người p
 - Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy Hợp đồng mình phụ trách, còn Trưởng phòng Kinh doanh thấy tất cả. Seed cần có 1 Trưởng phòng Kinh doanh.
 - Seed người dùng cho demo: ít nhất 2 nhân viên Kinh doanh, 1 Trưởng phòng Kinh doanh, 1 Pháp chế, 1 Ban Giám đốc. Thêm 1 Pháp chế thứ hai nếu muốn demo "người xử lý trước thì bước hoàn thành".
 - Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
-- Đăng nhập Sprint 1 là đăng nhập giả, chỉ bật ở môi trường dev: chọn vai trên giao diện, backend đọc người dùng hiện tại từ đúng một chỗ. Sprint 2 thay bằng đăng nhập thật (PB-07).
+- Đăng nhập giả đã có trong walking skeleton: ô "Đang đóng vai" trên giao diện, header `X-Dev-User`, chỉ bật ở môi trường Development. Code nghiệp vụ lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Sprint 2 thay bằng đăng nhập thật (PB-07).

@@ -22,10 +22,9 @@ description: "Task list template for feature implementation (QTKD ABC Logistics)
 
 ## Path Conventions
 
-- Backend: `backend/src/<Api>/<Module>/`, test: `backend/tests/<Api>.Tests/<Module>/`
-- Migration: `backend/src/<Api>/Migrations/` (sinh bằng `dotnet ef migrations add`, không viết tay)
+- Backend: `backend/src/Qtkd.Api/<Module>/`, test: `backend/tests/Qtkd.Api.Tests/<Module>/`
+- Migration: `backend/src/Qtkd.Api/Migrations/` (sinh bằng `dotnet ef migrations add`, không viết tay)
 - Frontend: `frontend/src/pages/`, `frontend/src/components/`, `frontend/src/services/`
-- `<Api>` là tên project .NET chốt trong PR walking skeleton; dùng tên thật khi đã có
 
 ## Mapping sang GitHub Issues
 
@@ -58,7 +57,7 @@ description: "Task list template for feature implementation (QTKD ABC Logistics)
 
 **Purpose**: Chuẩn bị riêng cho module (thư mục module, đăng ký module vào app). Khung chung của repo thuộc spec walking skeleton, không lặp lại ở đây.
 
-- [ ] T001 Tạo thư mục module `backend/src/<Api>/[Module]/` và đăng ký endpoint của module
+- [ ] T001 Tạo thư mục module `backend/src/Qtkd.Api/[Module]/` và controller của module
 
 ---
 
@@ -68,7 +67,7 @@ description: "Task list template for feature implementation (QTKD ABC Logistics)
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T002 Entity [Thuật ngữ] (`CodeName`) trong `backend/src/<Api>/[Module]/`
+- [ ] T002 Entity [Thuật ngữ] (`CodeName`) trong `backend/src/Qtkd.Api/[Module]/`
 - [ ] T003 Migration cho các bảng của module (`dotnet ef migrations add [Ten]`)
 - [ ] T004 [P] Seed data cho demo
 
@@ -84,7 +83,7 @@ description: "Task list template for feature implementation (QTKD ABC Logistics)
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] Endpoint [hành động] + test cho scenario 1, 2 và rule [CTR-xx] trong `backend/tests/<Api>.Tests/[Module]/`
+- [ ] T005 [US1] Controller action [hành động] + test cho scenario 1, 2 và rule [CTR-xx] trong `backend/tests/Qtkd.Api.Tests/[Module]/`
 - [ ] T006 [P] [US1] Màn hình [tên] trong `frontend/src/pages/` gọi endpoint ở T005
 - [ ] T007 [US1] Thông báo lỗi nghiệp vụ hiển thị đúng trên màn hình
 

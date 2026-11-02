@@ -1,49 +1,76 @@
-# ABC Logistics — Maritime Freight Settlement (Frontend)
+# Quản trị kinh doanh — Công ty ABC (logistics)
 
-Hệ thống giao diện quản lý nghiệp vụ **Khách hàng (PB-01)** và **Hợp đồng (PB-02)** được kiến trúc theo mô hình **Component hóa tái sử dụng** (Reusable Layout & UI Components), chuẩn thiết kế **Functional Corporate Minimalism** (`DESIGN.md`).
+Đồ án môn Phát triển ứng dụng HTTT hiện đại, Nhóm 1. Hệ thống quản lý vòng đời hồ sơ kinh doanh: khách hàng → hợp đồng → bảng giá → sản lượng → bảng thanh toán, kèm phê duyệt nội bộ và ký điện tử.
 
----
+| Thư mục | Nội dung |
+|---|---|
+| `backend/` | ASP.NET Core Web API (.NET 10), EF Core + PostgreSQL |
+| `frontend/` | React + Vite + Tailwind ([DESIGN.md](DESIGN.md)) |
+| [CONTEXT.md](CONTEXT.md) | Thuật ngữ nghiệp vụ, dùng thống nhất trong tài liệu và code |
+| [docs/adr/](docs/adr/) | Các quyết định kiến trúc đã chốt |
+| [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
+| `specs/`, `.specify/` | Thiết kế theo module bằng Spec Kit (tùy chọn) |
 
-## 1. Cấu trúc Component & Trang tổng hợp (Không Hardcode)
+Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Hệ thống được gộp thành **2 trang nghiệp vụ chính** với vòng đời dữ liệu (Lifecycle & Reactive Validation) hoàn chỉnh:
+## Cài đặt lần đầu
 
-### A. Layout chung (`src/components/layout/`)
-- **`AppLayout.jsx`**: Layout khung bao bọc toàn bộ ứng dụng, quản lý responsive và nhịp lưới chuẩn 8px.
-- **`Sidebar.jsx`**: Thanh điều hướng bên trái cố định 260px, tự động nhận diện module đang chọn (`activeModule`) kèm icon và dot chỉ báo.
-- **`Header.jsx`**: Thanh breadcrumb động (`Kinh doanh › Khách hàng` hoặc `Kinh doanh › Hợp đồng`), nút chọn ngôn ngữ và chuông thông báo.
-- **`Footer.jsx`**: Chân trang hệ thống Maritime Freight Settlement.
+Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên).
 
-### B. Thành phần giao diện dùng chung (`src/components/ui/`)
-- **`Card.jsx`**: Khung chứa thông tin phẳng, viền xám Slate 200, phân tách header và body linh hoạt.
-- **`InputField.jsx`**: Ô nhập liệu chuẩn hóa, tự động xử lý trạng thái bắt buộc `*`, thông báo lỗi màu đỏ `#BE123C`, hỗ trợ định dạng số cố định cột `tabular-nums` và icon lịch / tìm kiếm.
-- **`TextareaField.jsx`**: Ô văn bản nhiều dòng cho các điều khoản thanh toán & dịch vụ.
-- **`Button.jsx`**: Nút bấm chuẩn thiết kế gồm Primary (`#0F766E`), Secondary (Outline viền mảnh), Destructive, và Ghost.
-- **`Badge.jsx`**: Huy hiệu trạng thái với dot màu (`Đang hoạt động`, `Nháp`, `Chờ duyệt`, `Lỗi`).
-- **`AlertBanner.jsx`**: Thanh thông báo trạng thái dạng Banner (`error`, `warning`, `success`, `info`).
+1. Tạo file cấu hình backend từ mẫu, rồi điền mật khẩu Postgres của bạn vào `backend/.env`:
 
-### C. 2 Trang nghiệp vụ hợp nhất (`src/pages/`)
-1. **`CustomerPage.jsx` (Hợp nhất toàn bộ PB-01)**:
-   - **Form tạo & chỉnh sửa**: Nhập thông tin doanh nghiệp và liên hệ.
-   - **Xử lý lỗi thiếu thông tin**: Khi bấm lưu mà để trống trường bắt buộc, trang kích hoạt `AlertBanner` lỗi màu đỏ và viền đỏ các ô tương ứng.
-   - **Xử lý cảnh báo trùng MST**: Nhận diện MST `0314582796` đã tồn tại, hiển thị card thông tin khách hàng cũ kèm nút *"Mở hồ sơ khách hàng"*, tự động khóa nút lưu.
-   - **Trang chi tiết đã lưu**: Khi dữ liệu hợp lệ, trang chuyển sang chế độ View với banner thành công, thẻ ghi nhận người tạo/thời gian, nút *"Chỉnh sửa"* và nút *"+ Tạo hợp đồng"*.
+   ```powershell
+   Copy-Item backend/.env.example backend/.env
+   ```
 
-2. **`ContractPage.jsx` (Hợp nhất toàn bộ PB-02)**:
-   - **Form tạo & chỉnh sửa**: Lập mã HĐ, tên HĐ, giá trị, hiệu lực và điều khoản.
-   - **Bộ chọn khách hàng (Searchable Dropdown)**: Tìm kiếm nhanh theo tên, mã KH hoặc MST, có badge trạng thái và dấu tích chọn.
-   - **Xử lý lỗi ngày hiệu lực**: Báo đỏ và hiển thị `AlertBanner` khi ngày bắt đầu sau ngày kết thúc (`01/11/2027` > `31/10/2027`).
-   - **Trang chi tiết hợp đồng nháp**: Chuyển sang chế độ View với badge `Nháp`, hiển thị giá trị tiền tệ kích thước lớn, nút *"Chỉnh sửa"* và nút *"Gửi duyệt"*.
+   `backend/.env` đã nằm trong `.gitignore`, không bị commit. Không cần tự tạo database: app tự tạo `qtkd_dev` và bộ test tự tạo `qtkd_test`.
 
----
+2. Cài công cụ và thư viện:
 
-## 2. Hướng dẫn chạy ứng dụng
+   ```powershell
+   cd backend; dotnet tool restore; dotnet restore; cd ..
+   cd frontend; npm ci; cd ..
+   ```
+
+## Chạy ứng dụng
+
+Mở hai cửa sổ terminal:
 
 ```powershell
-cd "d:\Phát triển HTTTPVTTKD\Project"
+# Terminal 1: backend, http://localhost:5080 (tài liệu API: http://localhost:5080/scalar)
+cd backend/src/Qtkd.Api
+dotnet run
+```
+
+```powershell
+# Terminal 2: frontend, http://localhost:3000
+cd frontend
 npm run dev
 ```
 
-Mở trình duyệt tại: **`http://localhost:3000`**.
+Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Trên giao diện, chọn người dùng ở ô **"Đang đóng vai"** góc trên bên phải: đây là đăng nhập giả của Sprint 1, chỉ có ở môi trường dev.
 
-> **Mẹo kiểm thử:** Trên đỉnh mỗi trang có thanh công cụ *"🧪 Kịch bản kiểm thử dữ liệu"* để bạn bấm 1 chạm điền nhanh các tình huống lỗi hoặc thành công đúng theo từng hình mockup PDF!
+## Kiểm tra trước khi mở PR
+
+CI chạy đúng các lệnh này; chạy ở máy trước để khỏi chờ CI báo đỏ.
+
+```powershell
+cd backend
+dotnet build
+dotnet format --verify-no-changes   # sai định dạng thì chạy "dotnet format" để tự sửa
+dotnet test                         # cần ConnectionStrings__Test trong backend/.env
+
+cd ../frontend
+npm run build
+```
+
+## Thay đổi database
+
+Schema chỉ đổi qua EF Core migration ([ADR 0002](docs/adr/0002-ef-core-migrations-la-nguon-chuan-schema.md)):
+
+```powershell
+cd backend
+dotnet ef migrations add <TenThayDoi> --project src/Qtkd.Api
+```
+
+Migration mới được áp tự động khi chạy lại backend.
