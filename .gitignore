@@ -1,5 +1,29 @@
-node_modules
-dist
-.DS_Store
+# ---- Bí mật: không bao giờ commit (CONTRIBUTING.md, Bước 3) ----
+.env
+.env.*
+!.env.example
+
+# ---- Node / frontend ----
+node_modules/
+dist/
 *.local
 
+# Nhóm dùng npm (package-lock.json). Lock file của trình quản lý gói khác không được vào repo.
+bun.lock
+bun.lockb
+yarn.lock
+pnpm-lock.yaml
+
+# ---- .NET / backend ----
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+
+# ---- Editor, hệ điều hành, agent (cấu hình cá nhân) ----
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
