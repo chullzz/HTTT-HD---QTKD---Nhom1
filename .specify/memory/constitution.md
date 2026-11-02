@@ -91,7 +91,10 @@ Lý do: không có branch protection, CI và test là hàng rào duy nhất trư
 
 - Quy trình Git theo `CONTRIBUTING.md`: Trunk-Based Development, branch `Task-<số issue>-<mô tả>`, chỉ
   rebase, Squash and merge, commit/PR viết tiếng Anh, không có trailer đồng tác giả AI.
-- Cách dùng Spec Kit trong nhóm:
+- Spec Kit là **tùy chọn**: mỗi thành viên tự chọn agent và có dùng lệnh `/speckit-*` hay không.
+  Nguồn chuẩn cho mọi người và mọi agent là `CONTEXT.md`, `docs/adr/`, `docs/deferred.md`,
+  `CONTRIBUTING.md`; hiến chương này chỉ tóm tắt chúng thành các cổng kiểm tra cho lệnh Spec Kit.
+- Khi dùng Spec Kit:
   - Mỗi **module nghiệp vụ** có một thư mục `specs/NNN-<module>/` (ví dụ `specs/002-khach-hang/`).
     User story trong spec tương ứng với các PB-xx của module đó, ghi rõ sprint.
   - Nội dung spec/plan/tasks viết tiếng Việt; GIỮ NGUYÊN tiêu đề mục tiếng Anh của template vì các lệnh
@@ -106,8 +109,8 @@ Lý do: không có branch protection, CI và test là hàng rào duy nhất trư
 
 ## Governance
 
-- Hiến chương này đứng trên các thói quen làm việc khác của dự án; khi `CONTRIBUTING.md` và hiến chương
-  mâu thuẫn, sửa một trong hai trong cùng PR để chúng khớp lại.
+- Khi hiến chương mâu thuẫn với `CONTEXT.md`, một ADR hoặc `CONTRIBUTING.md`, các file đó thắng; sửa
+  hiến chương trong cùng PR để khớp lại.
 - Sửa hiến chương PHẢI qua PR riêng, có ít nhất 1 approve, và nêu lý do trong mô tả PR.
 - Phiên bản theo semver: MAJOR khi bỏ hoặc định nghĩa lại một nguyên tắc; MINOR khi thêm nguyên tắc
   hoặc mở rộng đáng kể; PATCH khi sửa câu chữ.

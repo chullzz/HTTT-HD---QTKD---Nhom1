@@ -1,0 +1,342 @@
+# Hướng dẫn đóng góp
+
+Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Các issue tài liệu (đặc tả UC, sơ đồ, ERD...) làm trên Drive theo phân công trong Sprint Plan.
+
+Mọi thành viên đều phải tuân thủ quy trình này.
+
+- Repo: https://github.com/chullzz/HTTT-HD---QTKD---Nhom1
+- Board: https://github.com/users/chullzz/projects/5
+
+## Mục lục
+
+- [Mô hình phát triển: Trunk-Based Development (TBD)](#mô-hình-phát-triển-trunk-based-development-tbd)
+- [Tổng quan quy trình](#tổng-quan-quy-trình)
+- [Bước 1: Nhận issue trên GitHub](#bước-1-nhận-issue-trên-github)
+- [Bước 2: Tạo branch từ `main`](#bước-2-tạo-branch-từ-main)
+- [Bước 3: Code và commit](#bước-3-code-và-commit)
+- [Bước 4: Đẩy branch lên remote](#bước-4-đẩy-branch-lên-remote)
+- [Bước 5: Đồng bộ với `main`](#bước-5-đồng-bộ-với-main)
+- [Bước 6: Mở Pull Request](#bước-6-mở-pull-request)
+- [Bước 7: Review](#bước-7-review)
+- [Bước 8: Merge](#bước-8-merge)
+- [Bước 9: Dọn dẹp và đóng issue](#bước-9-dọn-dẹp-và-đóng-issue)
+- [Phụ lục: Cấu hình repo cần bật (dành cho admin)](#phụ-lục-cấu-hình-repo-cần-bật-dành-cho-admin)
+
+---
+
+## Mô hình phát triển: Trunk-Based Development (TBD)
+
+Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `main`** - thành viên làm việc trên các **short-lived branch** tách từ `main`, merge lại ngay sau khi hoàn thành.
+
+- `main` luôn ở trạng thái **sẵn sàng demo** tại mọi thời điểm.
+- Nhóm **demo trực tiếp từ `main`** vào cuối mỗi sprint (Sprint Review) mà không cần branch riêng để "ổn định hoá" trước demo.
+- Không commit trực tiếp lên `main` - mọi thay đổi đều đi qua Pull Request.
+
+> Repo đang ở chế độ private trên gói GitHub Free nên **không bật được branch protection**: GitHub sẽ không tự chặn push thẳng lên `main` hay chặn merge khi thiếu approve. Các quy tắc dưới đây vì vậy dựa vào **kỷ luật của từng thành viên**.
+
+---
+
+## Tổng quan quy trình
+
+| Bước | Việc cần làm | Kết quả |
+|------|--------------|---------|
+| 1 | Nhận issue trên GitHub, tự assign, chuyển `To Do` → `In Progress` trên board | Issue ở cột `In Progress` |
+| 2 | Cập nhật `main`, tách branch mới | Branch ngắn hạn theo đúng quy ước tên |
+| 3 | Code và commit | Các commit nhỏ (khuyến khích), message tiếng Anh |
+| 4 | Push branch lên remote | Branch đã có trên GitHub |
+| 5 | Rebase `main` mới nhất vào branch và xử lý hết conflict | Branch không còn lệch `main`, hết conflict |
+| 6 | Mở Pull Request (có `Closes #<số issue>`), chuyển issue sang `In Review`, **tự review lại toàn bộ diff**, chuyển **Ready for review** | PR đúng định dạng tiêu đề, đã điền template, chủ PR hiểu rõ mọi thay đổi |
+| 7 | Request review, sửa theo góp ý | Đủ approve, mọi conversation đã resolve, CI pass |
+| 8 | **Squash and merge** vào `main` | `main` có thêm đúng 1 commit; issue tự đóng và tự sang `Done` |
+| 9 | Xoá branch (remote + local nếu muốn), báo người đang bị issue này block | Branch đã dọn, người bị block biết để bắt đầu |
+
+---
+
+## Bước 1: Nhận issue trên GitHub
+
+Các cột (status) trên board:
+
+```
+To Do → In Progress → In Review → Done
+```
+
+| Chuyển status | Ai làm |
+|---------------|--------|
+| `To Do` → `In Progress` | **Tự chuyển tay** khi bắt đầu làm |
+| `In Progress` → `In Review` | **Tự chuyển tay** ngay khi mở PR (kể cả Draft) |
+| `In Review` → `Done` | **Tự động**: PR merge vào `main` → issue được đóng nhờ `Closes #<số>` → board chuyển sang `Done` |
+
+### Issue bị block
+
+Board không có cột `Blocked`. Thay vào đó dùng tính năng **Relationships → Blocked by** ngay trên trang issue để ghi lại issue này đang chờ issue nào.
+
+- Issue bị block vẫn nằm ở `To Do`, nhưng **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
+- Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người phụ trách issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue)).
+
+### Issue bị huỷ
+
+Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một dòng giải thích trong comment. PR tương ứng (nếu có) cũng đóng lại mà không merge.
+
+### Quy tắc
+
+- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Issue task gắn với User Story qua dòng `Parent: PB-xx` trong body.
+- Khi bắt đầu làm, **tự assign** issue cho mình.
+- Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
+
+---
+
+## Bước 2: Tạo branch từ `main`
+
+Luôn tách branch từ `main` **mới nhất**, không tách từ branch của người khác:
+
+```bash
+git checkout main
+git pull origin main
+git checkout -b Task-14-add-create-customer-form
+```
+
+> **Mẹo:** Trên trang issue, khung bên phải có mục **Development → Create a branch**. GitHub tự sinh tên branch từ số và tiêu đề issue, đồng thời tự liên kết branch với issue. Vì tiêu đề issue của nhóm là tiếng Việt, hãy **sửa phần mô tả sang tiếng Anh** trước khi bấm tạo.
+
+### Quy tắc đặt tên branch
+
+```
+Task-<số-issue>-<mô-tả-ngắn-gọn>
+```
+
+| Thành phần | Mô tả |
+|------------|-------|
+| `Task` | Tiền tố cố định |
+| Số issue | Số issue trên GitHub, ví dụ `14` cho issue `#14`. Nếu là sub-task thì dùng dấu chấm, ví dụ `7.2` cho sub-task `#7.2` |
+| Mô tả ngắn gọn | Kebab-case, mô tả công việc |
+
+**Ví dụ:** `Task-14-add-create-customer-form`, `Task-7.2-add-contract-form`
+
+- Tiền tố `Task-` viết hoa chữ T, chữ còn lại thường.
+- Phần mô tả viết chữ thường, không dùng khoảng trắng.
+- **Tên branch phải viết bằng tiếng Anh** (không dùng tiếng Việt có dấu hoặc không dấu).
+- Mỗi branch gắn với **một issue** và chỉ giải quyết **một mục tiêu**.
+- Branch phải **ngắn hạn** - tính từ lúc tách ra tới lúc merge vào `main` càng ngắn càng tốt. Việc xoá branch **sau khi** merge xem [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue).
+
+---
+
+## Bước 3: Code và commit
+
+```bash
+git add <file>                  # stage từng file
+git add .                       # stage toàn bộ thay đổi
+git commit -m "add create customer form"
+```
+
+### Quy tắc commit
+
+- Commit message viết bằng **tiếng Anh**.
+- Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
+- Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
+- **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
+- **Không để lại dấu vết AI trong commit/PR**: dù dùng AI hỗ trợ viết code, commit message và PR description không được có trailer đồng tác giả kiểu `Co-Authored-By: Claude ...` hay footer "Generated with ..." - tác giả commit/PR luôn là người.
+
+---
+
+## Bước 4: Đẩy branch lên remote
+
+```bash
+git push -u origin Task-14-add-create-customer-form   # lần đầu tiên
+git push                                         # các lần sau
+```
+
+Nên push sớm và push thường xuyên để công việc không nằm hết ở máy local.
+
+---
+
+## Bước 5: Đồng bộ với `main`
+
+Trước khi mở PR (và trước khi merge), branch phải được đồng bộ với `main` mới nhất. Nhóm **chỉ dùng `rebase`**, **không dùng `git merge`** để đồng bộ - mục đích là giữ lịch sử tuyến tính, sạch sẽ, không có commit merge rác trong branch.
+
+Đứng ngay tại branch của mình và chạy:
+
+```bash
+git pull --rebase origin main
+```
+
+Sau khi rebase, lịch sử branch đã bị viết lại nên cần force push (chỉ dùng trên nhánh riêng của mình, **không bao giờ** dùng trên `main`):
+
+```bash
+git push --force-with-lease
+```
+
+> Dùng `--force-with-lease` thay vì `--force`: nếu có người khác vừa push lên cùng branch, lệnh sẽ dừng lại thay vì ghi đè mất commit của họ.
+
+> **Lưu ý:** `git merge main` bị cấm trong quy trình của nhóm. Nếu lỡ tay merge, hãy gỡ commit merge ra rồi rebase lại.
+
+### Khi có conflict
+
+Quy ước của nhóm: nếu conflict nằm ở phần code của người khác, hãy **liên hệ người đó để cùng xử lý**, hoặc tự xử lý rồi **nhờ họ review lại**, tránh làm sai logic có sẵn.
+
+---
+
+## Bước 6: Mở Pull Request
+
+### Tiêu đề PR
+
+```
+Task-<số-issue> <type>: <mô tả ngắn gọn>
+```
+
+| Type | Ý nghĩa |
+|------|---------|
+| `feat` | Thêm tính năng mới |
+| `fix` | Sửa lỗi |
+| `docs` | Thay đổi tài liệu |
+| `style` | Định dạng code (không đổi logic) |
+| `refactor` | Tái cấu trúc code |
+| `test` | Thêm hoặc sửa test |
+| `chore` | Bảo trì, cấu hình, dependency |
+| `perf` | Cải thiện hiệu năng |
+| `ci` | Thay đổi CI/CD |
+
+**Ví dụ:** `Task-14 feat: add create customer form`, `Task-7.2 feat: add contract form`
+
+> **Lưu ý:** Phần `<mô tả ngắn gọn>` trong tiêu đề PR phải viết bằng **tiếng Anh**. Tiêu đề PR sẽ trở thành commit message trên `main` sau khi squash merge, nên hãy viết cho rõ nghĩa.
+
+### Nội dung PR
+
+Điền đầy đủ template PR (`.github/pull_request_template.md`): issue liên quan, loại thay đổi, thay đổi gì, vì sao, cách giải quyết, cách kiểm thử (nếu có thay đổi code), ảnh chụp màn hình (nếu có thay đổi giao diện) và checklist.
+
+**Bắt buộc** có dòng `Closes #<số-issue>` trong nội dung PR. Dòng này liên kết PR với issue, và khi PR được merge thì GitHub tự đóng issue, board tự chuyển sang `Done`.
+
+> **Lưu ý:** Có thể dùng AI hỗ trợ soạn tiêu đề và mô tả PR, nhưng chủ PR phải **đọc lại toàn bộ trước khi chuyển PR sang Ready for review**, đảm bảo nội dung phản ánh đúng và đầy đủ thay đổi thực tế.
+
+### Kích thước PR
+
+PR càng nhỏ càng tốt, xem quy tắc tách nhỏ issue/branch ở [Bước 1](#bước-1-nhận-issue-trên-github).
+
+### Tự review trước khi chuyển sang Ready for review
+
+**Bắt buộc: chủ PR phải tự review lại toàn bộ diff của mình trước khi chuyển PR sang Ready for review.** Đây không phải là bước hình thức - đây là điều kiện tiên quyết.
+
+Mở tab **Files changed** và đọc lại từng dòng thay đổi như thể đang review code của người khác. Chủ PR phải **giải thích được mọi dòng trong diff**: dòng đó làm gì, tại sao cần có, tại sao làm theo cách đó.
+
+Điều này áp dụng cho cả code do AI sinh ra: dùng AI hỗ trợ thì được, nhưng **không được để lại trong diff đoạn code mà mình chưa đọc kỹ và chưa hiểu**, kiểu thấy "chạy được" nên giữ lại.
+
+### Draft và Ready for review
+
+Reviewer chỉ bắt đầu review khi PR ở trạng thái **Ready for review**.
+
+Trong lúc chưa tự review xong, để PR ở trạng thái **Draft** để tránh reviewer vào xem nhầm lúc chưa sẵn sàng.
+
+**Chỉ chủ PR** mới được chuyển qua lại giữa **Draft** và **Ready for review**. Người khác (kể cả reviewer) không tự ý chuyển trạng thái PR của người khác theo cả hai chiều, vì chỉ chủ PR mới biết PR đã thực sự sẵn sàng hay chưa.
+
+Ngay khi mở PR (kể cả Draft), chủ PR chuyển issue sang `In Review` trên board ([Bước 1](#bước-1-nhận-issue-trên-github)).
+
+---
+
+## Bước 7: Review
+
+### Điều kiện request review
+
+Chỉ được request review khi PR đã thoả **cả ba** điều kiện sau:
+
+- **PR đang ở trạng thái Ready for review.** Không request review khi PR còn ở Draft ([Bước 6](#bước-6-mở-pull-request)).
+- **CI pass toàn bộ.** Không request review khi còn check đỏ - reviewer không phải người đi sửa lỗi build hay test hộ.
+- **Branch đã up to date với `main`.** Rebase `main` mới nhất vào branch và xử lý hết conflict trước ([Bước 5](#bước-5-đồng-bộ-với-main)).
+
+Nếu trong lúc chờ review mà `main` đã tiến lên hoặc CI chuyển sang đỏ, chủ PR chủ động rebase và sửa cho xanh lại, không để reviewer phải chờ.
+
+### Với chủ PR
+
+- **Chọn reviewer hợp lý**, tối thiểu **1 người**. Lưu ý mọi reviewer đều phải approve thì PR mới được merge ([Bước 8](#bước-8-merge)).
+- Chủ động **request reviewer** ngay khi PR chuyển sang **Ready for review**, không chờ người khác tự vào xem.
+- Sửa theo góp ý thì push commit mới lên cùng branch (không cần tạo PR mới).
+- Nếu đã quá thời hạn review khuyến nghị (2 ngày) mà chưa nhận được phản hồi, chủ động **nhắc lại reviewer** để tránh PR bị treo quá lâu.
+
+### Với reviewer
+
+- **Bắt buộc review** PR khi được request. Nếu thấy việc mình được request review là không hợp lý, **nêu ý kiến** với chủ PR, không im lặng và bỏ qua không review.
+- Chủ động **sắp xếp thời gian review sớm nhất có thể** ngay khi được request, để branch không bị giữ lâu, đúng tinh thần short-lived branch và giúp PR được merge sớm. Nên review xong **trong vòng 2 ngày** kể từ khi được request.
+- Để lại comment cụ thể, gắn với dòng code cần góp ý.
+- Đối chiếu thay đổi với **điều kiện nghiệm thu** trong User Story (issue `[US] PB-xx`) mà task thuộc về, không chỉ xem code có chạy hay không.
+- Chỉ approve khi đã hiểu rõ chủ PR đang làm gì và đồng ý với thay đổi cũng như hướng triển khai đó.
+- Có thể dùng AI hỗ trợ quá trình review và gợi ý nội dung comment, nhưng phải **tự đánh giá gợi ý đó có hợp lý không trước khi đăng comment** - không copy-paste nguyên văn suggestion của AI khi chưa hiểu rõ.
+- Khi được chủ PR nhắc lại vì review trễ hẹn, **giữ thái độ tích cực, không xem đó là sự làm phiền** - review sớm giúp đảm bảo tiến độ chung của cả nhóm không bị đình trệ.
+
+### Resolve conversation
+
+Nút **Resolve conversation** đánh dấu một luồng comment đã được xử lý xong. Quy ước của nhóm:
+
+- **Chỉ reviewer - người để lại comment - mới được bấm Resolve conversation.** Chủ PR không tự resolve comment của người khác.
+- Chủ PR sửa xong thì **reply ngay dưới comment đó** để reviewer biết (ví dụ: `done in a1b2c3d`, hoặc mô tả ngắn cách đã xử lý).
+- Nếu không đồng ý với góp ý, chủ PR reply nêu rõ lý do và **để nguyên thread mở** cho tới khi hai bên thống nhất.
+- Reviewer khi quay lại xem: thread nào đã đồng ý với cách xử lý thì bấm resolve, thread nào chưa ổn thì reply tiếp.
+
+Mỗi comment chưa resolve đều phải ở một trong hai trạng thái rõ ràng: **đã có commit sửa** hoặc **đã có reply của chủ PR**. Không để comment nào bị bỏ trống, không hồi đáp.
+
+### Push commit mới lên PR đang chờ review
+
+Trước khi push commit mới lên PR đang ở trạng thái **Ready for review**, chủ PR phải chắc chắn **mọi comment chưa resolve đều đã được xử lý** theo quy ước ở trên.
+
+Nếu chưa xử lý xong mà vẫn cần push (lưu tạm công việc dở dang, còn đang sửa tiếp nhiều chỗ), hãy **chuyển PR về Draft trước khi push**. Xong hết thì chuyển lại **Ready for review** và **request review lại** bằng nút 🔄 cạnh tên reviewer hoặc nhắn trực tiếp cho reviewer để nhờ review lại.
+
+Mục đích: mỗi lần reviewer được gọi vào là một lần PR thực sự sẵn sàng để xem, tránh việc reviewer phải đọc đi đọc lại một PR đang thay đổi liên tục.
+
+---
+
+## Bước 8: Merge
+
+### Điều kiện merge
+
+- **Tất cả reviewer** của PR phải approve, kể cả người không trực tiếp phụ trách task nhưng chủ động yêu cầu được review.
+- **Tất cả conversation trên PR phải được resolve** (xem [Bước 7](#bước-7-review)).
+- **CI pass toàn bộ.** CI đang được dựng cùng khung dự án (walking skeleton). Khi xong sẽ gồm các check:
+  - **Backend (.NET 10):** `dotnet build`, `dotnet test`, `dotnet format --verify-no-changes` (kiểm tra code đã đúng định dạng chuẩn). Mọi thành viên cài **.NET 10 SDK** để build giống CI.
+  - **Frontend (React):** `npm ci` và `npm run build`.
+  - Danh sách chính xác sẽ được cập nhật vào đây khi CI hoàn tất.
+- Nhánh phải được **rebase lên `main` mới nhất** trước khi merge (xem [Bước 5](#bước-5-đồng-bộ-với-main)).
+
+> Vì không có branch protection, GitHub **vẫn cho bấm merge** dù chưa đủ các điều kiện trên. Trách nhiệm kiểm tra thuộc về chủ PR.
+
+### Ai được merge
+
+- **Chỉ chủ PR** mới được nhấn nút merge trên GitHub. Reviewer chỉ **comment và approve**, không tự ý merge PR của người khác, kể cả khi PR đã đủ điều kiện merge ở trên.
+
+### Cách merge
+
+- **Chỉ dùng Squash and merge**: mọi commit trên branch được gộp thành **một commit** duy nhất trên `main`.
+- Commit message sau squash là **tiêu đề PR**; ô **Extended description** để trống. Sau đó bấm **Confirm squash and merge**.
+
+---
+
+## Bước 9: Dọn dẹp và đóng issue
+
+Sau khi PR đã merge, branch coi như xong nhiệm vụ.
+
+- **Branch ở remote:** bấm **Delete branch** ngay trên trang PR sau khi merge (nếu repo đã bật tự xoá thì GitHub làm thay).
+- **Branch ở local:** khuyến khích xoá cho gọn, nhưng không bắt buộc:
+
+```bash
+git checkout main
+git pull origin main
+git branch -D Task-14-add-create-customer-form    # xoá branch ở local
+```
+
+> **Vì sao là `-D` chứ không phải `-d`:** nhóm dùng **Squash and merge**, GitHub tạo ra một commit hoàn toàn mới trên `main` chứ không giữ lại các commit của branch. Git vì thế không nhận ra branch đã được merge và `git branch -d` sẽ báo `error: the branch 'Task-14-...' is not fully merged`. Chỉ dùng `-D` sau khi đã chắc chắn PR đã merge thành công.
+
+### Status issue sau khi merge
+
+Issue tự đóng và tự chuyển sang `Done` nhờ dòng `Closes #<số>` trong PR ([Bước 6](#bước-6-mở-pull-request)). Nếu issue vẫn mở (quên `Closes`), tự đóng tay và kéo sang `Done`.
+
+Mở mục **Relationships** của issue vừa xong, xem nó đang **block** những issue nào. Nếu các issue đó không còn blocker nào khác, **báo ngay cho người đảm nhận** để họ bắt tay vào làm - đây là chiều ngược lại của quy tắc hối thúc blocker ở [Bước 1](#bước-1-nhận-issue-trên-github).
+
+---
+
+## Phụ lục: Cấu hình repo cần bật (dành cho admin)
+
+Các mục trong **Settings → General → Pull Requests** để quy trình trên chạy đúng:
+
+| Mục | Giá trị |
+|-----|---------|
+| Allow merge commits | Tắt |
+| Allow squash merging | Bật, default message = **Pull request title** |
+| Allow rebase merging | Tắt |
+| Automatically delete head branches | Bật |
+
+Trên board (Project → **Workflows**): bật **Item closed → Done** và **Pull request merged → Done**.
