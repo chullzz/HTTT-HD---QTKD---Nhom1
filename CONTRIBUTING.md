@@ -70,7 +70,7 @@ To Do → In Progress → In Review → Done
 
 Board không có cột `Blocked`. Thay vào đó dùng tính năng **Relationships → Blocked by** ngay trên trang issue để ghi lại issue này đang chờ issue nào.
 
-- Issue bị block vẫn nằm ở `To Do`, nhưng **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
+- Issue bị block vẫn nằm ở `To Do`, nhưng **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`. Trong danh sách issue, GitHub tự hiện huy hiệu **Blocked** cho các issue này và tự gỡ khi issue chặn được đóng.
 - Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người phụ trách issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue)).
 
 ### Issue bị huỷ
@@ -79,7 +79,11 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 
 ### Quy tắc
 
-- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Issue task gắn với User Story qua dòng `Parent: PB-xx` trong body. Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
+- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Tạo issue bằng nút **New issue** và chọn template **User Story** hoặc **Task** để có đủ các mục (Công việc, Thông tin, Nghiệm thu, Phụ thuộc).
+- Issue task gắn với User Story theo hai cách cùng lúc: dòng `Parent: PB-xx (#n)` trong body (cho người và agent đọc) **và** gắn làm **sub-issue** của issue `[US] PB-xx` (mục Sub-issues, để board hiện tiến độ). Task con (ví dụ `TASK-07.2`) là sub-issue của task cha. Task tài liệu áp dụng cho nhiều PB thì chỉ ghi dòng `Liên kết: PB-01 (#3), ...`.
+- Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
+- **Trạng thái chỉ ghi ở cột Status trên board**, không ghi trong body issue (không có cột "Trạng thái", "Đã làm" trong bảng Thông tin) để không có hai nơi lệch nhau.
+- **Độ ưu tiên** của User Story ghi bằng label `priority: cao` / `priority: trung bình` / `priority: thấp`, theo cột Ưu tiên của Product Backlog.
 - Khi bắt đầu làm, **tự assign** issue cho mình.
 - Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
 
@@ -327,6 +331,15 @@ git branch -D Task-06-add-create-customer-form    # xoá branch ở local
 
 > **Vì sao là `-D` chứ không phải `-d`:** nhóm dùng **Squash and merge**, GitHub tạo ra một commit hoàn toàn mới trên `main` chứ không giữ lại các commit của branch. Git vì thế không nhận ra branch đã được merge và `git branch -d` sẽ báo `error: the branch 'Task-06-...' is not fully merged`. Chỉ dùng `-D` sau khi đã chắc chắn PR đã merge thành công.
 
+### Đóng User Story
+
+Issue `[US] PB-xx` **không tự đóng** khi các task con xong. Người phụ trách sprint đóng tay khi:
+
+1. mọi sub-issue của US đã đóng, và
+2. đã chạy thử trên `main` và thấy đủ các ô Điều kiện nghiệm thu của US (tick các ô đó trong issue US).
+
+Thường làm trong lúc kiểm thử end-to-end hoặc ngay trước Sprint Review.
+
 ### Status issue sau khi merge
 
 Issue tự đóng và tự chuyển sang `Done` nhờ dòng `Closes #<số>` trong PR ([Bước 6](#bước-6-mở-pull-request)). Nếu issue vẫn mở (quên `Closes`), tự đóng tay và kéo sang `Done`.
@@ -346,4 +359,12 @@ Các mục trong **Settings → General → Pull Requests** để quy trình tr�
 | Allow rebase merging | Tắt |
 | Automatically delete head branches | Bật |
 
-Trên board (Project → **Workflows**): bật **Item closed → Done** và **Pull request merged → Done**.
+Trên board (Project → **⋯** → **Workflows**):
+
+| Workflow | Kết quả |
+|---|---|
+| Item closed | Thẻ sang `Done` |
+| Pull request merged | Thẻ sang `Done` |
+| Item reopened | Thẻ về `In Progress` |
+| Auto-add to project (lọc `is:issue`) | Issue mới tự vào board |
+| Item added to project | Thẻ mới vào cột `To Do` |
