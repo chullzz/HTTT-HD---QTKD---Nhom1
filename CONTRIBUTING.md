@@ -42,7 +42,7 @@ Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `mai
 |------|--------------|---------|
 | 1 | Nhận issue trên GitHub, tự assign, chuyển `To Do` → `In Progress` trên board | Issue ở cột `In Progress` |
 | 2 | Cập nhật `main`, tách branch mới | Branch ngắn hạn theo đúng quy ước tên |
-| 3 | Code và commit | Các commit nhỏ (khuyến khích), message tiếng Anh |
+| 3 | Code và commit | Các commit nhỏ (khuyến khích), message dạng `Task-<mã-task> <type>: <mô tả tiếng Anh>` |
 | 4 | Push branch lên remote | Branch đã có trên GitHub |
 | 5 | Rebase `main` mới nhất vào branch và xử lý hết conflict | Branch không còn lệch `main`, hết conflict |
 | 6 | Mở Pull Request (có `Closes #<số issue GitHub>`), chuyển issue sang `In Review`, **tự review lại toàn bộ diff**, chuyển **Ready for review** | PR đúng định dạng tiêu đề, đã điền template, chủ PR hiểu rõ mọi thay đổi |
@@ -124,12 +124,18 @@ Task-<mã-task>-<mô-tả-ngắn-gọn>
 ```bash
 git add <file>                  # stage từng file
 git add .                       # stage toàn bộ thay đổi
-git commit -m "add create customer form"
+git commit -m "Task-06 feat: add create customer form"
 ```
 
 ### Quy tắc commit
 
-- Commit message viết bằng **tiếng Anh**.
+- Commit message theo **cùng định dạng với tiêu đề PR** ([Bước 6](#bước-6-mở-pull-request)):
+
+  ```
+  Task-<mã-task> <type>: <mô tả ngắn gọn bằng tiếng Anh>
+  ```
+
+  Ví dụ: `Task-06 feat: add create customer form`, `Task-01.1 docs: add domain glossary, ADRs and deferred items`. `<mã-task>` giống tên branch; `<type>` lấy trong bảng type ở Bước 6. Nhờ vậy danh sách commit trong PR cho biết ngay mỗi commit thuộc task nào và là loại thay đổi gì.
 - Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
 - Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
 - **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
