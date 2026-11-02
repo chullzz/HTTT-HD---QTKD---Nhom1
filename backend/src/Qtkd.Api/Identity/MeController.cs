@@ -1,0 +1,25 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Shared;
+
+namespace Qtkd.Api.Identity;
+
+public record UserSummary(Guid Id, string FullName, string Email, string DepartmentName, string RoleCode, string RoleName);
+
+/// <summary>Thông tin người dùng đang đăng nhập.</summary>
+[ApiController]
+[Route("api/me")]
+public class MeController(AppDbContext db, ICurrentUser currentUser) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<UserSummary>> Get(CancellationToken cancellationToken)
+    {
+        var me = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == currentUser.Id)
+            .Select(u => new UserSummary(u.Id, u.FullName, u.Email, u.Department.Name, u.Role.Code, u.Role.Name))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return me is null ? Unauthorized() : me;
+    }
+}

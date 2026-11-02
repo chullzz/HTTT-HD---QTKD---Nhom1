@@ -73,13 +73,17 @@ Lý do: `main` luôn sẵn sàng demo cuối sprint; làm thêm ngoài phạm vi
 
 - Mọi PR có code backend PHẢI qua `dotnet build`, `dotnet test`, `dotnet format --verify-no-changes`;
   PR có code frontend PHẢI qua `npm ci` và `npm run build`.
+- Business rule và luồng phê duyệt PHẢI có test tích hợp chạy trên PostgreSQL thật (database test riêng,
+  qua `ConnectionStrings__Test`), không dùng database giả trong bộ nhớ: ràng buộc duy nhất và khóa của
+  Postgres là một phần của rule.
 - Test được viết trong cùng task với code, không tách thành task "viết test sau".
 
 Lý do: không có branch protection, CI và test là hàng rào duy nhất trước khi merge.
 
 ## Ràng buộc công nghệ
 
-- Backend: .NET 10, C#, ASP.NET Core Web API, EF Core + Npgsql.
+- Backend: .NET 10 (`global.json`), C#, ASP.NET Core Web API kiểu Controller, EF Core + Npgsql; test xUnit.
+- Cấu hình bí mật (connection string…) qua biến môi trường; ở máy dev đặt trong `backend/.env` (đã ignore).
 - Database: PostgreSQL. Cách chạy (Docker hay cài trên máy) còn mở, xem `docs/deferred.md`.
 - Frontend: React + Vite + Tailwind; giao diện theo `DESIGN.md`.
 - Repo: `backend/` và `frontend/` ở root; `CONTEXT.md`, `docs/`, `specs/`, `.specify/` ở root.
@@ -116,4 +120,4 @@ Lý do: không có branch protection, CI và test là hàng rào duy nhất trư
   hoặc mở rộng đáng kể; PATCH khi sửa câu chữ.
 - Mọi plan PHẢI qua mục Constitution Check; vi phạm phải có lý do trong Complexity Tracking.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-11-02
+**Version**: 1.1.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-11-02

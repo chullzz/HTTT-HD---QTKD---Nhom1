@@ -1,0 +1,47 @@
+using System.Security.Claims;
+
+namespace Qtkd.Api.Shared;
+
+/// <summary>
+/// Người dùng đang gọi API. Đây là chỗ DUY NHẤT code nghiệp vụ hỏi "ai đang thao tác":
+/// Sprint 1 dữ liệu đến từ đăng nhập giả, Sprint 2 từ đăng nhập thật, code nghiệp vụ không đổi.
+/// </summary>
+public interface ICurrentUser
+{
+    Guid Id { get; }
+
+    string FullName { get; }
+
+    string DepartmentCode { get; }
+
+    string RoleCode { get; }
+}
+
+/// <summary>Tên các claim mà cơ chế đăng nhập (giả hoặc thật) phải điền.</summary>
+public static class AppClaimTypes
+{
+    public const string UserId = ClaimTypes.NameIdentifier;
+    public const string FullName = ClaimTypes.Name;
+    public const string DepartmentCode = "department";
+    public const string RoleCode = ClaimTypes.Role;
+}
+
+public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+{
+    private ClaimsPrincipal Principal =>
+        accessor.HttpContext?.User is { Identity.IsAuthenticated: true } user
+            ? user
+            : throw new InvalidOperationException("Không có người dùng đã xác thực trong request hiện tại.");
+
+    public Guid Id => Guid.Parse(Get(AppClaimTypes.UserId));
+
+    public string FullName => Get(AppClaimTypes.FullName);
+
+    public string DepartmentCode => Get(AppClaimTypes.DepartmentCode);
+
+    public string RoleCode => Get(AppClaimTypes.RoleCode);
+
+    private string Get(string claimType) =>
+        Principal.FindFirstValue(claimType)
+        ?? throw new InvalidOperationException($"Thiếu claim '{claimType}'.");
+}

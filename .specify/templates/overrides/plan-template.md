@@ -23,7 +23,7 @@
 
 **Storage**: PostgreSQL; schema qua EF Core migrations (ADR 0002); tệp đính kèm lưu trên đĩa, DB giữ thông tin mô tả
 
-**Testing**: [NEEDS CLARIFICATION: framework test backend, đề xuất xUnit — chốt trong PR walking skeleton]
+**Testing**: xUnit; test tích hợp qua WebApplicationFactory trên PostgreSQL thật (`ConnectionStrings__Test`)
 
 **Target Platform**: Web; backend chạy local/dev trên Windows, CI trên GitHub Actions
 
@@ -65,18 +65,17 @@ specs/[NNN-ten-module]/
 ### Source Code (repository root)
 
 <!--
-  Cấu trúc chung của repo (ADR 0001). Tên project .NET cụ thể chốt trong PR walking skeleton;
-  khi đã có, thay <Api> và <Api>.Tests bằng tên thật. Chỉ liệt kê các thư mục module này đụng tới.
+  Cấu trúc chung của repo (ADR 0001). Chỉ liệt kê các thư mục module này đụng tới.
 -->
 
 ```text
 backend/
-├── src/<Api>/
+├── src/Qtkd.Api/
 │   ├── [Module]/            # ví dụ Customers/, Contracts/, Approvals/, Identity/
-│   │   ├── (entity, endpoint, xử lý nghiệp vụ của module)
+│   │   ├── (entity, controller, xử lý nghiệp vụ của module)
 │   └── Shared/              # phần dùng chung: DbContext, người dùng hiện tại, lỗi chung
 │   └── Migrations/
-└── tests/<Api>.Tests/
+└── tests/Qtkd.Api.Tests/
     └── [Module]/
 
 frontend/

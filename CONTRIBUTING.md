@@ -42,7 +42,7 @@ Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `mai
 |------|--------------|---------|
 | 1 | Nhận issue trên GitHub, tự assign, chuyển `To Do` → `In Progress` trên board | Issue ở cột `In Progress` |
 | 2 | Cập nhật `main`, tách branch mới | Branch ngắn hạn theo đúng quy ước tên |
-| 3 | Code và commit | Các commit nhỏ (khuyến khích), message tiếng Anh |
+| 3 | Code và commit | Các commit nhỏ (khuyến khích), message dạng `Task-<mã-task> <type>: <mô tả tiếng Anh>` |
 | 4 | Push branch lên remote | Branch đã có trên GitHub |
 | 5 | Rebase `main` mới nhất vào branch và xử lý hết conflict | Branch không còn lệch `main`, hết conflict |
 | 6 | Mở Pull Request (có `Closes #<số issue GitHub>`), chuyển issue sang `In Review`, **tự review lại toàn bộ diff**, chuyển **Ready for review** | PR đúng định dạng tiêu đề, đã điền template, chủ PR hiểu rõ mọi thay đổi |
@@ -124,12 +124,18 @@ Task-<mã-task>-<mô-tả-ngắn-gọn>
 ```bash
 git add <file>                  # stage từng file
 git add .                       # stage toàn bộ thay đổi
-git commit -m "add create customer form"
+git commit -m "Task-06 feat: add create customer form"
 ```
 
 ### Quy tắc commit
 
-- Commit message viết bằng **tiếng Anh**.
+- Commit message theo **cùng định dạng với tiêu đề PR** ([Bước 6](#bước-6-mở-pull-request)):
+
+  ```
+  Task-<mã-task> <type>: <mô tả ngắn gọn bằng tiếng Anh>
+  ```
+
+  Ví dụ: `Task-06 feat: add create customer form`, `Task-01.1 docs: add domain glossary, ADRs and deferred items`. `<mã-task>` giống tên branch; `<type>` lấy trong bảng type ở Bước 6. Nhờ vậy danh sách commit trong PR cho biết ngay mỗi commit thuộc task nào và là loại thay đổi gì.
 - Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
 - Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
 - **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
@@ -286,10 +292,11 @@ Mục đích: mỗi lần reviewer được gọi vào là một lần PR thực
 
 - **Tất cả reviewer** của PR phải approve, kể cả người không trực tiếp phụ trách task nhưng chủ động yêu cầu được review.
 - **Tất cả conversation trên PR phải được resolve** (xem [Bước 7](#bước-7-review)).
-- **CI pass toàn bộ.** CI đang được dựng cùng khung dự án (walking skeleton). Khi xong sẽ gồm các check:
-  - **Backend (.NET 10):** `dotnet build`, `dotnet test`, `dotnet format --verify-no-changes` (kiểm tra code đã đúng định dạng chuẩn). Mọi thành viên cài **.NET 10 SDK** để build giống CI.
-  - **Frontend (React):** `npm ci` và `npm run build`.
-  - Danh sách chính xác sẽ được cập nhật vào đây khi CI hoàn tất.
+- **CI pass toàn bộ.** CI (`.github/workflows/ci.yml`) chạy trên mọi PR và mỗi lần push lên `main`, gồm 3 check:
+  - **Backend (.NET):** `dotnet restore --locked-mode` (thư viện phải đúng phiên bản trong `packages.lock.json`), `dotnet build`, `dotnet format --verify-no-changes` (code đúng định dạng chuẩn), `dotnet test` (chạy trên PostgreSQL thật). Mọi thành viên cài **.NET 10 SDK** (`global.json`) để build giống CI.
+  - **Frontend (React):** `npm ci` (thư viện phải đúng `package-lock.json`) và `npm run build`.
+  - **Secret scan (gitleaks)** (quét bí mật): CI báo đỏ nếu commit có mật khẩu, key hoặc token. Gặp trường hợp này thì xoá bí mật khỏi lịch sử branch và **đổi mật khẩu/key đó**, vì nó đã lộ lên GitHub.
+  - Cách chạy các check này ở máy: xem `README.md`, mục "Kiểm tra trước khi mở PR".
 - Nhánh phải được **rebase lên `main` mới nhất** trước khi merge (xem [Bước 5](#bước-5-đồng-bộ-với-main)).
 
 > Vì không có branch protection, GitHub **vẫn cho bấm merge** dù chưa đủ các điều kiện trên. Trách nhiệm kiểm tra thuộc về chủ PR.
