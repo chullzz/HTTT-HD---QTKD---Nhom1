@@ -1,6 +1,6 @@
 # Hướng dẫn đóng góp
 
-Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Các issue tài liệu (đặc tả UC, sơ đồ, ERD...) làm trên Drive theo phân công trong Sprint Plan.
+Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Còn các issue dạng tài liệu (đặc tả UC, sơ đồ, ERD...) làm và submit trên Drive theo phân công trong Sprint Plan, tạo issue để track và tích hợp trong Project (Board quản lý công việc).
 
 Mọi thành viên đều phải tuân thủ quy trình này.
 
