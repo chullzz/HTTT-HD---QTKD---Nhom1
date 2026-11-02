@@ -1,0 +1,111 @@
+# Quản trị kinh doanh — Công ty ABC (logistics)
+
+Hệ thống tập trung quản lý vòng đời hồ sơ kinh doanh của một công ty logistics/khai thác cảng: khách hàng → hợp đồng → bảng giá → sản lượng → bảng thanh toán, kèm phê duyệt nội bộ và ký điện tử.
+
+Thuật ngữ tiếng Việt là chuẩn khi nói và viết tài liệu; tên trong ngoặc là tên dùng trong code.
+
+## Người dùng và phân quyền
+
+**Người dùng** (`User`):
+Nhân viên nội bộ của Công ty ABC có tài khoản trong hệ thống; thuộc đúng một Phòng ban và có đúng một Vai trò. Khách hàng không phải Người dùng.
+_Avoid_: Tài khoản (khi ý là con người), account, member
+
+**Phòng ban** (`Department`):
+Đơn vị tổ chức của công ty: Kinh doanh, Khai thác, Kế toán, Pháp chế, Ban Giám đốc, Quản trị hệ thống.
+
+**Vai trò** (`Role`):
+Gói Quyền đầy đủ gán cho Người dùng, ví dụ "Nhân viên Kế toán", "Trưởng phòng Kế toán". Vai trò cấp trên tự chứa đủ quyền cần thiết, không kế thừa từ vai trò khác.
+_Avoid_: Chức vụ, nhóm quyền
+
+**Quyền** (`Permission`):
+Một chức năng cụ thể được phép dùng (ví dụ tạo hợp đồng, gửi duyệt); danh sách Quyền cố định, Vai trò chọn từ danh sách đó.
+_Avoid_: Role (khi ý là quyền)
+
+## Khách hàng
+
+**Khách hàng** (`Customer`):
+Doanh nghiệp sử dụng dịch vụ của Công ty ABC, định danh duy nhất bằng mã số thuế. Nghiệp vụ "Đăng ký sử dụng dịch vụ" kết thúc trong hệ thống bằng việc tạo Khách hàng.
+_Avoid_: Client, đối tác, tài khoản, phiếu đăng ký (giấy tờ ngoài hệ thống)
+
+**Mã khách hàng** (`Customer.Code`):
+Mã nghiệp vụ do hệ thống sinh theo mẫu `KH-YYYY-NNNN`; người dùng không nhập tay.
+
+**Tạm ngưng** (`Suspended`):
+Trạng thái khách hàng không được chọn khi lập hợp đồng mới; mở lại thì dùng tiếp hồ sơ cũ.
+_Avoid_: Block, khóa khách hàng
+
+## Hợp đồng
+
+**Hợp đồng** (`Contract`):
+Thỏa thuận cung cấp dịch vụ giữa Công ty ABC và một Khách hàng, có thời gian hiệu lực, giá trị, điều khoản thanh toán và điều khoản dịch vụ.
+
+**Mã hợp đồng** (`Contract.Code`):
+Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
+
+**Phụ lục** (`ContractAmendment`):
+Văn bản thay đổi đơn giá, thời hạn, điều khoản thanh toán hoặc bổ sung dịch vụ của một Hợp đồng đã duyệt/hiệu lực, thay vì sửa trực tiếp hợp đồng gốc.
+_Avoid_: Bản sửa hợp đồng
+
+**Tệp đính kèm** (`Attachment`):
+Tệp (bản scan, văn bản hợp đồng…) gắn với một Hồ sơ.
+_Avoid_: Hồ sơ (khi ý là tệp), file
+
+### Trạng thái hợp đồng
+
+**Nháp** (`Draft`): vừa tạo, được sửa, được xóa hẳn.
+**Chờ duyệt** (`PendingApproval`): đã gửi duyệt, đang có một Lượt duyệt chạy. Không tách "Submitted" và "Under Review".
+**Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về; được sửa và gửi lại.
+**Từ chối** (`Rejected`): kết thúc, không gửi lại được.
+**Đã duyệt** (`Approved`): qua hết các Bước duyệt, chưa đến ngày hiệu lực.
+**Hiệu lực** (`Active`): đã duyệt và đã đến ngày hiệu lực; không được xóa.
+**Hết hạn** (`Expired`): quá ngày kết thúc; không hủy được.
+**Đã hủy** (`Cancelled`): dừng hợp đồng, bắt buộc có lý do; chỉ từ Nháp, Yêu cầu sửa, Đã duyệt, Hiệu lực.
+
+## Phê duyệt
+
+**Hồ sơ** (`Document`):
+Bất kỳ đối tượng nghiệp vụ nào phải đi qua phê duyệt: hợp đồng, phụ lục, bảng giá, bảng thanh toán.
+_Avoid_: File, tài liệu
+
+**Người phụ trách** (`Owner`):
+Người dùng lập và giữ một Hồ sơ: duy nhất người này được sửa, Gửi duyệt và nhận lại Hồ sơ khi bị Yêu cầu sửa. Với Hợp đồng, đó là nhân viên Kinh doanh đã tạo nó.
+_Avoid_: Người được giao, người tạo (khi ý là trách nhiệm)
+
+**Phân công** (`AssignOwner`):
+Trưởng phòng chọn Người phụ trách cho một Hồ sơ (ví dụ Trưởng phòng Kế toán chọn nhân viên lập bảng thanh toán).
+_Avoid_: Giao (dùng một mình)
+
+**Loại hồ sơ** (`DocumentType`):
+Phân loại Hồ sơ; mỗi loại gắn với một Quy trình phê duyệt.
+
+**Quy trình phê duyệt** (`WorkflowDefinition`):
+Cấu hình danh sách Bước duyệt theo thứ tự cho một Loại hồ sơ; là dữ liệu, không phải code.
+_Avoid_: Workflow cứng, luồng if/else
+
+**Bước duyệt** (`WorkflowStep`):
+Một bước trong Quy trình phê duyệt, chỉ định một Vai trò hoặc một Người dùng cụ thể được xử lý ở bước đó.
+
+**Người duyệt** (`Approver`):
+Người dùng được phép xử lý một Bước duyệt trong một Lượt duyệt. Danh sách Người duyệt được chốt lúc Lượt duyệt vào bước đó, và không bao giờ chứa người đã Gửi duyệt.
+_Avoid_: Người được giao, assignee, reviewer
+
+**Nhận xử lý** (`Claim`):
+Một Người duyệt tự chọn một Hồ sơ đang chờ ở bước của mình; người xử lý trước thì bước hoàn thành, người khác không xử lý lại được.
+_Avoid_: Được giao, được phân công
+
+**Gửi duyệt** (`Submit`):
+Hành động của người lập Hồ sơ, tạo ra đúng một Lượt duyệt mới.
+
+**Lượt duyệt** (`ApprovalInstance`):
+Một lần Hồ sơ đi qua Quy trình phê duyệt, từ lúc Gửi duyệt đến khi Đồng ý ở bước cuối, Yêu cầu sửa hoặc Từ chối. Tiến độ (bước hiện tại, người đang giữ, bước đã xong/còn lại) nằm ở đây, không nằm trên Hồ sơ.
+_Avoid_: Phiên duyệt, request
+
+**Đồng ý** (`Approve`):
+Hành động hoàn thành Bước duyệt hiện tại; ở bước cuối thì Hồ sơ chuyển Đã duyệt.
+
+**Yêu cầu sửa** (`RequestRevision`):
+Hành động kết thúc Lượt duyệt và trả Hồ sơ về Người phụ trách; bắt buộc lý do. Gửi lại tạo Lượt duyệt mới chạy từ bước đầu.
+
+**Từ chối** (`Reject`):
+Hành động kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do.
+_Avoid_: Trả về (dùng Yêu cầu sửa)
