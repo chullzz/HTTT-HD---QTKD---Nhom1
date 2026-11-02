@@ -57,7 +57,7 @@ Lý do: nhóm mới với .NET; ít project, ranh giới theo nghiệp vụ thì
   tay để tạo/sửa bảng.
 - Dữ liệu mẫu cho demo PHẢI là seed data chạy lại được trên máy trống.
 - Khóa chính kiểu UUID; mã nghiệp vụ (`KH-YYYY-NNNN`, `HD-YYYY-NNNN`) do hệ thống sinh, không nhập tay.
-  Quy ước đặt tên bảng/cột chờ người phụ trách ERD chốt (`docs/deferred.md`).
+  Bảng đặt tên số nhiều bằng `ToTable("customers")`, cột tự thành snake_case (`EFCore.NamingConventions`).
 
 Lý do: mỗi thành viên có một database riêng; migration là cách duy nhất giữ chúng giống nhau.
 
