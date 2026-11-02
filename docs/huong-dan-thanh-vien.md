@@ -94,30 +94,32 @@ Nội dung một issue Task luôn có các mục: **Công việc**, **Thông tin
 ### 2.2 Board (Project "Quản lý Hợp đồng - Sprint1")
 
 ```
-To Do  →  In Progress  →  In Review  →  Done
+Blocked  ⇄  To Do  →  In Progress  →  In Review  →  Done
 ```
 
 | Chuyển cột | Ai làm |
 |---|---|
-| To Do → In Progress | **Bạn kéo tay** khi bắt đầu làm, đồng thời tự assign issue cho mình |
-| In Progress → In Review | **Bạn kéo tay** ngay khi mở PR (kể cả PR Draft) |
+| To Do → Blocked | **Bạn kéo thủ công** khi issue còn issue chặn đang mở (có huy hiệu **Blocked**) |
+| Blocked → To Do | **Bạn kéo thủ công** khi mọi issue chặn đã đóng. Người đóng issue chặn sẽ báo bạn (cuối mục 2.3) |
+| To Do → In Progress | **Bạn kéo thủ công** khi bắt đầu làm, đồng thời tự assign issue cho mình |
+| In Progress → In Review | **Bạn kéo thủ công** ngay khi mở PR (kể cả PR Draft) |
 | → Done | **Tự động** khi issue được đóng |
 
 - **Trạng thái chỉ nằm trên board.** Không ghi "Đang làm" hay "Xong" trong nội dung issue.
-- Board không có cột "Blocked". Issue bị chặn vẫn nằm ở To Do và mang huy hiệu Blocked.
+- **Cột Blocked phải kéo thủ công**, còn **huy hiệu Blocked** trong danh sách issue thì GitHub tự hiện và tự gỡ khi issue chặn được đóng. Nếu hai thứ lệch nhau thì tin huy hiệu, rồi kéo thẻ cho khớp.
 
 ### 2.3 Issue được đóng như thế nào
 
 | Trường hợp | Cách đóng |
 |---|---|
-| **Task code, 1 PR** (thường gặp nhất) | Ghi `Closes #<số issue>` trong mô tả PR. Khi PR **merge**, issue **tự đóng** (Completed) và board tự chuyển sang Done. Không đóng tay |
+| **Task code, 1 PR** (thường gặp nhất) | Ghi `Closes #<số issue>` trong mô tả PR. Khi PR **merge**, issue **tự đóng** (Completed) và board tự chuyển sang Done. Không đóng thủ công |
 | **Task có 2 PR trở lên** | Nên tách thành task con (TASK-07.1, TASK-07.2), mỗi task con một PR. Nếu vẫn dùng chung một issue: các PR trước ghi `Part of #<số>`, **chỉ PR cuối** ghi `Closes #<số>`. Issue chỉ đóng khi PR cuối merge |
 | **Task không có code** (đặc tả UC, sơ đồ, ERD, Figma… làm trên Drive) | Tự đóng: dán link sản phẩm vào comment, tick các ô nghiệm thu, bấm **Close issue → Close as completed** |
 | **Task bị hủy** | **Close as not planned** và ghi một dòng lý do trong comment. PR liên quan (nếu có) đóng luôn, không merge |
 | **User Story** | **Không tự đóng** khi các task con xong. Người phụ trách sprint đóng tay sau khi đã chạy thử trên `main` và thấy đủ điều kiện nghiệm thu |
 | **Task bị đóng nhầm khi chưa merge** | Bấm **Reopen** để mở lại; board tự đưa về In Progress |
 
-Khi task của bạn xong, mở mục **Relationships** xem nó đang **chặn** issue nào, rồi **báo ngay** người phụ trách issue đó.
+Khi task của bạn xong, mở mục **Relationships** xem nó đang **chặn** issue nào, rồi **báo ngay** người phụ trách issue đó. Nếu issue đó không còn issue chặn nào khác đang mở, họ kéo thẻ từ **Blocked** về **To Do** và bắt đầu làm.
 
 ---
 
@@ -133,7 +135,7 @@ Nhận issue ─► kiểm tra Blocked ─► tạo branch ─► code + test �
 
 ### 3.2 Từng bước
 
-**① Nhận issue.** Tự assign, kéo thẻ sang **In Progress**. Kiểm tra issue **không còn Blocked**.
+**① Nhận issue.** Kiểm tra issue **không còn huy hiệu Blocked**. Còn thì kéo thẻ sang cột **Blocked**, báo người phụ trách issue đang chặn, và chờ. Hết chặn thì tự assign và kéo thẻ sang **In Progress**.
 
 **② Tạo branch từ `main` mới nhất.** Có hai cách:
 - **Trên GitHub:** trang issue → khung bên phải **Development → Create a branch**. **Sửa lại tên** theo quy tắc bên dưới trước khi bấm tạo, rồi chạy `git fetch` và `git checkout <tên-branch>` ở máy.
@@ -200,7 +202,7 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
 
 | Tình huống | Làm gì |
 |---|---|
-| Issue của bạn bị Blocked | Xem issue đang chặn trong Relationships, **nhắn và hối thúc** người phụ trách issue đó |
+| Issue của bạn bị Blocked | Kéo thẻ sang cột **Blocked**. Xem issue đang chặn trong Relationships, **nhắn và hối thúc** người phụ trách issue đó |
 | Không chắc yêu cầu nghiệp vụ | Đọc US cha và `CONTEXT.md`, rồi hỏi trong comment của issue |
 | Muốn làm khác một ADR | Không tự làm khác. Nêu ý kiến với nhóm; nếu nhóm đồng ý thì viết ADR mới |
 | CI đỏ | Mở check bị đỏ trong PR để xem log, sửa rồi push lại. Không request review khi CI còn đỏ |
