@@ -10,9 +10,11 @@ Hệ thống được gộp thành **2 trang nghiệp vụ chính** với vòng 
 
 ### A. Layout chung (`src/components/layout/`)
 - **`AppLayout.jsx`**: Layout khung bao bọc toàn bộ ứng dụng, quản lý responsive và nhịp lưới chuẩn 8px.
-- **`Sidebar.jsx`**: Thanh điều hướng bên trái cố định 260px, tự động nhận diện module đang chọn (`activeModule`) kèm icon và dot chỉ báo.
-- **`Header.jsx`**: Thanh breadcrumb động (`Kinh doanh › Khách hàng` hoặc `Kinh doanh › Hợp đồng`), nút chọn ngôn ngữ và chuông thông báo.
+- **`Sidebar.jsx`**: Thanh điều hướng bên trái cố định 260px. Mục điều hướng đọc từ `src/routes.jsx`, nhóm theo `section`; trang đang mở được tô sáng theo URL. Chân sidebar có ô "Đang đóng vai" (`DevUserSwitcher.jsx`, chỉ ở môi trường dev).
+- **`Header.jsx`**: Breadcrumb `section › label` của trang hiện tại, lấy từ `src/routes.jsx`, nút chọn ngôn ngữ và chuông thông báo.
 - **`Footer.jsx`**: Chân trang hệ thống Maritime Freight Settlement.
+
+Thêm trang mới: thêm một mục vào mảng `routes` trong `src/routes.jsx` (xem `README.md` ở thư mục gốc, mục "Thêm module hoặc trang mới").
 
 ### B. Thành phần giao diện dùng chung (`src/components/ui/`)
 - **`Card.jsx`**: Khung chứa thông tin phẳng, viền xám Slate 200, phân tách header và body linh hoạt.

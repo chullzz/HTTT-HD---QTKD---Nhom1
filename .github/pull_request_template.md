@@ -1,6 +1,6 @@
 <!--
-  Tiêu đề PR: Task-<số-issue> <type>: <mô tả ngắn bằng tiếng Anh>
-  Ví dụ: Task-14 feat: add create customer form
+  Tiêu đề PR: Task-<mã-task> <type>: <mô tả ngắn bằng tiếng Anh>
+  Mã task lấy trong tiêu đề issue, không phải số #. Ví dụ issue #14 "[TASK-06] ...": Task-06 feat: add create customer form
   Để PR ở Draft cho tới khi tự review xong toàn bộ diff (CONTRIBUTING.md, Bước 6).
 -->
 

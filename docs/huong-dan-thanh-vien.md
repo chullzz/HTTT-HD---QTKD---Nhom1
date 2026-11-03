@@ -39,7 +39,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `README.md` | Cài đặt, chạy, kiểm tra trước PR, thêm module/trang mới | Lần đầu, và khi cần lệnh |
 | `CONTRIBUTING.md` | **Quy trình làm việc**: issue → branch → commit → PR → review → merge | Trước khi làm task đầu tiên |
 | `CONTEXT.md` | **Thuật ngữ nghiệp vụ** (Hồ sơ, Lượt duyệt, Người phụ trách, Người duyệt…), kèm tên dùng trong code | Trước khi đặt tên class, bảng, màn hình |
-| `docs/adr/` | **Quyết định kiến trúc đã chốt** (0001–0006) | Trước khi chọn hướng thiết kế |
+| `docs/adr/` | **Quyết định kiến trúc đã chốt** | Trước khi chọn hướng thiết kế |
 | `docs/deferred.md` | Việc **cố ý để sau** và câu hỏi còn mở | Khi định làm thêm ngoài issue |
 | `DESIGN.md` | Quy chuẩn giao diện (màu, layout, sidebar…) | Khi làm frontend |
 | `AGENTS.md`, `CLAUDE.md` | Hướng dẫn cho **AI agent**, được agent tự đọc | Không cần đọc, agent tự đọc |
@@ -52,7 +52,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 **Kiến trúc**
 - Backend là **một app duy nhất** trong `backend/`, chia thư mục theo nghiệp vụ (`Identity/`, `Customers/`, `Contracts/`, `Approvals/`…). Không tách microservice. (ADR 0001)
-- Database chỉ đổi qua **EF Core migration**, không chạy SQL tay. Bảng tên số nhiều, cột viết thường có gạch dưới (`users`, `department_id`). (ADR 0002)
+- Database chỉ đổi qua **EF Core migration**, không chạy SQL tay (ADR 0002). Bảng tên số nhiều, cột viết thường có gạch dưới (`users`, `department_id`) (hiến chương `.specify/memory/constitution.md`, nguyên tắc V).
 - Viết API kiểu **Controller**. Mọi endpoint mặc định yêu cầu đăng nhập.
 - Thêm module backend: tạo `<Module>Module.cs`, thêm **1 dòng** trong `Program.cs`, không sửa `AppDbContext.cs`.
 - Thêm trang frontend: thêm **1 mục** trong `frontend/src/routes.jsx`.
@@ -83,43 +83,36 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | Khái niệm | Trên GitHub trông thế nào | Ý nghĩa |
 |---|---|---|
 | **User Story (US)** | Issue tiêu đề `[US] PB-xx · ...`, có label `priority: cao / trung bình / thấp` | Một yêu cầu trong Product Backlog. Mục **Điều kiện nghiệm thu** là mức tối thiểu phải đạt |
-| **Task** | Issue tiêu đề `[TASK-xx] ...` | Một việc cụ thể giao cho một người, làm trong **một branch và một PR** |
+| **Task** | Issue tiêu đề `[TASK-xx] ...` | Một việc cụ thể giao cho một người. Task code làm trong **một branch và một PR**; task tài liệu làm trên Drive |
 | **Sub-issue** | Mục "Sub-issues" trong trang issue cha | Task là sub-issue của US (TASK-07 thuộc PB-02). Task con là sub-issue của task cha (TASK-13.1 thuộc TASK-13). Issue cha có thanh tiến độ, ví dụ "1 of 2" |
-| **Blocked by** | Mục "Relationships" bên phải; huy hiệu đỏ **Blocked** trong danh sách issue | Issue này phải chờ issue khác xong. **Còn Blocked thì chưa được bắt đầu.** Huy hiệu tự mất khi issue chặn được đóng |
-| **Parent / Liên kết** | Dòng chữ cuối nội dung issue: `Parent: PB-02 (#4)` | Bản ghi bằng chữ của quan hệ cha–con, để người và agent đọc nhanh |
+| **Blocked by** | Mục "Relationships" bên phải; huy hiệu đỏ **Blocked** trong danh sách issue | Issue này phải chờ issue khác xong. **Còn Blocked thì chưa được bắt đầu.** Huy hiệu tự mất khi issue chặn được đóng. Đây là **nơi duy nhất** ghi quan hệ chặn |
+| **Parent / Liên kết** | Dòng chữ cuối nội dung issue: `Parent: PB-02 (#4)`; task tài liệu dùng nhiều PB thì ghi `Liên kết: PB-01 (#3), ...` | Bản ghi bằng chữ của quan hệ cha–con, để người và agent đọc nhanh |
 | **Nghiệm thu** | Danh sách ô `- [ ]` trong issue | Tiêu chí để task được coi là xong |
 
-Nội dung một issue Task luôn có các mục: **Công việc**, **Thông tin** (mã, sprint, PB, người làm, ước tính), **Nghiệm thu**, **Phụ thuộc**, dòng **Parent**. Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**.
+Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**: mẫu đã có sẵn các mục cần điền.
 
 ### 2.2 Board (Project "Quản lý Hợp đồng - Sprint1")
 
 ```
-Blocked  ⇄  To Do  →  In Progress  →  In Review  →  Done
+To Do  →  In Progress  →  In Review  →  Done
 ```
 
 | Chuyển cột | Ai làm |
 |---|---|
-| To Do → Blocked | **Bạn kéo thủ công** khi issue còn issue chặn đang mở (có huy hiệu **Blocked**) |
-| Blocked → To Do | **Bạn kéo thủ công** khi mọi issue chặn đã đóng. Người đóng issue chặn sẽ báo bạn (cuối mục 2.3) |
-| To Do → In Progress | **Bạn kéo thủ công** khi bắt đầu làm, đồng thời tự assign issue cho mình |
+| To Do → In Progress | **Bạn kéo thủ công** khi bắt đầu làm (issue không còn huy hiệu **Blocked**), đồng thời tự assign issue cho mình |
 | In Progress → In Review | **Bạn kéo thủ công** ngay khi mở PR (kể cả PR Draft) |
 | → Done | **Tự động** khi issue được đóng |
 
 - **Trạng thái chỉ nằm trên board.** Không ghi "Đang làm" hay "Xong" trong nội dung issue.
-- **Cột Blocked phải kéo thủ công**, còn **huy hiệu Blocked** trong danh sách issue thì GitHub tự hiện và tự gỡ khi issue chặn được đóng. Nếu hai thứ lệch nhau thì tin huy hiệu, rồi kéo thẻ cho khớp.
+- **Board không có cột Blocked.** Issue bị chặn vẫn nằm ở To Do; nhìn **huy hiệu Blocked** (GitHub tự hiện, tự gỡ) để biết đã được bắt đầu hay chưa.
 
 ### 2.3 Issue được đóng như thế nào
 
-| Trường hợp | Cách đóng |
-|---|---|
-| **Task code, 1 PR** (thường gặp nhất) | Ghi `Closes #<số issue>` trong mô tả PR. Khi PR **merge**, issue **tự đóng** (Completed) và board tự chuyển sang Done. Không đóng thủ công |
-| **Task có 2 PR trở lên** | Nên tách thành task con (TASK-07.1, TASK-07.2), mỗi task con một PR. Nếu vẫn dùng chung một issue: các PR trước ghi `Part of #<số>`, **chỉ PR cuối** ghi `Closes #<số>`. Issue chỉ đóng khi PR cuối merge |
-| **Task không có code** (đặc tả UC, sơ đồ, ERD, Figma… làm trên Drive) | Tự đóng: dán link sản phẩm vào comment, tick các ô nghiệm thu, bấm **Close issue → Close as completed** |
-| **Task bị hủy** | **Close as not planned** và ghi một dòng lý do trong comment. PR liên quan (nếu có) đóng luôn, không merge |
-| **User Story** | **Không tự đóng** khi các task con xong. Người phụ trách sprint đóng tay sau khi đã chạy thử trên `main` và thấy đủ điều kiện nghiệm thu |
-| **Task bị đóng nhầm khi chưa merge** | Bấm **Reopen** để mở lại; board tự đưa về In Progress |
+Thường gặp nhất: task code ghi `Closes #<số issue>` trong mô tả PR, PR **merge** thì issue **tự đóng** và board tự chuyển sang Done.
 
-Khi task của bạn xong, mở mục **Relationships** xem nó đang **chặn** issue nào, rồi **báo ngay** người phụ trách issue đó. Nếu issue đó không còn issue chặn nào khác đang mở, họ kéo thẻ từ **Blocked** về **To Do** và bắt đầu làm.
+Các trường hợp khác (quên `Closes`, task nhiều PR, task tài liệu, task cha, User Story, issue bị hủy, đóng nhầm) có cách đóng riêng: xem bảng trong `CONTRIBUTING.md`, **Bước 9**, mục "Đóng issue".
+
+Khi task của bạn xong, mở mục **Relationships** xem nó đang **chặn** issue nào, rồi **báo ngay** người đảm nhận issue đó để họ bắt đầu làm (nếu issue đó không còn issue chặn nào khác đang mở).
 
 ---
 
@@ -135,7 +128,7 @@ Nhận issue ─► kiểm tra Blocked ─► tạo branch ─► code + test �
 
 ### 3.2 Từng bước
 
-**① Nhận issue.** Kiểm tra issue **không còn huy hiệu Blocked**. Còn thì kéo thẻ sang cột **Blocked**, báo người phụ trách issue đang chặn, và chờ. Hết chặn thì tự assign và kéo thẻ sang **In Progress**.
+**① Nhận issue.** Kiểm tra issue **không còn huy hiệu Blocked**. Còn thì để thẻ ở **To Do**, báo người đảm nhận issue đang chặn, và chờ. Hết chặn thì tự assign và kéo thẻ sang **In Progress**.
 
 **② Tạo branch từ `main` mới nhất.** Có hai cách:
 - **Trên GitHub:** trang issue → khung bên phải **Development → Create a branch**. **Sửa lại tên** theo quy tắc bên dưới trước khi bấm tạo, rồi chạy `git fetch` và `git checkout <tên-branch>` ở máy.
@@ -150,6 +143,7 @@ Quy tắc đặt tên: `Task-<mã TASK>-<mô tả tiếng Anh, chữ thường, 
 
 **③ Code kèm test.** Commit nhỏ, message theo cùng mẫu với tiêu đề PR:
 ```bash
+git add .                                         # chọn các file đã sửa để đưa vào commit
 git commit -m "Task-06 feat: add create customer form"
 git push -u origin Task-06-add-create-customer-form
 ```
@@ -162,7 +156,7 @@ git push --force-with-lease
 ```
 Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng sửa tay**: làm theo CONTRIBUTING.md, Bước 5, mục "Conflict ở migration".
 
-**⑤ Kiểm tra như CI ở máy** (lệnh có trong README, mục "Kiểm tra trước khi mở PR"): `dotnet build`, `dotnet format --verify-no-changes`, `dotnet test`, `npm run build`.
+**⑤ Kiểm tra như CI ở máy:** chạy các lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR" (backend rồi frontend). Tất cả phải xanh.
 
 **⑥ Mở Pull Request.** Sau khi push, GitHub hiện nút **Compare & pull request**. Nếu không thấy, vào tab **Pull requests → New pull request** và chọn branch của bạn.
 - **Tiêu đề:** `Task-06 feat: add create customer form`
@@ -176,7 +170,7 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
 - **Chỉ reviewer** được bấm *Resolve conversation*.
 - Nên review trong vòng 2 ngày.
 
-**⑨ Merge.** Chỉ **chủ PR** bấm merge, khi đủ cả ba điều kiện: mọi reviewer đã approve, mọi conversation đã resolve, CI xanh.
+**⑨ Merge.** Chỉ **chủ PR** bấm merge, khi đủ các điều kiện ở `CONTRIBUTING.md`, Bước 8, mục "Điều kiện merge".
 - Chọn **Squash and merge**. Commit message là tiêu đề PR, ô mô tả để trống.
 - Issue tự đóng, board tự chuyển sang Done.
 - Bấm **Delete branch**, rồi báo người đang bị task này chặn.
@@ -190,10 +184,10 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
   1. Đọc issue và US cha bằng `gh`.
   2. Dừng lại nếu issue còn Blocked.
   3. Nạp thuật ngữ và các ADR liên quan.
-  4. Tạo branch.
+  4. Nhắc bạn assign và kéo thẻ sang In Progress, rồi tạo branch.
   5. Code kèm test.
   6. Chạy các check như CI.
-  7. Mở PR Draft.
+  7. Mở PR Draft và nhắc bạn kéo thẻ sang In Review.
 - **Agent đọc code trực tiếp trong repo.** Các mẫu nên chỉ cho agent khi cần: module `backend/src/Qtkd.Api/Identity/` (entity, cấu hình bảng, controller, `IdentityModule.cs`), test `backend/tests/Qtkd.Api.Tests/`, và danh sách trang `frontend/src/routes.jsx`.
 - **Bạn vẫn là tác giả.** Đọc lại toàn bộ diff trước khi chuyển sang Ready for review. Commit và PR **không có** dòng đồng tác giả AI hay "Generated with...".
 - **Việc phát sinh ngoài issue:** ghi vào `docs/deferred.md` hoặc đề xuất issue mới, không làm luôn trong PR đang làm.
@@ -202,7 +196,7 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
 
 | Tình huống | Làm gì |
 |---|---|
-| Issue của bạn bị Blocked | Kéo thẻ sang cột **Blocked**. Xem issue đang chặn trong Relationships, **nhắn và hối thúc** người phụ trách issue đó |
+| Issue của bạn bị Blocked | Để thẻ ở **To Do**. Xem issue đang chặn trong Relationships, **nhắn và hối thúc** người đảm nhận issue đó |
 | Không chắc yêu cầu nghiệp vụ | Đọc US cha và `CONTEXT.md`, rồi hỏi trong comment của issue |
 | Muốn làm khác một ADR | Không tự làm khác. Nêu ý kiến với nhóm; nếu nhóm đồng ý thì viết ADR mới |
 | CI đỏ | Mở check bị đỏ trong PR để xem log, sửa rồi push lại. Không request review khi CI còn đỏ |

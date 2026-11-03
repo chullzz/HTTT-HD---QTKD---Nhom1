@@ -8,7 +8,7 @@ Sprint 1 chỉ nhắm MVP: chạy xuyên suốt BUC1 "Đăng ký sử dụng d�
 
 ## Gửi người làm ERD (TASK-04, #12)
 
-Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người phụ trách ERD xem và quyết. Trong lúc chờ, Sprint 1 lấy **điều kiện nghiệm thu của PB-01..06** làm chuẩn cho các trường dữ liệu; khi ERD chốt, thêm một migration để khớp lại (xem ADR 0002).
+Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người đảm nhận ERD xem và quyết. Trong lúc chờ, Sprint 1 lấy **điều kiện nghiệm thu của PB-01..06** làm chuẩn cho các trường dữ liệu; khi ERD chốt, thêm một migration để khớp lại (xem ADR 0002).
 
 - **USER:** bỏ các cột không thuộc đề tài (`DIEM`, `NGAY_DANG_KY`, `ANH_DAI_DIEN`, `TRANG_THAI_ND` trùng `USER_STATUS`). Giữ `MA_VAI_TRO` (mỗi người đúng 1 vai trò), thêm `DEPARTMENT_ID`.
 - **Bảng mới:** `DEPARTMENT`, `ROLE`; Sprint 2 thêm `ROLE_PERMISSION` (vai trò nào dùng quyền nào; danh sách quyền cố định trong code).

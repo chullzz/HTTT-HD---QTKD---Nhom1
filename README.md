@@ -51,7 +51,7 @@ cd frontend
 npm run dev
 ```
 
-Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Trên giao diện, chọn người dùng ở ô **"Đang đóng vai"** góc trên bên phải: đây là đăng nhập giả của Sprint 1, chỉ có ở môi trường dev.
+Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Trên giao diện, chọn người dùng ở ô **"Đang đóng vai"** ở chân sidebar: đây là đăng nhập giả của Sprint 1, chỉ có ở môi trường dev.
 
 ## Kiểm tra trước khi mở PR
 
@@ -59,11 +59,13 @@ CI chạy đúng các lệnh này; chạy ở máy trước để khỏi chờ C
 
 ```powershell
 cd backend
+dotnet restore --locked-mode        # báo lỗi nếu thư viện lệch packages.lock.json
 dotnet build
 dotnet format --verify-no-changes   # sai định dạng thì chạy "dotnet format" để tự sửa
 dotnet test                         # cần ConnectionStrings__Test trong backend/.env
 
 cd ../frontend
+npm ci                              # cài đúng phiên bản trong package-lock.json
 npm run build
 ```
 

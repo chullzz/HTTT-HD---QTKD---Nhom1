@@ -17,12 +17,12 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 Áp dụng khi người dùng giao một issue `[TASK-xx]` (số `#n` hoặc link). Làm lần lượt; mỗi bước xong khi đạt điều kiện ghi ở cuối bước.
 
 1. **Đọc issue**: `gh issue view <n> --json title,body,parent,blockedBy`. Ghi nhận mục Công việc, Nghiệm thu, dòng `Parent: PB-xx` và `Spec:` (nếu có). Mở luôn issue `[US] PB-xx` cha: điều kiện nghiệm thu của PB là mức tối thiểu, nghiệm thu của task bổ sung thêm. _Xong khi_ liệt kê được mọi ô nghiệm thu phải đạt.
-2. **Kiểm tra phụ thuộc**: nếu `blockedBy` còn issue đang mở thì dừng, báo người dùng issue nào đang chặn, ai phụ trách, và nhắc họ chuyển thẻ sang cột `Blocked` trên board. Task bị chặn chờ task chặn xong, không làm thay phần của task chặn. _Xong khi_ không còn issue chặn nào mở.
+2. **Kiểm tra phụ thuộc**: nếu `blockedBy` còn issue đang mở thì dừng, báo người dùng issue nào đang chặn và ai đảm nhận nó. Task bị chặn chờ task chặn xong, không làm thay phần của task chặn. _Xong khi_ không còn issue chặn nào mở.
 3. **Nạp context**: đọc các thuật ngữ liên quan trong `CONTEXT.md`, các ADR chạm tới phần sắp làm, `docs/deferred.md` để biết ranh giới phạm vi, và spec nếu issue có dòng `Spec:`. _Xong khi_ biết tên đúng cho mọi khái niệm sẽ đặt tên trong code.
-4. **Tạo branch** từ `main` mới nhất: `Task-<mã-task>-<mô-tả-tiếng-anh>` (mã task lấy trong tiêu đề issue, ví dụ `Task-06-add-create-customer-form`).
-5. **Code kèm test**: mỗi ô nghiệm thu có ít nhất một test tự động khi là logic backend; commit theo dạng `Task-<mã-task> <type>: <mô tả>`. Việc phát sinh ngoài phạm vi issue thì ghi vào `docs/deferred.md` hoặc đề xuất issue mới cho người dùng.
-6. **Kiểm tra như CI** (lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR"). _Xong khi_ build, format, test, frontend build đều xanh ở máy.
-7. **Mở PR Draft** theo `.github/pull_request_template.md`, có `Closes #<số issue>`; người dùng tự review diff rồi mới chuyển Ready for review.
+4. **Bắt đầu task**: nhắc người dùng tự assign issue và kéo thẻ sang `In Progress` trên board. Tạo branch từ `main` mới nhất: `Task-<mã-task>-<mô-tả-tiếng-anh>` (mã task lấy trong tiêu đề issue, ví dụ `Task-06-add-create-customer-form`). _Xong khi_ đang đứng ở branch mới tách từ `origin/main` mới nhất.
+5. **Code kèm test**: mỗi ô nghiệm thu có ít nhất một test tự động khi là logic backend; commit theo dạng `Task-<mã-task> <type>: <mô tả>`. Đổi schema thì **mỗi PR tối đa một migration**, tạo ở cuối khi schema đã ổn định (CONTRIBUTING.md, Bước 5, mục "Conflict ở migration"). Việc phát sinh ngoài phạm vi issue thì ghi vào `docs/deferred.md` hoặc đề xuất issue mới cho người dùng. _Xong khi_ mỗi ô nghiệm thu chỉ ra được code hoặc test đáp ứng nó, và mọi thay đổi đã commit.
+6. **Kiểm tra như CI** (lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR"). _Xong khi_ mọi lệnh trong mục đó đều xanh ở máy.
+7. **Mở PR Draft** theo `.github/pull_request_template.md`, có `Closes #<số issue>`; nhắc người dùng kéo thẻ sang `In Review`, tự review diff rồi mới chuyển Ready for review. _Xong khi_ PR Draft đã mở và thẻ ở `In Review`.
 
 Task **xong** khi: PR đã rebase lên `main`, CI xanh, và từng ô nghiệm thu của task và của PB cha chỉ ra được code hoặc test đáp ứng nó.
 
