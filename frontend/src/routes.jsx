@@ -1,8 +1,10 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Building2, FileText } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ContractPage from './pages/ContractPage';
+import ApprovalInboxPage from './pages/ApprovalInboxPage';
+import ApprovalReviewPage from './pages/ApprovalReviewPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -36,8 +38,13 @@ function ContractRoute() {
 }
 
 export const routes = [
+  // Khối Kinh doanh (PB-01, PB-02, PB-03)
   { path: '/khach-hang', label: 'Khách hàng', section: 'Kinh doanh', icon: Building2, element: <CustomerRoute /> },
   { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, element: <ContractRoute /> },
+
+  // Khối Phê duyệt (PB-04, PB-05, PB-06)
+  { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },
+  { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;

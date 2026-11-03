@@ -17,6 +17,7 @@ import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
+import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
@@ -34,6 +35,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [searchQuery, setSearchQuery] = useState('');
   const [hasDateError, setHasDateError] = useState(false);
   const [isSubmittedForApproval, setIsSubmittedForApproval] = useState(false);
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
 
   // Update customer if preSelectedCustomer changes
   useEffect(() => {
@@ -548,7 +550,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     variant="primary"
                     icon={SendHorizontal}
                     disabled={isSubmittedForApproval}
-                    onClick={() => setIsSubmittedForApproval(true)}
+                    onClick={() => setIsSubmitModalOpen(true)}
                   >
                     {isSubmittedForApproval ? 'Đã gửi duyệt' : 'Gửi duyệt'}
                   </Button>
@@ -619,6 +621,17 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           )}
         </div>
       </div>
+
+      {/* Modal Popup Gửi duyệt (PB-03) */}
+      <SubmitApprovalModal
+        isOpen={isSubmitModalOpen}
+        onClose={() => setIsSubmitModalOpen(false)}
+        onConfirm={() => {
+          setIsSubmittedForApproval(true);
+          setIsSubmitModalOpen(false);
+        }}
+        contract={formData}
+      />
     </div>
   );
 }
