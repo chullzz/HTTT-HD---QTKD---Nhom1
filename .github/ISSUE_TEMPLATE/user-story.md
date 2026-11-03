@@ -23,5 +23,5 @@ Là **<vai trò>**, tôi muốn **<việc cần làm>** để <mục đích>.
   Sau khi tạo:
   - Gắn label độ ưu tiên: priority: cao / priority: trung bình / priority: thấp.
   - Task triển khai: tạo issue [TASK-xx] rồi gắn làm sub-issue của issue này (mục "Sub-issues").
-  - US được người phụ trách sprint đóng tay sau khi kiểm thử đủ nghiệm thu trên main (CONTRIBUTING.md, Bước 9).
+  - US được Scrum Master đóng tay sau khi kiểm thử đủ nghiệm thu trên main (CONTRIBUTING.md, Bước 9).
 -->

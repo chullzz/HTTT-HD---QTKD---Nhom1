@@ -1,6 +1,6 @@
 ---
 name: Task
-about: Một việc cụ thể (code hoặc tài liệu) giao cho một người, làm trong một branch và một PR.
+about: Một việc cụ thể giao cho một người. Task code làm trong một branch và một PR; task tài liệu làm trên Drive.
 title: "[TASK-xx] "
 labels: ""
 assignees: ""
@@ -23,10 +23,11 @@ assignees: ""
 - [ ] 
 - [ ] 
 
-## Phụ thuộc
-<!-- Ghi cho người đọc; quan hệ thật đặt bằng Relationships → "Blocked by" ở khung bên phải. Không có thì xoá mục này. -->
-Blocked by #
-
 Parent: PB-xx (#)
+<!-- Task tài liệu áp dụng cho nhiều PB: thay dòng Parent bằng  Liên kết: PB-01 (#3), ... -->
 <!-- Tùy chọn, khi module có thiết kế trong specs/:  Spec: specs/NNN-module — T###–T### -->
-<!-- Sau khi tạo: gắn issue này làm sub-issue của [US] PB-xx (hoặc của task cha nếu là task con, ví dụ TASK-07.2 → TASK-07). -->
+<!--
+  Sau khi tạo:
+  - Gắn issue này làm sub-issue của [US] PB-xx (hoặc của task cha nếu là task con, ví dụ TASK-07.2 → TASK-07).
+  - Phụ thuộc: đặt bằng Relationships → "Blocked by" ở khung bên phải. Không ghi số issue chặn trong nội dung này.
+-->
