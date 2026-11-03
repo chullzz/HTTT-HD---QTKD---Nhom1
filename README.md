@@ -2,8 +2,11 @@
 
 Đồ án môn Phát triển ứng dụng HTTT hiện đại, Nhóm 1. Hệ thống quản lý vòng đời hồ sơ kinh doanh: khách hàng → hợp đồng → bảng giá → sản lượng → bảng thanh toán, kèm phê duyệt nội bộ và ký điện tử.
 
+> **Mới tham gia nhóm?** Đọc [docs/huong-dan-thanh-vien.md](docs/huong-dan-thanh-vien.md): bối cảnh repo, cách hiểu issue và board, quy trình làm một task từ lúc nhận đến lúc merge.
+
 | Thư mục | Nội dung |
 |---|---|
+| [docs/huong-dan-thanh-vien.md](docs/huong-dan-thanh-vien.md) | Hướng dẫn khởi động cho thành viên (đọc đầu tiên) |
 | `backend/` | ASP.NET Core Web API (.NET 10), EF Core + PostgreSQL |
 | `frontend/` | React + Vite + Tailwind ([DESIGN.md](DESIGN.md)) |
 | [CONTEXT.md](CONTEXT.md) | Thuật ngữ nghiệp vụ, dùng thống nhất trong tài liệu và code |
