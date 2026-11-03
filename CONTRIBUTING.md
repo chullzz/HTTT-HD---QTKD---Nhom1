@@ -1,6 +1,6 @@
 # Hướng dẫn đóng góp
 
-Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Các issue tài liệu (đặc tả UC, sơ đồ, ERD...) làm trên Drive theo phân công trong Sprint Plan.
+Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Còn các issue dạng tài liệu (đặc tả UC, sơ đồ, ERD...) làm và submit trên Drive theo phân công trong Sprint Plan, tạo issue để track và tích hợp trong Project (Board quản lý công việc).
 
 Mọi thành viên đều phải tuân thủ quy trình này.
 
@@ -57,20 +57,27 @@ Nhóm áp dụng **Trunk-Based Development**: **trunk của repo là nhánh `mai
 Các cột (status) trên board:
 
 ```
-To Do → In Progress → In Review → Done
+Blocked ⇄ To Do → In Progress → In Review → Done
 ```
 
 | Chuyển status | Ai làm |
 |---------------|--------|
-| `To Do` → `In Progress` | **Tự chuyển tay** khi bắt đầu làm |
-| `In Progress` → `In Review` | **Tự chuyển tay** ngay khi mở PR (kể cả Draft) |
+| `To Do` → `Blocked` | **Tự chuyển thủ công** khi issue còn issue chặn đang mở |
+| `Blocked` → `To Do` | **Tự chuyển thủ công** khi mọi issue chặn đã đóng |
+| `To Do` → `In Progress` | **Tự chuyển thủ công** khi bắt đầu làm |
+| `In Progress` → `In Review` | **Tự chuyển thủ công** ngay khi mở PR (kể cả Draft) |
 | `In Review` → `Done` | **Tự động**: PR merge vào `main` → issue được đóng nhờ `Closes #<số>` → board chuyển sang `Done` |
 
 ### Issue bị block
 
-Board không có cột `Blocked`. Thay vào đó dùng tính năng **Relationships → Blocked by** ngay trên trang issue để ghi lại issue này đang chờ issue nào.
+Quan hệ chặn ghi bằng tính năng **Relationships → Blocked by** ngay trên trang issue (issue này đang chờ issue nào). Trạng thái chặn hiện ở hai chỗ:
 
-- Issue bị block vẫn nằm ở `To Do`, nhưng **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
+- **Huy hiệu Blocked** trong danh sách issue: GitHub tự hiện và tự gỡ khi issue chặn được đóng.
+- **Cột `Blocked`** trên board: phải **chuyển thủ công**. Nếu hai chỗ lệch nhau thì tin huy hiệu, rồi kéo thẻ cho khớp.
+
+Quy tắc:
+
+- Issue bị block **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
 - Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người phụ trách issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue)).
 
 ### Issue bị huỷ
@@ -79,7 +86,11 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 
 ### Quy tắc
 
-- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Issue task gắn với User Story qua dòng `Parent: PB-xx` trong body. Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
+- Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Tạo issue bằng nút **New issue** và chọn template **User Story** hoặc **Task** để có đủ các mục (Công việc, Thông tin, Nghiệm thu, Phụ thuộc).
+- Issue task gắn với User Story theo hai cách cùng lúc: dòng `Parent: PB-xx (#n)` trong body (cho người và agent đọc) **và** gắn làm **sub-issue** của issue `[US] PB-xx` (mục Sub-issues, để board hiện tiến độ). Task con (ví dụ `TASK-07.2`) là sub-issue của task cha. Task tài liệu áp dụng cho nhiều PB thì chỉ ghi dòng `Liên kết: PB-01 (#3), ...`.
+- Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
+- **Trạng thái chỉ ghi ở cột Status trên board**, không ghi trong body issue (không có cột "Trạng thái", "Đã làm" trong bảng Thông tin) để không có hai nơi lệch nhau.
+- **Độ ưu tiên** của User Story ghi bằng label `priority: cao` / `priority: trung bình` / `priority: thấp`, theo cột Ưu tiên của Product Backlog.
 - Khi bắt đầu làm, **tự assign** issue cho mình.
 - Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
 
@@ -327,11 +338,20 @@ git branch -D Task-06-add-create-customer-form    # xoá branch ở local
 
 > **Vì sao là `-D` chứ không phải `-d`:** nhóm dùng **Squash and merge**, GitHub tạo ra một commit hoàn toàn mới trên `main` chứ không giữ lại các commit của branch. Git vì thế không nhận ra branch đã được merge và `git branch -d` sẽ báo `error: the branch 'Task-06-...' is not fully merged`. Chỉ dùng `-D` sau khi đã chắc chắn PR đã merge thành công.
 
+### Đóng User Story
+
+Issue `[US] PB-xx` **không tự đóng** khi các task con xong. Người phụ trách sprint đóng tay khi:
+
+1. mọi sub-issue của US đã đóng, và
+2. đã chạy thử trên `main` và thấy đủ các ô Điều kiện nghiệm thu của US (tick các ô đó trong issue US).
+
+Thường làm trong lúc kiểm thử end-to-end hoặc ngay trước Sprint Review.
+
 ### Status issue sau khi merge
 
 Issue tự đóng và tự chuyển sang `Done` nhờ dòng `Closes #<số>` trong PR ([Bước 6](#bước-6-mở-pull-request)). Nếu issue vẫn mở (quên `Closes`), tự đóng tay và kéo sang `Done`.
 
-Mở mục **Relationships** của issue vừa xong, xem nó đang **block** những issue nào. Nếu các issue đó không còn blocker nào khác, **báo ngay cho người đảm nhận** để họ bắt tay vào làm - đây là chiều ngược lại của quy tắc hối thúc blocker ở [Bước 1](#bước-1-nhận-issue-trên-github).
+Mở mục **Relationships** của issue vừa xong, xem nó đang **block** những issue nào. Nếu các issue đó không còn blocker nào khác, **báo ngay cho người đảm nhận** để họ chuyển thẻ từ `Blocked` về `To Do` và bắt tay vào làm - đây là chiều ngược lại của quy tắc hối thúc blocker ở [Bước 1](#bước-1-nhận-issue-trên-github).
 
 ---
 
@@ -346,4 +366,12 @@ Các mục trong **Settings → General → Pull Requests** để quy trình tr�
 | Allow rebase merging | Tắt |
 | Automatically delete head branches | Bật |
 
-Trên board (Project → **Workflows**): bật **Item closed → Done** và **Pull request merged → Done**.
+Trên board (Project → **⋯** → **Workflows**):
+
+| Workflow | Kết quả |
+|---|---|
+| Item closed | Thẻ sang `Done` |
+| Pull request merged | Thẻ sang `Done` |
+| Item reopened | Thẻ về `In Progress` |
+| Auto-add to project (lọc `is:issue`) | Issue mới tự vào board |
+| Item added to project | Thẻ mới vào cột `To Do` |
