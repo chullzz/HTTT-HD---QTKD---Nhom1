@@ -21,7 +21,7 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 3. **Nạp context**: đọc các thuật ngữ liên quan trong `CONTEXT.md`, các ADR chạm tới phần sắp làm, `docs/deferred.md` để biết ranh giới phạm vi, và spec nếu issue có dòng `Spec:`. _Xong khi_ biết tên đúng cho mọi khái niệm sẽ đặt tên trong code.
 4. **Bắt đầu task**: nhắc người dùng tự assign issue và kéo thẻ sang `In Progress` trên board. Tạo branch từ `main` mới nhất: `Task-<mã-task>-<mô-tả-tiếng-anh>` (mã task lấy trong tiêu đề issue, ví dụ `Task-06-add-create-customer-form`). _Xong khi_ đang đứng ở branch mới tách từ `origin/main` mới nhất.
 5. **Code kèm test**: mỗi ô nghiệm thu có ít nhất một test tự động khi là logic backend; commit theo dạng `Task-<mã-task> <type>: <mô tả>`. Đổi schema thì **mỗi PR tối đa một migration**, tạo ở cuối khi schema đã ổn định (CONTRIBUTING.md, Bước 5, mục "Conflict ở migration"). Việc phát sinh ngoài phạm vi issue thì ghi vào `docs/deferred.md` hoặc đề xuất issue mới cho người dùng. _Xong khi_ mỗi ô nghiệm thu chỉ ra được code hoặc test đáp ứng nó, và mọi thay đổi đã commit.
-6. **Kiểm tra như CI** (lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR"). _Xong khi_ restore, build, format, test, frontend build đều xanh ở máy.
+6. **Kiểm tra như CI** (lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR"). _Xong khi_ mọi lệnh trong mục đó đều xanh ở máy.
 7. **Mở PR Draft** theo `.github/pull_request_template.md`, có `Closes #<số issue>`; nhắc người dùng kéo thẻ sang `In Review`, tự review diff rồi mới chuyển Ready for review. _Xong khi_ PR Draft đã mở và thẻ ở `In Review`.
 
 Task **xong** khi: PR đã rebase lên `main`, CI xanh, và từng ô nghiệm thu của task và của PB cha chỉ ra được code hoặc test đáp ứng nó.

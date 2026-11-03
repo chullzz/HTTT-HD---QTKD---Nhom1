@@ -89,7 +89,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | **Parent / Liên kết** | Dòng chữ cuối nội dung issue: `Parent: PB-02 (#4)`; task tài liệu dùng nhiều PB thì ghi `Liên kết: PB-01 (#3), ...` | Bản ghi bằng chữ của quan hệ cha–con, để người và agent đọc nhanh |
 | **Nghiệm thu** | Danh sách ô `- [ ]` trong issue | Tiêu chí để task được coi là xong |
 
-Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**: mẫu đã có sẵn các mục cần điền (mẫu Task: **Công việc**, **Thông tin**, **Nghiệm thu**, dòng **Parent**).
+Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**: mẫu đã có sẵn các mục cần điền.
 
 ### 2.2 Board (Project "Quản lý Hợp đồng - Sprint1")
 
@@ -170,7 +170,7 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
 - **Chỉ reviewer** được bấm *Resolve conversation*.
 - Nên review trong vòng 2 ngày.
 
-**⑨ Merge.** Chỉ **chủ PR** bấm merge, khi đủ các điều kiện ở `CONTRIBUTING.md`, Bước 8: mọi reviewer đã approve, mọi conversation đã resolve, CI xanh, branch đã rebase lên `main` mới nhất.
+**⑨ Merge.** Chỉ **chủ PR** bấm merge, khi đủ các điều kiện ở `CONTRIBUTING.md`, Bước 8, mục "Điều kiện merge".
 - Chọn **Squash and merge**. Commit message là tiêu đề PR, ô mô tả để trống.
 - Issue tự đóng, board tự chuyển sang Done.
 - Bấm **Delete branch**, rồi báo người đang bị task này chặn.
@@ -184,10 +184,10 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
   1. Đọc issue và US cha bằng `gh`.
   2. Dừng lại nếu issue còn Blocked.
   3. Nạp thuật ngữ và các ADR liên quan.
-  4. Tạo branch.
+  4. Nhắc bạn assign và kéo thẻ sang In Progress, rồi tạo branch.
   5. Code kèm test.
   6. Chạy các check như CI.
-  7. Mở PR Draft.
+  7. Mở PR Draft và nhắc bạn kéo thẻ sang In Review.
 - **Agent đọc code trực tiếp trong repo.** Các mẫu nên chỉ cho agent khi cần: module `backend/src/Qtkd.Api/Identity/` (entity, cấu hình bảng, controller, `IdentityModule.cs`), test `backend/tests/Qtkd.Api.Tests/`, và danh sách trang `frontend/src/routes.jsx`.
 - **Bạn vẫn là tác giả.** Đọc lại toàn bộ diff trước khi chuyển sang Ready for review. Commit và PR **không có** dòng đồng tác giả AI hay "Generated with...".
 - **Việc phát sinh ngoài issue:** ghi vào `docs/deferred.md` hoặc đề xuất issue mới, không làm luôn trong PR đang làm.

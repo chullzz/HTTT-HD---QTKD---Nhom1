@@ -73,9 +73,9 @@ Quan hệ chặn **chỉ ghi ở một nơi**: tính năng **Relationships → B
 Quy tắc:
 
 - Issue bị block **không được bắt đầu** khi còn ít nhất một issue chặn nó chưa `Done`.
-- Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người đảm nhận issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9](#bước-9-dọn-dẹp-và-đóng-issue)).
+- Nếu issue của mình đang bị block, chủ động **liên hệ và hối thúc người đảm nhận issue đang chặn** để họ hoàn thành sớm, tránh ngồi chờ bị động (xem chiều ngược lại ở [Bước 9, mục "Báo người đang chờ"](#báo-người-đang-chờ)).
 
-### Issue bị huỷ
+### Issue bị hủy
 
 Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một dòng giải thích trong comment. PR tương ứng (nếu có) cũng đóng lại mà không merge.
 
@@ -86,7 +86,7 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 - Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
 - **Trạng thái chỉ ghi ở cột Status trên board**, không ghi trong body issue (không có cột "Trạng thái", "Đã làm" trong bảng Thông tin) để không có hai nơi lệch nhau.
 - **Độ ưu tiên** của User Story ghi bằng label `priority: cao` / `priority: trung bình` / `priority: thấp`, theo cột Ưu tiên của Product Backlog.
-- Khi bắt đầu làm, **tự assign** issue cho mình.
+- Khi bắt đầu làm, **tự assign** issue cho mình. Người được assign là **người đảm nhận** issue (chính là cột "Người thực hiện" trong bảng Thông tin của issue).
 - Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
 
 ---
@@ -321,7 +321,7 @@ Mục đích: mỗi lần reviewer được gọi vào là một lần PR thực
 
 ### Điều kiện merge
 
-- **Tất cả reviewer** của PR phải approve, kể cả người không trực tiếp phụ trách task nhưng chủ động yêu cầu được review.
+- **Tất cả reviewer** của PR phải approve, kể cả người không trực tiếp đảm nhận task nhưng chủ động yêu cầu được review.
 - **Tất cả conversation trên PR phải được resolve** (xem [Bước 7](#bước-7-review)).
 - **CI pass toàn bộ.** CI (`.github/workflows/ci.yml`) chạy trên mọi PR và mỗi lần push lên `main`, gồm 3 check:
   - **Backend (.NET):** `dotnet restore --locked-mode` (thư viện phải đúng phiên bản trong `packages.lock.json`), `dotnet build`, `dotnet format --verify-no-changes` (code đúng định dạng chuẩn), `dotnet test` (chạy trên PostgreSQL thật). Mọi thành viên cài **.NET 10 SDK** (`global.json`) để build giống CI.
@@ -369,8 +369,8 @@ Issue đóng thì board tự chuyển thẻ sang `Done` (workflow **Item closed*
 | **Task có 2 PR trở lên** | Nên tách thành task con (`TASK-07.1`, `TASK-07.2`), mỗi task con một PR. Nếu vẫn dùng chung một issue: các PR trước ghi `Part of #<số>`, **chỉ PR cuối** ghi `Closes #<số>` |
 | **Task tài liệu** (làm trên Drive, không có PR) | Người đảm nhận dán link sản phẩm vào comment, tick các ô nghiệm thu, rồi **Close as completed** |
 | **Task cha** (có task con, ví dụ `TASK-01` → `TASK-01.1`…) | Không PR nào đóng nó. Người đảm nhận task cha **Close as completed** khi mọi sub-issue đã đóng |
-| **User Story** `[US] PB-xx` | **Không tự đóng.** Scrum Master đóng tay khi (1) mọi sub-issue đã đóng và (2) đã chạy thử trên `main`, thấy đủ các ô Điều kiện nghiệm thu (tick các ô đó). Thường làm lúc kiểm thử end-to-end hoặc ngay trước Sprint Review |
-| **Issue bị huỷ** | **Close as not planned**, xem [Bước 1](#issue-bị-huỷ) |
+| **User Story** `[US] PB-xx` | **Không tự đóng.** Scrum Master (người điều phối sprint của nhóm) đóng tay khi (1) mọi sub-issue đã đóng và (2) đã chạy thử trên `main`, thấy đủ các ô Điều kiện nghiệm thu (tick các ô đó). Thường làm lúc kiểm thử end-to-end hoặc ngay trước Sprint Review |
+| **Issue bị hủy** | **Close as not planned**, xem [Bước 1](#issue-bị-hủy) |
 | **Đóng nhầm khi chưa xong** | Bấm **Reopen**; board tự đưa thẻ về `In Progress` |
 
 ### Báo người đang chờ
