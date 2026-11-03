@@ -17,6 +17,8 @@ Repo: https://github.com/chullzz/HTTT-HD---QTKD---Nhom1 · Board: https://github
 | **PostgreSQL** 17+ | Cài trên máy hay chạy bằng Docker đều được |
 
 ```powershell
+git config --global user.name "<tên tài khoản GitHub>"    # để commit hiện đúng người làm
+git config --global user.email "<email tài khoản GitHub>"
 git clone https://github.com/chullzz/HTTT-HD---QTKD---Nhom1.git
 cd HTTT-HD---QTKD---Nhom1
 Copy-Item backend/.env.example backend/.env      # rồi điền mật khẩu Postgres của bạn vào backend/.env
@@ -88,6 +90,8 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | **Blocked by** | Mục "Relationships" bên phải; huy hiệu đỏ **Blocked** trong danh sách issue | Issue này phải chờ issue khác xong. **Còn Blocked thì chưa được bắt đầu.** Huy hiệu tự mất khi issue chặn được đóng. Đây là **nơi duy nhất** ghi quan hệ chặn |
 | **Parent / Liên kết** | Dòng chữ cuối nội dung issue: `Parent: PB-02 (#4)`; task tài liệu dùng nhiều PB thì ghi `Liên kết: PB-01 (#3), ...` | Bản ghi bằng chữ của quan hệ cha–con, để người và agent đọc nhanh |
 | **Nghiệm thu** | Danh sách ô `- [ ]` trong issue | Tiêu chí để task được coi là xong |
+
+**Tìm task của mình:** tab **Issues → Assigned to me** ở thanh bên trái, hoặc trên board gõ `assignee:@me` vào ô lọc.
 
 Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**: mẫu đã có sẵn các mục cần điền.
 
