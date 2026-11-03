@@ -1,31 +1,27 @@
 import React from 'react';
+import { useLocation } from 'react-router';
 import { Bell, ChevronRight } from 'lucide-react';
-import DevUserSwitcher from './DevUserSwitcher';
+import { routes } from '../../routes';
 
-export default function Header({ activeModule, breadcrumbDetail }) {
-  const moduleName = activeModule === 'customers' ? 'Khách hàng' : 'Hợp đồng';
+export default function Header() {
+  const { pathname } = useLocation();
+  const current = routes.find((route) => pathname.startsWith(route.path));
 
   return (
     <header className="h-16 bg-white border-b border-[#E2E8F0] flex items-center justify-between px-8 sticky top-0 z-20 select-none">
-      {/* Breadcrumb Navigation */}
+      {/* Breadcrumb lấy từ src/routes.jsx: section › label */}
       <div className="flex items-center text-sm">
-        <span className="text-[#475569]">Kinh doanh</span>
-        <ChevronRight size={15} className="mx-2 text-[#94A3B8]" />
-        <span className={`font-semibold ${breadcrumbDetail ? 'text-[#475569]' : 'text-[#0F172A]'}`}>
-          {moduleName}
-        </span>
-        {breadcrumbDetail && (
+        {current && (
           <>
+            <span className="text-[#475569]">{current.section}</span>
             <ChevronRight size={15} className="mx-2 text-[#94A3B8]" />
-            <span className="font-semibold text-[#0F172A]">{breadcrumbDetail}</span>
+            <span className="font-semibold text-[#0F172A]">{current.label}</span>
           </>
         )}
       </div>
 
       {/* Right User Bar */}
       <div className="flex items-center gap-5 text-sm">
-        <DevUserSwitcher />
-
         <button
           type="button"
           className="text-[#475569] hover:text-[#0F172A] font-medium transition-colors"
@@ -34,7 +30,7 @@ export default function Header({ activeModule, breadcrumbDetail }) {
           Tiếng Việt
         </button>
 
-        <button 
+        <button
           type="button"
           title="Thông báo"
           className="text-[#475569] hover:text-[#0F172A] relative p-1 transition-colors"
@@ -47,4 +43,3 @@ export default function Header({ activeModule, breadcrumbDetail }) {
     </header>
   );
 }
-

@@ -1,13 +1,13 @@
 import React from 'react';
-import { 
-  Anchor, 
-  Building2, 
-  FileText, 
-  HelpCircle, 
-  LogOut 
-} from 'lucide-react';
+import { NavLink } from 'react-router';
+import { Anchor, HelpCircle } from 'lucide-react';
+import { routes } from '../../routes';
+import DevUserSwitcher from './DevUserSwitcher';
 
-export default function Sidebar({ activeModule, onSelectModule }) {
+// Mục điều hướng lấy từ src/routes.jsx, nhóm theo `section`. Thêm trang không cần sửa file này.
+const sections = [...new Set(routes.map((route) => route.section))];
+
+export default function Sidebar() {
   return (
     <aside className="w-[260px] bg-white border-r border-[#E2E8F0] flex flex-col h-screen fixed top-0 left-0 z-30 select-none">
       {/* Brand Header */}
@@ -25,62 +25,41 @@ export default function Sidebar({ activeModule, onSelectModule }) {
 
       {/* Navigation Links */}
       <nav className="flex-1 py-4 px-3 flex flex-col gap-1 overflow-y-auto">
-        <p className="px-3 text-xs font-semibold text-[#64748B] mb-2 uppercase tracking-wider">
-          Không gian kinh doanh
-        </p>
-
-        {/* Khách hàng */}
-        <button
-          type="button"
-          onClick={() => onSelectModule('customers')}
-          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm transition-colors text-left ${
-            activeModule === 'customers'
-              ? 'font-semibold text-[#0F766E] bg-[#F0FDFA]'
-              : 'font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-          }`}
-        >
-          <div className="flex items-center">
-            <Building2 
-              size={18} 
-              className={`mr-3 shrink-0 ${
-                activeModule === 'customers' ? 'text-[#0F766E]' : 'text-[#64748B]'
-              }`} 
-            />
-            <span>Khách hàng</span>
+        {sections.map((section) => (
+          <div key={section} className="flex flex-col gap-1 mb-3">
+            <p className="px-3 text-xs font-semibold text-[#64748B] mb-2 uppercase tracking-wider">{section}</p>
+            {routes
+              .filter((route) => route.section === section)
+              .map(({ path, label, icon: Icon }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  className={({ isActive }) =>
+                    `w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm transition-colors text-left ${
+                      isActive
+                        ? 'font-semibold text-[#0F766E] bg-[#F0FDFA]'
+                        : 'font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <div className="flex items-center">
+                        <Icon size={18} className={`mr-3 shrink-0 ${isActive ? 'text-[#0F766E]' : 'text-[#64748B]'}`} />
+                        <span>{label}</span>
+                      </div>
+                      {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] shrink-0" />}
+                    </>
+                  )}
+                </NavLink>
+              ))}
           </div>
-          {activeModule === 'customers' && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] shrink-0" />
-          )}
-        </button>
-
-        {/* Hợp đồng */}
-        <button
-          type="button"
-          onClick={() => onSelectModule('contracts')}
-          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm transition-colors text-left ${
-            activeModule === 'contracts'
-              ? 'font-semibold text-[#0F766E] bg-[#F0FDFA]'
-              : 'font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-          }`}
-        >
-          <div className="flex items-center">
-            <FileText 
-              size={18} 
-              className={`mr-3 shrink-0 ${
-                activeModule === 'contracts' ? 'text-[#0F766E]' : 'text-[#64748B]'
-              }`} 
-            />
-            <span>Hợp đồng</span>
-          </div>
-          {activeModule === 'contracts' && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] shrink-0" />
-          )}
-        </button>
+        ))}
       </nav>
 
-      {/* User Footer Anchor */}
+      {/* User Footer Anchor (DESIGN.md): người dùng hiện tại */}
       <div className="border-t border-[#E2E8F0] p-4 flex flex-col gap-2 bg-white">
-        <button 
+        <button
           type="button"
           onClick={() => alert('Trung tâm hỗ trợ nghiệp vụ Freight Settlement')}
           className="flex items-center text-sm text-[#475569] hover:text-[#0F172A] px-2 py-1.5 rounded transition-colors"
@@ -89,31 +68,10 @@ export default function Sidebar({ activeModule, onSelectModule }) {
           <span>Trung tâm hỗ trợ</span>
         </button>
 
-        <div className="flex items-center justify-between pt-2 border-t border-[#F1F5F9]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center text-[#0F766E] font-bold text-xs tracking-wider">
-              MA
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#0F172A] leading-tight truncate">
-                Nguyễn Minh Anh
-              </p>
-              <p className="text-xs text-[#475569] truncate">
-                Nhân viên Kinh doanh
-              </p>
-            </div>
-          </div>
-          <button 
-            type="button"
-            title="Đăng xuất"
-            onClick={() => alert('Tài khoản: Nguyễn Minh Anh (Nhân viên Kinh doanh)')}
-            className="p-1.5 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded transition-colors"
-          >
-            <LogOut size={17} />
-          </button>
+        <div className="pt-2 border-t border-[#F1F5F9]">
+          <DevUserSwitcher />
         </div>
       </div>
     </aside>
   );
 }
-

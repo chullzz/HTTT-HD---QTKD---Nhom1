@@ -1,37 +1,23 @@
 import React from 'react';
+import { Outlet } from 'react-router';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import Footer from './Footer';
 
-export default function AppLayout({ 
-  activeModule, 
-  onSelectModule, 
-  breadcrumbDetail,
-  topBanner,
-  children 
-}) {
+export default function AppLayout() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-[#0F172A] flex flex-col">
-      {/* Optional Top Notification/Test helper bar */}
-      {topBanner}
-
       {/* Shared Persistent Sidebar */}
-      <Sidebar 
-        activeModule={activeModule} 
-        onSelectModule={onSelectModule} 
-      />
+      <Sidebar />
 
       {/* Main Canvas Area */}
       <div className="ml-[260px] flex flex-col min-h-screen flex-1">
         {/* Shared Persistent Header */}
-        <Header 
-          activeModule={activeModule} 
-          breadcrumbDetail={breadcrumbDetail} 
-        />
+        <Header />
 
-        {/* Dynamic Page Content */}
+        {/* Trang hiện tại theo URL (src/routes.jsx) */}
         <main className="flex-1 p-6 md:p-8 max-w-[1600px] w-full mx-auto">
-          {children}
+          <Outlet />
         </main>
 
         {/* Shared Persistent Footer */}
@@ -40,4 +26,3 @@ export default function AppLayout({
     </div>
   );
 }
-

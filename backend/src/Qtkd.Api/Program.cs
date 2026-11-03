@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Identity;
@@ -14,27 +13,17 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 // Đọc connection string lúc tạo DbContext (không đọc sớm) để test có thể thay database.
+// Bảng và cột đặt tên snake_case (users, department_id) để viết SQL không cần dấu nháy kép.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
-    options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
-
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
-
-if (builder.Environment.IsDevelopment())
-{
-    // Đăng nhập giả Sprint 1. Môi trường khác chưa có cách đăng nhập nào cho tới PB-07 (Sprint 2).
-    builder.Services.AddAuthentication(DevUserAuthenticationHandler.SchemeName)
-        .AddScheme<AuthenticationSchemeOptions, DevUserAuthenticationHandler>(
-            DevUserAuthenticationHandler.SchemeName, configureOptions: null);
-}
-else
-{
-    builder.Services.AddAuthentication();
-}
+    options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
+        .UseSnakeCaseNamingConvention());
 
 // Mặc định mọi endpoint đều yêu cầu đăng nhập; endpoint công khai phải ghi rõ [AllowAnonymous].
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+// Module nghiệp vụ: mỗi module một dòng, thêm module mới thì thêm dòng ở cuối danh sách.
+builder.Services.AddIdentityModule(builder.Environment);
 
 var app = builder.Build();
 

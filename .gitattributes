@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# File do công cụ sinh ra: GitHub thu gọn trong diff của PR và không tính vào thống kê ngôn ngữ.
+**/packages.lock.json                          linguist-generated=true
+frontend/package-lock.json                     linguist-generated=true
+backend/src/Qtkd.Api/Migrations/*.Designer.cs  linguist-generated=true
+backend/src/Qtkd.Api/Migrations/*ModelSnapshot.cs linguist-generated=true

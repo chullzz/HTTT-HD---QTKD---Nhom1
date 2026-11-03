@@ -189,6 +189,31 @@ git push --force-with-lease
 
 Quy ước của nhóm: nếu conflict nằm ở phần code của người khác, hãy **liên hệ người đó để cùng xử lý**, hoặc tự xử lý rồi **nhờ họ review lại**, tránh làm sai logic có sẵn.
 
+### Conflict ở migration (backend)
+
+Mỗi lần chạy `dotnet ef migrations add`, EF Core sửa file `backend/src/Qtkd.Api/Migrations/AppDbContextModelSnapshot.cs` (bản chụp toàn bộ schema). Hai PR cùng thêm migration thì PR merge sau **chắc chắn conflict** ở file này. **Không sửa tay** file snapshot; làm theo các bước sau:
+
+```bash
+git pull --rebase origin main
+# Mỗi lần rebase dừng vì conflict trong thư mục Migrations/:
+git checkout --ours backend/src/Qtkd.Api/Migrations/AppDbContextModelSnapshot.cs   # lấy bản của main
+git rm backend/src/Qtkd.Api/Migrations/*_<TenMigrationCuaBan>*.cs                  # bỏ migration của mình
+git add backend/src/Qtkd.Api/Migrations
+git rebase --continue
+
+# Sau khi rebase xong: tạo lại migration trên nền schema mới của main
+cd backend
+dotnet ef migrations add <TenMigrationCuaBan> --project src/Qtkd.Api
+dotnet test
+git add src/Qtkd.Api/Migrations
+git commit -m "Task-<mã-task> chore: regenerate migration after rebase"
+git push --force-with-lease
+```
+
+> Trong lúc rebase, `--ours` là phía `main` (ngược với lúc merge). Nếu database `qtkd_dev` trên máy đã áp migration cũ của mình, xoá nó (`dotnet ef database drop --project src/Qtkd.Api`) rồi chạy lại backend để tự tạo lại.
+
+Để ít gặp trường hợp này: **mỗi PR tối đa một migration**, và tạo migration ở cuối, ngay trước khi mở PR (lúc schema của mình đã ổn định).
+
 ---
 
 ## Bước 6: Mở Pull Request

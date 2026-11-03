@@ -17,7 +17,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người p
 - **CONTRACT:** thêm tên, giá trị + loại tiền, điều khoản thanh toán, điều khoản dịch vụ, người tạo, thời điểm tạo/sửa; cột version chống sửa đè (cần từ PB-17); sửa chính tả `EFFECTTIVE`.
 - **ATTACHMENTS:** thêm cột chỉ tệp thuộc hồ sơ nào (loại hồ sơ + id hồ sơ). Tệp nằm trên đĩa, DB chỉ giữ thông tin mô tả.
 - **Khóa và mã:** khóa chính kiểu UUID thống nhất cho mọi bảng; mã nghiệp vụ (`KH-YYYY-NNNN`, `HD-YYYY-NNNN`) do hệ thống sinh, không nhập tay; mã số thuế không trùng.
-- **Đặt tên:** đề xuất bảng/cột viết thường có gạch dưới (`contract`, `customer_id`), cấu hình tự động trong code, ERD không bắt buộc đổi. Hiện migration đầu tiên (walking skeleton) dùng tên mặc định của EF Core (`Users`, `DepartmentId`). Nếu chốt snake_case thì đổi bằng một migration; làm càng sớm càng ít bảng phải đổi.
+- **Đặt tên:** ĐÃ CHỐT (TASK-01.4): bảng số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`), cấu hình tự động trong code. ERD không bắt buộc đổi cách viết tên.
 
 ## Phê duyệt: hoãn sang Sprint 2+
 

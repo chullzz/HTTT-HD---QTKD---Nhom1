@@ -73,4 +73,11 @@ cd backend
 dotnet ef migrations add <TenThayDoi> --project src/Qtkd.Api
 ```
 
-Migration mới được áp tự động khi chạy lại backend.
+Migration mới được áp tự động khi chạy lại backend. Hai PR cùng thêm migration sẽ conflict ở file snapshot: cách xử lý ở CONTRIBUTING.md, Bước 5, mục "Conflict ở migration".
+
+> **Đã chạy backend trước TASK-01.4?** Migration đầu tiên đã được tạo lại (tên bảng đổi sang snake_case). Xoá database cũ một lần: `cd backend; dotnet ef database drop --project src/Qtkd.Api`, rồi chạy lại backend.
+
+## Thêm module hoặc trang mới
+
+- **Backend:** tạo thư mục module trong `backend/src/Qtkd.Api/<Module>/`, có file `<Module>Module.cs` chứa hàm `Add<Module>Module()` (xem `Identity/IdentityModule.cs`), rồi thêm **một dòng** gọi hàm đó trong `Program.cs`. Bảng khai báo bằng `IEntityTypeConfiguration<T>` trong thư mục module, truy vấn bằng `db.Set<T>()`; không sửa `AppDbContext.cs`.
+- **Frontend:** tạo trang trong `frontend/src/pages/`, rồi thêm **một mục** vào mảng `routes` trong `frontend/src/routes.jsx`. Sidebar, breadcrumb và URL tự cập nhật; không sửa `App.jsx` hay `Sidebar.jsx`.
