@@ -12,6 +12,18 @@ public static class AttachmentRules
     public static readonly string[] AllowedExtensions = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg"];
 
     public static string AllowedExtensionsText => string.Join(", ", AllowedExtensions);
+
+    /// <summary>
+    /// Cắt mọi tiền tố đường dẫn khỏi tên tệp do client gửi lên, không phụ thuộc hệ điều hành.
+    /// Không dùng <see cref="Path.GetFileName(string)"/> vì trên Linux ký tự '\' không phải dấu
+    /// phân cách thư mục, nên tên kiểu @"..\..\etc\passwd.pdf" sẽ bị giữ nguyên.
+    /// </summary>
+    public static string SafeFileName(string? fileName)
+    {
+        var name = fileName ?? string.Empty;
+        var cut = name.LastIndexOfAny(['/', '\\', ':']);
+        return cut >= 0 ? name[(cut + 1)..] : name;
+    }
 }
 
 public record StoredFile(string StoragePath, string ChecksumSha256, long SizeBytes);

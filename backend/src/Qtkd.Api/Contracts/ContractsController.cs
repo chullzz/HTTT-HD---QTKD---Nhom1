@@ -88,7 +88,7 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
                     Id = attachmentId,
                     DocumentType = AttachmentDocumentTypes.Contract,
                     DocumentId = contractId,
-                    FileName = Truncate(Path.GetFileName(file.FileName), 255),
+                    FileName = Truncate(AttachmentRules.SafeFileName(file.FileName), 255),
                     ContentType = Truncate(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType, 100),
                     SizeBytes = stored.SizeBytes,
                     ChecksumSha256 = stored.ChecksumSha256,
@@ -285,7 +285,7 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
 
         foreach (var file in files)
         {
-            var fileName = Path.GetFileName(file.FileName);
+            var fileName = AttachmentRules.SafeFileName(file.FileName);
             if (file.Length == 0)
             {
                 problems.Add($"Tệp \"{fileName}\" rỗng.");
