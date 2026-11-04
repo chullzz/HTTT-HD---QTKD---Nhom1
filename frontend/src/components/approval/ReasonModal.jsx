@@ -84,7 +84,7 @@ export default function ReasonModal({
             <p>
               {isRevision
                 ? 'Hồ sơ sẽ được trả về cho Người phụ trách (Nhân viên Kinh doanh) để chỉnh sửa. Sau khi sửa và gửi lại, Lượt duyệt sẽ phải chạy lại từ đầu.'
-                : 'Hành động Từ chối sẽ kết thúc Lượt duyệt và hủy hồ sơ hợp đồng này vĩnh viễn, không thể gửi duyệt lại.'}
+                : 'Hành động Từ chối sẽ kết thúc Lượt duyệt và kết thúc hồ sơ ở trạng thái Từ chối vĩnh viễn, không thể gửi duyệt lại.'}
             </p>
           </div>
         </div>
@@ -106,7 +106,7 @@ export default function ReasonModal({
                 : 'border-[#CBD5E1] focus:ring-[#0F766E]/20 focus:border-[#0F766E]'
             }`}
           />
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span className={touched && !isValid ? 'text-[#BE123C] font-medium' : 'text-[#64748B]'}>
               {touched && !isValid ? `Vui lòng nhập tối thiểu ${minLength} ký tự` : `Tối thiểu ${minLength} ký tự`}
             </span>
@@ -118,7 +118,7 @@ export default function ReasonModal({
 
         {/* Gợi ý lý do mẫu */}
         <div>
-          <p className="text-[11px] font-medium text-[#64748B] mb-1.5">
+          <p className="text-xs font-medium text-[#64748B] mb-1.5">
             Gợi ý nhanh (nhấp để chọn):
           </p>
           <div className="flex flex-col gap-1.5">

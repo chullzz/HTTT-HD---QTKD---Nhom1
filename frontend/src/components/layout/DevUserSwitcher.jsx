@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, getDevUserId, setDevUserId } from '../../services/api';
+import { MOCK_USERS } from '../../services/approvalStore';
 
 function initials(fullName) {
   const words = fullName.trim().split(/\s+/);
@@ -10,32 +11,38 @@ function initials(fullName) {
 // Sprint 1. Đổi vai thì tải lại trang để mọi màn hình lấy dữ liệu theo người dùng mới.
 // Sprint 2 (PB-07): bỏ ô chọn, chỉ hiện người đã đăng nhập.
 export default function DevUserSwitcher() {
-  const [users, setUsers] = useState([]);
-  const [selectedId, setSelectedId] = useState(getDevUserId() ?? '');
-  const [error, setError] = useState(null);
+  const [users, setUsers] = useState(MOCK_USERS);
+  const [selectedId, setSelectedId] = useState(getDevUserId() ?? MOCK_USERS[3].id);
 
   useEffect(() => {
     apiFetch('/api/dev/users')
       .then((list) => {
-        setUsers(list);
-        if (!list.some((u) => u.id === getDevUserId()) && list.length > 0) {
-          setDevUserId(list[0].id);
-          setSelectedId(list[0].id);
+        if (Array.isArray(list) && list.length > 0) {
+          setUsers(list);
+          if (!list.some((u) => u.id === getDevUserId())) {
+            setDevUserId(list[0].id);
+            setSelectedId(list[0].id);
+          }
         }
       })
-      .catch(() => setError('Không kết nối được backend'));
+      .catch(() => {
+        // Fallback dùng mock users khi backend không chạy
+        if (!getDevUserId()) {
+          setDevUserId(MOCK_USERS[3].id);
+          setSelectedId(MOCK_USERS[3].id);
+        }
+      });
   }, []);
 
   const handleChange = (event) => {
-    setDevUserId(event.target.value);
+    const newId = event.target.value;
+    setDevUserId(newId);
+    setSelectedId(newId);
+    window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: newId }));
     window.location.reload();
   };
 
-  if (error) {
-    return <p className="text-[#BE123C] text-xs font-medium px-2">{error}</p>;
-  }
-
-  const current = users.find((u) => u.id === selectedId);
+  const current = users.find((u) => u.id === selectedId) || users[0];
 
   return (
     <div className="flex flex-col gap-2">

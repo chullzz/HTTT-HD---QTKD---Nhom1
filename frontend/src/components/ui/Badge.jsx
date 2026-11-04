@@ -1,6 +1,12 @@
 import React from 'react';
 
-export default function Badge({ status = 'active', text, className = '' }) {
+export default function Badge({
+  status,
+  variant,
+  text,
+  children,
+  className = ''
+}) {
   const styles = {
     active: {
       bg: 'bg-[#F0FDF4]',
@@ -32,15 +38,29 @@ export default function Badge({ status = 'active', text, className = '' }) {
     }
   };
 
-  const current = styles[status] || styles.active;
+  // Chuẩn hóa key trạng thái từ status hoặc variant
+  const rawKey = status || variant || 'active';
+  let resolvedKey = 'active';
+
+  if (rawKey === 'warning' || rawKey === 'pending_legal' || rawKey === 'pending_director' || rawKey === 'pending') {
+    resolvedKey = 'warning';
+  } else if (rawKey === 'error' || rawKey === 'revision_requested' || rawKey === 'rejected' || rawKey === 'danger') {
+    resolvedKey = 'error';
+  } else if (rawKey === 'draft' || rawKey === 'info' || rawKey === 'neutral') {
+    resolvedKey = 'draft';
+  } else if (styles[rawKey]) {
+    resolvedKey = rawKey;
+  }
+
+  const current = styles[resolvedKey];
+  const label = text ?? children ?? current.defaultLabel;
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs font-medium leading-none ${current.bg} ${current.text} ${current.border} ${className}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${current.dot}`} />
-      <span>{text || current.defaultLabel}</span>
+      <span>{label}</span>
     </span>
   );
 }
-

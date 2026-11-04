@@ -1,0 +1,499 @@
+import { useState, useEffect } from 'react';
+import { MOCK_CUSTOMERS } from '../data/mockData';
+import { getDevUserId, setDevUserId } from './api';
+
+const APPROVAL_STORAGE_KEY = 'qtkd.approvalInbox.v2';
+const EVENT_NAME = 'qtkd-approval-store-updated';
+
+// Danh sách người dùng chuẩn hệ thống theo IdentitySeed.cs
+export const MOCK_USERS = [
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000001',
+    fullName: 'Nguyễn Minh Anh',
+    email: 'minhanh@abc.local',
+    departmentName: 'Kinh doanh',
+    roleCode: 'NV_KINH_DOANH',
+    roleName: 'Nhân viên Kinh doanh'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000002',
+    fullName: 'Trần Văn Bình',
+    email: 'vanbinh@abc.local',
+    departmentName: 'Kinh doanh',
+    roleCode: 'NV_KINH_DOANH',
+    roleName: 'Nhân viên Kinh doanh'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000003',
+    fullName: 'Lê Thu Hà',
+    email: 'thuha@abc.local',
+    departmentName: 'Kinh doanh',
+    roleCode: 'TP_KINH_DOANH',
+    roleName: 'Trưởng phòng Kinh doanh'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000004',
+    fullName: 'Phạm Quốc Minh',
+    email: 'quocminh@abc.local',
+    departmentName: 'Pháp chế',
+    roleCode: 'NV_PHAP_CHE',
+    roleName: 'Nhân viên Pháp chế'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000005',
+    fullName: 'Võ Thị Trang',
+    email: 'thitrang@abc.local',
+    departmentName: 'Pháp chế',
+    roleCode: 'NV_PHAP_CHE',
+    roleName: 'Nhân viên Pháp chế'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000006',
+    fullName: 'Hoàng Đức Hùng',
+    email: 'duchung@abc.local',
+    departmentName: 'Ban Giám đốc',
+    roleCode: 'GIAM_DOC',
+    roleName: 'Giám đốc'
+  },
+  {
+    id: '9a7e3c51-2d4b-4f6a-8c1e-000000000007',
+    fullName: 'Đỗ Hải Nam',
+    email: 'hainam@abc.local',
+    departmentName: 'Quản trị hệ thống',
+    roleCode: 'QUAN_TRI',
+    roleName: 'Quản trị hệ thống'
+  }
+];
+
+export function getCurrentUser() {
+  const currentId = getDevUserId();
+  const found = MOCK_USERS.find(u => u.id === currentId);
+  return found || MOCK_USERS[3]; // Mặc định là Phạm Quốc Minh (Pháp chế)
+}
+
+export function switchCurrentUser(userId) {
+  setDevUserId(userId);
+  window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: userId }));
+}
+
+// Dữ liệu mẫu khởi tạo chi tiết cho từng hồ sơ
+export const INITIAL_APPROVAL_DOSSIERS = [
+  {
+    id: 'HD-2026-0086',
+    contractName: 'Vận chuyển container nội địa tuyến Bắc Nam',
+    customer: MOCK_CUSTOMERS[0],
+    value: '2.400.000.000 VND',
+    currency: 'VND',
+    startDate: '01/11/2026',
+    endDate: '31/10/2027',
+    creator: 'Nguyễn Minh Anh',
+    creatorId: '9a7e3c51-2d4b-4f6a-8c1e-000000000001',
+    department: 'Kinh doanh',
+    submittedAt: '28/10/2026 · 14:15',
+    currentStep: 1,
+    currentStepName: 'Bước 1: Pháp chế kiểm tra',
+    assignedRole: 'NV_PHAP_CHE',
+    assignedRoleName: 'Nhân viên Pháp chế',
+    status: 'pending_legal',
+    statusBadge: { text: 'Chờ Pháp chế', type: 'warning' },
+    serviceTerms: 'Vận chuyển container đường biển tuyến Hải Phòng – Cát Lái. Lịch tàu tối thiểu 02 chuyến/tuần, cam kết giải phóng hàng trong vòng 48h kể từ khi cập cảng. Sản lượng tối thiểu 150 TEU/tháng.',
+    paymentTerms: 'Thanh toán bằng chuyển khoản trong vòng 30 ngày kể từ ngày nhận đủ hóa đơn GTGT hợp lệ và biên bản đối soát cước vận chuyển có xác nhận của hai bên.',
+    attachments: [
+      { name: 'Ban_thao_hop_dong_HD-2026-0086.pdf', size: '2.4 MB', uploadDate: '28/10/2026 14:00' },
+      { name: 'Giay_phep_DKKD_HaiAn_Logistics.pdf', size: '1.1 MB', uploadDate: '28/10/2026 14:05' },
+      { name: 'Phu_luc_don_gia_cuoc_tuyen_BacNam.pdf', size: '850 KB', uploadDate: '28/10/2026 14:10' }
+    ],
+    history: [
+      {
+        step: 0,
+        action: 'Gửi duyệt',
+        actor: 'Nguyễn Minh Anh',
+        role: 'Nhân viên Kinh doanh',
+        time: '28/10/2026 · 14:15',
+        note: 'Kính trình bộ phận Pháp chế kiểm tra và chuyển Ban Giám đốc phê duyệt ban hành.'
+      }
+    ]
+  },
+  {
+    id: 'HD-2026-0079',
+    contractName: 'Bốc xếp cảng biển Tân Thuận 2026-2027',
+    customer: MOCK_CUSTOMERS[1],
+    value: '4.850.000.000 VND',
+    currency: 'VND',
+    startDate: '15/11/2026',
+    endDate: '14/11/2027',
+    creator: 'Trần Văn Bình',
+    creatorId: '9a7e3c51-2d4b-4f6a-8c1e-000000000002',
+    department: 'Kinh doanh',
+    submittedAt: '27/10/2026 · 10:30',
+    currentStep: 2,
+    currentStepName: 'Bước 2: Ban Giám đốc phê duyệt',
+    assignedRole: 'GIAM_DOC',
+    assignedRoleName: 'Giám đốc',
+    status: 'pending_director',
+    statusBadge: { text: 'Chờ Giám đốc duyệt', type: 'warning' },
+    serviceTerms: 'Cung cấp dịch vụ xếp dỡ hàng bách hóa, hàng siêu trường siêu trọng tại cầu cảng Tân Thuận. Năng suất bốc dỡ cam kết 2.500 tấn/ngày. Bố trí đầy đủ xe cẩu và công nhân có chứng chỉ an toàn hàng hải.',
+    paymentTerms: 'Tạm ứng 20% khi ký hợp đồng. Quyết toán từng đợt theo khối lượng nghiệm thu thực tế, thanh toán chuyển khoản trong hạn 15 ngày làm việc.',
+    attachments: [
+      { name: 'Ban_thao_hop_dong_HD-2026-0079.pdf', size: '3.1 MB', uploadDate: '27/10/2026 10:15' },
+      { name: 'Phu_luc_don_gia_boc_xep_TanThuan.pdf', size: '1.4 MB', uploadDate: '27/10/2026 10:20' },
+      { name: 'Bien_ban_khao_sat_cau_cang.pdf', size: '920 KB', uploadDate: '27/10/2026 10:25' }
+    ],
+    history: [
+      {
+        step: 0,
+        action: 'Gửi duyệt',
+        actor: 'Trần Văn Bình',
+        role: 'Nhân viên Kinh doanh',
+        time: '27/10/2026 · 10:30',
+        note: 'Trình hồ sơ hợp đồng bốc xếp cảng Tân Thuận cho đối tác Đông Phương.'
+      },
+      {
+        step: 1,
+        action: 'Đồng ý',
+        actor: 'Phạm Quốc Minh',
+        role: 'Nhân viên Pháp chế',
+        time: '27/10/2026 · 16:45',
+        note: 'Đã kiểm tra kỹ các điều khoản bồi thường rủi ro va chạm cầu cảng và giới hạn trách nhiệm. Kính trình Giám đốc phê duyệt.'
+      }
+    ]
+  },
+  {
+    id: 'HD-2026-0062',
+    contractName: 'Dịch vụ gom hàng LCL Cát Lái – Hải Phòng',
+    customer: MOCK_CUSTOMERS[2],
+    value: '1.200.000.000 VND',
+    currency: 'VND',
+    startDate: '01/10/2026',
+    endDate: '30/09/2027',
+    creator: 'Nguyễn Minh Anh',
+    creatorId: '9a7e3c51-2d4b-4f6a-8c1e-000000000001',
+    department: 'Kinh doanh',
+    submittedAt: '25/10/2026 · 08:30',
+    currentStep: 2,
+    currentStepName: 'Hoàn tất phê duyệt',
+    assignedRole: 'GIAM_DOC',
+    assignedRoleName: 'Giám đốc',
+    status: 'approved',
+    statusBadge: { text: 'Đã duyệt', type: 'active' },
+    serviceTerms: 'Tiếp nhận, phân loại, đóng ghép và vận chuyển hàng lẻ (LCL) qua kho CFS Cát Lái đến cảng Hải Phòng. Thời gian vận chuyển toàn trình tối đa 4 ngày.',
+    paymentTerms: 'Thanh toán cước theo từng lô hàng, hoàn tất chuyển khoản trước khi bàn giao lệnh giao hàng (D/O).',
+    attachments: [
+      { name: 'Ban_thao_HD-2026-0062_LCL.pdf', size: '1.8 MB', uploadDate: '25/10/2026 08:15' },
+      { name: 'Quy_trinh_dong_rut_hang_kho_CFS.pdf', size: '750 KB', uploadDate: '25/10/2026 08:20' }
+    ],
+    history: [
+      {
+        step: 0,
+        action: 'Gửi duyệt',
+        actor: 'Nguyễn Minh Anh',
+        role: 'Nhân viên Kinh doanh',
+        time: '25/10/2026 · 08:30',
+        note: 'Trình duyệt hợp đồng gom hàng CFS Cát Lái.'
+      },
+      {
+        step: 1,
+        action: 'Đồng ý',
+        actor: 'Võ Thị Trang',
+        role: 'Nhân viên Pháp chế',
+        time: '25/10/2026 · 11:20',
+        note: 'Các điều khoản lưu kho CFS và trách nhiệm thất thoát hàng đạt chuẩn.'
+      },
+      {
+        step: 2,
+        action: 'Phê duyệt',
+        actor: 'Hoàng Đức Hùng',
+        role: 'Giám đốc',
+        time: '25/10/2026 · 15:00',
+        note: 'Đồng ý ban hành hợp đồng dịch vụ vận tải hàng lẻ.'
+      }
+    ]
+  },
+  {
+    id: 'HD-2026-0055',
+    contractName: 'Dịch vụ lưu kho bãi ICD Phước Long',
+    customer: MOCK_CUSTOMERS[0],
+    value: '950.000.000 VND',
+    currency: 'VND',
+    startDate: '20/10/2026',
+    endDate: '19/10/2027',
+    creator: 'Trần Văn Bình',
+    creatorId: '9a7e3c51-2d4b-4f6a-8c1e-000000000002',
+    department: 'Kinh doanh',
+    submittedAt: '22/10/2026 · 16:00',
+    currentStep: 1,
+    currentStepName: 'Yêu cầu sửa đổi',
+    assignedRole: 'NV_KINH_DOANH',
+    assignedRoleName: 'Nhân viên Kinh doanh',
+    status: 'revision_requested',
+    statusBadge: { text: 'Yêu cầu sửa', type: 'error' },
+    serviceTerms: 'Lưu kho tiêu chuẩn và bãi chứa container rỗng tại ICD Phước Long. Cung cấp dịch vụ bốc xếp nội bãi và bảo vệ 24/7.',
+    paymentTerms: 'Thanh toán phí lưu kho định kỳ vào ngày 05 hàng tháng bằng hình thức ủy nhiệm chi ngân hàng.',
+    attachments: [
+      { name: 'Ban_thao_HD-2026-0055_KhoBai.pdf', size: '2.0 MB', uploadDate: '22/10/2026 15:45' },
+      { name: 'Phu_luc_vi_tri_luu_kho_ICD.pdf', size: '1.2 MB', uploadDate: '22/10/2026 15:50' }
+    ],
+    history: [
+      {
+        step: 0,
+        action: 'Gửi duyệt',
+        actor: 'Trần Văn Bình',
+        role: 'Nhân viên Kinh doanh',
+        time: '22/10/2026 · 16:00',
+        note: 'Kính trình bộ phận Pháp chế kiểm tra hồ sơ thuê kho bãi ICD.'
+      },
+      {
+        step: 1,
+        action: 'Yêu cầu sửa',
+        actor: 'Phạm Quốc Minh',
+        role: 'Nhân viên Pháp chế',
+        time: '23/10/2026 · 09:15',
+        note: 'Thiếu điều khoản phạt chậm thanh toán và chưa có phụ lục bảo hiểm hàng hóa lưu kho. Đề nghị bổ sung trước khi trình lại.'
+      }
+    ]
+  }
+];
+
+// Lấy danh sách hồ sơ từ localStorage hoặc khởi tạo
+export function getStoredDossiers() {
+  try {
+    const raw = localStorage.getItem(APPROVAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.error('Failed to parse approval dossiers from storage', e);
+  }
+  // Khởi tạo mặc định
+  saveStoredDossiers(INITIAL_APPROVAL_DOSSIERS);
+  return INITIAL_APPROVAL_DOSSIERS;
+}
+
+export function saveStoredDossiers(dossiers) {
+  try {
+    localStorage.setItem(APPROVAL_STORAGE_KEY, JSON.stringify(dossiers));
+    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: dossiers }));
+  } catch (e) {
+    console.error('Failed to save approval dossiers to storage', e);
+  }
+}
+
+export function getDossierById(id) {
+  const list = getStoredDossiers();
+  return list.find(item => item.id === id) || null;
+}
+
+// 1. Thao tác: Gửi duyệt hợp đồng (từ ContractPage PB-03)
+export function submitContractToApprovalInbox(contractData) {
+  const list = getStoredDossiers();
+  const currentUser = getCurrentUser();
+  const now = new Date();
+  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+  const existingIndex = list.findIndex(i => i.id === contractData.id);
+
+  const newDossier = {
+    id: contractData.id || `HD-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+    contractName: contractData.name || 'Hợp đồng dịch vụ logistics',
+    customer: contractData.customer || MOCK_CUSTOMERS[0],
+    value: contractData.value ? `${contractData.value} ${contractData.currency || 'VND'}` : '2.400.000.000 VND',
+    currency: contractData.currency || 'VND',
+    startDate: contractData.startDate || '01/11/2026',
+    endDate: contractData.endDate || '31/10/2027',
+    creator: currentUser.fullName,
+    creatorId: currentUser.id,
+    department: currentUser.departmentName,
+    submittedAt: timeStr,
+    currentStep: 1,
+    currentStepName: 'Bước 1: Pháp chế kiểm tra',
+    assignedRole: 'NV_PHAP_CHE',
+    assignedRoleName: 'Nhân viên Pháp chế',
+    status: 'pending_legal',
+    statusBadge: { text: 'Chờ Pháp chế', type: 'warning' },
+    serviceTerms: contractData.serviceTerms || 'Các điều khoản dịch vụ giao nhận vận tải hàng hải.',
+    paymentTerms: contractData.paymentTerms || 'Thanh toán chuyển khoản trong 30 ngày.',
+    attachments: contractData.attachments && contractData.attachments.length > 0
+      ? contractData.attachments
+      : [
+          { name: `Ban_thao_${contractData.id || 'HD'}.pdf`, size: '2.4 MB', uploadDate: timeStr },
+          { name: 'Giay_to_phap_ly_doanh_nghiep.pdf', size: '1.2 MB', uploadDate: timeStr }
+        ],
+    history: [
+      {
+        step: 0,
+        action: 'Gửi duyệt',
+        actor: currentUser.fullName,
+        role: currentUser.roleName,
+        time: timeStr,
+        note: 'Kính trình bộ phận Pháp chế kiểm tra hồ sơ hợp đồng.'
+      }
+    ]
+  };
+
+  let updatedList;
+  if (existingIndex >= 0) {
+    updatedList = [...list];
+    updatedList[existingIndex] = {
+      ...newDossier,
+      history: [
+        ...newDossier.history,
+        {
+          step: 0,
+          action: 'Gửi duyệt lại',
+          actor: currentUser.fullName,
+          role: currentUser.roleName,
+          time: timeStr,
+          note: 'Đã hoàn tất chỉnh sửa theo yêu cầu và trình lại hồ sơ.'
+        }
+      ]
+    };
+  } else {
+    updatedList = [newDossier, ...list];
+  }
+
+  saveStoredDossiers(updatedList);
+  return newDossier;
+}
+
+// 2. Thao tác: Duyệt hồ sơ (Bước 1 Đồng ý -> Bước 2, Bước 2 Phê duyệt -> Hoàn tất)
+export function approveDossier(id, actorUser, note = '') {
+  const list = getStoredDossiers();
+  const index = list.findIndex(i => i.id === id);
+  if (index === -1) return null;
+
+  const current = list[index];
+  const user = actorUser || getCurrentUser();
+  const now = new Date();
+  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+  let updated;
+  if (current.currentStep === 1) {
+    // Bước 1 Pháp chế đồng ý -> chuyển sang Bước 2 Giám đốc
+    updated = {
+      ...current,
+      currentStep: 2,
+      currentStepName: 'Bước 2: Ban Giám đốc phê duyệt',
+      assignedRole: 'GIAM_DOC',
+      assignedRoleName: 'Giám đốc',
+      status: 'pending_director',
+      statusBadge: { text: 'Chờ Giám đốc duyệt', type: 'warning' },
+      history: [
+        ...current.history,
+        {
+          step: 1,
+          action: 'Đồng ý',
+          actor: user.fullName,
+          role: user.roleName,
+          time: timeStr,
+          note: note || 'Đã kiểm tra tính pháp lý và điều khoản hợp đồng. Đạt yêu cầu trình Ban Giám đốc.'
+        }
+      ]
+    };
+  } else {
+    // Bước 2 Giám đốc duyệt -> Hoàn tất
+    updated = {
+      ...current,
+      status: 'approved',
+      currentStepName: 'Hoàn tất phê duyệt',
+      statusBadge: { text: 'Đã duyệt', type: 'active' },
+      history: [
+        ...current.history,
+        {
+          step: 2,
+          action: 'Phê duyệt',
+          actor: user.fullName,
+          role: user.roleName,
+          time: timeStr,
+          note: note || 'Phê duyệt ban hành hợp đồng kinh doanh.'
+        }
+      ]
+    };
+  }
+
+  const updatedList = [...list];
+  updatedList[index] = updated;
+  saveStoredDossiers(updatedList);
+  return updated;
+}
+
+// 3. Thao tác: Yêu cầu sửa đổi (trả về Kinh doanh) hoặc Từ chối (kết thúc ở trạng thái Từ chối)
+export function reviewRejectOrRevision(id, actionType, reasonText, actorUser) {
+  const list = getStoredDossiers();
+  const index = list.findIndex(i => i.id === id);
+  if (index === -1) return null;
+
+  const current = list[index];
+  const user = actorUser || getCurrentUser();
+  const now = new Date();
+  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+  const isRevision = actionType === 'revision';
+  const actionName = isRevision ? 'Yêu cầu sửa' : 'Từ chối';
+  const newStatus = isRevision ? 'revision_requested' : 'rejected';
+
+  const updated = {
+    ...current,
+    status: newStatus,
+    currentStepName: isRevision ? 'Yêu cầu sửa đổi' : 'Hồ sơ bị từ chối',
+    assignedRole: isRevision ? 'NV_KINH_DOANH' : current.assignedRole,
+    assignedRoleName: isRevision ? 'Nhân viên Kinh doanh' : current.assignedRoleName,
+    statusBadge: {
+      text: isRevision ? 'Yêu cầu sửa' : 'Từ chối',
+      type: 'error'
+    },
+    history: [
+      ...current.history,
+      {
+        step: current.currentStep,
+        action: actionName,
+        actor: user.fullName,
+        role: user.roleName,
+        time: timeStr,
+        note: reasonText
+      }
+    ]
+  };
+
+  const updatedList = [...list];
+  updatedList[index] = updated;
+  saveStoredDossiers(updatedList);
+  return updated;
+}
+
+// 4. Khôi phục lại dữ liệu mẫu ban đầu
+export function resetApprovalStore() {
+  saveStoredDossiers(INITIAL_APPROVAL_DOSSIERS);
+  return INITIAL_APPROVAL_DOSSIERS;
+}
+
+// Custom hook để components tự động cập nhật khi store thay đổi
+export function useApprovalStore() {
+  const [dossiers, setDossiers] = useState(getStoredDossiers);
+  const [currentUser, setCurrentUser] = useState(getCurrentUser);
+
+  useEffect(() => {
+    const handleStoreChange = (e) => {
+      setDossiers(e.detail || getStoredDossiers());
+    };
+    const handleUserChange = () => {
+      setCurrentUser(getCurrentUser());
+    };
+
+    window.addEventListener(EVENT_NAME, handleStoreChange);
+    window.addEventListener('dev-user-changed', handleUserChange);
+
+    return () => {
+      window.removeEventListener(EVENT_NAME, handleStoreChange);
+      window.removeEventListener('dev-user-changed', handleUserChange);
+    };
+  }, []);
+
+  return {
+    dossiers,
+    currentUser,
+    reload: () => setDossiers(getStoredDossiers())
+  };
+}

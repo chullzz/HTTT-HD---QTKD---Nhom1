@@ -11,272 +11,172 @@ import {
   Building2, 
   FileText, 
   Download, 
-  ExternalLink,
-  Clock,
-  UserCheck,
-  Check,
-  AlertCircle
+  ExternalLink, 
+  Clock, 
+  UserCheck, 
+  Check, 
+  AlertCircle,
+  Lock,
+  User,
+  RotateCcw
 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import ReasonModal from '../components/approval/ReasonModal';
-import { MOCK_APPROVAL_INBOX, MOCK_CONTRACT } from '../data/mockData';
+import { 
+  useApprovalStore, 
+  approveDossier, 
+  reviewRejectOrRevision, 
+  switchCurrentUser,
+  MOCK_USERS,
+  resetApprovalStore
+} from '../services/approvalStore';
 
 export default function ApprovalReviewPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
 
-  // Tìm hồ sơ hoặc dùng mặc định
-  const initialItem = location.state?.item || MOCK_APPROVAL_INBOX.find(i => i.id === id) || MOCK_APPROVAL_INBOX[0];
+  const { dossiers, currentUser } = useApprovalStore();
 
-  // State hồ sơ đang xử lý
-  const [dossier, setDossier] = useState(initialItem);
-  const [activePreset, setActivePreset] = useState(initialItem.status === 'pending_director' ? 'director' : 'legal');
+  // Xác định hồ sơ mục tiêu: từ state route, từ params id, hoặc hồ sơ đầu tiên
+  const targetId = location.state?.dossierId || location.state?.item?.id || id || dossiers[0]?.id;
+  const currentDossier = dossiers.find(i => i.id === targetId) || dossiers[0];
+
   const [alertInfo, setAlertInfo] = useState(null);
 
-  // State Modal Lý do
+  // State Modal Lý do (Yêu cầu sửa / Từ chối)
   const [reasonModalConfig, setReasonModalConfig] = useState({
     isOpen: false,
     actionType: 'revision' // 'revision' | 'reject'
   });
 
-  // Áp dụng các Preset để test nhanh (PB-05 và PB-06)
-  const applyPreset = (presetKey) => {
-    setActivePreset(presetKey);
-    setAlertInfo(null);
+  if (!currentDossier) {
+    return (
+      <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
+        <FileText className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
+        <h2 className="text-base font-semibold text-[#0F172A]">Không tìm thấy hồ sơ phê duyệt</h2>
+        <p className="text-xs text-[#64748B] mt-1 mb-4">Hồ sơ có thể chưa được tạo hoặc đã bị xóa.</p>
+        <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
+          Quay lại danh sách
+        </Button>
+      </div>
+    );
+  }
 
-    if (presetKey === 'legal') {
-      setDossier({
-        ...initialItem,
-        id: 'HD-2026-0086',
-        contractName: 'Vận chuyển container nội địa',
-        currentStep: 1,
-        currentStepName: 'Bước 1: Pháp chế kiểm tra',
-        assignedRoleName: 'Nhân viên Pháp chế',
-        status: 'pending_legal',
-        statusBadge: { text: 'Chờ Pháp chế', type: 'warning' },
-        history: [
-          { step: 0, action: 'Gửi duyệt', actor: 'Nguyễn Minh Anh', role: 'Nhân viên Kinh doanh', time: '28/10/2026 · 14:15', note: 'Kính trình Pháp chế kiểm tra và chuyển Ban Giám đốc phê duyệt.' }
-        ]
-      });
-    } else if (presetKey === 'director') {
-      setDossier({
-        ...initialItem,
-        id: 'HD-2026-0086',
-        contractName: 'Vận chuyển container nội địa',
-        currentStep: 2,
-        currentStepName: 'Bước 2: Ban Giám đốc phê duyệt',
-        assignedRoleName: 'Giám đốc',
-        status: 'pending_director',
-        statusBadge: { text: 'Chờ Giám đốc duyệt', type: 'warning' },
-        history: [
-          { step: 0, action: 'Gửi duyệt', actor: 'Nguyễn Minh Anh', role: 'Nhân viên Kinh doanh', time: '28/10/2026 · 14:15', note: 'Kính trình Pháp chế kiểm tra.' },
-          { step: 1, action: 'Đồng ý', actor: 'Phạm Quốc Minh', role: 'Nhân viên Pháp chế', time: '28/10/2026 · 16:30', note: 'Đã rà soát các điều khoản thanh toán và giới hạn trách nhiệm. Kính trình Giám đốc phê duyệt.' }
-        ]
-      });
-    } else if (presetKey === 'approved') {
-      setDossier({
-        ...initialItem,
-        id: 'HD-2026-0086',
-        contractName: 'Vận chuyển container nội địa',
-        currentStep: 2,
-        currentStepName: 'Hoàn tất phê duyệt',
-        assignedRoleName: 'Giám đốc',
-        status: 'approved',
-        statusBadge: { text: 'Đã duyệt', type: 'success' },
-        history: [
-          { step: 0, action: 'Gửi duyệt', actor: 'Nguyễn Minh Anh', role: 'Nhân viên Kinh doanh', time: '28/10/2026 · 14:15', note: 'Kính trình phê duyệt hợp đồng.' },
-          { step: 1, action: 'Đồng ý', actor: 'Phạm Quốc Minh', role: 'Nhân viên Pháp chế', time: '28/10/2026 · 16:30', note: 'Đạt chuẩn pháp lý.' },
-          { step: 2, action: 'Phê duyệt', actor: 'Hoàng Đức Hùng', role: 'Giám đốc', time: '29/10/2026 · 09:00', note: 'Đồng ý ban hành hợp đồng dịch vụ vận chuyển.' }
-        ]
-      });
-    } else if (presetKey === 'revision') {
-      setDossier({
-        ...initialItem,
-        id: 'HD-2026-0086',
-        contractName: 'Vận chuyển container nội địa',
-        currentStep: 1,
-        currentStepName: 'Yêu cầu sửa đổi',
-        assignedRoleName: 'Nhân viên Kinh doanh',
-        status: 'revision_requested',
-        statusBadge: { text: 'Yêu cầu sửa', type: 'error' },
-        history: [
-          { step: 0, action: 'Gửi duyệt', actor: 'Nguyễn Minh Anh', role: 'Nhân viên Kinh doanh', time: '28/10/2026 · 14:15', note: 'Kính trình phê duyệt hợp đồng.' },
-          { step: 1, action: 'Yêu cầu sửa', actor: 'Phạm Quốc Minh', role: 'Nhân viên Pháp chế', time: '28/10/2026 · 15:45', note: 'Thiếu phụ lục đơn giá cho các tuyến phát sinh và thiếu điều khoản phạt chậm thanh toán.' }
-        ]
-      });
-    }
-  };
+  // Phân quyền theo vai trò (PB-04 & FR-004)
+  const isLegalStep = currentDossier.status === 'pending_legal';
+  const isDirectorStep = currentDossier.status === 'pending_director';
+  const isFinished = currentDossier.status === 'approved' || currentDossier.status === 'rejected';
+  const isRevision = currentDossier.status === 'revision_requested';
+
+  const userIsLegal = currentUser.roleCode === 'NV_PHAP_CHE';
+  const userIsDirector = currentUser.roleCode === 'GIAM_DOC';
+  const userIsAdmin = currentUser.roleCode === 'QUAN_TRI';
+
+  // Kiểm tra quyền thao tác ở bước hiện tại
+  const canApproveCurrentStep = 
+    userIsAdmin || 
+    (isLegalStep && userIsLegal) || 
+    (isDirectorStep && userIsDirector);
 
   // Hành động của Pháp chế: Đồng ý (PB-05)
   const handleLegalApprove = () => {
-    setDossier(prev => ({
-      ...prev,
-      currentStep: 2,
-      currentStepName: 'Bước 2: Ban Giám đốc phê duyệt',
-      assignedRoleName: 'Giám đốc',
-      status: 'pending_director',
-      statusBadge: { text: 'Chờ Giám đốc duyệt', type: 'warning' },
-      history: [
-        ...prev.history,
-        {
-          step: 1,
-          action: 'Đồng ý',
-          actor: 'Phạm Quốc Minh (Đang đóng vai)',
-          role: 'Nhân viên Pháp chế',
-          time: 'Vừa xong',
-          note: 'Đã hoàn tất thẩm định tính pháp lý và điều khoản hợp đồng. Đạt yêu cầu trình Ban Giám đốc.'
-        }
-      ]
-    }));
-    setActivePreset('director');
-    setAlertInfo({
-      type: 'success',
-      title: 'Pháp chế đã đồng ý thông qua hồ sơ',
-      message: 'Hồ sơ hợp đồng đã hoàn thành Bước 1 và được tự động chuyển sang Bước 2 cho Ban Giám đốc xem xét.'
-    });
+    if (!canApproveCurrentStep) return;
+    const updated = approveDossier(currentDossier.id, currentUser, 'Đã thẩm định các điều khoản pháp lý và giới hạn trách nhiệm. Kính trình Giám đốc phê duyệt.');
+    if (updated) {
+      setAlertInfo({
+        type: 'success',
+        title: 'Pháp chế đã đồng ý thông qua hồ sơ',
+        message: 'Hồ sơ đã được lưu vào hệ thống và tự động chuyển sang Bước 2 cho Ban Giám đốc phê duyệt.'
+      });
+    }
   };
 
   // Hành động của Ban Giám đốc: Phê duyệt (PB-06)
   const handleDirectorApprove = () => {
-    setDossier(prev => ({
-      ...prev,
-      status: 'approved',
-      currentStepName: 'Hoàn tất phê duyệt',
-      statusBadge: { text: 'Đã duyệt', type: 'success' },
-      history: [
-        ...prev.history,
-        {
-          step: 2,
-          action: 'Phê duyệt',
-          actor: 'Hoàng Đức Hùng (Đang đóng vai)',
-          role: 'Giám đốc',
-          time: 'Vừa xong',
-          note: 'Phê duyệt ban hành hợp đồng dịch vụ kinh doanh. Chúc mừng các bộ phận đã hoàn tất quy trình.'
-        }
-      ]
-    }));
-    setActivePreset('approved');
-    setAlertInfo({
-      type: 'success',
-      title: 'Hợp đồng đã được Giám đốc phê duyệt thành công!',
-      message: 'Hồ sơ đã chính thức chuyển sang trạng thái "Đã duyệt" (Approved) theo đúng quy trình nội bộ Sprint 1.'
-    });
-  };
-
-  // Xử lý khi xác nhận Modal Lý do (Yêu cầu sửa hoặc Từ chối)
-  const handleConfirmReason = (reasonText) => {
-    const isRevision = reasonModalConfig.actionType === 'revision';
-    
-    if (isRevision) {
-      setDossier(prev => ({
-        ...prev,
-        status: 'revision_requested',
-        currentStepName: 'Yêu cầu sửa đổi',
-        statusBadge: { text: 'Yêu cầu sửa', type: 'error' },
-        history: [
-          ...prev.history,
-          {
-            step: prev.currentStep,
-            action: 'Yêu cầu sửa',
-            actor: prev.currentStep === 1 ? 'Phạm Quốc Minh' : 'Hoàng Đức Hùng',
-            role: prev.currentStep === 1 ? 'Nhân viên Pháp chế' : 'Giám đốc',
-            time: 'Vừa xong',
-            note: reasonText
-          }
-        ]
-      }));
-      setActivePreset('revision');
+    if (!canApproveCurrentStep) return;
+    const updated = approveDossier(currentDossier.id, currentUser, 'Phê duyệt ban hành hợp đồng dịch vụ logistics.');
+    if (updated) {
       setAlertInfo({
-        type: 'warning',
-        title: 'Đã gửi yêu cầu sửa đổi hồ sơ',
-        message: 'Hồ sơ đã được hoàn trả về cho Nhân viên Kinh doanh phụ trách kèm lý do giải trình.'
-      });
-    } else {
-      setDossier(prev => ({
-        ...prev,
-        status: 'rejected',
-        currentStepName: 'Hồ sơ bị từ chối',
-        statusBadge: { text: 'Từ chối', type: 'error' },
-        history: [
-          ...prev.history,
-          {
-            step: prev.currentStep,
-            action: 'Từ chối',
-            actor: prev.currentStep === 1 ? 'Phạm Quốc Minh' : 'Hoàng Đức Hùng',
-            role: prev.currentStep === 1 ? 'Nhân viên Pháp chế' : 'Giám đốc',
-            time: 'Vừa xong',
-            note: reasonText
-          }
-        ]
-      }));
-      setAlertInfo({
-        type: 'error',
-        title: 'Đã từ chối phê duyệt hồ sơ',
-        message: 'Theo ADR 0004, hồ sơ đã bị chấm dứt vĩnh viễn và không thể gửi duyệt lại.'
+        type: 'success',
+        title: 'Giám đốc đã phê duyệt ban hành hợp đồng thành công!',
+        message: 'Hồ sơ đã hoàn tất quy trình phê duyệt nội bộ của Sprint 1 và chuyển sang trạng thái "Đã duyệt" (Approved).'
       });
     }
   };
 
-  const isLegalStep = dossier.status === 'pending_legal';
-  const isDirectorStep = dossier.status === 'pending_director';
-  const isFinished = dossier.status === 'approved' || dossier.status === 'rejected';
+  // Xử lý xác nhận Modal Lý do: gom logic lặp theo review comment #5
+  const handleConfirmReason = (reasonText) => {
+    const actionType = reasonModalConfig.actionType;
+    const updated = reviewRejectOrRevision(currentDossier.id, actionType, reasonText, currentUser);
+    if (updated) {
+      if (actionType === 'revision') {
+        setAlertInfo({
+          type: 'warning',
+          title: 'Đã gửi yêu cầu sửa đổi hồ sơ',
+          message: 'Hồ sơ đã được hoàn trả về cho Nhân viên Kinh doanh phụ trách kèm lý do giải trình chi tiết.'
+        });
+      } else {
+        setAlertInfo({
+          type: 'error',
+          title: 'Đã từ chối phê duyệt hồ sơ',
+          message: 'Theo ADR 0004 và CONTEXT.md, hồ sơ đã kết thúc ở trạng thái Từ chối vĩnh viễn và không thể gửi duyệt lại.'
+        });
+      }
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Thanh công cụ Preset kiểm thử dữ liệu */}
+      {/* Thanh định danh người đang đóng vai & Chuyển vai trò nhanh để kiểm thử (PB-04 & FR-004) */}
       <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-md p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-          <span className="text-base">🧪</span>
-          <span>Kịch bản kiểm thử thẩm định (TASK-05):</span>
+        <div className="flex items-center gap-2 text-xs">
+          <User className="w-4 h-4 text-[#0F766E]" />
+          <span className="text-[#64748B]">Đang đóng vai:</span>
+          <span className="font-bold text-[#0F172A]">{currentUser.fullName}</span>
+          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD]">
+            {currentUser.roleName}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+
+        {/* Chuyển nhanh vai trò kiểm thử PB-04, PB-05, PB-06 */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[#64748B] font-medium hidden sm:inline">Chuyển vai trò test:</span>
           <button
             type="button"
-            onClick={() => applyPreset('legal')}
-            className={`px-3 py-1 rounded text-xs font-medium transition-colors border ${
-              activePreset === 'legal'
+            onClick={() => switchCurrentUser(MOCK_USERS[3].id)} // Phạm Quốc Minh - Pháp chế
+            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+              userIsLegal
                 ? 'bg-[#0F766E] text-white border-[#0F766E]'
                 : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
             }`}
           >
-            1. Pháp chế kiểm tra (PB-05)
+            Pháp chế (Minh)
           </button>
           <button
             type="button"
-            onClick={() => applyPreset('director')}
-            className={`px-3 py-1 rounded text-xs font-medium transition-colors border ${
-              activePreset === 'director'
+            onClick={() => switchCurrentUser(MOCK_USERS[5].id)} // Hoàng Đức Hùng - Giám đốc
+            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+              userIsDirector
                 ? 'bg-[#0F766E] text-white border-[#0F766E]'
                 : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
             }`}
           >
-            2. Ban Giám đốc duyệt (PB-06)
+            Giám đốc (Hùng)
           </button>
           <button
             type="button"
-            onClick={() => applyPreset('approved')}
-            className={`px-3 py-1 rounded text-xs font-medium transition-colors border ${
-              activePreset === 'approved'
-                ? 'bg-[#15803D] text-white border-[#15803D]'
+            onClick={() => switchCurrentUser(MOCK_USERS[0].id)} // Nguyễn Minh Anh - Kinh doanh
+            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+              currentUser.roleCode === 'NV_KINH_DOANH'
+                ? 'bg-[#0F766E] text-white border-[#0F766E]'
                 : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
             }`}
           >
-            3. Đã duyệt hoàn tất
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('revision')}
-            className={`px-3 py-1 rounded text-xs font-medium transition-colors border ${
-              activePreset === 'revision'
-                ? 'bg-[#B45309] text-white border-[#B45309]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            4. Yêu cầu sửa đổi
+            Kinh doanh (Anh)
           </button>
         </div>
       </div>
@@ -303,38 +203,37 @@ export default function ApprovalReviewPage() {
           </button>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl sm:text-2xl font-bold font-heading text-[#0F172A]">
-              {dossier.contractName}
+              {currentDossier.contractName}
             </h1>
             <span className="text-sm font-bold text-[#64748B] font-mono">
-              ({dossier.id})
+              ({currentDossier.id})
             </span>
-            <Badge variant={dossier.statusBadge.type}>
-              {dossier.statusBadge.text}
-            </Badge>
+            {/* Review comment #7: Badge nhận status và text */}
+            <Badge status={currentDossier.status} text={currentDossier.statusBadge?.text} />
           </div>
           <p className="text-xs text-[#475569] mt-1">
-            Người phụ trách: <span className="font-semibold text-[#0F172A]">{dossier.creator}</span> ({dossier.department}) · Gửi lúc: <span className="tabular-nums">{dossier.submittedAt}</span>
+            Người phụ trách: <span className="font-semibold text-[#0F172A]">{currentDossier.creator}</span> ({currentDossier.department}) · Gửi lúc: <span className="tabular-nums">{currentDossier.submittedAt}</span>
           </p>
         </div>
       </div>
 
-      {/* Khung nội dung 2 cột (Layout 1440px chuẩn DESIGN.md) */}
+      {/* Khung nội dung 2 cột (Layout chuẩn DESIGN.md) */}
       <div className="flex flex-col lg:flex-row items-start gap-6">
-        {/* Cột trái: Chi tiết nội dung hợp đồng & Tiến trình (Main Canvas) */}
+        {/* Cột trái: Chi tiết nội dung hồ sơ theo đúng hợp đồng được chọn (Review comment #9) */}
         <div className="w-full lg:flex-1 space-y-6 min-w-0">
           
           {/* Card 1: Thông tin giá trị & Pháp lý doanh nghiệp */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9] flex items-center justify-between">
               <span>Thông tin hợp đồng & Đối tác</span>
-              <span className="text-xs font-normal text-[#64748B]">Mã hồ sơ: {dossier.id}</span>
+              <span className="text-xs font-normal text-[#64748B]">Mã hồ sơ: {currentDossier.id}</span>
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md">
                 <span className="text-xs text-[#64748B] block mb-1">Giá trị hợp đồng:</span>
                 <span className="text-lg font-bold font-heading text-[#0F766E] tabular-nums">
-                  {dossier.value}
+                  {currentDossier.value}
                 </span>
               </div>
 
@@ -342,7 +241,7 @@ export default function ApprovalReviewPage() {
                 <span className="text-xs text-[#64748B] block mb-1">Ngày bắt đầu hiệu lực:</span>
                 <span className="text-sm font-semibold text-[#0F172A] tabular-nums flex items-center gap-1.5 mt-1">
                   <Calendar className="w-4 h-4 text-[#64748B]" />
-                  01/11/2026
+                  {currentDossier.startDate || '01/11/2026'}
                 </span>
               </div>
 
@@ -350,7 +249,7 @@ export default function ApprovalReviewPage() {
                 <span className="text-xs text-[#64748B] block mb-1">Ngày kết thúc hợp đồng:</span>
                 <span className="text-sm font-semibold text-[#0F172A] tabular-nums flex items-center gap-1.5 mt-1">
                   <Calendar className="w-4 h-4 text-[#64748B]" />
-                  31/10/2027
+                  {currentDossier.endDate || '31/10/2027'}
                 </span>
               </div>
             </div>
@@ -363,20 +262,20 @@ export default function ApprovalReviewPage() {
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-sm font-bold text-[#0F172A]">
-                    {dossier.customer.name}
+                    {currentDossier.customer?.name}
                   </h3>
                   <p className="text-xs text-[#475569]">
-                    Mã khách hàng: <span className="font-semibold text-[#0F172A] font-mono">{dossier.customer.id}</span> · Mã số thuế: <span className="font-semibold text-[#0F172A] font-mono">{dossier.customer.taxCode}</span>
+                    Mã khách hàng: <span className="font-semibold text-[#0F172A] font-mono">{currentDossier.customer?.id}</span> · Mã số thuế: <span className="font-semibold text-[#0F172A] font-mono">{currentDossier.customer?.taxCode}</span>
                   </p>
                   <p className="text-xs text-[#64748B]">
-                    Người đại diện: <span className="text-[#0F172A] font-medium">{dossier.customer.representative}</span> ({dossier.customer.position}) · SĐT: <span className="tabular-nums">{dossier.customer.phone}</span>
+                    Người đại diện: <span className="text-[#0F172A] font-medium">{currentDossier.customer?.representative}</span> ({currentDossier.customer?.position}) · SĐT: <span className="tabular-nums">{currentDossier.customer?.phone}</span>
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Card 2: Điều khoản dịch vụ & Điều khoản thanh toán */}
+          {/* Card 2: Điều khoản dịch vụ & Điều khoản thanh toán (Render theo hồ sơ được chọn - Review comment #9) */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
               Điều khoản hợp đồng dịch vụ
@@ -387,7 +286,7 @@ export default function ApprovalReviewPage() {
                 1. Điều khoản dịch vụ logistics:
               </h4>
               <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs leading-relaxed text-[#1E293B]">
-                {MOCK_CONTRACT.serviceTerms}
+                {currentDossier.serviceTerms || 'Các điều khoản dịch vụ giao nhận vận tải hàng hải.'}
               </div>
             </div>
 
@@ -396,20 +295,20 @@ export default function ApprovalReviewPage() {
                 2. Điều khoản thanh toán & công nợ:
               </h4>
               <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs leading-relaxed text-[#1E293B]">
-                {MOCK_CONTRACT.paymentTerms}
+                {currentDossier.paymentTerms || 'Thanh toán chuyển khoản theo thỏa thuận.'}
               </div>
             </div>
           </div>
 
-          {/* Card 3: Danh sách tệp đính kèm thẩm định */}
+          {/* Card 3: Danh sách tệp đính kèm theo đúng hợp đồng (Review comment #9) */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-3">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9] flex items-center justify-between">
-              <span>Tệp đính kèm hồ sơ ({MOCK_CONTRACT.attachments?.length || 2})</span>
+              <span>Tệp đính kèm hồ sơ ({currentDossier.attachments?.length || 0})</span>
               <span className="text-xs text-[#0284C7] font-medium">Lưu trữ máy chủ</span>
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {(MOCK_CONTRACT.attachments || []).map((file, idx) => (
+              {(currentDossier.attachments || []).map((file, idx) => (
                 <div key={idx} className="flex items-center justify-between p-3 border border-[#E2E8F0] rounded-md hover:border-[#CBD5E1] transition-colors bg-[#F8FAFC]">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <FileText className="w-5 h-5 text-[#0F766E] shrink-0" />
@@ -417,7 +316,7 @@ export default function ApprovalReviewPage() {
                       <p className="text-xs font-semibold text-[#0F172A] truncate">
                         {file.name}
                       </p>
-                      <p className="text-[11px] text-[#64748B] tabular-nums">
+                      <p className="text-xs text-[#64748B] tabular-nums">
                         {file.size} · Tải lên: {file.uploadDate}
                       </p>
                     </div>
@@ -441,7 +340,7 @@ export default function ApprovalReviewPage() {
             </h2>
 
             <div className="relative border-l-2 border-[#E2E8F0] ml-3.5 space-y-6 py-2">
-              {dossier.history.map((log, index) => (
+              {(currentDossier.history || []).map((log, index) => (
                 <div key={index} className="relative pl-6">
                   {/* Dot chỉ báo */}
                   <div className={`absolute -left-[9px] top-0.5 w-4 h-4 rounded-full border-2 border-white flex items-center justify-center ${
@@ -459,7 +358,7 @@ export default function ApprovalReviewPage() {
                       <p className="text-xs font-bold text-[#0F172A]">
                         {log.action} · {log.actor}
                       </p>
-                      <span className="text-[11px] text-[#64748B] tabular-nums">
+                      <span className="text-xs text-[#64748B] tabular-nums">
                         {log.time}
                       </span>
                     </div>
@@ -482,7 +381,7 @@ export default function ApprovalReviewPage() {
         {/* Cột phải: Thanh hành động phê duyệt (Sticky Action Panel 320px) */}
         <div className="w-full lg:w-[320px] shrink-0 space-y-5 lg:sticky lg:top-4">
           
-          {/* Khối thông tin quyền thẩm định */}
+          {/* Khối thông tin quyền thẩm định & Cảnh báo quyền đóng vai (Review comment #6) */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-4 shadow-sm space-y-3">
             <h3 className="text-xs font-semibold text-[#475569] uppercase tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
@@ -493,18 +392,43 @@ export default function ApprovalReviewPage() {
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#64748B]">Bước hiện tại:</span>
                 <span className="font-bold text-[#0F172A]">
-                  {dossier.currentStep === 1 ? 'Bước 1 / 2' : 'Bước 2 / 2'}
+                  {currentDossier.currentStep === 1 ? 'Bước 1 / 2' : 'Bước 2 / 2'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#64748B]">Đơn vị phụ trách:</span>
                 <span className="font-semibold text-[#0F766E]">
-                  {dossier.assignedRoleName}
+                  {currentDossier.assignedRoleName}
                 </span>
               </div>
             </div>
 
-            <p className="text-[11px] text-[#64748B] leading-relaxed">
+            {/* Cảnh báo nếu tài khoản hiện tại không có quyền thao tác (Review comment #6) */}
+            {!isFinished && !isRevision && !canApproveCurrentStep && (
+              <div className="p-3 rounded-md bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
+                <div className="flex items-start gap-2">
+                  <Lock className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold">Không có thẩm quyền</p>
+                    <p className="mt-0.5 text-[#B45309]">
+                      Bạn đang đóng vai <strong className="text-[#0F172A]">{currentUser.roleName}</strong>. Bước này chỉ được thực hiện bởi <strong className="text-[#0F172A]">{currentDossier.assignedRoleName}</strong> (PB-04 & FR-004).
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetUser = isLegalStep ? MOCK_USERS[3] : MOCK_USERS[5];
+                    switchCurrentUser(targetUser.id);
+                  }}
+                  className="w-full py-1.5 px-2 bg-white text-[#0F766E] border border-[#0F766E]/30 rounded font-semibold text-xs hover:bg-[#F0FDFA] transition-colors"
+                >
+                  Chuyển nhanh sang {currentDossier.assignedRoleName}
+                </button>
+              </div>
+            )}
+
+            <p className="text-xs text-[#64748B] leading-relaxed">
               {isLegalStep && 'Nhân viên Pháp chế thẩm định các điều khoản và quyền hạn trước khi chuyển Ban Giám đốc.'}
               {isDirectorStep && 'Giám đốc có thẩm quyền cao nhất phê duyệt chính thức ban hành hợp đồng dịch vụ.'}
               {isFinished && 'Hồ sơ đã kết thúc chu trình phê duyệt của Sprint 1.'}
@@ -523,6 +447,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="primary"
                   onClick={handleLegalApprove}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -532,6 +457,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="secondary"
                   onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'revision' })}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2"
                 >
                   <FileEdit className="w-4 h-4 text-[#D97706]" />
@@ -541,6 +467,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="destructive"
                   onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'reject' })}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2"
                 >
                   <Ban className="w-4 h-4" />
@@ -555,6 +482,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="primary"
                   onClick={handleDirectorApprove}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2 !bg-[#15803D] hover:!bg-[#166534]"
                 >
                   <ShieldCheck className="w-4 h-4" />
@@ -564,6 +492,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="secondary"
                   onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'revision' })}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2"
                 >
                   <FileEdit className="w-4 h-4 text-[#D97706]" />
@@ -573,6 +502,7 @@ export default function ApprovalReviewPage() {
                 <Button
                   variant="destructive"
                   onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'reject' })}
+                  disabled={!canApproveCurrentStep}
                   className="w-full flex items-center justify-center gap-2"
                 >
                   <Ban className="w-4 h-4" />
@@ -585,13 +515,13 @@ export default function ApprovalReviewPage() {
             {isFinished && (
               <div className="space-y-3">
                 <div className={`p-3 rounded-md text-xs font-medium text-center ${
-                  dossier.status === 'approved' 
+                  currentDossier.status === 'approved' 
                     ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]' 
                     : 'bg-[#FFF1F2] text-[#9F1239] border border-[#FECDD3]'
                 }`}>
-                  {dossier.status === 'approved' 
+                  {currentDossier.status === 'approved' 
                     ? '✓ Hợp đồng đã được phê duyệt ban hành' 
-                    : '✗ Hồ sơ đã bị từ chối'}
+                    : '✗ Hồ sơ đã kết thúc ở trạng thái Từ chối'}
                 </div>
                 <Button
                   variant="secondary"
@@ -604,7 +534,7 @@ export default function ApprovalReviewPage() {
             )}
 
             {/* Trường hợp: Yêu cầu sửa đổi */}
-            {dossier.status === 'revision_requested' && (
+            {isRevision && (
               <div className="space-y-3">
                 <div className="p-3 rounded-md text-xs font-medium text-center bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]">
                   Hồ sơ đang chờ Kinh doanh sửa đổi
@@ -621,9 +551,9 @@ export default function ApprovalReviewPage() {
           </div>
 
           {/* Ghi chú quy tắc Sprint 1 */}
-          <div className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#64748B] space-y-1.5 leading-relaxed">
+          <div className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B] space-y-1.5 leading-relaxed">
             <p className="font-semibold text-[#0F172A]">Ràng buộc hệ thống:</p>
-            <p>• Từ chối hồ sơ sẽ đóng vĩnh viễn (ADR 0004).</p>
+            <p>• Từ chối hồ sơ sẽ kết thúc vĩnh viễn (ADR 0004).</p>
             <p>• Yêu cầu sửa bắt buộc giải trình lý do (APR-03).</p>
             <p>• Người lập hợp đồng không được tự duyệt (APR-02).</p>
           </div>
@@ -634,7 +564,7 @@ export default function ApprovalReviewPage() {
       <ReasonModal
         isOpen={reasonModalConfig.isOpen}
         actionType={reasonModalConfig.actionType}
-        contractCode={dossier.id}
+        contractCode={currentDossier.id}
         onClose={() => setReasonModalConfig({ ...reasonModalConfig, isOpen: false })}
         onConfirm={handleConfirmReason}
       />

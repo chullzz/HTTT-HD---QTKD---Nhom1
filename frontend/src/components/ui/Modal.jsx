@@ -36,9 +36,9 @@ export default function Modal({
         onClick={onClose}
       />
 
-      {/* Modal Dialog */}
+      {/* Modal Dialog (DESIGN.md Elevation & Depth: bóng siêu nhẹ, khuếch tán rộng) */}
       <div 
-        className={`relative w-full ${maxWidth} bg-white rounded-md border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[90vh] z-10 animate-in fade-in zoom-in-95 duration-150`}
+        className={`relative w-full ${maxWidth} bg-white rounded-md border border-[#CBD5E1] shadow-[0_4px_12px_-2px_rgba(15,23,42,0.08),0_2px_4px_-2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col max-h-[90vh] z-10 animate-in fade-in zoom-in-95 duration-150`}
         role="dialog"
         aria-modal="true"
       >

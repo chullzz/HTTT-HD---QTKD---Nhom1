@@ -97,9 +97,9 @@ export default function SubmitApprovalModal({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-[#0F172A]">Phòng Pháp chế</p>
-                  <span className="text-[11px] text-[#0284C7] bg-[#E0F2FE] px-2 py-0.5 rounded font-medium">Bước tiếp theo</span>
+                  <span className="text-xs text-[#0284C7] bg-[#E0F2FE] px-2 py-0.5 rounded font-medium">Bước tiếp theo</span>
                 </div>
-                <p className="text-[11px] text-[#64748B] mt-0.5">
+                <p className="text-xs text-[#64748B] mt-0.5">
                   Nhân viên Pháp chế kiểm tra tính pháp lý, điều khoản dịch vụ và thanh toán.
                 </p>
               </div>
@@ -111,7 +111,7 @@ export default function SubmitApprovalModal({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-[#0F172A]">Ban Giám đốc</p>
-                <p className="text-[11px] text-[#64748B] mt-0.5">
+                <p className="text-xs text-[#64748B] mt-0.5">
                   Giám đốc xem xét kết quả thẩm định và ra quyết định phê duyệt ban hành.
                 </p>
               </div>

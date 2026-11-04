@@ -18,6 +18,8 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
+import { submitContractToApprovalInbox } from '../services/approvalStore';
+import { Link } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
@@ -554,6 +556,15 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   >
                     {isSubmittedForApproval ? 'Đã gửi duyệt' : 'Gửi duyệt'}
                   </Button>
+                  {isSubmittedForApproval && (
+                    <Link
+                      to="/ho-so-cho-duyet"
+                      className="px-3 py-2 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] rounded border border-[#0F766E]/20 transition-colors flex items-center gap-1.5"
+                    >
+                      <span>Xem danh sách chờ duyệt</span>
+                      <span>→</span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>
@@ -627,6 +638,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
         onConfirm={() => {
+          submitContractToApprovalInbox(formData);
           setIsSubmittedForApproval(true);
           setIsSubmitModalOpen(false);
         }}
