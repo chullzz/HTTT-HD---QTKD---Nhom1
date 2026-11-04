@@ -23,10 +23,22 @@ export function setDevUserId(userId) {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  // errors: lỗi theo từng ô khi backend trả 400 (ví dụ { startDate: '...', value: '...' }); khóa luôn là camelCase.
+  constructor(status, message, errors = {}) {
     super(message);
     this.status = status;
+    this.errors = errors;
   }
+}
+
+// Chuyển phần "errors" của ValidationProblemDetails ({ Khoa: ['loi 1', 'loi 2'] }) thành { khoa: 'loi 1 loi 2' }.
+function toFieldErrors(problem) {
+  const fieldErrors = {};
+  for (const [key, messages] of Object.entries(problem?.errors ?? {})) {
+    const field = key.charAt(0).toLowerCase() + key.slice(1);
+    fieldErrors[field] = Array.isArray(messages) ? messages.join(' ') : String(messages);
+  }
+  return fieldErrors;
 }
 
 export async function apiFetch(path, options = {}) {
@@ -41,7 +53,17 @@ export async function apiFetch(path, options = {}) {
 
   const response = await fetch(path, { ...options, headers });
   if (!response.ok) {
-    throw new ApiError(response.status, `${options.method ?? 'GET'} ${path} thất bại (${response.status})`);
+    let problem = null;
+    try {
+      problem = await response.json();
+    } catch {
+      // Phản hồi lỗi không có nội dung JSON: dùng thông báo mặc định bên dưới.
+    }
+    throw new ApiError(
+      response.status,
+      problem?.detail ?? `${options.method ?? 'GET'} ${path} thất bại (${response.status})`,
+      toFieldErrors(problem),
+    );
   }
   return response.status === 204 ? null : response.json();
 }

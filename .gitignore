@@ -18,6 +18,8 @@ pnpm-lock.yaml
 bin/
 obj/
 TestResults/
+# Tệp đính kèm tải lên lúc chạy thử (TASK-07): chỉ nằm trên máy, không commit.
+backend/src/Qtkd.Api/storage/
 *.user
 *.suo
 
