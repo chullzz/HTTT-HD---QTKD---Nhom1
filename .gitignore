@@ -25,6 +25,7 @@ backend/src/Qtkd.Api/storage/
 
 # ---- Editor, hệ điều hành, agent (cấu hình cá nhân) ----
 .vs/
+.vscode/
 .idea/
 .DS_Store
 Thumbs.db
