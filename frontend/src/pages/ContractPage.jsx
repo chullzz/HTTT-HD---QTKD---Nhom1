@@ -18,19 +18,32 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
-import { submitContractToApprovalInbox, getDossierById } from '../services/approvalStore';
+import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId } from '../services/approvalStore';
 import { Link } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
+
+// Bản nháp mới luôn có mã riêng, không trùng hồ sơ đã có trong kho phê duyệt (Spec #2 review lượt 3)
+function createNewDraft() {
+  const id = generateContractId();
+  return {
+    ...MOCK_CONTRACT,
+    id,
+    attachments: (MOCK_CONTRACT.attachments || []).map((file) => ({
+      ...file,
+      name: file.name.replace(/HD-2026-\d{4}/, id)
+    }))
+  };
+}
 
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
   // Page mode: 'edit' (create/modify form) or 'view' (saved draft/detail)
   const [mode, setMode] = useState('edit');
 
   // Contract form data state
-  const [formData, setFormData] = useState({
-    ...MOCK_CONTRACT,
+  const [formData, setFormData] = useState(() => ({
+    ...createNewDraft(),
     customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
-  });
+  }));
 
   // UI state for dropdown and validation
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -46,17 +59,9 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const isPending = existingDossier?.status === 'pending_legal' || existingDossier?.status === 'pending_director';
   const isApproved = existingDossier?.status === 'approved';
 
-  // Kiểm tra tính đầy đủ thông tin bắt buộc (PB-03 & Spec #4)
-  const isFormComplete = Boolean(
-    formData.name?.trim() &&
-    formData.customer?.name &&
-    formData.value?.toString().trim() &&
-    formData.startDate?.trim() &&
-    formData.endDate?.trim() &&
-    formData.paymentTerms?.trim() &&
-    formData.serviceTerms?.trim() &&
-    !hasDateError
-  );
+  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung với popup và store (PB-03 & Standards #3)
+  const draftValidation = validateContractDraft(formData);
+  const isFormComplete = draftValidation.isValid && !hasDateError;
 
   // Update customer if preSelectedCustomer changes
   useEffect(() => {
@@ -117,7 +122,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     if (presetType === 'valid') {
       setMode('edit');
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2026',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -128,7 +133,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     } else if (presetType === 'date_error') {
       setMode('edit');
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2027',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -138,7 +143,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
       setIsSubmittedForApproval(false);
     } else if (presetType === 'saved') {
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2026',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -280,7 +285,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     required
                     value={formData.id}
                     onChange={(e) => setFormData({ ...formData, id: e.target.value })}
-                    placeholder="HD-2026-0086"
+                    placeholder="HD-2026-XXXX"
                     tabular
                   />
 

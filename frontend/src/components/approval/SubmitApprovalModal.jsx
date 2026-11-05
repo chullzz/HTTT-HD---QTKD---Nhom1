@@ -3,6 +3,7 @@ import { SendHorizontal, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-r
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import AlertBanner from '../ui/AlertBanner';
+import { validateContractDraft } from '../../services/approvalStore';
 
 export default function SubmitApprovalModal({
   isOpen,
@@ -14,15 +15,12 @@ export default function SubmitApprovalModal({
 
   if (!contract) return null;
 
-  // Kiểm tra tính đầy đủ thông tin bắt buộc (PB-03 & Spec #4)
-  const isNameValid = Boolean(contract.name?.trim());
-  const isCustomerValid = Boolean(contract.customer?.name && contract.customer?.id);
-  const isValueValid = Boolean(contract.value?.toString().trim());
-  const isDatesValid = Boolean(contract.startDate?.trim() && contract.endDate?.trim());
-  const isPaymentValid = Boolean(contract.paymentTerms?.trim());
-  const isServiceValid = Boolean(contract.serviceTerms?.trim());
-
-  const isValid = isNameValid && isCustomerValid && isValueValid && isDatesValid && isPaymentValid && isServiceValid;
+  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung (PB-03 & Standards #3)
+  const { isValid, errors } = validateContractDraft(contract);
+  const isNameValid = !errors.name;
+  const isCustomerValid = !errors.customer;
+  const isValueValid = !errors.value;
+  const isDatesValid = !errors.dates;
 
   const handleConfirm = () => {
     if (!isValid) return;
@@ -106,7 +104,7 @@ export default function SubmitApprovalModal({
 
         {/* Lộ trình duyệt mẫu (Quy trình 2 bước Sprint 1) */}
         <div>
-          <h4 className="text-xs font-semibold text-[#475569] uppercase tracking-wider mb-2">
+          <h4 className="text-xs font-semibold text-[#475569] tracking-wide mb-2">
             Lộ trình phê duyệt mẫu (Sprint 1)
           </h4>
           <div className="rounded-md border border-[#E2E8F0] divide-y divide-[#E2E8F0]">

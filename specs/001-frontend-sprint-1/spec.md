@@ -50,6 +50,7 @@ Người duyệt truy cập `/ho-so-cho-duyet` để theo dõi và xử lý hồ
   - Giám đốc: Mặc định lọc thấy các hồ sơ chờ Giám đốc duyệt (`pending_director`, Bước 2).
   - Nhân viên Kinh doanh: Chỉ thấy hồ sơ do mình tạo hoặc hồ sơ bị yêu cầu sửa đổi (`revision_requested`).
   - Hỗ trợ chuyển đổi giữa chế độ xem *"Việc giao cho tôi (PB-04)"* và *"Toàn bộ hồ sơ"*.
+  - Người đã Gửi duyệt không thuộc danh sách Người duyệt của Lượt duyệt, nên không thấy và không xử lý được hồ sơ do chính mình gửi (ADR 0006).
 - **Quy chuẩn giao diện**:
   - Condensed Metric Strip với các chỉ số tổng hồ sơ, chờ Pháp chế, chờ Giám đốc, đã duyệt.
   - Font size tối thiểu 12px (`text-xs`), không dùng cỡ chữ dưới 12px.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router';
 import { 
   ArrowLeft, 
@@ -31,7 +31,10 @@ import {
   reviewRejectOrRevision, 
   switchCurrentUser,
   MOCK_USERS,
-  resetApprovalStore
+  resetApprovalStore,
+  isItemInUserScope,
+  isDossierSubmitter,
+  canUserApproveStep
 } from '../services/approvalStore';
 
 export default function ApprovalReviewPage() {
@@ -41,9 +44,17 @@ export default function ApprovalReviewPage() {
 
   const { dossiers, currentUser } = useApprovalStore();
 
-  // Xác định hồ sơ mục tiêu: từ state route, từ params id, hoặc hồ sơ đầu tiên
-  const targetId = location.state?.dossierId || location.state?.item?.id || id || dossiers[0]?.id;
-  const currentDossier = dossiers.find(i => i.id === targetId) || dossiers[0];
+  // Chỉ xét các hồ sơ thuộc phạm vi thẩm quyền của người dùng hiện tại (PB-04, Spec #3 review lượt 3)
+  const scopedDossiers = useMemo(() => {
+    return dossiers.filter(item => isItemInUserScope(item, currentUser));
+  }, [dossiers, currentUser]);
+
+  // Xác định hồ sơ mục tiêu: từ state route, từ params id, hoặc hồ sơ đầu tiên trong phạm vi
+  const requestedId = location.state?.dossierId || location.state?.item?.id || id || null;
+  const currentDossier = requestedId
+    ? dossiers.find(i => i.id === requestedId)
+    : scopedDossiers[0];
+  const isOutOfScope = Boolean(currentDossier) && !isItemInUserScope(currentDossier, currentUser);
 
   const [alertInfo, setAlertInfo] = useState(null);
 
@@ -57,8 +68,46 @@ export default function ApprovalReviewPage() {
     return (
       <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
         <FileText className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
-        <h2 className="text-base font-semibold text-[#0F172A]">Không tìm thấy hồ sơ phê duyệt</h2>
-        <p className="text-xs text-[#64748B] mt-1 mb-4">Hồ sơ có thể chưa được tạo hoặc đã bị xóa.</p>
+        <h2 className="text-base font-semibold text-[#0F172A]">Không có hồ sơ trong phạm vi của bạn</h2>
+        <p className="text-xs text-[#64748B] mt-1 mb-4">
+          Hiện không có hồ sơ nào được giao cho {currentUser.fullName} ({currentUser.roleName}).
+        </p>
+        <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
+          Quay lại danh sách
+        </Button>
+      </div>
+    );
+  }
+
+  if (isOutOfScope) {
+    // Vừa xử lý xong nên hồ sơ đã rời bước của mình: hiển thị xác nhận thay vì báo ngoài phạm vi
+    if (alertInfo && alertInfo.dossierId === currentDossier.id) {
+      return (
+        <div className="space-y-4">
+          <AlertBanner type={alertInfo.type} title={alertInfo.title} message={alertInfo.message} />
+          <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
+            <CheckCircle2 className="w-12 h-12 text-[#16A34A] mx-auto mb-3" />
+            <h2 className="text-base font-semibold text-[#0F172A]">Đã xử lý hồ sơ {currentDossier.id}</h2>
+            <p className="text-xs text-[#64748B] mt-1 mb-4">
+              Hồ sơ đã rời bước duyệt của bạn nên không còn trong danh sách chờ xử lý.
+            </p>
+            <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
+              Quay lại danh sách
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
+        <Lock className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
+        <h2 className="text-base font-semibold text-[#0F172A]">Hồ sơ nằm ngoài phạm vi thẩm quyền</h2>
+        <p className="text-xs text-[#64748B] mt-1 mb-4">
+          {isDossierSubmitter(currentDossier, currentUser)
+            ? 'Bạn là người Gửi duyệt hồ sơ này nên không được xem hoặc xử lý bước duyệt của chính mình (ADR 0006).'
+            : `Hồ sơ ${currentDossier.id} không được giao cho ${currentUser.fullName} (${currentUser.roleName}).`}
+        </p>
         <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
           Quay lại danh sách
         </Button>
@@ -75,11 +124,10 @@ export default function ApprovalReviewPage() {
   const userIsLegal = currentUser.roleCode === 'NV_PHAP_CHE';
   const userIsDirector = currentUser.roleCode === 'GIAM_DOC';
   const userIsAdmin = currentUser.roleCode === 'QUAN_TRI';
+  const userIsSubmitter = isDossierSubmitter(currentDossier, currentUser);
 
-  // Kiểm tra quyền thao tác ở bước hiện tại (PB-06 & Spec #2: Bỏ ngoại lệ userIsAdmin, chỉ người được giao mới được duyệt)
-  const canApproveCurrentStep = 
-    (isLegalStep && userIsLegal) || 
-    (isDirectorStep && userIsDirector);
+  // Kiểm tra quyền thao tác ở bước hiện tại: đúng vai trò của bước và không phải người Gửi duyệt (PB-06 & ADR 0006)
+  const canApproveCurrentStep = canUserApproveStep(currentDossier, currentUser);
 
   // Hành động của Pháp chế: Đồng ý (PB-05)
   const handleLegalApprove = () => {
@@ -87,6 +135,7 @@ export default function ApprovalReviewPage() {
     const updated = approveDossier(currentDossier.id, currentUser, 'Đã thẩm định các điều khoản pháp lý và giới hạn trách nhiệm. Kính trình Giám đốc phê duyệt.');
     if (updated) {
       setAlertInfo({
+        dossierId: currentDossier.id,
         type: 'success',
         title: 'Pháp chế đã đồng ý thông qua hồ sơ',
         message: 'Hồ sơ đã được lưu vào hệ thống và tự động chuyển sang Bước 2 cho Ban Giám đốc phê duyệt.'
@@ -100,6 +149,7 @@ export default function ApprovalReviewPage() {
     const updated = approveDossier(currentDossier.id, currentUser, 'Phê duyệt ban hành hợp đồng dịch vụ logistics.');
     if (updated) {
       setAlertInfo({
+        dossierId: currentDossier.id,
         type: 'success',
         title: 'Giám đốc đã phê duyệt ban hành hợp đồng thành công!',
         message: 'Hồ sơ đã hoàn tất quy trình phê duyệt nội bộ của Sprint 1 và chuyển sang trạng thái "Đã duyệt" (Approved).'
@@ -114,12 +164,14 @@ export default function ApprovalReviewPage() {
     if (updated) {
       if (actionType === 'revision') {
         setAlertInfo({
+          dossierId: currentDossier.id,
           type: 'warning',
           title: 'Đã gửi yêu cầu sửa đổi hồ sơ',
           message: 'Hồ sơ đã được hoàn trả về cho Nhân viên Kinh doanh phụ trách kèm lý do giải trình chi tiết.'
         });
       } else {
         setAlertInfo({
+          dossierId: currentDossier.id,
           type: 'error',
           title: 'Đã từ chối phê duyệt hồ sơ',
           message: 'Theo ADR 0004 và CONTEXT.md, hồ sơ đã kết thúc ở trạng thái Từ chối vĩnh viễn và không thể gửi duyệt lại.'
@@ -281,7 +333,7 @@ export default function ApprovalReviewPage() {
             </h2>
 
             <div>
-              <h4 className="text-xs font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+              <h4 className="text-xs font-semibold text-[#475569] tracking-wide mb-1.5">
                 1. Điều khoản dịch vụ logistics:
               </h4>
               <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs leading-relaxed text-[#1E293B]">
@@ -290,7 +342,7 @@ export default function ApprovalReviewPage() {
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+              <h4 className="text-xs font-semibold text-[#475569] tracking-wide mb-1.5">
                 2. Điều khoản thanh toán & công nợ:
               </h4>
               <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md text-xs leading-relaxed text-[#1E293B]">
@@ -382,7 +434,7 @@ export default function ApprovalReviewPage() {
           
           {/* Khối thông tin quyền thẩm định & Cảnh báo quyền đóng vai (Review comment #6) */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-[#475569] uppercase tracking-wider flex items-center gap-1.5">
+            <h3 className="text-xs font-semibold text-[#475569] tracking-wide flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
               Thẩm quyền phê duyệt
             </h3>
@@ -402,28 +454,34 @@ export default function ApprovalReviewPage() {
               </div>
             </div>
 
-            {/* Cảnh báo nếu tài khoản hiện tại không có quyền thao tác (Review comment #6) */}
+            {/* Cảnh báo nếu tài khoản hiện tại không có quyền thao tác (PB-06 & ADR 0006) */}
             {!isFinished && !isRevision && !canApproveCurrentStep && (
               <div className="p-3 rounded-md bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
                 <div className="flex items-start gap-2">
                   <Lock className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-bold">Không có thẩm quyền</p>
+                    <p className="font-bold">
+                      {userIsSubmitter ? 'Không được tự duyệt hồ sơ của mình' : 'Không có thẩm quyền'}
+                    </p>
                     <p className="mt-0.5 text-[#B45309]">
-                      Bạn đang đóng vai <strong className="text-[#0F172A]">{currentUser.roleName}</strong>. Bước này chỉ được thực hiện bởi <strong className="text-[#0F172A]">{currentDossier.assignedRoleName}</strong> (PB-04 & FR-004).
+                      {userIsSubmitter
+                        ? <>Bạn là người <strong className="text-[#0F172A]">Gửi duyệt</strong> hồ sơ này nên không thuộc danh sách Người duyệt của bước (ADR 0006).</>
+                        : <>Bạn đang đóng vai <strong className="text-[#0F172A]">{currentUser.roleName}</strong>. Bước này chỉ được thực hiện bởi <strong className="text-[#0F172A]">{currentDossier.assignedRoleName}</strong> (PB-04 & FR-004).</>}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetUser = isLegalStep ? MOCK_USERS[3] : MOCK_USERS[5];
-                    switchCurrentUser(targetUser.id);
-                  }}
-                  className="w-full py-1.5 px-2 bg-white text-[#0F766E] border border-[#0F766E]/30 rounded font-semibold text-xs hover:bg-[#F0FDFA] transition-colors"
-                >
-                  Chuyển nhanh sang {currentDossier.assignedRoleName}
-                </button>
+                {!userIsSubmitter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetUser = isLegalStep ? MOCK_USERS[3] : MOCK_USERS[5];
+                      switchCurrentUser(targetUser.id);
+                    }}
+                    className="w-full py-1.5 px-2 bg-white text-[#0F766E] border border-[#0F766E]/30 rounded font-semibold text-xs hover:bg-[#F0FDFA] transition-colors"
+                  >
+                    Chuyển nhanh sang {currentDossier.assignedRoleName}
+                  </button>
+                )}
               </div>
             )}
 
@@ -482,7 +540,7 @@ export default function ApprovalReviewPage() {
                   variant="primary"
                   onClick={handleDirectorApprove}
                   disabled={!canApproveCurrentStep}
-                  className="w-full flex items-center justify-center gap-2 !bg-[#15803D] hover:!bg-[#166534]"
+                  className="w-full flex items-center justify-center gap-2"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   Phê duyệt hợp đồng (Hoàn tất)

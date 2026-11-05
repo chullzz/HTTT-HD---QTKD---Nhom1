@@ -11,6 +11,59 @@ export function formatTimestamp(d = new Date()) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// Kiểm tra thông tin bắt buộc của bản nháp hợp đồng, dùng chung cho form, popup và store (PB-03, Standards #3 review lượt 3)
+export function validateContractDraft(contract) {
+  const errors = {};
+  if (!contract) {
+    return { isValid: false, errors: { form: 'Dữ liệu hợp đồng không hợp lệ.' }, message: 'Dữ liệu hợp đồng không hợp lệ.' };
+  }
+  if (!contract.name?.trim()) {
+    errors.name = 'Tên hợp đồng là bắt buộc, không được để trống.';
+  }
+  if (!contract.customer?.name || !contract.customer?.id) {
+    errors.customer = 'Khách hàng đối tác là bắt buộc.';
+  }
+  if (!contract.value?.toString().trim()) {
+    errors.value = 'Giá trị hợp đồng là bắt buộc, không được để trống.';
+  }
+  if (!contract.startDate?.trim() || !contract.endDate?.trim()) {
+    errors.dates = 'Thời hạn hiệu lực hợp đồng (ngày bắt đầu và kết thúc) là bắt buộc.';
+  }
+  if (!contract.paymentTerms?.trim()) {
+    errors.paymentTerms = 'Điều khoản thanh toán là bắt buộc, không được để trống.';
+  }
+  if (!contract.serviceTerms?.trim()) {
+    errors.serviceTerms = 'Điều khoản dịch vụ là bắt buộc, không được để trống.';
+  }
+
+  const invalidFields = Object.keys(errors);
+  return {
+    isValid: invalidFields.length === 0,
+    errors,
+    message: invalidFields.length > 0 ? errors[invalidFields[0]] : ''
+  };
+}
+
+// Sinh mã hợp đồng mới không trùng bất kỳ hồ sơ nào đã có trong kho phê duyệt (Spec #2 review lượt 3)
+export function generateContractId(existingDossiers = getStoredDossiers()) {
+  const used = new Set((existingDossiers || []).map((item) => item.id));
+  let maxSequence = 0;
+  used.forEach((id) => {
+    const match = /^HD-\d{4}-(\d+)$/.exec(id || '');
+    if (match) {
+      maxSequence = Math.max(maxSequence, Number(match[1]));
+    }
+  });
+
+  let nextSequence = maxSequence + 1;
+  let candidate = `HD-2026-${String(nextSequence).padStart(4, '0')}`;
+  while (used.has(candidate)) {
+    nextSequence += 1;
+    candidate = `HD-2026-${String(nextSequence).padStart(4, '0')}`;
+  }
+  return candidate;
+}
+
 // Danh sách người dùng chuẩn hệ thống theo IdentitySeed.cs
 export const MOCK_USERS = [
   {
@@ -82,18 +135,25 @@ export function switchCurrentUser(userId) {
   window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: userId }));
 }
 
+// Người đã Gửi duyệt không thuộc danh sách Người duyệt của Lượt duyệt (ADR 0006)
+export function isDossierSubmitter(item, user) {
+  if (!item || !user) return false;
+  return item.creatorId === user.id || item.creator === user.fullName;
+}
+
 // Hàm xác định hồ sơ có thuộc phạm vi thẩm quyền của người dùng hay không (PB-04, FR-004, Standards #3 & Spec #3)
 export function isItemInUserScope(item, currentUser) {
   if (!item || !currentUser) return false;
   const role = currentUser.roleCode;
+  const isSubmitter = isDossierSubmitter(item, currentUser);
 
   if (role === 'NV_PHAP_CHE') {
-    // Pháp chế: Chỉ thấy hồ sơ đang chờ Pháp chế kiểm tra (Bước 1)
-    return item.status === 'pending_legal';
+    // Pháp chế: Chỉ thấy hồ sơ đang chờ Pháp chế kiểm tra (Bước 1), trừ hồ sơ chính mình gửi (ADR 0006)
+    return item.status === 'pending_legal' && !isSubmitter;
   }
   if (role === 'GIAM_DOC') {
-    // Giám đốc: Chỉ thấy hồ sơ đang chờ Giám đốc duyệt (Bước 2)
-    return item.status === 'pending_director';
+    // Giám đốc: Chỉ thấy hồ sơ đang chờ Giám đốc duyệt (Bước 2), trừ hồ sơ chính mình gửi (ADR 0006)
+    return item.status === 'pending_director' && !isSubmitter;
   }
   if (role === 'NV_KINH_DOANH' || role === 'TP_KINH_DOANH') {
     // Kinh doanh: CHỈ THẤY HỒ SƠ DO CHÍNH MÌNH TẠO (Minh Anh không thấy của Văn Bình và ngược lại)
@@ -104,6 +164,15 @@ export function isItemInUserScope(item, currentUser) {
     // Quản trị hệ thống: Được xem toàn bộ hồ sơ với vai trò giám sát
     return true;
   }
+  return false;
+}
+
+// Quyền xử lý bước duyệt hiện tại: đúng vai trò của bước và không phải người đã Gửi duyệt (PB-05, PB-06, ADR 0006)
+export function canUserApproveStep(dossier, user) {
+  if (!dossier || !user) return false;
+  if (isDossierSubmitter(dossier, user)) return false;
+  if (dossier.status === 'pending_legal') return user.roleCode === 'NV_PHAP_CHE';
+  if (dossier.status === 'pending_director') return user.roleCode === 'GIAM_DOC';
   return false;
 }
 
@@ -319,37 +388,19 @@ export function getDossierById(id) {
 
 // 1. Thao tác: Gửi duyệt hợp đồng (từ ContractPage PB-03)
 export function submitContractToApprovalInbox(contractData) {
-  // Kiểm tra tính đầy đủ bắt buộc của dữ liệu hồ sơ (Spec #4 & PB-03)
-  if (!contractData) {
-    throw new Error('Dữ liệu hợp đồng không hợp lệ.');
+  // Kiểm tra tính đầy đủ bắt buộc của dữ liệu hồ sơ bằng validator dùng chung (PB-03, Spec #4)
+  const validation = validateContractDraft(contractData);
+  if (!validation.isValid) {
+    throw new Error(validation.message);
   }
 
-  const name = contractData.name?.trim();
-  const value = contractData.value?.toString().trim();
+  const name = contractData.name.trim();
+  const value = contractData.value.toString().trim();
   const customer = contractData.customer;
-  const startDate = contractData.startDate?.trim();
-  const endDate = contractData.endDate?.trim();
-  const paymentTerms = contractData.paymentTerms?.trim();
-  const serviceTerms = contractData.serviceTerms?.trim();
-
-  if (!name) {
-    throw new Error('Tên hợp đồng là bắt buộc, không được để trống.');
-  }
-  if (!customer || !customer.name || !customer.id) {
-    throw new Error('Khách hàng đối tác là bắt buộc.');
-  }
-  if (!value) {
-    throw new Error('Giá trị hợp đồng là bắt buộc, không được để trống.');
-  }
-  if (!startDate || !endDate) {
-    throw new Error('Thời hạn hiệu lực hợp đồng (ngày bắt đầu và kết thúc) là bắt buộc.');
-  }
-  if (!paymentTerms) {
-    throw new Error('Điều khoản thanh toán là bắt buộc, không được để trống.');
-  }
-  if (!serviceTerms) {
-    throw new Error('Điều khoản dịch vụ là bắt buộc, không được để trống.');
-  }
+  const startDate = contractData.startDate.trim();
+  const endDate = contractData.endDate.trim();
+  const paymentTerms = contractData.paymentTerms.trim();
+  const serviceTerms = contractData.serviceTerms.trim();
 
   const list = getStoredDossiers();
   const currentUser = getCurrentUser();
@@ -463,6 +514,8 @@ export function approveDossier(id, actorUser, note = '') {
 
   const current = list[index];
   const user = actorUser || getCurrentUser();
+  // Chỉ đúng người duyệt của bước hiện tại mới được xử lý, trừ người đã Gửi duyệt (ADR 0006)
+  if (!canUserApproveStep(current, user)) return null;
   const timeStr = formatTimestamp();
 
   let updated;
@@ -523,8 +576,9 @@ export function reviewRejectOrRevision(id, actionType, reasonText, actorUser) {
 
   const current = list[index];
   const user = actorUser || getCurrentUser();
+  // Yêu cầu sửa / Từ chối cũng chỉ do đúng người duyệt của bước hiện tại thực hiện, trừ người đã Gửi duyệt (ADR 0006)
+  if (!canUserApproveStep(current, user)) return null;
   const timeStr = formatTimestamp();
-
   const isRevision = actionType === 'revision';
   const actionName = isRevision ? 'Yêu cầu sửa' : 'Từ chối';
   const newStatus = isRevision ? 'revision_requested' : 'rejected';

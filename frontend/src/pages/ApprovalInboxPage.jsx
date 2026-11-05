@@ -150,7 +150,7 @@ export default function ApprovalInboxPage() {
       {/* Dải tóm lược chỉ số (Condensed Metric Strip - DESIGN.md Mục 6 - KHÔNG DÙNG SHADOW - Standards #2) */}
       <div className="bg-white border border-[#E2E8F0] rounded-md grid grid-cols-2 md:grid-cols-4 divide-x divide-y md:divide-y-0 divide-[#E2E8F0]">
         <div className="p-4 flex flex-col justify-between">
-          <span className="text-xs font-semibold text-[#475569] uppercase tracking-wider">
+          <span className="text-xs font-semibold text-[#475569] tracking-wide">
             {isSales ? 'Hồ sơ của tôi' : 'Hồ sơ được giao'}
           </span>
           <div className="flex items-baseline gap-2 mt-2">
@@ -162,7 +162,7 @@ export default function ApprovalInboxPage() {
         </div>
 
         <div className="p-4 flex flex-col justify-between">
-          <span className="text-xs font-semibold text-[#D97706] uppercase tracking-wider flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-[#D97706] tracking-wide flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#D97706]"></span>
             Cần xử lý
           </span>
@@ -175,7 +175,7 @@ export default function ApprovalInboxPage() {
         </div>
 
         <div className="p-4 flex flex-col justify-between">
-          <span className="text-xs font-semibold text-[#BE123C] uppercase tracking-wider flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-[#BE123C] tracking-wide flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#E11D48]"></span>
             Yêu cầu sửa
           </span>
@@ -188,7 +188,7 @@ export default function ApprovalInboxPage() {
         </div>
 
         <div className="p-4 flex flex-col justify-between">
-          <span className="text-xs font-semibold text-[#15803D] uppercase tracking-wider flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-[#15803D] tracking-wide flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#16A34A]"></span>
             Đã hoàn tất
           </span>
