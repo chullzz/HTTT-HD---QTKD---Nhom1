@@ -135,6 +135,26 @@ export function switchCurrentUser(userId) {
   window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: userId }));
 }
 
+// Lộ trình duyệt 2 bước của Sprint 1 và Người duyệt hợp lệ của từng bước (ADR 0006)
+export const APPROVAL_STEPS = [
+  { step: 1, roleCode: 'NV_PHAP_CHE', stepName: 'Bước 1: Pháp chế kiểm tra' },
+  { step: 2, roleCode: 'GIAM_DOC', stepName: 'Bước 2: Ban Giám đốc phê duyệt' }
+];
+
+// Danh sách Người duyệt của một bước: đúng vai trò của bước và trừ người đã Gửi duyệt (ADR 0006)
+export function getStepApprovers(step, submitter = getCurrentUser()) {
+  const stepConfig = APPROVAL_STEPS.find((item) => item.step === step);
+  if (!stepConfig || !submitter) return [];
+  return MOCK_USERS.filter(
+    (user) => user.roleCode === stepConfig.roleCode && user.id !== submitter.id
+  );
+}
+
+// Các bước sẽ không còn Người duyệt hợp lệ nếu người dùng hiện tại đứng ra Gửi duyệt (ADR 0006)
+export function getStepsWithoutApprover(submitter = getCurrentUser()) {
+  return APPROVAL_STEPS.filter((step) => getStepApprovers(step.step, submitter).length === 0);
+}
+
 // Người đã Gửi duyệt không thuộc danh sách Người duyệt của Lượt duyệt (ADR 0006)
 export function isDossierSubmitter(item, user) {
   if (!item || !user) return false;
@@ -404,6 +424,16 @@ export function submitContractToApprovalInbox(contractData) {
 
   const list = getStoredDossiers();
   const currentUser = getCurrentUser();
+
+  // Danh sách Người duyệt rỗng thì không cho Gửi duyệt (ADR 0006)
+  const stepsWithoutApprover = getStepsWithoutApprover(currentUser);
+  if (stepsWithoutApprover.length > 0) {
+    const stepNames = stepsWithoutApprover.map((step) => step.stepName).join(', ');
+    throw new Error(
+      `Không thể gửi duyệt: ${stepNames} không còn Người duyệt hợp lệ vì bạn là người Gửi duyệt (ADR 0006). Cần phân công người duyệt khác trước khi trình hồ sơ.`
+    );
+  }
+
   const timeStr = formatTimestamp();
   const contractId = contractData.id || `HD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 

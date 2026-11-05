@@ -18,7 +18,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
-import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId } from '../services/approvalStore';
+import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover } from '../services/approvalStore';
 import { Link } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
@@ -605,6 +605,12 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                       }
                       if (!isFormComplete) {
                         setSubmitError('Hồ sơ thiếu thông tin bắt buộc (PB-03). Vui lòng điền đầy đủ Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực và Điều khoản hợp đồng trước khi gửi duyệt.');
+                        return;
+                      }
+                      const stepsWithoutApprover = getStepsWithoutApprover();
+                      if (stepsWithoutApprover.length > 0) {
+                        const stepNames = stepsWithoutApprover.map((step) => step.stepName).join(', ');
+                        setSubmitError(`Không thể gửi duyệt: ${stepNames} không còn Người duyệt hợp lệ vì bạn là người Gửi duyệt (ADR 0006). Cần phân công người duyệt khác trước khi trình hồ sơ.`);
                         return;
                       }
                       setIsSubmitModalOpen(true);
