@@ -76,9 +76,8 @@ export default function ApprovalReviewPage() {
   const userIsDirector = currentUser.roleCode === 'GIAM_DOC';
   const userIsAdmin = currentUser.roleCode === 'QUAN_TRI';
 
-  // Kiểm tra quyền thao tác ở bước hiện tại
+  // Kiểm tra quyền thao tác ở bước hiện tại (PB-06 & Spec #2: Bỏ ngoại lệ userIsAdmin, chỉ người được giao mới được duyệt)
   const canApproveCurrentStep = 
-    userIsAdmin || 
     (isLegalStep && userIsLegal) || 
     (isDirectorStep && userIsDirector);
 
@@ -132,7 +131,7 @@ export default function ApprovalReviewPage() {
   return (
     <div className="space-y-6">
       {/* Thanh định danh người đang đóng vai & Chuyển vai trò nhanh để kiểm thử (PB-04 & FR-004) */}
-      <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-md p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+      <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-md p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs">
           <User className="w-4 h-4 text-[#0F766E]" />
           <span className="text-[#64748B]">Đang đóng vai:</span>
@@ -223,7 +222,7 @@ export default function ApprovalReviewPage() {
         <div className="w-full lg:flex-1 space-y-6 min-w-0">
           
           {/* Card 1: Thông tin giá trị & Pháp lý doanh nghiệp */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9] flex items-center justify-between">
               <span>Thông tin hợp đồng & Đối tác</span>
               <span className="text-xs font-normal text-[#64748B]">Mã hồ sơ: {currentDossier.id}</span>
@@ -276,7 +275,7 @@ export default function ApprovalReviewPage() {
           </div>
 
           {/* Card 2: Điều khoản dịch vụ & Điều khoản thanh toán (Render theo hồ sơ được chọn - Review comment #9) */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
               Điều khoản hợp đồng dịch vụ
             </h2>
@@ -301,7 +300,7 @@ export default function ApprovalReviewPage() {
           </div>
 
           {/* Card 3: Danh sách tệp đính kèm theo đúng hợp đồng (Review comment #9) */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-3">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-3">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9] flex items-center justify-between">
               <span>Tệp đính kèm hồ sơ ({currentDossier.attachments?.length || 0})</span>
               <span className="text-xs text-[#0284C7] font-medium">Lưu trữ máy chủ</span>
@@ -334,7 +333,7 @@ export default function ApprovalReviewPage() {
           </div>
 
           {/* Card 4: Tiến trình & Lịch sử phê duyệt (Timeline) */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 shadow-sm space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
               Nhật ký tiến trình phê duyệt (Approval History)
             </h2>
@@ -382,7 +381,7 @@ export default function ApprovalReviewPage() {
         <div className="w-full lg:w-[320px] shrink-0 space-y-5 lg:sticky lg:top-4">
           
           {/* Khối thông tin quyền thẩm định & Cảnh báo quyền đóng vai (Review comment #6) */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-4 shadow-sm space-y-3">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-4 space-y-3">
             <h3 className="text-xs font-semibold text-[#475569] uppercase tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
               Thẩm quyền phê duyệt
@@ -436,7 +435,7 @@ export default function ApprovalReviewPage() {
           </div>
 
           {/* Khối nút thao tác phê duyệt */}
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-4 shadow-sm space-y-3">
+          <div className="bg-white border border-[#E2E8F0] rounded-md p-4 space-y-3">
             <h3 className="text-xs font-semibold text-[#0F172A] border-b border-[#F1F5F9] pb-2">
               Hành động xử lý hồ sơ
             </h3>

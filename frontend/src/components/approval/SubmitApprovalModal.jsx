@@ -12,16 +12,27 @@ export default function SubmitApprovalModal({
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  if (!contract) return null;
+
+  // Kiểm tra tính đầy đủ thông tin bắt buộc (PB-03 & Spec #4)
+  const isNameValid = Boolean(contract.name?.trim());
+  const isCustomerValid = Boolean(contract.customer?.name && contract.customer?.id);
+  const isValueValid = Boolean(contract.value?.toString().trim());
+  const isDatesValid = Boolean(contract.startDate?.trim() && contract.endDate?.trim());
+  const isPaymentValid = Boolean(contract.paymentTerms?.trim());
+  const isServiceValid = Boolean(contract.serviceTerms?.trim());
+
+  const isValid = isNameValid && isCustomerValid && isValueValid && isDatesValid && isPaymentValid && isServiceValid;
+
   const handleConfirm = () => {
+    if (!isValid) return;
     setIsSubmitting(true);
     // Giả lập độ trễ xử lý và chống double submit
     setTimeout(() => {
       setIsSubmitting(false);
       onConfirm();
-    }, 400);
+    }, 300);
   };
-
-  if (!contract) return null;
 
   return (
     <Modal
@@ -42,7 +53,7 @@ export default function SubmitApprovalModal({
           <Button
             variant="primary"
             onClick={handleConfirm}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !isValid}
             className="flex items-center gap-2"
           >
             <SendHorizontal className="w-4 h-4" />
@@ -52,34 +63,43 @@ export default function SubmitApprovalModal({
       }
     >
       <div className="space-y-4">
+        {/* Cảnh báo nếu hồ sơ thiếu thông tin bắt buộc */}
+        {!isValid && (
+          <AlertBanner
+            type="error"
+            title="Hồ sơ thiếu thông tin bắt buộc (PB-03)"
+            message="Không thể gửi duyệt hợp đồng khi còn thiếu các trường bắt buộc: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực hoặc Điều khoản hợp đồng."
+          />
+        )}
+
         {/* Tóm tắt thông tin hồ sơ */}
         <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs space-y-2.5">
           <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
             <span className="text-[#64748B] font-medium">Mã hợp đồng:</span>
-            <span className="font-bold text-[#0F172A] font-mono">{contract.id}</span>
+            <span className="font-bold text-[#0F172A] font-mono">{contract.id || 'Chưa có mã'}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Tên hợp đồng:</span>
-            <span className="font-semibold text-[#0F172A] text-right truncate max-w-[280px]">
-              {contract.name}
+            <span className={`font-semibold text-right truncate max-w-[280px] ${!isNameValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+              {contract.name || '(Thiếu tên hợp đồng)'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Khách hàng đối tác:</span>
-            <span className="font-medium text-[#0F172A] text-right truncate max-w-[280px]">
-              {contract.customer?.name} ({contract.customer?.taxCode})
+            <span className={`font-medium text-right truncate max-w-[280px] ${!isCustomerValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+              {contract.customer?.name ? `${contract.customer.name} (${contract.customer.taxCode || contract.customer.id})` : '(Chưa chọn khách hàng)'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Giá trị hợp đồng:</span>
-            <span className="font-bold text-[#0F766E] tabular-nums text-sm">
-              {contract.value} {contract.currency || 'VND'}
+            <span className={`font-bold tabular-nums text-sm ${!isValueValid ? 'text-[#BE123C]' : 'text-[#0F766E]'}`}>
+              {contract.value ? `${contract.value} ${contract.currency || 'VND'}` : '(Chưa nhập giá trị)'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Thời hạn hiệu lực:</span>
-            <span className="font-medium text-[#0F172A] tabular-nums">
-              {contract.startDate} → {contract.endDate}
+            <span className={`font-medium tabular-nums ${!isDatesValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+              {contract.startDate && contract.endDate ? `${contract.startDate} → ${contract.endDate}` : '(Chưa nhập đủ thời hạn)'}
             </span>
           </div>
         </div>
@@ -120,11 +140,13 @@ export default function SubmitApprovalModal({
         </div>
 
         {/* Cảnh báo quy tắc */}
-        <AlertBanner
-          type="info"
-          title="Lưu ý khi gửi duyệt"
-          message="Sau khi gửi, hồ sơ sẽ chuyển sang trạng thái 'Chờ duyệt' (PendingApproval) và khóa quyền chỉnh sửa để phục vụ công tác thẩm định."
-        />
+        {isValid && (
+          <AlertBanner
+            type="info"
+            title="Lưu ý khi gửi duyệt"
+            message="Sau khi gửi, hồ sơ sẽ chuyển sang trạng thái 'Chờ duyệt' (PendingApproval) và khóa quyền chỉnh sửa để phục vụ công tác thẩm định."
+          />
+        )}
       </div>
     </Modal>
   );

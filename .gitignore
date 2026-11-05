@@ -27,6 +27,3 @@ TestResults/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
-
-# ---- Spec Kit nội bộ: không submit lên repo ----
-specs/

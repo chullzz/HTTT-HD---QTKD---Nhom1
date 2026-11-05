@@ -1,9 +1,15 @@
 import { useState, useEffect } from 'react';
-import { MOCK_CUSTOMERS } from '../data/mockData';
-import { getDevUserId, setDevUserId } from './api';
+import { MOCK_CUSTOMERS } from '../data/mockData.js';
+import { getDevUserId, setDevUserId } from './api.js';
 
 const APPROVAL_STORAGE_KEY = 'qtkd.approvalInbox.v2';
 const EVENT_NAME = 'qtkd-approval-store-updated';
+
+// Hàm định dạng thời gian dùng chung (Standards #4)
+export function formatTimestamp(d = new Date()) {
+  const pad = (n) => n.toString().padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 // Danh sách người dùng chuẩn hệ thống theo IdentitySeed.cs
 export const MOCK_USERS = [
@@ -74,6 +80,31 @@ export function getCurrentUser() {
 export function switchCurrentUser(userId) {
   setDevUserId(userId);
   window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: userId }));
+}
+
+// Hàm xác định hồ sơ có thuộc phạm vi thẩm quyền của người dùng hay không (PB-04, FR-004, Standards #3 & Spec #3)
+export function isItemInUserScope(item, currentUser) {
+  if (!item || !currentUser) return false;
+  const role = currentUser.roleCode;
+
+  if (role === 'NV_PHAP_CHE') {
+    // Pháp chế: Chỉ thấy hồ sơ đang chờ Pháp chế kiểm tra (Bước 1)
+    return item.status === 'pending_legal';
+  }
+  if (role === 'GIAM_DOC') {
+    // Giám đốc: Chỉ thấy hồ sơ đang chờ Giám đốc duyệt (Bước 2)
+    return item.status === 'pending_director';
+  }
+  if (role === 'NV_KINH_DOANH' || role === 'TP_KINH_DOANH') {
+    // Kinh doanh: CHỈ THẤY HỒ SƠ DO CHÍNH MÌNH TẠO (Minh Anh không thấy của Văn Bình và ngược lại)
+    const isMyContract = item.creatorId === currentUser.id || item.creator === currentUser.fullName;
+    return isMyContract;
+  }
+  if (role === 'QUAN_TRI') {
+    // Quản trị hệ thống: Được xem toàn bộ hồ sơ với vai trò giám sát
+    return true;
+  }
+  return false;
 }
 
 // Dữ liệu mẫu khởi tạo chi tiết cho từng hồ sơ
@@ -288,21 +319,107 @@ export function getDossierById(id) {
 
 // 1. Thao tác: Gửi duyệt hợp đồng (từ ContractPage PB-03)
 export function submitContractToApprovalInbox(contractData) {
+  // Kiểm tra tính đầy đủ bắt buộc của dữ liệu hồ sơ (Spec #4 & PB-03)
+  if (!contractData) {
+    throw new Error('Dữ liệu hợp đồng không hợp lệ.');
+  }
+
+  const name = contractData.name?.trim();
+  const value = contractData.value?.toString().trim();
+  const customer = contractData.customer;
+  const startDate = contractData.startDate?.trim();
+  const endDate = contractData.endDate?.trim();
+  const paymentTerms = contractData.paymentTerms?.trim();
+  const serviceTerms = contractData.serviceTerms?.trim();
+
+  if (!name) {
+    throw new Error('Tên hợp đồng là bắt buộc, không được để trống.');
+  }
+  if (!customer || !customer.name || !customer.id) {
+    throw new Error('Khách hàng đối tác là bắt buộc.');
+  }
+  if (!value) {
+    throw new Error('Giá trị hợp đồng là bắt buộc, không được để trống.');
+  }
+  if (!startDate || !endDate) {
+    throw new Error('Thời hạn hiệu lực hợp đồng (ngày bắt đầu và kết thúc) là bắt buộc.');
+  }
+  if (!paymentTerms) {
+    throw new Error('Điều khoản thanh toán là bắt buộc, không được để trống.');
+  }
+  if (!serviceTerms) {
+    throw new Error('Điều khoản dịch vụ là bắt buộc, không được để trống.');
+  }
+
   const list = getStoredDossiers();
   const currentUser = getCurrentUser();
-  const now = new Date();
-  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+  const timeStr = formatTimestamp();
+  const contractId = contractData.id || `HD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  const existingIndex = list.findIndex(i => i.id === contractData.id);
+  const existingIndex = list.findIndex(i => i.id === contractId);
 
+  // Kiểm tra trạng thái hiện có của hồ sơ (Spec #1, ADR 0004 & PB-06)
+  if (existingIndex >= 0) {
+    const existing = list[existingIndex];
+    if (existing.status === 'rejected') {
+      throw new Error('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
+    }
+    if (existing.status === 'pending_legal' || existing.status === 'pending_director') {
+      throw new Error('Hồ sơ hợp đồng đang trong quá trình phê duyệt, không thể gửi lại.');
+    }
+    if (existing.status === 'approved') {
+      throw new Error('Hồ sơ hợp đồng đã được phê duyệt hoàn tất, không thể gửi lại.');
+    }
+
+    // Trường hợp gửi lại hồ sơ đang ở trạng thái Yêu cầu sửa đổi (revision_requested)
+    // BẮT BUỘC GIỮ LẠI TOÀN BỘ LỊCH SỬ CŨ, append thêm log "Gửi duyệt lại"
+    const updatedDossier = {
+      ...existing,
+      contractName: name,
+      customer: customer,
+      value: `${value} ${contractData.currency || 'VND'}`,
+      currency: contractData.currency || 'VND',
+      startDate: startDate,
+      endDate: endDate,
+      serviceTerms: serviceTerms,
+      paymentTerms: paymentTerms,
+      attachments: contractData.attachments && contractData.attachments.length > 0 
+        ? contractData.attachments 
+        : (existing.attachments || []),
+      currentStep: 1,
+      currentStepName: 'Bước 1: Pháp chế kiểm tra',
+      assignedRole: 'NV_PHAP_CHE',
+      assignedRoleName: 'Nhân viên Pháp chế',
+      status: 'pending_legal',
+      statusBadge: { text: 'Chờ Pháp chế', type: 'warning' },
+      history: [
+        ...(existing.history || []),
+        {
+          step: 0,
+          action: 'Gửi duyệt lại',
+          actor: currentUser.fullName,
+          role: currentUser.roleName,
+          time: timeStr,
+          note: 'Đã hoàn tất chỉnh sửa theo yêu cầu giải trình và trình lại hồ sơ.'
+        }
+      ]
+    };
+
+    const updatedList = [...list];
+    updatedList[existingIndex] = updatedDossier;
+    saveStoredDossiers(updatedList);
+    return updatedDossier;
+  }
+
+  // Tạo hồ sơ mới lần đầu
   const newDossier = {
-    id: contractData.id || `HD-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-    contractName: contractData.name || 'Hợp đồng dịch vụ logistics',
-    customer: contractData.customer || MOCK_CUSTOMERS[0],
-    value: contractData.value ? `${contractData.value} ${contractData.currency || 'VND'}` : '2.400.000.000 VND',
+    id: contractId,
+    contractName: name,
+    customer: customer,
+    value: `${value} ${contractData.currency || 'VND'}`,
     currency: contractData.currency || 'VND',
-    startDate: contractData.startDate || '01/11/2026',
-    endDate: contractData.endDate || '31/10/2027',
+    startDate: startDate,
+    endDate: endDate,
     creator: currentUser.fullName,
     creatorId: currentUser.id,
     department: currentUser.departmentName,
@@ -313,12 +430,12 @@ export function submitContractToApprovalInbox(contractData) {
     assignedRoleName: 'Nhân viên Pháp chế',
     status: 'pending_legal',
     statusBadge: { text: 'Chờ Pháp chế', type: 'warning' },
-    serviceTerms: contractData.serviceTerms || 'Các điều khoản dịch vụ giao nhận vận tải hàng hải.',
-    paymentTerms: contractData.paymentTerms || 'Thanh toán chuyển khoản trong 30 ngày.',
+    serviceTerms: serviceTerms,
+    paymentTerms: paymentTerms,
     attachments: contractData.attachments && contractData.attachments.length > 0
       ? contractData.attachments
       : [
-          { name: `Ban_thao_${contractData.id || 'HD'}.pdf`, size: '2.4 MB', uploadDate: timeStr },
+          { name: `Ban_thao_${contractId}.pdf`, size: '2.4 MB', uploadDate: timeStr },
           { name: 'Giay_to_phap_ly_doanh_nghiep.pdf', size: '1.2 MB', uploadDate: timeStr }
         ],
     history: [
@@ -333,27 +450,7 @@ export function submitContractToApprovalInbox(contractData) {
     ]
   };
 
-  let updatedList;
-  if (existingIndex >= 0) {
-    updatedList = [...list];
-    updatedList[existingIndex] = {
-      ...newDossier,
-      history: [
-        ...newDossier.history,
-        {
-          step: 0,
-          action: 'Gửi duyệt lại',
-          actor: currentUser.fullName,
-          role: currentUser.roleName,
-          time: timeStr,
-          note: 'Đã hoàn tất chỉnh sửa theo yêu cầu và trình lại hồ sơ.'
-        }
-      ]
-    };
-  } else {
-    updatedList = [newDossier, ...list];
-  }
-
+  const updatedList = [newDossier, ...list];
   saveStoredDossiers(updatedList);
   return newDossier;
 }
@@ -366,8 +463,7 @@ export function approveDossier(id, actorUser, note = '') {
 
   const current = list[index];
   const user = actorUser || getCurrentUser();
-  const now = new Date();
-  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+  const timeStr = formatTimestamp();
 
   let updated;
   if (current.currentStep === 1) {
@@ -427,8 +523,7 @@ export function reviewRejectOrRevision(id, actionType, reasonText, actorUser) {
 
   const current = list[index];
   const user = actorUser || getCurrentUser();
-  const now = new Date();
-  const timeStr = `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()} · ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+  const timeStr = formatTimestamp();
 
   const isRevision = actionType === 'revision';
   const actionName = isRevision ? 'Yêu cầu sửa' : 'Từ chối';

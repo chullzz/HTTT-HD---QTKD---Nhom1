@@ -18,7 +18,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
-import { submitContractToApprovalInbox } from '../services/approvalStore';
+import { submitContractToApprovalInbox, getDossierById } from '../services/approvalStore';
 import { Link } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
@@ -38,6 +38,25 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [hasDateError, setHasDateError] = useState(false);
   const [isSubmittedForApproval, setIsSubmittedForApproval] = useState(false);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+
+  // Kiểm tra trạng thái hiện tại trong kho phê duyệt (PB-06 & Spec #1)
+  const existingDossier = getDossierById(formData.id);
+  const isRejected = existingDossier?.status === 'rejected';
+  const isPending = existingDossier?.status === 'pending_legal' || existingDossier?.status === 'pending_director';
+  const isApproved = existingDossier?.status === 'approved';
+
+  // Kiểm tra tính đầy đủ thông tin bắt buộc (PB-03 & Spec #4)
+  const isFormComplete = Boolean(
+    formData.name?.trim() &&
+    formData.customer?.name &&
+    formData.value?.toString().trim() &&
+    formData.startDate?.trim() &&
+    formData.endDate?.trim() &&
+    formData.paymentTerms?.trim() &&
+    formData.serviceTerms?.trim() &&
+    !hasDateError
+  );
 
   // Update customer if preSelectedCustomer changes
   useEffect(() => {
@@ -548,13 +567,45 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     Chỉnh sửa
                   </Button>
 
+                  {/* Cảnh báo lỗi thẩm định nếu có */}
+                  {submitError && (
+                    <div className="w-full mb-2">
+                      <AlertBanner
+                        type="error"
+                        title="Không thể gửi duyệt (PB-03 & PB-06)"
+                        message={submitError}
+                      />
+                    </div>
+                  )}
+
+                  {isRejected && (
+                    <div className="w-full mb-2">
+                      <AlertBanner
+                        type="error"
+                        title="Hồ sơ đã bị Từ chối vĩnh viễn (ADR 0004 & PB-06)"
+                        message="Hồ sơ hợp đồng này đã kết thúc ở trạng thái Từ chối và không thể gửi duyệt lại."
+                      />
+                    </div>
+                  )}
+
                   <Button
                     variant="primary"
                     icon={SendHorizontal}
-                    disabled={isSubmittedForApproval}
-                    onClick={() => setIsSubmitModalOpen(true)}
+                    disabled={isSubmittedForApproval || isRejected || isPending || isApproved}
+                    onClick={() => {
+                      setSubmitError(null);
+                      if (isRejected) {
+                        setSubmitError('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
+                        return;
+                      }
+                      if (!isFormComplete) {
+                        setSubmitError('Hồ sơ thiếu thông tin bắt buộc (PB-03). Vui lòng điền đầy đủ Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực và Điều khoản hợp đồng trước khi gửi duyệt.');
+                        return;
+                      }
+                      setIsSubmitModalOpen(true);
+                    }}
                   >
-                    {isSubmittedForApproval ? 'Đã gửi duyệt' : 'Gửi duyệt'}
+                    {isRejected ? 'Đã bị Từ chối' : isApproved ? 'Đã phê duyệt' : (isSubmittedForApproval || isPending) ? 'Đã gửi duyệt' : 'Gửi duyệt'}
                   </Button>
                   {isSubmittedForApproval && (
                     <Link
@@ -638,9 +689,15 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
         onConfirm={() => {
-          submitContractToApprovalInbox(formData);
-          setIsSubmittedForApproval(true);
-          setIsSubmitModalOpen(false);
+          try {
+            submitContractToApprovalInbox(formData);
+            setIsSubmittedForApproval(true);
+            setIsSubmitModalOpen(false);
+            setSubmitError(null);
+          } catch (err) {
+            setSubmitError(err.message);
+            setIsSubmitModalOpen(false);
+          }
         }}
         contract={formData}
       />
