@@ -21,7 +21,7 @@ export function validateContractDraft(contract) {
     errors.name = 'Tên hợp đồng là bắt buộc, không được để trống.';
   }
   if (!contract.customer?.name || !contract.customer?.id) {
-    errors.customer = 'Khách hàng đối tác là bắt buộc.';
+    errors.customer = 'Khách hàng là bắt buộc.';
   }
   if (!contract.value?.toString().trim()) {
     errors.value = 'Giá trị hợp đồng là bắt buộc, không được để trống.';
@@ -266,7 +266,7 @@ export const INITIAL_APPROVAL_DOSSIERS = [
         actor: 'Trần Văn Bình',
         role: 'Nhân viên Kinh doanh',
         time: '27/10/2026 · 10:30',
-        note: 'Trình hồ sơ hợp đồng bốc xếp cảng Tân Thuận cho đối tác Đông Phương.'
+        note: 'Trình hồ sơ hợp đồng bốc xếp cảng Tân Thuận cho khách hàng Đông Phương.'
       },
       {
         step: 1,

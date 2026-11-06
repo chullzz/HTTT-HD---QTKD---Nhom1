@@ -249,7 +249,7 @@ export default function ApprovalInboxPage() {
             <thead>
               <tr className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569] text-xs font-semibold">
                 <th className="py-3 px-4">Mã hồ sơ</th>
-                <th className="py-3 px-4">Tên hợp đồng & Đối tác</th>
+                <th className="py-3 px-4">Tên hợp đồng & Khách hàng</th>
                 <th className="py-3 px-4 text-right">Giá trị hợp đồng</th>
                 <th className="py-3 px-4">Người phụ trách</th>
                 <th className="py-3 px-4">Thời điểm gửi</th>

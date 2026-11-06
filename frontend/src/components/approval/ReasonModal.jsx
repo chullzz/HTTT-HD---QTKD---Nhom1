@@ -36,7 +36,7 @@ export default function ReasonModal({
     'Chưa đính kèm bản scan Giấy phép đăng ký kinh doanh có chứng thực.',
     'Thời hạn hiệu lực chưa thống nhất với phụ lục đơn giá tuyến biển.'
   ] : [
-    'Doanh nghiệp đối tác đang có tranh chấp công nợ quá hạn chưa giải quyết.',
+    'Khách hàng đang có tranh chấp công nợ quá hạn chưa giải quyết.',
     'Giá trị hợp đồng vượt hạn mức rủi ro quy định của công ty.',
     'Điều khoản thanh toán bất khả thi và không đảm bảo an toàn tài chính.'
   ];

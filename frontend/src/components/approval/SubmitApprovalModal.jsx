@@ -83,7 +83,7 @@ export default function SubmitApprovalModal({
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-[#64748B]">Khách hàng đối tác:</span>
+            <span className="text-[#64748B]">Khách hàng:</span>
             <span className={`font-medium text-right truncate max-w-[280px] ${!isCustomerValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
               {contract.customer?.name ? `${contract.customer.name} (${contract.customer.taxCode || contract.customer.id})` : '(Chưa chọn khách hàng)'}
             </span>

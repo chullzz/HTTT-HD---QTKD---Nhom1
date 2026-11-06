@@ -68,7 +68,7 @@ export default function ApprovalReviewPage() {
     return (
       <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
         <FileText className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
-        <h2 className="text-base font-semibold text-[#0F172A]">Không có hồ sơ trong phạm vi của bạn</h2>
+        <h2 className="text-base font-semibold text-[#0F172A]">Không có hồ sơ trong phạm vi duyệt</h2>
         <p className="text-xs text-[#64748B] mt-1 mb-4">
           Hiện không có hồ sơ nào được giao cho {currentUser.fullName} ({currentUser.roleName}).
         </p>
@@ -102,7 +102,7 @@ export default function ApprovalReviewPage() {
     return (
       <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
         <Lock className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
-        <h2 className="text-base font-semibold text-[#0F172A]">Hồ sơ nằm ngoài phạm vi thẩm quyền</h2>
+        <h2 className="text-base font-semibold text-[#0F172A]">Hồ sơ ngoài phạm vi duyệt</h2>
         <p className="text-xs text-[#64748B] mt-1 mb-4">
           {isDossierSubmitter(currentDossier, currentUser)
             ? 'Bạn là người Gửi duyệt hồ sơ này nên không được xem hoặc xử lý bước duyệt của chính mình (ADR 0006).'
@@ -193,43 +193,45 @@ export default function ApprovalReviewPage() {
           </span>
         </div>
 
-        {/* Chuyển nhanh vai trò kiểm thử PB-04, PB-05, PB-06 */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[#64748B] font-medium hidden sm:inline">Chuyển vai trò test:</span>
-          <button
-            type="button"
-            onClick={() => switchCurrentUser(MOCK_USERS[3].id)} // Phạm Quốc Minh - Pháp chế
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
-              userIsLegal
-                ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            Pháp chế (Minh)
-          </button>
-          <button
-            type="button"
-            onClick={() => switchCurrentUser(MOCK_USERS[5].id)} // Hoàng Đức Hùng - Giám đốc
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
-              userIsDirector
-                ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            Giám đốc (Hùng)
-          </button>
-          <button
-            type="button"
-            onClick={() => switchCurrentUser(MOCK_USERS[0].id)} // Nguyễn Minh Anh - Kinh doanh
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
-              currentUser.roleCode === 'NV_KINH_DOANH'
-                ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            Kinh doanh (Anh)
-          </button>
-        </div>
+        {/* Chuyển nhanh vai trò chỉ dành cho môi trường dev (đăng nhập giả Sprint 1) */}
+        {import.meta.env.DEV && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[#64748B] font-medium hidden sm:inline">Chuyển vai trò test:</span>
+            <button
+              type="button"
+              onClick={() => switchCurrentUser(MOCK_USERS[3].id)} // Phạm Quốc Minh - Pháp chế
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                userIsLegal
+                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Pháp chế (Minh)
+            </button>
+            <button
+              type="button"
+              onClick={() => switchCurrentUser(MOCK_USERS[5].id)} // Hoàng Đức Hùng - Giám đốc
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                userIsDirector
+                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Giám đốc (Hùng)
+            </button>
+            <button
+              type="button"
+              onClick={() => switchCurrentUser(MOCK_USERS[0].id)} // Nguyễn Minh Anh - Kinh doanh
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                currentUser.roleCode === 'NV_KINH_DOANH'
+                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Kinh doanh (Anh)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Thông báo Alert Banner khi thực hiện thao tác */}
@@ -276,7 +278,7 @@ export default function ApprovalReviewPage() {
           {/* Card 1: Thông tin giá trị & Pháp lý doanh nghiệp */}
           <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
             <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9] flex items-center justify-between">
-              <span>Thông tin hợp đồng & Đối tác</span>
+              <span>Thông tin hợp đồng & Khách hàng</span>
               <span className="text-xs font-normal text-[#64748B]">Mã hồ sơ: {currentDossier.id}</span>
             </h2>
 
@@ -305,7 +307,7 @@ export default function ApprovalReviewPage() {
               </div>
             </div>
 
-            {/* Thông tin đối tác khách hàng */}
+            {/* Thông tin khách hàng */}
             <div className="border border-[#E2E8F0] rounded-md p-4 bg-white">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shrink-0">
@@ -498,53 +500,32 @@ export default function ApprovalReviewPage() {
               Hành động xử lý hồ sơ
             </h3>
 
-            {/* Trường hợp: Bước 1 Pháp chế kiểm tra (PB-05) */}
-            {isLegalStep && (
+            {/* Trường hợp: Bước 1 Pháp chế kiểm tra (PB-05) hoặc Bước 2 Ban Giám đốc duyệt (PB-06) */}
+            {(isLegalStep || isDirectorStep) && (
               <div className="space-y-2.5">
-                <Button
-                  variant="primary"
-                  onClick={handleLegalApprove}
-                  disabled={!canApproveCurrentStep}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  Đồng ý (Chuyển Ban Giám đốc)
-                </Button>
+                {isLegalStep && (
+                  <Button
+                    variant="primary"
+                    onClick={handleLegalApprove}
+                    disabled={!canApproveCurrentStep}
+                    className="w-full flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Đồng ý (Chuyển Ban Giám đốc)
+                  </Button>
+                )}
 
-                <Button
-                  variant="secondary"
-                  onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'revision' })}
-                  disabled={!canApproveCurrentStep}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <FileEdit className="w-4 h-4 text-[#D97706]" />
-                  Yêu cầu sửa đổi
-                </Button>
-
-                <Button
-                  variant="destructive"
-                  onClick={() => setReasonModalConfig({ isOpen: true, actionType: 'reject' })}
-                  disabled={!canApproveCurrentStep}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <Ban className="w-4 h-4" />
-                  Từ chối hồ sơ
-                </Button>
-              </div>
-            )}
-
-            {/* Trường hợp: Bước 2 Ban Giám đốc duyệt (PB-06) */}
-            {isDirectorStep && (
-              <div className="space-y-2.5">
-                <Button
-                  variant="primary"
-                  onClick={handleDirectorApprove}
-                  disabled={!canApproveCurrentStep}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  Phê duyệt hợp đồng (Hoàn tất)
-                </Button>
+                {isDirectorStep && (
+                  <Button
+                    variant="primary"
+                    onClick={handleDirectorApprove}
+                    disabled={!canApproveCurrentStep}
+                    className="w-full flex items-center justify-center gap-2"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    Phê duyệt hợp đồng (Hoàn tất)
+                  </Button>
+                )}
 
                 <Button
                   variant="secondary"
@@ -598,7 +579,7 @@ export default function ApprovalReviewPage() {
                 </div>
                 <Button
                   variant="secondary"
-                  onClick={() => navigate('/hop-dong')}
+                  onClick={() => navigate('/hop-dong', { state: { dossierId: currentDossier.id } })}
                   className="w-full text-center"
                 >
                   Mở form hợp đồng để sửa

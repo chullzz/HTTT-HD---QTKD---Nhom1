@@ -19,7 +19,7 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover } from '../services/approvalStore';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
 // Bản nháp mới luôn có mã riêng, không trùng hồ sơ đã có trong kho phê duyệt (Spec #2 review lượt 3)
@@ -35,15 +35,48 @@ function createNewDraft() {
   };
 }
 
+// Nạp lại hồ sơ đang bị Yêu cầu sửa để chỉnh đúng hồ sơ và giữ nguyên mã khi gửi duyệt lại
+// (CONTEXT.md: chỉ Người phụ trách được sửa và nhận lại Hồ sơ khi bị Yêu cầu sửa)
+function createDraftFromDossier(dossier) {
+  return {
+    ...MOCK_CONTRACT,
+    id: dossier.id,
+    name: dossier.contractName,
+    customer: dossier.customer,
+    startDate: dossier.startDate,
+    endDate: dossier.endDate,
+    value: String(dossier.value || '').replace(/\s*(VND|USD)$/i, '').trim(),
+    currency: dossier.currency || 'VND',
+    paymentTerms: dossier.paymentTerms || '',
+    serviceTerms: dossier.serviceTerms || '',
+    attachments: dossier.attachments || [],
+    creator: dossier.creator,
+    department: dossier.department,
+    createdDate: dossier.submittedAt,
+    status: 'draft',
+    statusText: 'Nháp'
+  };
+}
+
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   // Page mode: 'edit' (create/modify form) or 'view' (saved draft/detail)
   const [mode, setMode] = useState('edit');
 
   // Contract form data state
-  const [formData, setFormData] = useState(() => ({
-    ...createNewDraft(),
-    customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
-  }));
+  const [formData, setFormData] = useState(() => {
+    const dossierId = location.state?.dossierId;
+    const dossier = dossierId ? getDossierById(dossierId) : null;
+    if (dossier) {
+      return createDraftFromDossier(dossier);
+    }
+    return {
+      ...createNewDraft(),
+      customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
+    };
+  });
 
   // UI state for dropdown and validation
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -58,6 +91,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const isRejected = existingDossier?.status === 'rejected';
   const isPending = existingDossier?.status === 'pending_legal' || existingDossier?.status === 'pending_director';
   const isApproved = existingDossier?.status === 'approved';
+  const isRevisionEditing = existingDossier?.status === 'revision_requested';
 
   // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung với popup và store (PB-03 & Standards #3)
   const draftValidation = validateContractDraft(formData);
@@ -217,10 +251,12 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         {mode === 'edit' ? (
           <div>
             <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-              Tạo hợp đồng
+              {isRevisionEditing ? `Chỉnh sửa hợp đồng ${formData.id}` : 'Tạo hợp đồng'}
             </h1>
             <p className="text-sm text-[#475569] mt-1">
-              Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.
+              {isRevisionEditing
+                ? 'Cập nhật nội dung theo Yêu cầu sửa rồi gửi duyệt lại từ bước đầu.'
+                : 'Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.'}
             </p>
           </div>
         ) : (
@@ -428,8 +464,8 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                       onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
                       className="w-full h-10 px-3 rounded border border-[#CBD5E1] text-sm text-[#0F172A] outline-none bg-white transition-all focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                     >
-                      <option value="VND — Việt Nam Đồng">VND — Việt Nam Đồng</option>
-                      <option value="USD — Đô la Mỹ">USD — Đô la Mỹ</option>
+                      <option value="VND">VND — Việt Nam Đồng</option>
+                      <option value="USD">USD — Đô la Mỹ</option>
                     </select>
                   </div>
                 </div>
@@ -466,7 +502,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
                   <Button
                     variant="secondary"
-                    onClick={() => applyPreset('valid')}
+                    onClick={() => {
+                      if (isRevisionEditing) {
+                        navigate('/ho-so-cho-duyet');
+                        return;
+                      }
+                      applyPreset('valid');
+                    }}
                   >
                     Hủy
                   </Button>

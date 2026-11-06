@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch, getDevUserId, setDevUserId } from '../../services/api';
-import { MOCK_USERS } from '../../services/approvalStore';
+import { apiFetch, getDevUserId } from '../../services/api';
+import { MOCK_USERS, switchCurrentUser } from '../../services/approvalStore';
 
 function initials(fullName) {
   const words = fullName.trim().split(/\s+/);
@@ -20,7 +20,8 @@ export default function DevUserSwitcher() {
         if (Array.isArray(list) && list.length > 0) {
           setUsers(list);
           if (!list.some((u) => u.id === getDevUserId())) {
-            setDevUserId(list[0].id);
+            // Đồng bộ người dùng cho mọi màn hình, không chỉ đổi nhãn ở sidebar
+            switchCurrentUser(list[0].id);
             setSelectedId(list[0].id);
           }
         }
@@ -28,7 +29,7 @@ export default function DevUserSwitcher() {
       .catch(() => {
         // Fallback dùng mock users khi backend không chạy
         if (!getDevUserId()) {
-          setDevUserId(MOCK_USERS[3].id);
+          switchCurrentUser(MOCK_USERS[3].id);
           setSelectedId(MOCK_USERS[3].id);
         }
       });
@@ -36,9 +37,8 @@ export default function DevUserSwitcher() {
 
   const handleChange = (event) => {
     const newId = event.target.value;
-    setDevUserId(newId);
+    switchCurrentUser(newId);
     setSelectedId(newId);
-    window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: newId }));
     window.location.reload();
   };
 
