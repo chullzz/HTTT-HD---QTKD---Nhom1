@@ -151,7 +151,7 @@ export default function ApprovalInboxPage() {
       <div className="bg-white border border-[#E2E8F0] rounded-md grid grid-cols-2 md:grid-cols-4 divide-x divide-y md:divide-y-0 divide-[#E2E8F0]">
         <div className="p-4 flex flex-col justify-between">
           <span className="text-xs font-semibold text-[#475569] tracking-wide">
-            {isSales ? 'Hồ sơ của tôi' : 'Hồ sơ được giao'}
+            {isSales ? 'Hồ sơ của tôi' : 'Hồ sơ trong phạm vi duyệt'}
           </span>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-2xl font-bold font-heading text-[#0F172A] tabular-nums">

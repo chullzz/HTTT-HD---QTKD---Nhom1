@@ -70,7 +70,7 @@ export default function ApprovalReviewPage() {
         <FileText className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
         <h2 className="text-base font-semibold text-[#0F172A]">Không có hồ sơ trong phạm vi duyệt</h2>
         <p className="text-xs text-[#64748B] mt-1 mb-4">
-          Hiện không có hồ sơ nào được giao cho {currentUser.fullName} ({currentUser.roleName}).
+          Hiện không có hồ sơ nào trong phạm vi duyệt của {currentUser.fullName} ({currentUser.roleName}).
         </p>
         <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
           Quay lại danh sách
@@ -106,7 +106,7 @@ export default function ApprovalReviewPage() {
         <p className="text-xs text-[#64748B] mt-1 mb-4">
           {isDossierSubmitter(currentDossier, currentUser)
             ? 'Bạn là người Gửi duyệt hồ sơ này nên không được xem hoặc xử lý bước duyệt của chính mình (ADR 0006).'
-            : `Hồ sơ ${currentDossier.id} không được giao cho ${currentUser.fullName} (${currentUser.roleName}).`}
+            : `Hồ sơ ${currentDossier.id} không thuộc phạm vi duyệt của ${currentUser.fullName} (${currentUser.roleName}).`}
         </p>
         <Button variant="primary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
           Quay lại danh sách
