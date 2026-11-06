@@ -51,6 +51,7 @@ Người duyệt truy cập `/ho-so-cho-duyet` để theo dõi và xử lý hồ
   - Nhân viên Kinh doanh: Chỉ thấy hồ sơ do mình tạo hoặc hồ sơ bị yêu cầu sửa đổi (`revision_requested`).
   - Hỗ trợ chuyển đổi giữa chế độ xem *"Việc giao cho tôi (PB-04)"* và *"Toàn bộ hồ sơ"*.
   - Người đã Gửi duyệt không thuộc danh sách Người duyệt của Lượt duyệt, nên không thấy và không xử lý được hồ sơ do chính mình gửi. Nếu danh sách Người duyệt của bất kỳ bước nào rỗng thì không cho Gửi duyệt (ADR 0006).
+  - Chỉ Người phụ trách (người tạo hồ sơ) được mở form sửa và Gửi duyệt lại hồ sơ bị Yêu cầu sửa; vai trò khác chỉ xem và không sửa được nội dung (CONTEXT.md).
 - **Quy chuẩn giao diện**:
   - Condensed Metric Strip với các chỉ số tổng hồ sơ, chờ Pháp chế, chờ Giám đốc, đã duyệt.
   - Font size tối thiểu 12px (`text-xs`), không dùng cỡ chữ dưới 12px.

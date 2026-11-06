@@ -18,7 +18,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
-import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover } from '../services/approvalStore';
+import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover, getCurrentUser, isDossierSubmitter } from '../services/approvalStore';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
@@ -61,16 +61,20 @@ function createDraftFromDossier(dossier) {
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const currentUser = getCurrentUser();
+
+  // Hồ sơ bị Yêu cầu sửa chỉ được nạp cho đúng Người phụ trách (CONTEXT.md)
+  const requestedDossier = location.state?.dossierId ? getDossierById(location.state.dossierId) : null;
+  const canEditRequestedDossier = Boolean(requestedDossier) && isDossierSubmitter(requestedDossier, currentUser);
+  const isRequestedDossierBlocked = Boolean(requestedDossier) && !canEditRequestedDossier;
 
   // Page mode: 'edit' (create/modify form) or 'view' (saved draft/detail)
   const [mode, setMode] = useState('edit');
 
   // Contract form data state
   const [formData, setFormData] = useState(() => {
-    const dossierId = location.state?.dossierId;
-    const dossier = dossierId ? getDossierById(dossierId) : null;
-    if (dossier) {
-      return createDraftFromDossier(dossier);
+    if (requestedDossier && canEditRequestedDossier) {
+      return createDraftFromDossier(requestedDossier);
     }
     return {
       ...createNewDraft(),
@@ -283,6 +287,15 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           type="error"
           title="Chưa thể lưu hợp đồng"
           message="Ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Vui lòng kiểm tra thời gian hiệu lực."
+        />
+      )}
+
+      {/* CONDITION 1b: Hồ sơ Yêu cầu sửa chỉ mở được cho đúng Người phụ trách (CONTEXT.md) */}
+      {mode === 'edit' && isRequestedDossierBlocked && (
+        <AlertBanner
+          type="error"
+          title="Không thể sửa hồ sơ này"
+          message={`Chỉ Người phụ trách ${requestedDossier.creator} được sửa và Gửi duyệt lại hồ sơ ${requestedDossier.id}. Bạn đang tạo hợp đồng mới với mã riêng.`}
         />
       )}
 

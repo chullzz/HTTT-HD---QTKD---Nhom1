@@ -472,7 +472,8 @@ export default function ApprovalReviewPage() {
                     </p>
                   </div>
                 </div>
-                {!userIsSubmitter && (
+                {/* Đổi vai nhanh chỉ bật ở môi trường dev (đăng nhập giả Sprint 1) */}
+                {import.meta.env.DEV && !userIsSubmitter && (
                   <button
                     type="button"
                     onClick={() => {
@@ -571,19 +572,25 @@ export default function ApprovalReviewPage() {
               </div>
             )}
 
-            {/* Trường hợp: Yêu cầu sửa đổi */}
+            {/* Trường hợp: Yêu cầu sửa đổi (chỉ Người phụ trách được sửa và gửi lại) */}
             {isRevision && (
               <div className="space-y-3">
                 <div className="p-3 rounded-md text-xs font-medium text-center bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]">
-                  Hồ sơ đang chờ Kinh doanh sửa đổi
+                  Hồ sơ đang chờ Người phụ trách sửa đổi
                 </div>
-                <Button
-                  variant="secondary"
-                  onClick={() => navigate('/hop-dong', { state: { dossierId: currentDossier.id } })}
-                  className="w-full text-center"
-                >
-                  Mở form hợp đồng để sửa
-                </Button>
+                {userIsSubmitter ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => navigate('/hop-dong', { state: { dossierId: currentDossier.id } })}
+                    className="w-full text-center"
+                  >
+                    Mở form hợp đồng để sửa
+                  </Button>
+                ) : (
+                  <p className="text-xs text-[#64748B] text-center leading-relaxed">
+                    Chỉ Người phụ trách {currentDossier.creator} được sửa và gửi duyệt lại hồ sơ này (CONTEXT.md).
+                  </p>
+                )}
               </div>
             )}
           </div>

@@ -442,6 +442,12 @@ export function submitContractToApprovalInbox(contractData) {
   // Kiểm tra trạng thái hiện có của hồ sơ (Spec #1, ADR 0004 & PB-06)
   if (existingIndex >= 0) {
     const existing = list[existingIndex];
+    // Duy nhất Người phụ trách được sửa và Gửi duyệt lại hồ sơ (CONTEXT.md)
+    if (existing.creatorId !== currentUser.id && existing.creator !== currentUser.fullName) {
+      throw new Error(
+        `Chỉ Người phụ trách ${existing.creator} được sửa và Gửi duyệt lại hồ sơ ${existing.id} (CONTEXT.md).`
+      );
+    }
     if (existing.status === 'rejected') {
       throw new Error('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
     }
