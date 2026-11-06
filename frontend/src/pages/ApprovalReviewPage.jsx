@@ -64,6 +64,18 @@ export default function ApprovalReviewPage() {
     actionType: 'revision' // 'revision' | 'reject'
   });
 
+  if (!currentUser) {
+    return (
+      <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
+        <Lock className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
+        <h2 className="text-base font-semibold text-[#0F172A]">Chưa đăng nhập</h2>
+        <p className="text-xs text-[#64748B] mt-1">
+          Đăng nhập giả chỉ bật ở môi trường dev. Đăng nhập thật sẽ có ở PB-07.
+        </p>
+      </div>
+    );
+  }
+
   if (!currentDossier) {
     return (
       <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">

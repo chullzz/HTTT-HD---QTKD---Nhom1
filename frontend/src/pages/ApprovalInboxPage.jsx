@@ -27,10 +27,10 @@ export default function ApprovalInboxPage() {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const isLegal = currentUser.roleCode === 'NV_PHAP_CHE';
-  const isDirector = currentUser.roleCode === 'GIAM_DOC';
-  const isSales = currentUser.roleCode === 'NV_KINH_DOANH' || currentUser.roleCode === 'TP_KINH_DOANH';
-  const isAdmin = currentUser.roleCode === 'QUAN_TRI';
+  const isLegal = currentUser?.roleCode === 'NV_PHAP_CHE';
+  const isDirector = currentUser?.roleCode === 'GIAM_DOC';
+  const isSales = currentUser?.roleCode === 'NV_KINH_DOANH' || currentUser?.roleCode === 'TP_KINH_DOANH';
+  const isAdmin = currentUser?.roleCode === 'QUAN_TRI';
 
   // 1. Tập hồ sơ cơ sở của người dùng theo đúng PB-04 (dùng chung hàm isItemInUserScope)
   const scopedDossiers = useMemo(() => {
@@ -101,6 +101,19 @@ export default function ApprovalInboxPage() {
       { id: 'rejected', label: 'Bị từ chối', count: stats.rejected }
     ];
   }, [isLegal, isDirector, isSales, stats]);
+
+  // Ngoài dev chưa có đăng nhập thật (PB-07): không hiển thị dữ liệu theo danh tính giả
+  if (!currentUser) {
+    return (
+      <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0]">
+        <Lock className="w-12 h-12 text-[#CBD5E1] mx-auto mb-3" />
+        <h2 className="text-base font-semibold text-[#0F172A]">Chưa đăng nhập</h2>
+        <p className="text-xs text-[#64748B] mt-1">
+          Đăng nhập giả chỉ bật ở môi trường dev. Đăng nhập thật sẽ có ở PB-07.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

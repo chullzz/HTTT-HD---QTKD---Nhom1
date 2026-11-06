@@ -125,12 +125,16 @@ export const MOCK_USERS = [
 ];
 
 export function getCurrentUser() {
+  // Đăng nhập giả chỉ tồn tại ở môi trường dev (hiến chương & docs/deferred.md).
+  // Ngoài dev chưa có đăng nhập thật (PB-07) nên không cấp danh tính giả.
+  if (!import.meta.env.DEV) return null;
   const currentId = getDevUserId();
   const found = MOCK_USERS.find(u => u.id === currentId);
   return found || MOCK_USERS[3]; // Mặc định là Phạm Quốc Minh (Pháp chế)
 }
 
 export function switchCurrentUser(userId) {
+  if (!import.meta.env.DEV) return;
   setDevUserId(userId);
   window.dispatchEvent(new CustomEvent('dev-user-changed', { detail: userId }));
 }
@@ -425,6 +429,11 @@ export function submitContractToApprovalInbox(contractData) {
   const list = getStoredDossiers();
   const currentUser = getCurrentUser();
 
+  // Ngoài dev không có danh tính giả: không cho Gửi duyệt (PB-07 sẽ thay bằng đăng nhập thật)
+  if (!currentUser) {
+    throw new Error('Chưa có người dùng đăng nhập. Đăng nhập giả chỉ bật ở môi trường dev; đăng nhập thật sẽ có ở PB-07.');
+  }
+
   // Danh sách Người duyệt rỗng thì không cho Gửi duyệt (ADR 0006)
   const stepsWithoutApprover = getStepsWithoutApprover(currentUser);
   if (stepsWithoutApprover.length > 0) {
@@ -544,6 +553,8 @@ export function submitContractToApprovalInbox(contractData) {
 
 // 2. Thao tác: Duyệt hồ sơ (Bước 1 Đồng ý -> Bước 2, Bước 2 Phê duyệt -> Hoàn tất)
 export function approveDossier(id, actorUser, note = '') {
+  // Đăng nhập giả chỉ bật ở dev: ngoài dev không cho thao tác phê duyệt mock (PB-07)
+  if (!import.meta.env.DEV) return null;
   const list = getStoredDossiers();
   const index = list.findIndex(i => i.id === id);
   if (index === -1) return null;
@@ -606,6 +617,8 @@ export function approveDossier(id, actorUser, note = '') {
 
 // 3. Thao tác: Yêu cầu sửa đổi (trả về Kinh doanh) hoặc Từ chối (kết thúc ở trạng thái Từ chối)
 export function reviewRejectOrRevision(id, actionType, reasonText, actorUser) {
+  // Đăng nhập giả chỉ bật ở dev: ngoài dev không cho thao tác phê duyệt mock (PB-07)
+  if (!import.meta.env.DEV) return null;
   const list = getStoredDossiers();
   const index = list.findIndex(i => i.id === id);
   if (index === -1) return null;

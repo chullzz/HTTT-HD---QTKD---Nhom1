@@ -654,6 +654,10 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     disabled={isSubmittedForApproval || isRejected || isPending || isApproved}
                     onClick={() => {
                       setSubmitError(null);
+                      if (!currentUser) {
+                        setSubmitError('Chưa có người dùng đăng nhập. Đăng nhập giả chỉ bật ở môi trường dev; đăng nhập thật sẽ có ở PB-07.');
+                        return;
+                      }
                       if (isRejected) {
                         setSubmitError('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
                         return;
