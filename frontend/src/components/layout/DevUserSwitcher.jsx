@@ -39,6 +39,16 @@ export default function DevUserSwitcher() {
       });
   }, [isDev]);
 
+  // Đồng bộ nhãn sidebar khi màn hình khác đổi vai (ví dụ nút "Chuyển nhanh sang…" ở trang duyệt)
+  useEffect(() => {
+    if (!isDev) return;
+    const handleDevUserChange = (event) => {
+      setSelectedId(event.detail || getDevUserId());
+    };
+    window.addEventListener('dev-user-changed', handleDevUserChange);
+    return () => window.removeEventListener('dev-user-changed', handleDevUserChange);
+  }, [isDev]);
+
   const handleChange = (event) => {
     const newId = event.target.value;
     switchCurrentUser(newId);
