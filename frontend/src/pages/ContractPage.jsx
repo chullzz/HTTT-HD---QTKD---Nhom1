@@ -17,16 +17,69 @@ import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
+import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
+import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover, getCurrentUser, isDossierSubmitter } from '../services/approvalStore';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
 
+// Bản nháp mới luôn có mã riêng, không trùng hồ sơ đã có trong kho phê duyệt (Spec #2 review lượt 3)
+function createNewDraft() {
+  const id = generateContractId();
+  return {
+    ...MOCK_CONTRACT,
+    id,
+    attachments: (MOCK_CONTRACT.attachments || []).map((file) => ({
+      ...file,
+      name: file.name.replace(/HD-2026-\d{4}/, id)
+    }))
+  };
+}
+
+// Nạp lại hồ sơ đang bị Yêu cầu sửa để chỉnh đúng hồ sơ và giữ nguyên mã khi gửi duyệt lại
+// (CONTEXT.md: chỉ Người phụ trách được sửa và nhận lại Hồ sơ khi bị Yêu cầu sửa)
+function createDraftFromDossier(dossier) {
+  return {
+    ...MOCK_CONTRACT,
+    id: dossier.id,
+    name: dossier.contractName,
+    customer: dossier.customer,
+    startDate: dossier.startDate,
+    endDate: dossier.endDate,
+    value: String(dossier.value || '').replace(/\s*(VND|USD)$/i, '').trim(),
+    currency: dossier.currency || 'VND',
+    paymentTerms: dossier.paymentTerms || '',
+    serviceTerms: dossier.serviceTerms || '',
+    attachments: dossier.attachments || [],
+    creator: dossier.creator,
+    department: dossier.department,
+    createdDate: dossier.submittedAt,
+    status: 'draft',
+    statusText: 'Nháp'
+  };
+}
+
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentUser = getCurrentUser();
+
+  // Hồ sơ bị Yêu cầu sửa chỉ được nạp cho đúng Người phụ trách (CONTEXT.md)
+  const requestedDossier = location.state?.dossierId ? getDossierById(location.state.dossierId) : null;
+  const canEditRequestedDossier = Boolean(requestedDossier) && isDossierSubmitter(requestedDossier, currentUser);
+  const isRequestedDossierBlocked = Boolean(requestedDossier) && !canEditRequestedDossier;
+
   // Page mode: 'edit' (create/modify form) or 'view' (saved draft/detail)
   const [mode, setMode] = useState('edit');
 
   // Contract form data state
-  const [formData, setFormData] = useState({
-    ...MOCK_CONTRACT,
-    customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
+  const [formData, setFormData] = useState(() => {
+    if (requestedDossier && canEditRequestedDossier) {
+      return createDraftFromDossier(requestedDossier);
+    }
+    return {
+      ...createNewDraft(),
+      customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
+    };
   });
 
   // UI state for dropdown and validation
@@ -34,6 +87,19 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [searchQuery, setSearchQuery] = useState('');
   const [hasDateError, setHasDateError] = useState(false);
   const [isSubmittedForApproval, setIsSubmittedForApproval] = useState(false);
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+
+  // Kiểm tra trạng thái hiện tại trong kho phê duyệt (PB-06 & Spec #1)
+  const existingDossier = getDossierById(formData.id);
+  const isRejected = existingDossier?.status === 'rejected';
+  const isPending = existingDossier?.status === 'pending_legal' || existingDossier?.status === 'pending_director';
+  const isApproved = existingDossier?.status === 'approved';
+  const isRevisionEditing = existingDossier?.status === 'revision_requested';
+
+  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung với popup và store (PB-03 & Standards #3)
+  const draftValidation = validateContractDraft(formData);
+  const isFormComplete = draftValidation.isValid && !hasDateError;
 
   // Update customer if preSelectedCustomer changes
   useEffect(() => {
@@ -94,7 +160,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     if (presetType === 'valid') {
       setMode('edit');
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2026',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -105,7 +171,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     } else if (presetType === 'date_error') {
       setMode('edit');
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2027',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -115,7 +181,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
       setIsSubmittedForApproval(false);
     } else if (presetType === 'saved') {
       setFormData({
-        ...MOCK_CONTRACT,
+        ...createNewDraft(),
         startDate: '01/11/2026',
         endDate: '31/10/2027',
         customer: MOCK_CUSTOMERS[0]
@@ -189,10 +255,12 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         {mode === 'edit' ? (
           <div>
             <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-              Tạo hợp đồng
+              {isRevisionEditing ? `Chỉnh sửa hợp đồng ${formData.id}` : 'Tạo hợp đồng'}
             </h1>
             <p className="text-sm text-[#475569] mt-1">
-              Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.
+              {isRevisionEditing
+                ? 'Cập nhật nội dung theo Yêu cầu sửa rồi gửi duyệt lại từ bước đầu.'
+                : 'Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.'}
             </p>
           </div>
         ) : (
@@ -219,6 +287,15 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           type="error"
           title="Chưa thể lưu hợp đồng"
           message="Ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Vui lòng kiểm tra thời gian hiệu lực."
+        />
+      )}
+
+      {/* CONDITION 1b: Hồ sơ Yêu cầu sửa chỉ mở được cho đúng Người phụ trách (CONTEXT.md) */}
+      {mode === 'edit' && isRequestedDossierBlocked && (
+        <AlertBanner
+          type="error"
+          title="Không thể sửa hồ sơ này"
+          message={`Chỉ Người phụ trách ${requestedDossier.creator} được sửa và Gửi duyệt lại hồ sơ ${requestedDossier.id}. Bạn đang tạo hợp đồng mới với mã riêng.`}
         />
       )}
 
@@ -257,7 +334,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     required
                     value={formData.id}
                     onChange={(e) => setFormData({ ...formData, id: e.target.value })}
-                    placeholder="HD-2026-0086"
+                    placeholder="HD-2026-XXXX"
                     tabular
                   />
 
@@ -400,8 +477,8 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                       onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
                       className="w-full h-10 px-3 rounded border border-[#CBD5E1] text-sm text-[#0F172A] outline-none bg-white transition-all focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                     >
-                      <option value="VND — Việt Nam Đồng">VND — Việt Nam Đồng</option>
-                      <option value="USD — Đô la Mỹ">USD — Đô la Mỹ</option>
+                      <option value="VND">VND — Việt Nam Đồng</option>
+                      <option value="USD">USD — Đô la Mỹ</option>
                     </select>
                   </div>
                 </div>
@@ -438,7 +515,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
                   <Button
                     variant="secondary"
-                    onClick={() => applyPreset('valid')}
+                    onClick={() => {
+                      if (isRevisionEditing) {
+                        navigate('/ho-so-cho-duyet');
+                        return;
+                      }
+                      applyPreset('valid');
+                    }}
                   >
                     Hủy
                   </Button>
@@ -544,14 +627,65 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     Chỉnh sửa
                   </Button>
 
+                  {/* Cảnh báo lỗi thẩm định nếu có */}
+                  {submitError && (
+                    <div className="w-full mb-2">
+                      <AlertBanner
+                        type="error"
+                        title="Không thể gửi duyệt (PB-03 & PB-06)"
+                        message={submitError}
+                      />
+                    </div>
+                  )}
+
+                  {isRejected && (
+                    <div className="w-full mb-2">
+                      <AlertBanner
+                        type="error"
+                        title="Hồ sơ đã bị Từ chối vĩnh viễn (ADR 0004 & PB-06)"
+                        message="Hồ sơ hợp đồng này đã kết thúc ở trạng thái Từ chối và không thể gửi duyệt lại."
+                      />
+                    </div>
+                  )}
+
                   <Button
                     variant="primary"
                     icon={SendHorizontal}
-                    disabled={isSubmittedForApproval}
-                    onClick={() => setIsSubmittedForApproval(true)}
+                    disabled={isSubmittedForApproval || isRejected || isPending || isApproved}
+                    onClick={() => {
+                      setSubmitError(null);
+                      if (!currentUser) {
+                        setSubmitError('Chưa có người dùng đăng nhập. Đăng nhập giả chỉ bật ở môi trường dev; đăng nhập thật sẽ có ở PB-07.');
+                        return;
+                      }
+                      if (isRejected) {
+                        setSubmitError('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
+                        return;
+                      }
+                      if (!isFormComplete) {
+                        setSubmitError('Hồ sơ thiếu thông tin bắt buộc (PB-03). Vui lòng điền đầy đủ Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực và Điều khoản hợp đồng trước khi gửi duyệt.');
+                        return;
+                      }
+                      const stepsWithoutApprover = getStepsWithoutApprover();
+                      if (stepsWithoutApprover.length > 0) {
+                        const stepNames = stepsWithoutApprover.map((step) => step.stepName).join(', ');
+                        setSubmitError(`Không thể gửi duyệt: ${stepNames} không còn Người duyệt hợp lệ vì bạn là người Gửi duyệt (ADR 0006). Cần phân công người duyệt khác trước khi trình hồ sơ.`);
+                        return;
+                      }
+                      setIsSubmitModalOpen(true);
+                    }}
                   >
-                    {isSubmittedForApproval ? 'Đã gửi duyệt' : 'Gửi duyệt'}
+                    {isRejected ? 'Đã bị Từ chối' : isApproved ? 'Đã phê duyệt' : (isSubmittedForApproval || isPending) ? 'Đã gửi duyệt' : 'Gửi duyệt'}
                   </Button>
+                  {isSubmittedForApproval && (
+                    <Link
+                      to="/ho-so-cho-duyet"
+                      className="px-3 py-2 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] rounded border border-[#0F766E]/20 transition-colors flex items-center gap-1.5"
+                    >
+                      <span>Xem danh sách chờ duyệt</span>
+                      <span>→</span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>
@@ -619,6 +753,24 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           )}
         </div>
       </div>
+
+      {/* Modal Popup Gửi duyệt (PB-03) */}
+      <SubmitApprovalModal
+        isOpen={isSubmitModalOpen}
+        onClose={() => setIsSubmitModalOpen(false)}
+        onConfirm={() => {
+          try {
+            submitContractToApprovalInbox(formData);
+            setIsSubmittedForApproval(true);
+            setIsSubmitModalOpen(false);
+            setSubmitError(null);
+          } catch (err) {
+            setSubmitError(err.message);
+            setIsSubmitModalOpen(false);
+          }
+        }}
+        contract={formData}
+      />
     </div>
   );
 }

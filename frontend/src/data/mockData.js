@@ -64,6 +64,9 @@ export const MOCK_CONTRACT = {
   statusText: 'Nháp',
   createdDate: '27/10/2026 · 09:30',
   creator: 'Nguyễn Minh Anh',
-  department: 'Kinh doanh'
+  department: 'Kinh doanh',
+  attachments: [
+    { name: 'Ban_thao_hop_dong_HD-2026-0086.pdf', size: '2.4 MB', uploadDate: '27/10/2026 09:32' },
+    { name: 'Giay_phep_DKKD_HaiAn_Logistics.pdf', size: '1.1 MB', uploadDate: '27/10/2026 09:33' }
+  ]
 };
-
