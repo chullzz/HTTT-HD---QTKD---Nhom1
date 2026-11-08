@@ -23,9 +23,10 @@ export function setDevUserId(userId) {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, payload = null) {
     super(message);
     this.status = status;
+    this.payload = payload;
   }
 }
 
@@ -41,7 +42,8 @@ export async function apiFetch(path, options = {}) {
 
   const response = await fetch(path, { ...options, headers });
   if (!response.ok) {
-    throw new ApiError(response.status, `${options.method ?? 'GET'} ${path} thất bại (${response.status})`);
+    const payload = await response.json().catch(() => null);
+    throw new ApiError(response.status, payload?.title ?? `${options.method ?? 'GET'} ${path} thất bại (${response.status})`, payload);
   }
   return response.status === 204 ? null : response.json();
 }

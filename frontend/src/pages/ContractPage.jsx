@@ -275,7 +275,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               />
             </div>
             <p className="text-sm text-[#475569] mt-1">
-              {formData.name} · Khách hàng {formData.customer?.id}
+              {formData.name} · Khách hàng {formData.customer?.code ?? formData.customer?.id}
             </p>
           </div>
         )}
@@ -372,7 +372,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
 
                     {/* Helper text below input */}
                     <p className="text-xs text-[#475569] mt-1.5 tabular-nums">
-                      {formData.customer?.id} · MST {formData.customer?.taxCode} · {formData.customer?.statusText}
+                      {formData.customer?.code ?? formData.customer?.id} · MST {formData.customer?.taxCode} · {formData.customer?.statusText}
                     </p>
 
                     {/* Expanded Dropdown Panel */}
@@ -565,7 +565,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                           {formData.customer?.name}
                         </button>
                         <p className="text-xs text-[#64748B] mt-1 tabular-nums">
-                          {formData.customer?.id} · MST {formData.customer?.taxCode}
+                          {formData.customer?.code ?? formData.customer?.id} · MST {formData.customer?.taxCode}
                         </p>
                       </div>
                       <Badge status="active" text={formData.customer?.statusText || 'Đang hoạt động'} />

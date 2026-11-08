@@ -32,7 +32,9 @@ function ContractRoute() {
   return (
     <ContractPage
       preSelectedCustomer={location.state?.customer}
-      onOpenCustomerDetail={() => navigate('/khach-hang')}
+      onOpenCustomerDetail={(customer) => navigate(customer?.code
+        ? `/khach-hang?id=${encodeURIComponent(customer.id)}`
+        : '/khach-hang')}
     />
   );
 }
