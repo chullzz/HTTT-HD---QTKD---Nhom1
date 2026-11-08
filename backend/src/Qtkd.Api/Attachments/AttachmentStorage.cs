@@ -35,6 +35,9 @@ public interface IAttachmentStorage
 
     /// <summary>Xóa tệp đã lưu; bỏ qua nếu tệp không còn.</summary>
     void Delete(string storagePath);
+
+    /// <summary>Mở tệp đã lưu để đọc; trả <c>null</c> nếu tệp không còn hoặc đường dẫn nằm ngoài thư mục lưu trữ.</summary>
+    Stream? OpenRead(string storagePath);
 }
 
 public sealed class DiskAttachmentStorage(string rootPath) : IAttachmentStorage
@@ -65,5 +68,14 @@ public sealed class DiskAttachmentStorage(string rootPath) : IAttachmentStorage
         {
             File.Delete(fullPath);
         }
+    }
+
+    public Stream? OpenRead(string storagePath)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath)) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(Path.Combine(root, storagePath));
+        return fullPath.StartsWith(root, StringComparison.Ordinal) && File.Exists(fullPath)
+            ? File.OpenRead(fullPath)
+            : null;
     }
 }
