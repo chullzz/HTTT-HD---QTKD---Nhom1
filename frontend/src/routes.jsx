@@ -4,6 +4,7 @@ import { Building2, FileText, ClipboardCheck, ShieldCheck } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ContractPage from './pages/ContractPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
+import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ApprovalReviewPage from './pages/ApprovalReviewPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -16,6 +17,7 @@ import ApprovalReviewPage from './pages/ApprovalReviewPage';
 //   section  nhóm trên sidebar, thường là tên Phòng ban
 //   icon     icon từ lucide-react
 //   element  component trang
+//   hidden   true nếu trang chỉ mở từ trang khác, không hiện trên sidebar
 
 function CustomerRoute() {
   const navigate = useNavigate();
@@ -44,6 +46,7 @@ export const routes = [
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },
+  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, element: <ApprovalDetailPage /> },
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
 ];
 

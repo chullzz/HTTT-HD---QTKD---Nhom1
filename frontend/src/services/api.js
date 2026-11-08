@@ -53,17 +53,36 @@ export async function apiFetch(path, options = {}) {
 
   const response = await fetch(path, { ...options, headers });
   if (!response.ok) {
-    let problem = null;
-    try {
-      problem = await response.json();
-    } catch {
-      // Phản hồi lỗi không có nội dung JSON: dùng thông báo mặc định bên dưới.
-    }
-    throw new ApiError(
-      response.status,
-      problem?.detail ?? `${options.method ?? 'GET'} ${path} thất bại (${response.status})`,
-      toFieldErrors(problem),
-    );
+    throw await toApiError(response, path, options.method);
   }
   return response.status === 204 ? null : response.json();
+}
+
+// Tải tệp qua API rồi lưu về máy; dùng fetch vì thẻ <a> không gửi được header người dùng.
+export async function apiDownload(path, fileName) {
+  const devUserId = getDevUserId();
+  const response = await fetch(path, { headers: devUserId ? { [DEV_USER_HEADER]: devUserId } : {} });
+  if (!response.ok) {
+    throw await toApiError(response, path);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function toApiError(response, path, method = 'GET') {
+  let problem = null;
+  try {
+    problem = await response.json();
+  } catch {
+    // Phản hồi lỗi không có nội dung JSON: dùng thông báo mặc định bên dưới.
+  }
+  return new ApiError(
+    response.status,
+    problem?.detail ?? `${method} ${path} thất bại (${response.status})`,
+    toFieldErrors(problem),
+  );
 }
