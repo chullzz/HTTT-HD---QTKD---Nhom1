@@ -100,6 +100,14 @@ Hành động của người lập Hồ sơ, tạo ra đúng một Lượt duy�
 Một lần Hồ sơ đi qua Quy trình phê duyệt, từ lúc Gửi duyệt đến khi Đồng ý ở bước cuối, Yêu cầu sửa hoặc Từ chối. Tiến độ (bước hiện tại, người đang giữ, bước đã xong/còn lại) nằm ở đây, không nằm trên Hồ sơ.
 _Avoid_: Phiên duyệt, request
 
+**Bước của lượt duyệt** (`ApprovalInstanceStep`):
+Một Bước duyệt bên trong một Lượt duyệt: trạng thái (chưa tới, đang xử lý, đã xong), người xử lý, hành động và lý do/ý kiến.
+_Avoid_: Task, công việc, step
+
+**Người duyệt đã chốt** (`ApprovalStepApprover`):
+Từng Người duyệt trong danh sách được chốt lúc Lượt duyệt vào bước; danh sách không đổi trong suốt thời gian bước đó đang xử lý.
+_Avoid_: Assignee, người được giao
+
 **Đồng ý** (`Approve`):
 Hành động hoàn thành Bước duyệt hiện tại; ở bước cuối thì Hồ sơ chuyển Đã duyệt.
 

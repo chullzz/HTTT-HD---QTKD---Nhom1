@@ -22,6 +22,249 @@ namespace Qtkd.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("document_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at_utc");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submitted_by_user_id");
+
+                    b.Property<Guid>("WorkflowDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workflow_definition_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approval_instances");
+
+                    b.HasIndex("SubmittedByUserId")
+                        .HasDatabaseName("ix_approval_instances_submitted_by_user_id");
+
+                    b.HasIndex("WorkflowDefinitionId")
+                        .HasDatabaseName("ix_approval_instances_workflow_definition_id");
+
+                    b.HasIndex("DocumentType", "DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_approval_instances_running_document")
+                        .HasFilter("status = 'Running'");
+
+                    b.ToTable("approval_instances", (string)null);
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstanceStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ApprovalInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approval_instance_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("completed_by_user_id");
+
+                    b.Property<int>("OrderNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_no");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("WorkflowStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workflow_step_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approval_instance_steps");
+
+                    b.HasIndex("WorkflowStepId")
+                        .HasDatabaseName("ix_approval_instance_steps_workflow_step_id");
+
+                    b.HasIndex("ApprovalInstanceId", "OrderNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_approval_instance_steps_approval_instance_id_order_no");
+
+                    b.ToTable("approval_instance_steps", (string)null);
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalStepApprover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApprovalInstanceStepId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approval_instance_step_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approval_step_approvers");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_approval_step_approvers_user_id");
+
+                    b.HasIndex("ApprovalInstanceStepId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_approval_step_approvers_approval_instance_step_id_user_id");
+
+                    b.ToTable("approval_step_approvers", (string)null);
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.WorkflowDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("document_type");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_definitions");
+
+                    b.HasIndex("DocumentType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_definitions_document_type");
+
+                    b.ToTable("workflow_definitions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001"),
+                            DocumentType = "Contract",
+                            IsActive = true,
+                            Name = "Quy trình phê duyệt Hợp đồng"
+                        });
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.WorkflowStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApproverRoleCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("approver_role_code");
+
+                    b.Property<Guid?>("ApproverUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approver_user_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("OrderNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_no");
+
+                    b.Property<Guid>("WorkflowDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workflow_definition_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_steps");
+
+                    b.HasIndex("WorkflowDefinitionId", "OrderNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_steps_workflow_definition_id_order_no");
+
+                    b.ToTable("workflow_steps", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workflow_steps_approver", "(approver_role_code IS NULL) <> (approver_user_id IS NULL)");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000011"),
+                            ApproverRoleCode = "NV_PHAP_CHE",
+                            Name = "Pháp chế",
+                            OrderNo = 1,
+                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001")
+                        },
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000012"),
+                            ApproverRoleCode = "GIAM_DOC",
+                            Name = "Ban Giám đốc",
+                            OrderNo = 2,
+                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001")
+                        });
+                });
+
             modelBuilder.Entity("Qtkd.Api.Identity.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -251,6 +494,70 @@ namespace Qtkd.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstance", b =>
+                {
+                    b.HasOne("Qtkd.Api.Approvals.WorkflowDefinition", "WorkflowDefinition")
+                        .WithMany()
+                        .HasForeignKey("WorkflowDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approval_instances_workflow_definition_workflow_definition_");
+
+                    b.Navigation("WorkflowDefinition");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstanceStep", b =>
+                {
+                    b.HasOne("Qtkd.Api.Approvals.ApprovalInstance", "ApprovalInstance")
+                        .WithMany("Steps")
+                        .HasForeignKey("ApprovalInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_approval_instance_steps_approval_instances_approval_instanc");
+
+                    b.HasOne("Qtkd.Api.Approvals.WorkflowStep", "WorkflowStep")
+                        .WithMany()
+                        .HasForeignKey("WorkflowStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approval_instance_steps_workflow_step_workflow_step_id");
+
+                    b.Navigation("ApprovalInstance");
+
+                    b.Navigation("WorkflowStep");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalStepApprover", b =>
+                {
+                    b.HasOne("Qtkd.Api.Approvals.ApprovalInstanceStep", "ApprovalInstanceStep")
+                        .WithMany("Approvers")
+                        .HasForeignKey("ApprovalInstanceStepId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_approval_step_approvers_approval_instance_steps_approval_in");
+
+                    b.HasOne("Qtkd.Api.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approval_step_approvers_user_user_id");
+
+                    b.Navigation("ApprovalInstanceStep");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.WorkflowStep", b =>
+                {
+                    b.HasOne("Qtkd.Api.Approvals.WorkflowDefinition", "WorkflowDefinition")
+                        .WithMany("Steps")
+                        .HasForeignKey("WorkflowDefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_workflow_steps_workflow_definitions_workflow_definition_id");
+
+                    b.Navigation("WorkflowDefinition");
+                });
+
             modelBuilder.Entity("Qtkd.Api.Identity.User", b =>
                 {
                     b.HasOne("Qtkd.Api.Identity.Department", "Department")
@@ -270,6 +577,21 @@ namespace Qtkd.Api.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstance", b =>
+                {
+                    b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.ApprovalInstanceStep", b =>
+                {
+                    b.Navigation("Approvers");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Approvals.WorkflowDefinition", b =>
+                {
+                    b.Navigation("Steps");
                 });
 #pragma warning restore 612, 618
         }
