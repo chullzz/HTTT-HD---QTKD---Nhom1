@@ -29,6 +29,12 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
 - Bảng `ROLE_PERMISSION` và kiểm tra quyền theo chức năng (PB-09).
 
+## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
+
+- Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ" trong `specs/001-frontend-sprint-1/spec.md`: PB-04 chỉ yêu cầu danh sách của người duyệt.
+- Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
+- Các nút Đồng ý / Yêu cầu sửa / Từ chối thuộc TASK-10 và TASK-11; API chi tiết đã trả `isActionable` để hai task này dùng.
+
 ## Hợp đồng: hoãn sang sprint sau
 
 - **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Demo Sprint 1 dừng ở **Đã duyệt**.
