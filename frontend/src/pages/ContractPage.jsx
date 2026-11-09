@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   AlertCircle,
@@ -126,6 +126,24 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [customersState, setCustomersState] = useState('loading'); // loading | ready | error
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const customerSelectRef = useRef(null);
+
+  // Khung chọn khách hàng che các ô bên dưới nên đóng khi bấm ra ngoài hoặc nhấn Esc.
+  useEffect(() => {
+    if (!isDropdownOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (!customerSelectRef.current?.contains(event.target)) setIsDropdownOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setIsDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDropdownOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -358,6 +376,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               <Card
                 title="Thông tin chung"
                 subtitle="Chọn khách hàng và nhập thông tin nhận diện hợp đồng."
+                className="!overflow-visible"
               >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <InputField
@@ -379,7 +398,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   />
 
                   {/* Searchable Customer Select Dropdown Component */}
-                  <div className="md:col-span-2 relative">
+                  <div ref={customerSelectRef} className="md:col-span-2 relative">
                     <label className="text-sm font-medium text-[#475569] block mb-1.5">
                       Khách hàng <span className="text-red-500">*</span>
                     </label>
