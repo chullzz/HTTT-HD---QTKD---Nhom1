@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  ArrowLeft, 
-  AlertCircle, 
-  Calendar, 
-  ChevronDown, 
-  Search, 
-  Check, 
-  FileText, 
-  Edit3, 
-  SendHorizontal, 
-  CheckCircle2 
+import React, { useState, useEffect } from 'react';
+import {
+  ArrowLeft,
+  AlertCircle,
+  Calendar,
+  ChevronDown,
+  Search,
+  Check,
+  FileText,
+  Edit3,
+  SendHorizontal,
+  CheckCircle2,
+  Paperclip,
+  X
 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
@@ -17,235 +19,286 @@ import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
-import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
-import { submitContractToApprovalInbox, getDossierById, validateContractDraft, generateContractId, getStepsWithoutApprover, getCurrentUser, isDossierSubmitter } from '../services/approvalStore';
-import { Link, useLocation, useNavigate } from 'react-router';
-import { MOCK_CUSTOMERS, MOCK_CONTRACT } from '../data/mockData';
+import { apiFetch, ApiError } from '../services/api';
 
-// Bản nháp mới luôn có mã riêng, không trùng hồ sơ đã có trong kho phê duyệt (Spec #2 review lượt 3)
-function createNewDraft() {
-  const id = generateContractId();
-  return {
-    ...MOCK_CONTRACT,
-    id,
-    attachments: (MOCK_CONTRACT.attachments || []).map((file) => ({
-      ...file,
-      name: file.name.replace(/HD-2026-\d{4}/, id)
-    }))
-  };
+// Quy định tệp đính kèm: giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
+const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg'];
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILES = 10;
+
+const EMPTY_FORM = {
+  name: '',
+  customerId: '',
+  startDate: '',
+  endDate: '',
+  value: '',
+  currency: 'VND',
+  paymentTerms: '',
+  serviceTerms: ''
+};
+
+// Trạng thái hợp đồng (ADR 0003) -> nhãn tiếng Việt và kiểu Badge.
+const STATUS_LABELS = {
+  Draft: 'Nháp',
+  PendingApproval: 'Chờ duyệt',
+  RevisionRequested: 'Yêu cầu sửa',
+  Rejected: 'Từ chối',
+  Approved: 'Đã duyệt',
+  Active: 'Hiệu lực',
+  Expired: 'Hết hạn',
+  Cancelled: 'Đã hủy'
+};
+const STATUS_BADGES = {
+  Draft: 'draft',
+  PendingApproval: 'warning',
+  RevisionRequested: 'warning',
+  Rejected: 'error',
+  Approved: 'active',
+  Active: 'active',
+  Expired: 'draft',
+  Cancelled: 'error'
+};
+
+const CURRENCY_LABELS = { VND: 'VND — Việt Nam Đồng', USD: 'USD — Đô la Mỹ' };
+
+// Ngày người dùng nhập là DD/MM/YYYY; API dùng yyyy-MM-dd.
+function dmyToIso(text) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((text ?? '').trim());
+  if (!match) return null;
+  const [, d, m, y] = match.map(Number);
+  const date = new Date(y, m - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-// Nạp lại hồ sơ đang bị Yêu cầu sửa để chỉnh đúng hồ sơ và giữ nguyên mã khi gửi duyệt lại
-// (CONTEXT.md: chỉ Người phụ trách được sửa và nhận lại Hồ sơ khi bị Yêu cầu sửa)
-function createDraftFromDossier(dossier) {
-  return {
-    ...MOCK_CONTRACT,
-    id: dossier.id,
-    name: dossier.contractName,
-    customer: dossier.customer,
-    startDate: dossier.startDate,
-    endDate: dossier.endDate,
-    value: String(dossier.value || '').replace(/\s*(VND|USD)$/i, '').trim(),
-    currency: dossier.currency || 'VND',
-    paymentTerms: dossier.paymentTerms || '',
-    serviceTerms: dossier.serviceTerms || '',
-    attachments: dossier.attachments || [],
-    creator: dossier.creator,
-    department: dossier.department,
-    createdDate: dossier.submittedAt,
-    status: 'draft',
-    statusText: 'Nháp'
-  };
+function isoToDmy(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+// Giá trị tiền: chỉ giữ chữ số, hiển thị có dấu chấm ngăn cách hàng nghìn (2.400.000.000).
+function formatDigits(text) {
+  const digits = (text ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function formatMoney(value) {
+  return new Intl.NumberFormat('vi-VN').format(Number(value));
+}
+
+function formatDateTime(iso) {
+  const date = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatSize(bytes) {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function checkFiles(files) {
+  if (files.length > MAX_FILES) return `Tối đa ${MAX_FILES} tệp đính kèm.`;
+  for (const file of files) {
+    const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+      return `Tệp "${file.name}" không đúng định dạng (chấp nhận: ${ALLOWED_EXTENSIONS.join(', ')}).`;
+    }
+    if (file.size > MAX_FILE_BYTES) return `Tệp "${file.name}" vượt quá ${MAX_FILE_BYTES / (1024 * 1024)} MB.`;
+    if (file.size === 0) return `Tệp "${file.name}" rỗng.`;
+  }
+  return null;
 }
 
 export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const currentUser = getCurrentUser();
+  // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
+  const [contract, setContract] = useState(null);
+  const mode = contract ? 'view' : 'edit';
 
-  // Hồ sơ bị Yêu cầu sửa chỉ được nạp cho đúng Người phụ trách (CONTEXT.md)
-  const requestedDossier = location.state?.dossierId ? getDossierById(location.state.dossierId) : null;
-  const canEditRequestedDossier = Boolean(requestedDossier) && isDossierSubmitter(requestedDossier, currentUser);
-  const isRequestedDossierBlocked = Boolean(requestedDossier) && !canEditRequestedDossier;
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [files, setFiles] = useState([]);
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Page mode: 'edit' (create/modify form) or 'view' (saved draft/detail)
-  const [mode, setMode] = useState('edit');
-
-  // Contract form data state
-  const [formData, setFormData] = useState(() => {
-    if (requestedDossier && canEditRequestedDossier) {
-      return createDraftFromDossier(requestedDossier);
-    }
-    return {
-      ...createNewDraft(),
-      customer: preSelectedCustomer || MOCK_CUSTOMERS[0]
-    };
-  });
-
-  // UI state for dropdown and validation
+  // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
+  const [customers, setCustomers] = useState([]);
+  const [customersState, setCustomersState] = useState('loading'); // loading | ready | error
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [hasDateError, setHasDateError] = useState(false);
-  const [isSubmittedForApproval, setIsSubmittedForApproval] = useState(false);
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
 
-  // Kiểm tra trạng thái hiện tại trong kho phê duyệt (PB-06 & Spec #1)
-  const existingDossier = getDossierById(formData.id);
-  const isRejected = existingDossier?.status === 'rejected';
-  const isPending = existingDossier?.status === 'pending_legal' || existingDossier?.status === 'pending_director';
-  const isApproved = existingDossier?.status === 'approved';
-  const isRevisionEditing = existingDossier?.status === 'revision_requested';
-
-  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung với popup và store (PB-03 & Standards #3)
-  const draftValidation = validateContractDraft(formData);
-  const isFormComplete = draftValidation.isValid && !hasDateError;
-
-  // Update customer if preSelectedCustomer changes
   useEffect(() => {
-    if (preSelectedCustomer) {
-      setFormData(prev => ({ ...prev, customer: preSelectedCustomer }));
-    }
-  }, [preSelectedCustomer]);
+    let cancelled = false;
+    apiFetch('/api/v1/customers?status=Active')
+      .then((list) => {
+        if (cancelled) return;
+        setCustomers(list);
+        setCustomersState('ready');
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setCustomersState('error');
+        if (error instanceof ApiError && error.status === 401) {
+          setFormError('Chưa chọn người dùng. Hãy chọn một người ở ô "Đang đóng vai" cuối thanh bên.');
+        } else if (error instanceof ApiError && error.status === 403) {
+          setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
+        } else {
+          setFormError('Không tải được danh sách khách hàng. Vui lòng thử lại.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  // Date validation helper (DD/MM/YYYY)
-  const parseDMY = (str) => {
-    if (!str) return null;
-    const parts = str.split('/');
-    if (parts.length !== 3) return null;
-    return new Date(parts[2], parts[1] - 1, parts[0]);
-  };
+  // Đi từ trang Khách hàng sang: chọn sẵn khách hàng đó (khớp theo mã số thuế) nếu họ đang hoạt động.
+  useEffect(() => {
+    if (customersState !== 'ready' || !preSelectedCustomer) return;
+    const match = customers.find((c) => c.id === preSelectedCustomer.id)
+      ?? customers.find((c) => c.taxCode === preSelectedCustomer.taxCode);
+    if (match) setForm((prev) => ({ ...prev, customerId: match.id }));
+  }, [customersState, customers, preSelectedCustomer]);
 
-  const validateDates = (startStr, endStr) => {
-    const s = parseDMY(startStr);
-    const e = parseDMY(endStr);
-    return s && e && s > e;
-  };
+  const selectedCustomer = customers.find((c) => c.id === form.customerId) ?? null;
 
-  const handleStartDateChange = (val) => {
-    setFormData(prev => ({ ...prev, startDate: val }));
-    setHasDateError(validateDates(val, formData.endDate));
-  };
-
-  const handleEndDateChange = (val) => {
-    setFormData(prev => ({ ...prev, endDate: val }));
-    setHasDateError(validateDates(formData.startDate, val));
-  };
-
-  const filteredCustomers = MOCK_CUSTOMERS.filter(c => {
+  const filteredCustomers = customers.filter((c) => {
     const q = searchQuery.toLowerCase();
-    return c.name.toLowerCase().includes(q) || 
-           c.id.toLowerCase().includes(q) || 
-           c.taxCode.includes(q);
+    return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) || c.taxCode.includes(q);
   });
 
-  const handleSelectCustomer = (cust) => {
-    setFormData(prev => ({ ...prev, customer: cust }));
+  const setField = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    // Sửa ô nào thì bỏ lỗi của ô đó; riêng hai ô ngày cùng dùng chung lỗi "ngày bắt đầu sau ngày kết thúc".
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      if (field === 'startDate' || field === 'endDate') delete next.startDate;
+      return next;
+    });
+  };
+
+  const handleSelectCustomer = (customer) => {
+    setField('customerId', customer.id);
     setIsDropdownOpen(false);
   };
 
-  const handleSubmit = (e) => {
-    e?.preventDefault();
-    if (validateDates(formData.startDate, formData.endDate)) {
-      setHasDateError(true);
+  const handlePickFiles = (event) => {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = ''; // cho phép chọn lại cùng một tệp sau khi đã gỡ
+    if (picked.length === 0) return;
+    const merged = [...files, ...picked];
+    const problem = checkFiles(merged);
+    if (problem) {
+      setErrors((prev) => ({ ...prev, files: problem }));
       return;
     }
-    setHasDateError(false);
-    setIsDropdownOpen(false);
-    setMode('view');
+    setFiles(merged);
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.files;
+      return next;
+    });
   };
 
-  // Quick preset loader to test PDF states organically
-  const applyPreset = (presetType) => {
-    if (presetType === 'valid') {
-      setMode('edit');
-      setFormData({
-        ...createNewDraft(),
-        startDate: '01/11/2026',
-        endDate: '31/10/2027',
-        customer: MOCK_CUSTOMERS[0]
-      });
-      setHasDateError(false);
-      setIsDropdownOpen(false);
-      setIsSubmittedForApproval(false);
-    } else if (presetType === 'date_error') {
-      setMode('edit');
-      setFormData({
-        ...createNewDraft(),
-        startDate: '01/11/2027',
-        endDate: '31/10/2027',
-        customer: MOCK_CUSTOMERS[0]
-      });
-      setHasDateError(true);
-      setIsDropdownOpen(true);
-      setIsSubmittedForApproval(false);
-    } else if (presetType === 'saved') {
-      setFormData({
-        ...createNewDraft(),
-        startDate: '01/11/2026',
-        endDate: '31/10/2027',
-        customer: MOCK_CUSTOMERS[0]
-      });
-      setHasDateError(false);
-      setIsDropdownOpen(false);
-      setIsSubmittedForApproval(false);
-      setMode('view');
+  const handleRemoveFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.files;
+      return next;
+    });
+  };
+
+  // Kiểm tra nhanh ở trình duyệt để báo lỗi tức thì; backend vẫn kiểm tra lại toàn bộ.
+  const validate = () => {
+    const found = {};
+    if (!form.name.trim()) found.name = 'Vui lòng nhập tên hợp đồng.';
+    if (!form.customerId) found.customerId = 'Vui lòng chọn khách hàng.';
+
+    const startIso = dmyToIso(form.startDate);
+    const endIso = dmyToIso(form.endDate);
+    if (!form.startDate.trim()) found.startDate = 'Vui lòng nhập ngày bắt đầu.';
+    else if (!startIso) found.startDate = 'Ngày bắt đầu không hợp lệ (định dạng DD/MM/YYYY).';
+    if (!form.endDate.trim()) found.endDate = 'Vui lòng nhập ngày kết thúc.';
+    else if (!endIso) found.endDate = 'Ngày kết thúc không hợp lệ (định dạng DD/MM/YYYY).';
+    if (startIso && endIso && startIso > endIso) {
+      found.startDate = 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.';
+    }
+
+    const digits = form.value.replace(/\D/g, '');
+    if (!digits) found.value = 'Vui lòng nhập giá trị hợp đồng.';
+    else if (Number(digits) <= 0) found.value = 'Giá trị hợp đồng phải lớn hơn 0.';
+
+    if (!form.paymentTerms.trim()) found.paymentTerms = 'Vui lòng nhập điều khoản thanh toán.';
+    if (!form.serviceTerms.trim()) found.serviceTerms = 'Vui lòng nhập điều khoản dịch vụ.';
+
+    const fileProblem = checkFiles(files);
+    if (fileProblem) found.files = fileProblem;
+    return found;
+  };
+
+  const handleSubmit = async (event) => {
+    event?.preventDefault();
+    if (submitting) return; // chặn bấm "Lưu nháp" nhiều lần khi đang gửi (double submit)
+
+    const found = validate();
+    setErrors(found);
+    setFormError(null);
+    setIsDropdownOpen(false);
+    if (Object.keys(found).length > 0) return;
+
+    const body = new FormData();
+    body.append('name', form.name.trim());
+    body.append('customerId', form.customerId);
+    body.append('startDate', dmyToIso(form.startDate));
+    body.append('endDate', dmyToIso(form.endDate));
+    body.append('value', form.value.replace(/\D/g, ''));
+    body.append('currency', form.currency);
+    body.append('paymentTerms', form.paymentTerms.trim());
+    body.append('serviceTerms', form.serviceTerms.trim());
+    files.forEach((file) => body.append('files', file));
+
+    setSubmitting(true);
+    try {
+      setContract(await apiFetch('/api/v1/contracts', { method: 'POST', body }));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        setErrors(error.errors);
+        setFormError('Backend từ chối dữ liệu. Vui lòng kiểm tra các ô báo lỗi.');
+      } else if (error instanceof ApiError && error.status === 401) {
+        setFormError('Chưa chọn người dùng. Hãy chọn một người ở ô "Đang đóng vai" cuối thanh bên.');
+      } else if (error instanceof ApiError && error.status === 403) {
+        setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
+      } else {
+        setFormError('Không lưu được hợp đồng. Vui lòng thử lại.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  // Quay lại form trống để lập hợp đồng mới.
+  const resetForm = () => {
+    setContract(null);
+    setForm(EMPTY_FORM);
+    setFiles([]);
+    setErrors({});
+    setFormError(null);
+    setIsDropdownOpen(false);
+    setSearchQuery('');
+  };
+
+  const statusLabel = contract ? STATUS_LABELS[contract.status] ?? contract.status : STATUS_LABELS.Draft;
+  const statusBadge = contract ? STATUS_BADGES[contract.status] ?? 'draft' : 'draft';
+  const hasErrors = Object.keys(errors).length > 0 || formError;
 
   return (
     <div className="space-y-6">
-      {/* Quick Test Bar for Reviewing PDF scenarios */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5 px-4 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
-        <span className="font-semibold text-[#475569]">
-          🧪 Kịch bản kiểm thử dữ liệu (PB-02 Hợp đồng):
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => applyPreset('valid')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              mode === 'edit' && !hasDateError && !isDropdownOpen
-                ? 'bg-[#0F766E] text-white'
-                : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
-            }`}
-          >
-            1. Tạo hợp đồng chuẩn
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('date_error')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              hasDateError
-                ? 'bg-[#BE123C] text-white'
-                : 'bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FECDD3]'
-            }`}
-          >
-            2. Thử lỗi hiệu lực & Mở menu chọn KH
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('saved')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              mode === 'view'
-                ? 'bg-[#15803D] text-white'
-                : 'bg-[#F0FDF4] text-[#15803D] hover:bg-[#BBF7D0]'
-            }`}
-          >
-            3. Xem chi tiết hợp đồng nháp
-          </button>
-        </div>
-      </div>
-
       {/* Page Header */}
       <div>
         <button
           type="button"
-          onClick={() => {
-            setMode('edit');
-            setHasDateError(false);
-            setIsDropdownOpen(false);
-          }}
+          onClick={resetForm}
           className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3 transition-colors"
         >
           <ArrowLeft size={16} className="mr-2" />
@@ -255,65 +308,43 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         {mode === 'edit' ? (
           <div>
             <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-              {isRevisionEditing ? `Chỉnh sửa hợp đồng ${formData.id}` : 'Tạo hợp đồng'}
+              Tạo hợp đồng
             </h1>
             <p className="text-sm text-[#475569] mt-1">
-              {isRevisionEditing
-                ? 'Cập nhật nội dung theo Yêu cầu sửa rồi gửi duyệt lại từ bước đầu.'
-                : 'Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.'}
+              Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.
             </p>
           </div>
         ) : (
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-                Hợp đồng {formData.id}
+                Hợp đồng {contract.code}
               </h1>
-              <Badge 
-                status={isSubmittedForApproval ? 'warning' : 'draft'} 
-                text={isSubmittedForApproval ? 'Chờ duyệt' : (formData.statusText || 'Nháp')} 
-              />
+              <Badge status={statusBadge} text={statusLabel} />
             </div>
             <p className="text-sm text-[#475569] mt-1">
-              {formData.name} · Khách hàng {formData.customer?.code ?? formData.customer?.id}
+              {contract.name} · Khách hàng {contract.customer.code}
             </p>
           </div>
         )}
       </div>
 
-      {/* CONDITION 1: Date Validity Error Alert Banner */}
-      {mode === 'edit' && hasDateError && (
+      {/* Lỗi: hiện khi lưu thất bại hoặc khi không tải được dữ liệu */}
+      {mode === 'edit' && hasErrors && (
         <AlertBanner
           type="error"
           title="Chưa thể lưu hợp đồng"
-          message="Ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Vui lòng kiểm tra thời gian hiệu lực."
+          message={formError ?? 'Vui lòng kiểm tra các ô báo lỗi bên dưới.'}
         />
       )}
 
-      {/* CONDITION 1b: Hồ sơ Yêu cầu sửa chỉ mở được cho đúng Người phụ trách (CONTEXT.md) */}
-      {mode === 'edit' && isRequestedDossierBlocked && (
-        <AlertBanner
-          type="error"
-          title="Không thể sửa hồ sơ này"
-          message={`Chỉ Người phụ trách ${requestedDossier.creator} được sửa và Gửi duyệt lại hồ sơ ${requestedDossier.id}. Bạn đang tạo hợp đồng mới với mã riêng.`}
-        />
-      )}
-
-      {/* CONDITION 2: Saved Draft Success or Pending Approval Banner */}
+      {/* Lưu nháp thành công */}
       {mode === 'view' && (
-        !isSubmittedForApproval ? (
-          <AlertBanner
-            type="success"
-            title="Đã lưu hợp đồng nháp"
-            message="Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt."
-          />
-        ) : (
-          <AlertBanner
-            type="warning"
-            title="Đã gửi Ban Giám đốc phê duyệt"
-            message={`Hồ sơ hợp đồng ${formData.id} đã được chuyển sang quy trình phê duyệt (Pending Approval).`}
-          />
-        )
+        <AlertBanner
+          type="success"
+          title="Đã lưu hợp đồng nháp"
+          message="Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt."
+        />
       )}
 
       {/* Main Grid: Left Form/Detail, Right Context */}
@@ -322,7 +353,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
         <div className="flex-1 w-full space-y-6">
           {mode === 'edit' ? (
             /* --- EDIT MODE FORM --- */
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
               {/* Card 1: Thông tin chung */}
               <Card
                 title="Thông tin chung"
@@ -331,19 +362,20 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <InputField
                     label="Mã hợp đồng"
-                    required
-                    value={formData.id}
-                    onChange={(e) => setFormData({ ...formData, id: e.target.value })}
-                    placeholder="HD-2026-XXXX"
+                    value=""
+                    placeholder="Hệ thống tự sinh khi lưu (HD-YYYY-NNNN)"
+                    readOnly
+                    disabled
                     tabular
                   />
 
                   <InputField
                     label="Tên hợp đồng"
                     required
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    value={form.name}
+                    onChange={(e) => setField('name', e.target.value)}
                     placeholder="Nhập tên hợp đồng"
+                    error={errors.name}
                   />
 
                   {/* Searchable Customer Select Dropdown Component */}
@@ -356,24 +388,35 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     <div
                       onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                       className={`h-10 px-3 bg-white rounded border flex items-center justify-between cursor-pointer transition-all ${
-                        isDropdownOpen 
-                          ? 'border-[#0284C7] ring-1 ring-[#0284C7]' 
-                          : 'border-[#CBD5E1] hover:border-slate-400'
+                        isDropdownOpen
+                          ? 'border-[#0284C7] ring-1 ring-[#0284C7]'
+                          : errors.customerId
+                            ? 'border-[#BE123C]'
+                            : 'border-[#CBD5E1] hover:border-slate-400'
                       }`}
                     >
-                      <span className="text-sm text-[#0F172A] font-medium truncate">
-                        {formData.customer?.name || 'Chọn khách hàng'}
+                      <span className={`text-sm font-medium truncate ${selectedCustomer ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                        {selectedCustomer?.name ??
+                          (customersState === 'loading' ? 'Đang tải danh sách khách hàng...' : 'Chọn khách hàng')}
                       </span>
-                      <ChevronDown 
-                        size={17} 
-                        className={`text-[#64748B] transition-transform ${isDropdownOpen ? 'rotate-180 text-[#0284C7]' : ''}`} 
+                      <ChevronDown
+                        size={17}
+                        className={`text-[#64748B] transition-transform ${isDropdownOpen ? 'rotate-180 text-[#0284C7]' : ''}`}
                       />
                     </div>
 
-                    {/* Helper text below input */}
-                    <p className="text-xs text-[#475569] mt-1.5 tabular-nums">
-                      {formData.customer?.code ?? formData.customer?.id} · MST {formData.customer?.taxCode} · {formData.customer?.statusText}
-                    </p>
+                    {errors.customerId ? (
+                      <p className="flex items-center text-xs text-[#BE123C] mt-1.5">
+                        <AlertCircle size={13} className="mr-1 shrink-0" />
+                        <span>{errors.customerId}</span>
+                      </p>
+                    ) : (
+                      selectedCustomer && (
+                        <p className="text-xs text-[#475569] mt-1.5 tabular-nums">
+                          {selectedCustomer.code} · MST {selectedCustomer.taxCode} · Đang hoạt động
+                        </p>
+                      )
+                    )}
 
                     {/* Expanded Dropdown Panel */}
                     {isDropdownOpen && (
@@ -395,8 +438,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
 
                         {/* Customer List */}
                         <div className="max-h-60 overflow-y-auto divide-y divide-[#F1F5F9]">
+                          {filteredCustomers.length === 0 && (
+                            <p className="px-4 py-3 text-sm text-[#64748B]">
+                              {customersState === 'ready' ? 'Không có khách hàng phù hợp.' : 'Chưa có danh sách khách hàng.'}
+                            </p>
+                          )}
                           {filteredCustomers.map((cust) => {
-                            const isSelected = formData.customer?.id === cust.id;
+                            const isSelected = form.customerId === cust.id;
                             return (
                               <div
                                 key={cust.id}
@@ -410,11 +458,11 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                                     {cust.name}
                                   </p>
                                   <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
-                                    {cust.id} · MST {cust.taxCode}
+                                    {cust.code} · MST {cust.taxCode}
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-3 shrink-0">
-                                  <Badge status="active" text={cust.statusText} />
+                                  <Badge status="active" text="Đang hoạt động" />
                                   {isSelected && (
                                     <Check size={16} className="text-[#0F766E] stroke-[2.5]" />
                                   )}
@@ -441,30 +489,32 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   <InputField
                     label="Ngày bắt đầu"
                     required
-                    value={formData.startDate}
-                    onChange={(e) => handleStartDateChange(e.target.value)}
+                    value={form.startDate}
+                    onChange={(e) => setField('startDate', e.target.value)}
                     placeholder="DD/MM/YYYY"
                     icon={Calendar}
-                    error={hasDateError ? `Ngày bắt đầu sau ngày kết thúc (${formData.endDate}).` : null}
+                    error={errors.startDate}
                     tabular
                   />
 
                   <InputField
                     label="Ngày kết thúc"
                     required
-                    value={formData.endDate}
-                    onChange={(e) => handleEndDateChange(e.target.value)}
+                    value={form.endDate}
+                    onChange={(e) => setField('endDate', e.target.value)}
                     placeholder="DD/MM/YYYY"
                     icon={Calendar}
+                    error={errors.endDate}
                     tabular
                   />
 
                   <InputField
                     label="Giá trị hợp đồng"
                     required
-                    value={formData.value}
-                    onChange={(e) => setFormData({ ...formData, value: e.target.value })}
+                    value={form.value}
+                    onChange={(e) => setField('value', formatDigits(e.target.value))}
                     placeholder="2.400.000.000"
+                    error={errors.value}
                     tabular
                   />
 
@@ -473,13 +523,20 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                       Đơn vị tiền tệ
                     </label>
                     <select
-                      value={formData.currency}
-                      onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                      value={form.currency}
+                      onChange={(e) => setField('currency', e.target.value)}
                       className="w-full h-10 px-3 rounded border border-[#CBD5E1] text-sm text-[#0F172A] outline-none bg-white transition-all focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                     >
-                      <option value="VND">VND — Việt Nam Đồng</option>
-                      <option value="USD">USD — Đô la Mỹ</option>
+                      {Object.entries(CURRENCY_LABELS).map(([code, label]) => (
+                        <option key={code} value={code}>{label}</option>
+                      ))}
                     </select>
+                    {errors.currency && (
+                      <p className="flex items-center text-xs text-[#BE123C] mt-0.5">
+                        <AlertCircle size={13} className="mr-1 shrink-0" />
+                        <span>{errors.currency}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -491,17 +548,66 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     label="Điều khoản thanh toán"
                     required
                     rows={4}
-                    value={formData.paymentTerms}
-                    onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
+                    value={form.paymentTerms}
+                    onChange={(e) => setField('paymentTerms', e.target.value)}
+                    error={errors.paymentTerms}
                   />
 
                   <TextareaField
                     label="Điều khoản dịch vụ"
                     required
                     rows={4}
-                    value={formData.serviceTerms}
-                    onChange={(e) => setFormData({ ...formData, serviceTerms: e.target.value })}
+                    value={form.serviceTerms}
+                    onChange={(e) => setField('serviceTerms', e.target.value)}
+                    error={errors.serviceTerms}
                   />
+                </div>
+              </Card>
+
+              {/* Card 4: Tệp đính kèm */}
+              <Card
+                title="Tệp đính kèm"
+                subtitle={`Không bắt buộc khi lưu nháp. Định dạng ${ALLOWED_EXTENSIONS.join(', ')}; tối đa ${MAX_FILES} tệp, mỗi tệp ${MAX_FILE_BYTES / (1024 * 1024)} MB.`}
+              >
+                <div className="space-y-3">
+                  <label className="inline-flex items-center h-10 px-4 rounded border border-[#CBD5E1] bg-white text-sm font-semibold text-[#0F172A] cursor-pointer hover:bg-[#F8FAFC] hover:border-[#94A3B8] transition-colors">
+                    <Paperclip size={16} className="mr-2 shrink-0" />
+                    Chọn tệp
+                    <input
+                      type="file"
+                      multiple
+                      accept={ALLOWED_EXTENSIONS.join(',')}
+                      onChange={handlePickFiles}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {files.length > 0 && (
+                    <ul className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-lg">
+                      {files.map((file, index) => (
+                        <li key={`${file.name}-${index}`} className="px-3 py-2 flex items-center justify-between text-sm">
+                          <span className="min-w-0 truncate text-[#0F172A]">
+                            {file.name} <span className="text-xs text-[#64748B] tabular-nums">({formatSize(file.size)})</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFile(index)}
+                            aria-label={`Gỡ tệp ${file.name}`}
+                            className="ml-3 p-1 rounded text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#BE123C]"
+                          >
+                            <X size={15} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {errors.files && (
+                    <p className="flex items-center text-xs text-[#BE123C]">
+                      <AlertCircle size={13} className="mr-1 shrink-0" />
+                      <span>{errors.files}</span>
+                    </p>
+                  )}
                 </div>
               </Card>
 
@@ -513,25 +619,12 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      if (isRevisionEditing) {
-                        navigate('/ho-so-cho-duyet');
-                        return;
-                      }
-                      applyPreset('valid');
-                    }}
-                  >
+                  <Button variant="secondary" onClick={resetForm} disabled={submitting}>
                     Hủy
                   </Button>
-                  
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    icon={FileText}
-                  >
-                    Lưu nháp
+
+                  <Button type="submit" variant="primary" icon={FileText} disabled={submitting}>
+                    {submitting ? 'Đang lưu...' : 'Lưu nháp'}
                   </Button>
                 </div>
               </div>
@@ -545,11 +638,11 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
                     <div>
                       <p className="text-xs text-[#64748B] mb-1">Mã hợp đồng</p>
-                      <p className="font-semibold text-[#0F172A] tabular-nums">{formData.id}</p>
+                      <p className="font-semibold text-[#0F172A] tabular-nums">{contract.code}</p>
                     </div>
                     <div>
                       <p className="text-xs text-[#64748B] mb-1">Tên hợp đồng</p>
-                      <p className="font-semibold text-[#0F172A]">{formData.name}</p>
+                      <p className="font-semibold text-[#0F172A]">{contract.name}</p>
                     </div>
                   </div>
 
@@ -559,16 +652,16 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                       <div>
                         <button
                           type="button"
-                          onClick={() => onOpenCustomerDetail && onOpenCustomerDetail(formData.customer)}
+                          onClick={() => onOpenCustomerDetail && onOpenCustomerDetail(contract.customer)}
                           className="text-sm font-semibold text-[#0284C7] hover:underline text-left block"
                         >
-                          {formData.customer?.name}
+                          {contract.customer.name}
                         </button>
                         <p className="text-xs text-[#64748B] mt-1 tabular-nums">
-                          {formData.customer?.code ?? formData.customer?.id} · MST {formData.customer?.taxCode}
+                          {contract.customer.code} · MST {contract.customer.taxCode}
                         </p>
                       </div>
-                      <Badge status="active" text={formData.customer?.statusText || 'Đang hoạt động'} />
+                      <Badge status="active" text="Đang hoạt động" />
                     </div>
                   </div>
                 </div>
@@ -580,18 +673,18 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
                     <div>
                       <p className="text-xs text-[#64748B] mb-1">Ngày bắt đầu</p>
-                      <p className="font-semibold text-[#0F172A] tabular-nums">{formData.startDate}</p>
+                      <p className="font-semibold text-[#0F172A] tabular-nums">{isoToDmy(contract.startDate)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-[#64748B] mb-1">Ngày kết thúc</p>
-                      <p className="font-semibold text-[#0F172A] tabular-nums">{formData.endDate}</p>
+                      <p className="font-semibold text-[#0F172A] tabular-nums">{isoToDmy(contract.endDate)}</p>
                     </div>
                   </div>
 
                   <div className="pt-2 border-t border-[#F1F5F9]">
                     <p className="text-xs text-[#64748B] mb-1">Giá trị hợp đồng</p>
                     <p className="text-2xl font-heading font-bold text-[#0F172A] tabular-nums tracking-tight">
-                      {formData.value} <span className="text-lg font-semibold text-[#475569]">VND</span>
+                      {formatMoney(contract.value)} <span className="text-lg font-semibold text-[#475569]">{contract.currency}</span>
                     </p>
                   </div>
                 </div>
@@ -602,13 +695,32 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 <div className="space-y-5 text-sm">
                   <div>
                     <p className="text-xs text-[#64748B] mb-1.5">Điều khoản thanh toán</p>
-                    <p className="text-[#0F172A] leading-relaxed">{formData.paymentTerms}</p>
+                    <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">{contract.paymentTerms}</p>
                   </div>
                   <div className="pt-3 border-t border-[#F1F5F9]">
                     <p className="text-xs text-[#64748B] mb-1.5">Điều khoản dịch vụ</p>
-                    <p className="text-[#0F172A] leading-relaxed">{formData.serviceTerms}</p>
+                    <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">{contract.serviceTerms}</p>
                   </div>
                 </div>
+              </Card>
+
+              {/* Card 4: Tệp đính kèm */}
+              <Card title="Tệp đính kèm">
+                {contract.attachments.length === 0 ? (
+                  <p className="text-sm text-[#64748B]">Chưa có tệp đính kèm.</p>
+                ) : (
+                  <ul className="divide-y divide-[#F1F5F9] text-sm">
+                    {contract.attachments.map((file) => (
+                      <li key={file.id} className="py-2 flex items-center justify-between">
+                        <span className="flex items-center min-w-0 text-[#0F172A]">
+                          <Paperclip size={15} className="mr-2 shrink-0 text-[#64748B]" />
+                          <span className="truncate">{file.fileName}</span>
+                        </span>
+                        <span className="ml-3 text-xs text-[#64748B] tabular-nums shrink-0">{formatSize(file.sizeBytes)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </Card>
 
               {/* Action Footer Bar */}
@@ -619,73 +731,18 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button
-                    variant="secondary"
-                    icon={Edit3}
-                    onClick={() => setMode('edit')}
-                  >
-                    Chỉnh sửa
-                  </Button>
+                  {/* Chỉnh sửa hợp đồng là PB-17 (Sprint 2); gửi duyệt là TASK-08: chưa làm trong TASK-07. */}
+                  <span title="Chỉnh sửa hợp đồng làm ở Sprint 2 (PB-17)">
+                    <Button variant="secondary" icon={Edit3} disabled>
+                      Chỉnh sửa
+                    </Button>
+                  </span>
 
-                  {/* Cảnh báo lỗi thẩm định nếu có */}
-                  {submitError && (
-                    <div className="w-full mb-2">
-                      <AlertBanner
-                        type="error"
-                        title="Không thể gửi duyệt (PB-03 & PB-06)"
-                        message={submitError}
-                      />
-                    </div>
-                  )}
-
-                  {isRejected && (
-                    <div className="w-full mb-2">
-                      <AlertBanner
-                        type="error"
-                        title="Hồ sơ đã bị Từ chối vĩnh viễn (ADR 0004 & PB-06)"
-                        message="Hồ sơ hợp đồng này đã kết thúc ở trạng thái Từ chối và không thể gửi duyệt lại."
-                      />
-                    </div>
-                  )}
-
-                  <Button
-                    variant="primary"
-                    icon={SendHorizontal}
-                    disabled={isSubmittedForApproval || isRejected || isPending || isApproved}
-                    onClick={() => {
-                      setSubmitError(null);
-                      if (!currentUser) {
-                        setSubmitError('Chưa có người dùng đăng nhập. Đăng nhập giả chỉ bật ở môi trường dev; đăng nhập thật sẽ có ở PB-07.');
-                        return;
-                      }
-                      if (isRejected) {
-                        setSubmitError('Hồ sơ hợp đồng đã bị Từ chối vĩnh viễn (ADR 0004), không thể gửi duyệt lại.');
-                        return;
-                      }
-                      if (!isFormComplete) {
-                        setSubmitError('Hồ sơ thiếu thông tin bắt buộc (PB-03). Vui lòng điền đầy đủ Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực và Điều khoản hợp đồng trước khi gửi duyệt.');
-                        return;
-                      }
-                      const stepsWithoutApprover = getStepsWithoutApprover();
-                      if (stepsWithoutApprover.length > 0) {
-                        const stepNames = stepsWithoutApprover.map((step) => step.stepName).join(', ');
-                        setSubmitError(`Không thể gửi duyệt: ${stepNames} không còn Người duyệt hợp lệ vì bạn là người Gửi duyệt (ADR 0006). Cần phân công người duyệt khác trước khi trình hồ sơ.`);
-                        return;
-                      }
-                      setIsSubmitModalOpen(true);
-                    }}
-                  >
-                    {isRejected ? 'Đã bị Từ chối' : isApproved ? 'Đã phê duyệt' : (isSubmittedForApproval || isPending) ? 'Đã gửi duyệt' : 'Gửi duyệt'}
-                  </Button>
-                  {isSubmittedForApproval && (
-                    <Link
-                      to="/ho-so-cho-duyet"
-                      className="px-3 py-2 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] rounded border border-[#0F766E]/20 transition-colors flex items-center gap-1.5"
-                    >
-                      <span>Xem danh sách chờ duyệt</span>
-                      <span>→</span>
-                    </Link>
-                  )}
+                  <span title="Gửi duyệt thuộc TASK-08">
+                    <Button variant="primary" icon={SendHorizontal} disabled>
+                      Gửi duyệt
+                    </Button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -704,15 +761,10 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 <p className="text-xs text-[#475569] mb-1.5">
                   {mode === 'edit' ? 'Trạng thái sau khi lưu' : 'Trạng thái hiện tại'}
                 </p>
-                <Badge 
-                  status={isSubmittedForApproval ? 'warning' : 'draft'} 
-                  text={isSubmittedForApproval ? 'Chờ duyệt' : (formData.statusText || 'Nháp')} 
-                />
+                <Badge status={statusBadge} text={statusLabel} />
               </div>
               <p className="text-sm text-[#475569] leading-relaxed">
-                {isSubmittedForApproval 
-                  ? 'Hồ sơ đang chờ Ban Giám đốc xem xét và ra quyết định phê duyệt.' 
-                  : 'Lưu nháp để rà soát nội dung trước khi gửi duyệt.'}
+                Lưu nháp để rà soát nội dung trước khi gửi duyệt.
               </p>
             </div>
           </div>
@@ -739,39 +791,20 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               </h3>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Người tạo</p>
-                <p className="text-sm font-semibold text-[#0F172A]">{formData.creator || 'Nguyễn Minh Anh'}</p>
+                <p className="text-sm font-semibold text-[#0F172A]">{contract.owner.fullName}</p>
               </div>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Ngày tạo</p>
-                <p className="text-sm font-medium text-[#0F172A] tabular-nums">{formData.createdDate || '27/10/2026 · 09:30'}</p>
+                <p className="text-sm font-medium text-[#0F172A] tabular-nums">{formatDateTime(contract.createdAt)}</p>
               </div>
               <div>
                 <p className="text-xs text-[#64748B] mb-0.5">Bộ phận</p>
-                <p className="text-sm font-medium text-[#0F172A]">{formData.department || 'Kinh doanh'}</p>
+                <p className="text-sm font-medium text-[#0F172A]">{contract.owner.departmentName}</p>
               </div>
             </div>
           )}
         </div>
       </div>
-
-      {/* Modal Popup Gửi duyệt (PB-03) */}
-      <SubmitApprovalModal
-        isOpen={isSubmitModalOpen}
-        onClose={() => setIsSubmitModalOpen(false)}
-        onConfirm={() => {
-          try {
-            submitContractToApprovalInbox(formData);
-            setIsSubmittedForApproval(true);
-            setIsSubmitModalOpen(false);
-            setSubmitError(null);
-          } catch (err) {
-            setSubmitError(err.message);
-            setIsSubmitModalOpen(false);
-          }
-        }}
-        contract={formData}
-      />
     </div>
   );
 }
-

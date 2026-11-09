@@ -1,0 +1,445 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Qtkd.Api.Attachments;
+using Qtkd.Api.Contracts;
+using Qtkd.Api.Customers;
+using Qtkd.Api.Identity;
+using Qtkd.Api.Shared;
+
+namespace Qtkd.Api.Tests.Contracts;
+
+/// <summary>Test cho TASK-07 / PB-02 "Tạo hợp đồng mới": mỗi điều kiện nghiệm thu có ít nhất một test.</summary>
+[Collection(ApiCollection.Name)]
+public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
+{
+    private static readonly string StorageRoot = Path.Combine(Path.GetTempPath(), "qtkd-tests-" + Guid.NewGuid().ToString("N"));
+
+    private static WebApplicationFactory<Program>? _factory;
+
+    private static readonly Guid MinhAnh = IdentitySeed.Users.MinhAnh.Id;
+
+    private static int _taxCode = 810000000;
+
+    private static Guid _activeCustomerId;
+
+    private static Guid _suspendedCustomerId;
+
+    private WebApplicationFactory<Program> Factory => LazyInitializer.EnsureInitialized(
+        ref _factory,
+        () => api.WithWebHostBuilder(builder => builder.UseSetting("Storage:RootPath", StorageRoot)));
+
+    [GeneratedRegex(@"^HD-\d{4}-\d{4}$")]
+    private static partial Regex ContractCodePattern();
+
+    /// <summary>Tạo Khách hàng qua API của TASK-06, dùng chung cho cả lớp test.</summary>
+    public async Task InitializeAsync()
+    {
+        if (_activeCustomerId != Guid.Empty)
+        {
+            return;
+        }
+
+        _activeCustomerId = await CreateCustomerAsync();
+        _suspendedCustomerId = await CreateCustomerAsync();
+
+        // Chỉ để dựng dữ liệu: đổi trạng thái Khách hàng nằm ngoài phạm vi API hiện tại (UC-21).
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Set<Customer>()
+            .Where(c => c.Id == _suspendedCustomerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Status, CustomerStatus.Suspended));
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    // ---- Nghiệm thu 1: lưu được khách hàng, thời gian hiệu lực, giá trị, điều khoản, tệp đính kèm ----
+
+    [Fact]
+    public async Task Create_saves_customer_dates_value_terms_and_attachments()
+    {
+        using var form = ValidForm();
+        AddFile(form, "hop-dong.pdf", "application/pdf", "noi dung hop dong"u8.ToArray());
+        AddFile(form, "phu-luc.docx", "application/octet-stream", "phu luc"u8.ToArray());
+
+        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ContractDetail>();
+        Assert.NotNull(created);
+        Assert.Equal("Hợp đồng vận chuyển container", created.Name);
+        Assert.Equal(_activeCustomerId, created.Customer.Id);
+        Assert.Equal(new DateOnly(2026, 11, 1), created.StartDate);
+        Assert.Equal(new DateOnly(2027, 10, 31), created.EndDate);
+        Assert.Equal(2_400_000_000m, created.Value);
+        Assert.Equal("VND", created.Currency);
+        Assert.Equal("Thanh toán trong 30 ngày kể từ ngày nhận hóa đơn.", created.PaymentTerms);
+        Assert.Equal("Cung cấp dịch vụ vận chuyển container nội địa.", created.ServiceTerms);
+        Assert.Equal(["hop-dong.pdf", "phu-luc.docx"], created.Attachments.Select(a => a.FileName).Order());
+
+        // Đọc lại bằng GET để chắc chắn dữ liệu đã nằm trong database, không chỉ nằm trong phản hồi.
+        var loaded = await Client(MinhAnh).GetFromJsonAsync<ContractDetail>($"/api/v1/contracts/{created.Id}");
+        Assert.NotNull(loaded);
+        Assert.Equal(created.Code, loaded.Code);
+        Assert.Equal(2, loaded.Attachments.Count);
+        Assert.Equal(IdentitySeed.Users.MinhAnh.FullName, loaded.Owner.FullName);
+        Assert.Equal("Kinh doanh", loaded.Owner.DepartmentName);
+    }
+
+    [Fact]
+    public async Task Create_writes_attachment_files_to_disk_with_matching_checksum()
+    {
+        var content = "noi dung kiem tra checksum"u8.ToArray();
+        using var form = ValidForm();
+        AddFile(form, "kiem-tra.pdf", "application/pdf", content);
+
+        var created = await CreateAsync(form);
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var saved = db.Set<Attachment>().Single(a => a.DocumentId == created.Id);
+        Assert.Equal(AttachmentDocumentTypes.Contract, saved.DocumentType);
+        Assert.Equal(content.Length, saved.SizeBytes);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(content)), saved.ChecksumSha256);
+        Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(StorageRoot, saved.StoragePath)));
+    }
+
+    [Fact]
+    public async Task Create_without_attachments_is_allowed_for_a_draft()
+    {
+        using var form = ValidForm();
+
+        var created = await CreateAsync(form);
+
+        Assert.Empty(created.Attachments);
+    }
+
+    // ---- Nghiệm thu 2: hợp đồng mới ở trạng thái Nháp ----
+
+    [Fact]
+    public async Task Create_starts_as_draft_with_generated_code_and_current_user_as_owner()
+    {
+        using var form = ValidForm();
+
+        var created = await CreateAsync(form);
+
+        Assert.Equal("Draft", created.Status);
+        Assert.Matches(ContractCodePattern(), created.Code);
+        Assert.Equal(MinhAnh, created.Owner.Id);
+    }
+
+    [Fact]
+    public async Task Create_ignores_a_code_or_status_sent_by_the_client()
+    {
+        using var form = ValidForm();
+        form.Add(new StringContent("HD-2000-9999"), "code");
+        form.Add(new StringContent("Approved"), "status");
+
+        var created = await CreateAsync(form);
+
+        Assert.NotEqual("HD-2000-9999", created.Code);
+        Assert.Equal("Draft", created.Status);
+    }
+
+    [Fact]
+    public async Task Create_generates_distinct_increasing_codes()
+    {
+        using var first = ValidForm();
+        using var second = ValidForm();
+
+        var a = await CreateAsync(first);
+        var b = await CreateAsync(second);
+
+        Assert.NotEqual(a.Code, b.Code);
+        Assert.True(string.CompareOrdinal(b.Code, a.Code) > 0);
+    }
+
+    [Fact]
+    public async Task Create_in_parallel_never_produces_a_duplicate_code()
+    {
+        var tasks = Enumerable.Range(0, 6).Select(async _ =>
+        {
+            using var form = ValidForm();
+            return await CreateAsync(form);
+        });
+
+        var created = await Task.WhenAll(tasks);
+
+        Assert.Equal(created.Length, created.Select(c => c.Code).Distinct().Count());
+    }
+
+    // ---- Nghiệm thu 3: ngày bắt đầu sau ngày kết thúc thì báo lỗi ----
+
+    [Fact]
+    public async Task Create_rejects_start_date_after_end_date()
+    {
+        using var form = ValidForm(start: "2027-11-01", end: "2027-10-31");
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("startDate", errors.Keys);
+        Assert.Contains("Ngày bắt đầu", errors["startDate"][0]);
+    }
+
+    [Fact]
+    public async Task Create_accepts_start_date_equal_to_end_date()
+    {
+        using var form = ValidForm(start: "2026-11-01", end: "2026-11-01");
+
+        var created = await CreateAsync(form);
+
+        Assert.Equal(created.StartDate, created.EndDate);
+    }
+
+    // ---- Nghiệm thu 4: chỉ chọn được khách hàng đang hoạt động ----
+
+    [Fact]
+    public async Task Create_rejects_a_suspended_customer()
+    {
+        using var form = ValidForm(customerId: _suspendedCustomerId);
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("tạm ngưng", errors["customerId"][0]);
+    }
+
+    [Fact]
+    public async Task Create_rejects_an_unknown_customer()
+    {
+        using var form = ValidForm(customerId: Guid.NewGuid());
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("customerId", errors.Keys);
+    }
+
+    [Fact]
+    public async Task Customer_list_filtered_by_active_excludes_suspended_customers()
+    {
+        var customers = await Client(MinhAnh).GetFromJsonAsync<List<CustomerSummary>>("/api/v1/customers?status=Active");
+
+        Assert.NotNull(customers);
+        Assert.Contains(customers, c => c.Id == _activeCustomerId);
+        Assert.DoesNotContain(customers, c => c.Id == _suspendedCustomerId);
+        Assert.All(customers, c => Assert.Equal("Active", c.Status));
+    }
+
+    [Fact]
+    public async Task Customer_list_is_forbidden_outside_the_sales_department()
+    {
+        var response = await Client(IdentitySeed.Users.QuocMinh.Id).GetAsync("/api/v1/customers?status=Active");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    // ---- Kiểm tra nhập liệu khác ----
+
+    [Fact]
+    public async Task Create_reports_every_missing_required_field()
+    {
+        // Trình duyệt luôn gửi các ô người dùng để trống dưới dạng chuỗi rỗng.
+        string[] keys = ["name", "customerId", "startDate", "endDate", "value", "currency", "paymentTerms", "serviceTerms"];
+        using var form = new MultipartFormDataContent();
+        foreach (var key in keys)
+        {
+            form.Add(new StringContent(string.Empty), key);
+        }
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        foreach (var key in keys)
+        {
+            Assert.Contains(key, errors.Keys);
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("abc")]
+    [InlineData("10.123")]
+    public async Task Create_rejects_an_invalid_value(string value)
+    {
+        using var form = ValidForm(value: value);
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("value", errors.Keys);
+    }
+
+    [Fact]
+    public async Task Create_rejects_an_unsupported_currency()
+    {
+        using var form = ValidForm(currency: "EUR");
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("currency", errors.Keys);
+    }
+
+    [Fact]
+    public async Task Create_rejects_an_attachment_with_a_disallowed_extension_and_stores_nothing()
+    {
+        var filesBefore = CountStoredFiles();
+        using var form = ValidForm();
+        AddFile(form, "virus.exe", "application/octet-stream", "x"u8.ToArray());
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("files", errors.Keys);
+        Assert.Equal(filesBefore, CountStoredFiles());
+    }
+
+    [Fact]
+    public async Task Create_rejects_an_attachment_that_is_too_large()
+    {
+        using var form = ValidForm();
+        AddFile(form, "lon.pdf", "application/pdf", new byte[AttachmentRules.MaxFileSizeBytes + 1]);
+
+        var errors = await PostExpectingValidationErrorAsync(form);
+
+        Assert.Contains("files", errors.Keys);
+    }
+
+    [Fact]
+    public async Task Create_stores_only_the_file_name_never_a_client_supplied_path()
+    {
+        using var form = ValidForm();
+        AddFile(form, @"..\..\etc\passwd.pdf", "application/pdf", "x"u8.ToArray());
+
+        var created = await CreateAsync(form);
+
+        Assert.Equal("passwd.pdf", created.Attachments.Single().FileName);
+        Assert.DoesNotContain(Directory.EnumerateFiles(StorageRoot, "*", SearchOption.AllDirectories), f => f.Contains("passwd"));
+    }
+
+    // ---- Phân quyền ----
+
+    [Fact]
+    public async Task Create_is_forbidden_for_a_legal_department_user()
+    {
+        using var form = ValidForm();
+
+        var response = await Client(IdentitySeed.Users.QuocMinh.Id).PostAsync("/api/v1/contracts", form);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_requires_login()
+    {
+        using var form = ValidForm();
+
+        var response = await Factory.CreateClient().PostAsync("/api/v1/contracts", form);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Sales_head_can_create_a_contract()
+    {
+        using var form = ValidForm();
+
+        var response = await Client(IdentitySeed.Users.ThuHa.Id).PostAsync("/api/v1/contracts", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Sales_staff_cannot_see_a_contract_owned_by_someone_else_but_the_sales_head_can()
+    {
+        using var form = ValidForm();
+        var created = await CreateAsync(form);
+
+        var otherStaff = await Client(IdentitySeed.Users.VanBinh.Id).GetAsync($"/api/v1/contracts/{created.Id}");
+        var salesHead = await Client(IdentitySeed.Users.ThuHa.Id).GetAsync($"/api/v1/contracts/{created.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, otherStaff.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, salesHead.StatusCode);
+    }
+
+    [Fact]
+    public async Task Get_returns_not_found_for_an_unknown_contract()
+    {
+        var response = await Client(MinhAnh).GetAsync($"/api/v1/contracts/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    // ---- Hàm hỗ trợ ----
+
+    private HttpClient Client(Guid userId)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(DevUserAuthenticationHandler.HeaderName, userId.ToString());
+        return client;
+    }
+
+    private async Task<Guid> CreateCustomerAsync()
+    {
+        var response = await Client(MinhAnh).PostAsJsonAsync("/api/v1/customers", new
+        {
+            name = "Công ty Logistics Hợp đồng",
+            taxCode = Interlocked.Increment(ref _taxCode).ToString("D10"),
+            address = "25 Nguyễn Thị Minh Khai, TP. Hồ Chí Minh",
+            representative = "Trần Minh Hải",
+            contactPerson = "Nguyễn Thị Lan",
+            phone = "0903456789",
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<CustomerDetails>())!.Id;
+    }
+
+    private async Task<ContractDetail> CreateAsync(MultipartFormDataContent form)
+    {
+        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ContractDetail>();
+        Assert.NotNull(created);
+        return created;
+    }
+
+    private async Task<IDictionary<string, string[]>> PostExpectingValidationErrorAsync(MultipartFormDataContent form)
+    {
+        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        return problem.Errors;
+    }
+
+    private static MultipartFormDataContent ValidForm(
+        Guid? customerId = null,
+        string start = "2026-11-01",
+        string end = "2027-10-31",
+        string value = "2400000000",
+        string currency = "VND")
+    {
+        return new MultipartFormDataContent
+        {
+            { new StringContent("Hợp đồng vận chuyển container"), "name" },
+            { new StringContent((customerId ?? _activeCustomerId).ToString()), "customerId" },
+            { new StringContent(start), "startDate" },
+            { new StringContent(end), "endDate" },
+            { new StringContent(value), "value" },
+            { new StringContent(currency), "currency" },
+            { new StringContent("Thanh toán trong 30 ngày kể từ ngày nhận hóa đơn."), "paymentTerms" },
+            { new StringContent("Cung cấp dịch vụ vận chuyển container nội địa."), "serviceTerms" },
+        };
+    }
+
+    private static void AddFile(MultipartFormDataContent form, string fileName, string contentType, byte[] content)
+    {
+        var part = new ByteArrayContent(content);
+        part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(part, "files", fileName);
+    }
+
+    private static int CountStoredFiles() =>
+        Directory.Exists(StorageRoot) ? Directory.EnumerateFiles(StorageRoot, "*", SearchOption.AllDirectories).Count() : 0;
+}
