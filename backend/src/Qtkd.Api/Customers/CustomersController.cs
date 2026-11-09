@@ -6,6 +6,7 @@ using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Customers;
 
+public record CustomerSummary(Guid Id, string Code, string Name, string TaxCode, string Status);
 public record CustomerCreator(Guid Id, string FullName, string DepartmentName);
 public record CustomerDetails(Guid Id, string Code, string Name, string TaxCode, string Address,
     string Representative, string? Position, string ContactPerson, string Phone, string? Email,
@@ -34,6 +35,23 @@ public class CustomersController(AppDbContext db, CreateCustomer createCustomer,
             logger.LogError(exception, "Customer creation failed");
             return StatusCode(500, new { status = 500, title = "Không thể lưu khách hàng. Vui lòng thử lại.", code = "customer.save_failed" });
         }
+    }
+
+    /// <summary>Danh sách Khách hàng, lọc theo trạng thái (<c>?status=Active</c>); dùng cho ô chọn khi lập Hợp đồng.</summary>
+    [HttpGet]
+    public async Task<ActionResult<List<CustomerSummary>>> List(
+        [FromQuery] CustomerStatus? status,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Set<Customer>().AsNoTracking();
+        if (status is not null)
+        {
+            query = query.Where(c => c.Status == status);
+        }
+
+        // Chuyển enum sang chuỗi sau khi đã lấy dữ liệu (ToString không dịch được sang SQL).
+        var rows = await query.OrderBy(c => c.Name).ToListAsync(cancellationToken);
+        return rows.Select(c => new CustomerSummary(c.Id, c.Code, c.Name, c.TaxCode, c.Status.ToString())).ToList();
     }
 
     [HttpGet("{id:guid}")]

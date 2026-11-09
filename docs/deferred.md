@@ -42,6 +42,11 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Demo Sprint 1 dừng ở **Đã duyệt**.
 - **Sửa hợp đồng** (PB-17, Sprint 2). Sprint 1 chỉ cho thấy Hợp đồng chuyển sang Yêu cầu sửa kèm lý do. Nếu TASK-07 xong sớm thì cho sửa ở Nháp và Yêu cầu sửa bằng chính form tạo, như phần làm thêm.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
+- **Nhật ký tạo Hợp đồng** (UC-02): TASK-07 mới ghi người tạo và thời điểm trên Hợp đồng. `AuditLog` hiện gắn riêng với Khách hàng nên cần thống nhất cách dùng chung trước khi làm.
+- **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
+- **Chọn điều khoản dịch vụ từ danh mục** (UC-02, UC-10): TASK-07 nhập chữ tự do vì chưa có danh mục dịch vụ.
+- **Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
+- **Tệp đính kèm dùng cột JSONB hay bảng riêng:** TASK-04 lưu ở cột `attachments` của từng Hồ sơ, TASK-07 làm theo; mục ATTACHMENTS ở trên đề xuất bảng riêng. Người làm ERD cần chốt.
 
 ## Kế toán: hoãn
 

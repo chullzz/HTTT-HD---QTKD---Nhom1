@@ -14,6 +14,7 @@ public class ContractConfiguration : IEntityTypeConfiguration<Contract>
             t.HasCheckConstraint("chk_contracts_value", "contract_value IS NULL OR contract_value >= 0");
             t.HasCheckConstraint("chk_contracts_content_version", "content_version >= 1");
             t.HasCheckConstraint("chk_contracts_version", "version >= 1");
+            t.HasCheckConstraint("chk_contracts_dates", "effective_date IS NULL OR expiry_date IS NULL OR expiry_date >= effective_date");
         });
 
         builder.HasKey(c => c.Id);
@@ -22,6 +23,7 @@ public class ContractConfiguration : IEntityTypeConfiguration<Contract>
 
         builder.Property(c => c.Name).HasMaxLength(255).IsRequired();
         builder.Property(c => c.ContractValue).HasPrecision(18, 2);
+        builder.Property(c => c.Currency).HasMaxLength(3).HasDefaultValue("VND");
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(30);
         builder.Property(c => c.ChangeTypes).HasColumnType("jsonb");
         builder.Property(c => c.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
