@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   AlertCircle,
-  Calendar,
   ChevronDown,
   Search,
   Check,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
+import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
@@ -60,22 +60,6 @@ const STATUS_BADGES = {
 };
 
 const CURRENCY_LABELS = { VND: 'VND — Việt Nam Đồng', USD: 'USD — Đô la Mỹ' };
-
-// Ngày người dùng nhập là DD/MM/YYYY; API dùng yyyy-MM-dd.
-function dmyToIso(text) {
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((text ?? '').trim());
-  if (!match) return null;
-  const [, d, m, y] = match.map(Number);
-  const date = new Date(y, m - 1, d);
-  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
-
-function isoToDmy(iso) {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-}
 
 // Giá trị tiền: chỉ giữ chữ số, hiển thị có dấu chấm ngăn cách hàng nghìn (2.400.000.000).
 function formatDigits(text) {
@@ -505,26 +489,22 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
               {/* Card 2: Hiệu lực và giá trị */}
               <Card title="Hiệu lực và giá trị">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <InputField
+                  <DateField
                     label="Ngày bắt đầu"
                     required
                     value={form.startDate}
-                    onChange={(e) => setField('startDate', e.target.value)}
-                    placeholder="DD/MM/YYYY"
-                    icon={Calendar}
+                    onChange={(text) => setField('startDate', text)}
+                    max={dmyToIso(form.endDate)}
                     error={errors.startDate}
-                    tabular
                   />
 
-                  <InputField
+                  <DateField
                     label="Ngày kết thúc"
                     required
                     value={form.endDate}
-                    onChange={(e) => setField('endDate', e.target.value)}
-                    placeholder="DD/MM/YYYY"
-                    icon={Calendar}
+                    onChange={(text) => setField('endDate', text)}
+                    min={dmyToIso(form.startDate)}
                     error={errors.endDate}
-                    tabular
                   />
 
                   <InputField

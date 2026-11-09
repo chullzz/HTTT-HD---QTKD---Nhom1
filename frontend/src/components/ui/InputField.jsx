@@ -14,8 +14,11 @@ export default function InputField({
   disabled = false,
   readOnly = false,
   icon: Icon,
+  onIconClick,
+  iconLabel,
   tabular = false,
-  className = ''
+  className = '',
+  children
 }) {
   const inputId = useId();
   return (
@@ -51,11 +54,23 @@ export default function InputField({
               : 'border-[#CBD5E1] focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]'
           }`}
         />
-        {Icon && (
+        {children}
+        {Icon && onIconClick ? (
+          <button
+            type="button"
+            onClick={onIconClick}
+            disabled={disabled}
+            aria-label={iconLabel}
+            title={iconLabel}
+            className="absolute right-1 top-1 w-8 h-8 flex items-center justify-center rounded text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0284C7] focus:outline-none focus:ring-1 focus:ring-[#0284C7] disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#64748B]"
+          >
+            <Icon size={16} />
+          </button>
+        ) : Icon ? (
           <div className="absolute right-3 top-3 text-[#64748B] pointer-events-none">
             <Icon size={16} />
           </div>
-        )}
+        ) : null}
       </div>
 
       {error ? (
