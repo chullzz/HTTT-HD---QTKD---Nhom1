@@ -25,7 +25,7 @@ assignees: ""
 
 Parent: PB-xx (#)
 <!-- Task tài liệu áp dụng cho nhiều PB: thay dòng Parent bằng  Liên kết: PB-01 (#3), ... -->
-<!-- Tùy chọn, khi module có thiết kế trong specs/:  Spec: specs/NNN-module — T###–T### -->
+<!-- Tài liệu liên quan nếu có: dẫn đúng mục trong CONTEXT.md, docs/adr/ hoặc tài liệu nghiệp vụ/thiết kế trong docs/. -->
 <!--
   Sau khi tạo:
   - Gắn issue này làm sub-issue của [US] PB-xx (hoặc của task cha nếu là task con, ví dụ TASK-07.2 → TASK-07).

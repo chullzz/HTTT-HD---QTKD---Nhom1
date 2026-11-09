@@ -46,13 +46,13 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `backend/` | ASP.NET Core Web API .NET 10 (Controller), EF Core + PostgreSQL, test xUnit | |
 | `frontend/` | React + Vite + Tailwind; danh sách trang ở `frontend/src/routes.jsx` | |
 | `.github/` | Mẫu issue, mẫu PR, CI (`workflows/ci.yml`) | |
-| `.specify/`, `specs/` | Spec Kit: khung thiết kế theo module. **Tùy chọn**, không bắt buộc dùng | |
+| `docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md` | Cách duy trì yêu cầu, thuật ngữ, quyết định và phạm vi công việc | Khi bổ sung hoặc chuyển tài liệu |
 
 ### 1.2 Các quyết định đã chốt (đừng làm khác nếu chưa bàn lại với nhóm)
 
 **Kiến trúc**
 - Backend là **một app duy nhất** trong `backend/`, chia thư mục theo nghiệp vụ (`Identity/`, `Customers/`, `Contracts/`, `Approvals/`…). Không tách microservice. (ADR 0001)
-- Database chỉ đổi qua **EF Core migration**, không chạy SQL tay (ADR 0002). Bảng tên số nhiều, cột viết thường có gạch dưới (`users`, `department_id`) (hiến chương `.specify/memory/constitution.md`, nguyên tắc V).
+- Database chỉ đổi qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002.
 - Viết API kiểu **Controller**. Mọi endpoint mặc định yêu cầu đăng nhập.
 - Thêm module backend: tạo `<Module>Module.cs`, thêm **1 dòng** trong `Program.cs`, không sửa `AppDbContext.cs`.
 - Thêm trang frontend: thêm **1 mục** trong `frontend/src/routes.jsx`.

@@ -83,7 +83,7 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 
 - Mỗi phần công việc đều phải có **issue trên GitHub** trước khi bắt đầu code. Tạo issue bằng nút **New issue** và chọn template **User Story** hoặc **Task** để có đủ các mục chuẩn của loại issue đó.
 - Issue task gắn với User Story theo hai cách cùng lúc: dòng `Parent: PB-xx (#n)` trong body (cho người và agent đọc) **và** gắn làm **sub-issue** của issue `[US] PB-xx` (mục Sub-issues, để board hiện tiến độ). Task con (ví dụ `TASK-07.2`) là sub-issue của task cha. Task tài liệu áp dụng cho nhiều PB thì chỉ ghi dòng `Liên kết: PB-01 (#3), ...`.
-- Nếu module đã có thiết kế trong `specs/`, thêm dòng `Spec: specs/<NNN-module> — T###–T###` để chỉ ra phần thiết kế và các task mà issue thực hiện (tùy chọn).
+- Khi task cần tài liệu nghiệp vụ hoặc thiết kế chi tiết, dẫn đúng phần trong `CONTEXT.md`, `docs/adr/` hoặc tài liệu liên quan trong `docs/`. Công việc và điều kiện nghiệm thu được duy trì trên issue theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 - **Trạng thái chỉ ghi ở cột Status trên board**, không ghi trong body issue (không có cột "Trạng thái", "Đã làm" trong bảng Thông tin) để không có hai nơi lệch nhau.
 - **Độ ưu tiên** của User Story ghi bằng label `priority: cao` / `priority: trung bình` / `priority: thấp`, theo cột Ưu tiên của Product Backlog.
 - Khi bắt đầu làm, **tự assign** issue cho mình. Người được assign là **người đảm nhận** issue (chính là cột "Người thực hiện" trong bảng Thông tin của issue).
@@ -148,6 +148,12 @@ git commit -m "Task-06 feat: add create customer form"
 - **Không để lại dấu vết AI trong commit/PR**: dù dùng AI hỗ trợ viết code, commit message và PR description không được có trailer đồng tác giả kiểu `Co-Authored-By: Claude ...` hay footer "Generated with ..." - tác giả commit/PR luôn là người.
 
 ---
+
+### Code và kiểm thử
+
+Đối chiếu thay đổi với từng điều kiện nghiệm thu của task, PB liên quan và các mã business rule của đề bài. Với logic backend, mỗi điều kiện nghiệm thu và business rule liên quan phải có test tự động trong cùng PR. Business rule và luồng phê duyệt được kiểm thử tích hợp trên PostgreSQL thật, dùng database test riêng qua `ConnectionStrings__Test` để kiểm tra cả ràng buộc và giao dịch của database.
+
+Review PR chỉ ra được code hoặc test đáp ứng từng điều kiện nghiệm thu. Các lệnh kiểm tra trước PR được duy trì trong `README.md`; tiêu chí nghiệm thu giao diện theo `DESIGN.md` và issue liên quan.
 
 ## Bước 4: Đẩy branch lên remote
 

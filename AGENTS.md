@@ -10,15 +10,15 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 - **Quyết định đã chốt**: trước khi chọn hướng thiết kế hay kiến trúc, đọc [docs/adr/](docs/adr/). ADR là ràng buộc; muốn làm khác thì đề xuất một ADR mới.
 - **Phạm vi**: trước khi thêm tính năng hay chi tiết ngoài issue đang làm, đọc [docs/deferred.md](docs/deferred.md). Việc nằm ở đó là cố ý hoãn; ghi thêm vào đó thay vì làm luôn.
 - **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message chỉ mô tả thay đổi, không có dòng đồng tác giả AI hay "Generated with".
-- **Thiết kế module (tùy chọn)**: `specs/<NNN-module>/` chứa spec, plan, tasks của từng module. Khi làm một issue có dòng `Spec:`, đọc spec và các task `T###` được nêu. Khi chạy lệnh `/speckit-*`, hiến chương là [.specify/memory/constitution.md](.specify/memory/constitution.md).
+- **Tài liệu liên quan**: khi issue dẫn tới một use case hoặc thiết kế trong `docs/`, đọc phần được dẫn trước khi triển khai. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 
 ## Khi nhận một task
 
 Áp dụng khi người dùng giao một issue `[TASK-xx]` (số `#n` hoặc link). Làm lần lượt; mỗi bước xong khi đạt điều kiện ghi ở cuối bước.
 
-1. **Đọc issue**: `gh issue view <n> --json title,body,parent,blockedBy`. Ghi nhận mục Công việc, Nghiệm thu, dòng `Parent: PB-xx` và `Spec:` (nếu có). Mở luôn issue `[US] PB-xx` cha: điều kiện nghiệm thu của PB là mức tối thiểu, nghiệm thu của task bổ sung thêm. _Xong khi_ liệt kê được mọi ô nghiệm thu phải đạt.
+1. **Đọc issue**: `gh issue view <n> --json title,body,parent,blockedBy`. Ghi nhận mục Công việc, Nghiệm thu, dòng `Parent: PB-xx` hoặc các PB trong dòng `Liên kết`, cùng tài liệu được issue dẫn tới. Mở các issue `[US] PB-xx` liên quan: điều kiện nghiệm thu của PB là mức tối thiểu, nghiệm thu của task bổ sung thêm. _Xong khi_ liệt kê được mọi ô nghiệm thu phải đạt.
 2. **Kiểm tra phụ thuộc**: nếu `blockedBy` còn issue đang mở thì dừng, báo người dùng issue nào đang chặn và ai đảm nhận nó. Task bị chặn chờ task chặn xong, không làm thay phần của task chặn. _Xong khi_ không còn issue chặn nào mở.
-3. **Nạp context**: đọc các thuật ngữ liên quan trong `CONTEXT.md`, các ADR chạm tới phần sắp làm, `docs/deferred.md` để biết ranh giới phạm vi, và spec nếu issue có dòng `Spec:`. _Xong khi_ biết tên đúng cho mọi khái niệm sẽ đặt tên trong code.
+3. **Nạp context**: đọc các thuật ngữ liên quan trong `CONTEXT.md`, các ADR chạm tới phần sắp làm, `docs/deferred.md` để biết ranh giới phạm vi, và các tài liệu nghiệp vụ/thiết kế được issue dẫn tới. _Xong khi_ biết tên đúng cho mọi khái niệm sẽ đặt tên trong code.
 4. **Bắt đầu task**: nhắc người dùng tự assign issue và kéo thẻ sang `In Progress` trên board. Tạo branch từ `main` mới nhất: `Task-<mã-task>-<mô-tả-tiếng-anh>` (mã task lấy trong tiêu đề issue, ví dụ `Task-06-add-create-customer-form`). _Xong khi_ đang đứng ở branch mới tách từ `origin/main` mới nhất.
 5. **Code kèm test**: mỗi ô nghiệm thu có ít nhất một test tự động khi là logic backend; commit theo dạng `Task-<mã-task> <type>: <mô tả>`. Đổi schema thì **mỗi PR tối đa một migration**, tạo ở cuối khi schema đã ổn định (CONTRIBUTING.md, Bước 5, mục "Conflict ở migration"). Việc phát sinh ngoài phạm vi issue thì ghi vào `docs/deferred.md` hoặc đề xuất issue mới cho người dùng. _Xong khi_ mỗi ô nghiệm thu chỉ ra được code hoặc test đáp ứng nó, và mọi thay đổi đã commit.
 6. **Kiểm tra như CI** (lệnh trong `README.md`, mục "Kiểm tra trước khi mở PR"). _Xong khi_ mọi lệnh trong mục đó đều xanh ở máy.

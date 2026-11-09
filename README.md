@@ -12,9 +12,11 @@
 | [CONTEXT.md](CONTEXT.md) | Thuật ngữ nghiệp vụ, dùng thống nhất trong tài liệu và code |
 | [docs/adr/](docs/adr/) | Các quyết định kiến trúc đã chốt |
 | [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
-| `specs/`, `.specify/` | Thiết kế theo module bằng Spec Kit (tùy chọn) |
+| [docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md](docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md) | Phạm vi giao diện mô phỏng PB-01 → PB-06 của TASK-05 |
 
 Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Yêu cầu và điều kiện nghiệm thu nằm trong đề bài và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 
 ## Cài đặt lần đầu
 

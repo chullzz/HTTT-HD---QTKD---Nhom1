@@ -59,6 +59,8 @@ Bản ghi một hành động nghiệp vụ trên đối tượng trong hệ th�
 **Hợp đồng** (`Contract`):
 Thỏa thuận cung cấp dịch vụ giữa Công ty ABC và một Khách hàng, có thời gian hiệu lực, giá trị, điều khoản thanh toán và điều khoản dịch vụ.
 
+Thông tin lập Hợp đồng gồm Khách hàng, ngày bắt đầu và kết thúc, giá trị cùng loại tiền, điều khoản thanh toán, điều khoản dịch vụ và Tệp đính kèm. Chỉ chọn Khách hàng đang hoạt động; ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Hợp đồng mới ở trạng thái Nháp (PB-02).
+
 **Mã hợp đồng** (`Contract.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
 
@@ -108,6 +110,9 @@ Một bước trong Quy trình phê duyệt, chỉ định một Vai trò hoặc
 **Người duyệt** (`Approver`):
 Người dùng được phép xử lý một Bước duyệt trong một Lượt duyệt. Danh sách Người duyệt được chốt lúc Lượt duyệt vào bước đó, và không bao giờ chứa người đã Gửi duyệt.
 _Avoid_: Người được giao, assignee, reviewer
+
+**Danh sách hồ sơ chờ duyệt**:
+Các Hồ sơ đang ở Bước duyệt mà Người duyệt hiện tại có thẩm quyền xử lý. Từ danh sách này, Người duyệt mở nội dung Hồ sơ, Tệp đính kèm và ý kiến của các bước trước; khi không có Hồ sơ thì hiển thị thông báo (PB-04).
 
 **Nhận xử lý** (`Claim`):
 Một Người duyệt tự chọn một Hồ sơ đang chờ ở bước của mình; người xử lý trước thì bước hoàn thành, người khác không xử lý lại được.

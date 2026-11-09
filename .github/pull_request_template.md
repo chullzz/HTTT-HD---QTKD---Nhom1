@@ -27,7 +27,7 @@ Closes #
 
 ## Cách giải quyết
 
-<!-- Hướng làm và lý do chọn. Ghi ADR / spec liên quan nếu có (docs/adr/, specs/). -->
+<!-- Hướng làm và lý do chọn. Dẫn ADR, quy tắc trong CONTEXT.md hoặc tài liệu nghiệp vụ/thiết kế trong docs/ nếu có. -->
 
 ## Cách kiểm thử
 
