@@ -5,7 +5,7 @@ namespace Qtkd.Api.Contracts;
 /// <summary>Quy định nhập liệu của Hợp đồng.</summary>
 public static class ContractRules
 {
-    public const int MaxNameLength = 300;
+    public const int MaxNameLength = 255;
 
     public const int MaxTermsLength = 4000;
 
@@ -45,7 +45,7 @@ public class CreateContractRequest
     public List<IFormFile>? Files { get; set; }
 }
 
-public record AttachmentInfo(Guid Id, string FileName, string ContentType, long SizeBytes, DateTime UploadedAt);
+public record AttachmentInfo(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset UploadedAt);
 
 public record ContractOwnerInfo(Guid Id, string FullName, string DepartmentName);
 
@@ -54,13 +54,13 @@ public record ContractDetail(
     string Code,
     string Name,
     CustomerSummary Customer,
-    DateOnly StartDate,
-    DateOnly EndDate,
-    decimal Value,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
+    decimal? Value,
     string Currency,
-    string PaymentTerms,
-    string ServiceTerms,
+    string? PaymentTerms,
+    string? ServiceTerms,
     string Status,
     ContractOwnerInfo Owner,
-    DateTime CreatedAt,
+    DateTimeOffset CreatedAt,
     List<AttachmentInfo> Attachments);

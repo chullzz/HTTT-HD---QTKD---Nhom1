@@ -12,6 +12,7 @@ public class Contract
     public DateTimeOffset? EffectiveDate { get; set; }
     public DateTimeOffset? ExpiryDate { get; set; }
     public decimal? ContractValue { get; set; }
+    public string Currency { get; set; } = "VND"; // Mã tiền tệ, hiện hỗ trợ VND và USD
     public string? PaymentTerms { get; set; }
     public string? ServiceTerms { get; set; }
     public string? ChangeTypes { get; set; } // JSONB mảng loại thay đổi nếu là phụ lục

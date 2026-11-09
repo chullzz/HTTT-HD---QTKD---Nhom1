@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -10,6 +11,7 @@ using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Tests.Contracts;
@@ -102,8 +104,10 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var saved = db.Set<Attachment>().Single(a => a.DocumentId == created.Id);
-        Assert.Equal(AttachmentDocumentTypes.Contract, saved.DocumentType);
+        var contract = db.Set<Contract>().Single(c => c.Id == created.Id);
+        var saved = Assert.Single(StoredAttachments.FromJson(contract.Attachments));
+        Assert.Equal("kiem-tra.pdf", saved.FileName);
+        Assert.Equal(MinhAnh, saved.UploadedById);
         Assert.Equal(content.Length, saved.SizeBytes);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(content)), saved.ChecksumSha256);
         Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(StorageRoot, saved.StoragePath)));
@@ -194,6 +198,28 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         var created = await CreateAsync(form);
 
         Assert.Equal(created.StartDate, created.EndDate);
+    }
+
+    [Fact]
+    public async Task Database_rejects_an_expiry_date_before_the_effective_date()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Add(new Contract
+        {
+            Id = Guid.NewGuid(),
+            Code = $"HD-TEST-{Guid.NewGuid():N}"[..20],
+            Name = "Sai ngày",
+            CustomerId = _activeCustomerId,
+            DocumentTypeId = DocumentTypeSeed.Contract.Id,
+            EffectiveDate = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            ExpiryDate = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            CreatedBy = MinhAnh,
+        });
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+        Assert.Contains("chk_contracts_dates", exception.InnerException?.Message);
     }
 
     // ---- Nghiệm thu 4: chỉ chọn được khách hàng đang hoạt động ----
@@ -371,6 +397,23 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Create_links_the_contract_to_the_seeded_document_type()
+    {
+        using var form = ValidForm();
+
+        var created = await CreateAsync(form);
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var contract = await db.Set<Contract>().SingleAsync(c => c.Id == created.Id);
+        var documentType = await db.Set<DocumentType>().SingleAsync(d => d.Id == contract.DocumentTypeId);
+        Assert.Equal("Contract", documentType.Code);
+        Assert.False(contract.IsAddendum);
+        Assert.Equal(MinhAnh, contract.CreatedBy);
+        Assert.Equal("VND", contract.Currency);
+    }
+
     // ---- Hàm hỗ trợ ----
 
     private HttpClient Client(Guid userId)
@@ -436,7 +479,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
     private static void AddFile(MultipartFormDataContent form, string fileName, string contentType, byte[] content)
     {
         var part = new ByteArrayContent(content);
-        part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        part.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         form.Add(part, "files", fileName);
     }
 

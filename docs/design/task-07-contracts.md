@@ -6,48 +6,42 @@ Phạm vi: thiết kế database, thiết kế API, nối API với frontend cho
 
 | Điều kiện nghiệm thu | Cách đáp ứng |
 |---|---|
-| Lưu được khách hàng, thời gian hiệu lực, giá trị, điều khoản thanh toán, điều khoản dịch vụ, tệp đính kèm | `POST /api/v1/contracts` lưu đủ các trường vào `contracts`; tệp vào `attachments` kèm tệp trên đĩa |
+| Lưu được khách hàng, thời gian hiệu lực, giá trị, điều khoản thanh toán, điều khoản dịch vụ, tệp đính kèm | `POST /api/v1/contracts` lưu đủ các trường vào `contracts`; thông tin tệp vào cột JSONB `attachments`, nội dung tệp trên đĩa |
 | Hợp đồng mới ở trạng thái Nháp | Server luôn đặt `status = Draft`, bỏ qua `status` do client gửi |
-| Báo lỗi khi ngày bắt đầu sau ngày kết thúc | Kiểm ở form, ở API (lỗi gắn vào ô `startDate`), và ràng buộc `ck_contracts_dates` ở DB |
+| Báo lỗi khi ngày bắt đầu sau ngày kết thúc | Kiểm ở form, ở API (lỗi gắn vào ô `startDate`), và ràng buộc `chk_contracts_dates` ở DB |
 | Chỉ chọn được khách hàng đang hoạt động | Danh sách lọc `status=Active`; API từ chối khách hàng `Suspended` |
 
 ## 2. Thiết kế database
 
-Một migration `AddContractsAndAttachments`, thêm 2 bảng; bảng `customers` thuộc TASK-06 (`docs/design/task-06-customers-module.md`). Theo ADR 0002, migration là nguồn chuẩn của schema; app tự áp migration khi chạy ở môi trường Development.
+Bảng `contracts` và `document_types` thuộc migration `AddEnterpriseEntities` của TASK-04; `customers` thuộc TASK-06. TASK-07 chỉ thêm một migration `AddContractCurrencyAndDocumentType`:
 
-### `contracts`
+| Thay đổi | Lý do |
+|---|---|
+| Cột `contracts.currency` varchar(3), mặc định `VND` | `CONTEXT.md`: thông tin lập Hợp đồng gồm giá trị cùng loại tiền; bảng của TASK-04 chưa có cột này |
+| Ràng buộc `chk_contracts_dates`: `expiry_date >= effective_date`, cho phép null | Chốt chặn ở DB cho nghiệm thu "ngày bắt đầu không sau ngày kết thúc" |
+| Một dòng `document_types`: Code `Contract`, Name `Hợp đồng`, NumberPrefix `HD` | `contracts.document_type_id` bắt buộc; `document_types` đang trống và cột này không có khóa ngoại |
 
-| Cột | Kiểu | Ghi chú |
-|---|---|---|
-| id | uuid | khóa chính |
-| code | varchar(20) | `HD-YYYY-NNNN`, duy nhất, server sinh |
-| name | varchar(300) | |
-| customer_id | uuid | khóa ngoại → `customers` (Restrict) |
-| start_date, end_date | date | ràng buộc `end_date >= start_date` |
-| value | numeric(18,2) | ràng buộc `value > 0` |
-| currency | varchar(3) | `VND` hoặc `USD` |
-| payment_terms, service_terms | varchar(4000) | điều khoản thanh toán, điều khoản dịch vụ |
-| status | varchar(30) | 8 trạng thái theo ADR 0003; mới tạo luôn là `Draft` |
-| owner_id | uuid | khóa ngoại → `users` (Restrict); Người phụ trách = người tạo |
-| created_at | timestamptz | UTC |
+### Cách dùng các cột của `contracts`
 
-Chỉ mục: `code` (duy nhất), `customer_id`, `owner_id`.
+| Cột | Giá trị khi tạo Hợp đồng |
+|---|---|
+| code | `HD-YYYY-NNNN`, server sinh, duy nhất |
+| customer_id | Khách hàng đang hoạt động được chọn |
+| document_type_id | Id cố định của loại `Contract` (`DocumentTypeSeed`) |
+| is_addendum | `false` |
+| name | Tối đa 255 ký tự |
+| effective_date, expiry_date | Nửa đêm UTC của ngày đã nhập; API nhận và trả `yyyy-MM-dd` |
+| contract_value, currency | Giá trị lớn hơn 0, `VND` hoặc `USD` |
+| payment_terms, service_terms | Điều khoản thanh toán, điều khoản dịch vụ |
+| status | Luôn là `Draft` |
+| attachments | JSONB, danh sách `StoredAttachment` |
+| created_by | Người tạo, cũng là Người phụ trách theo `CONTEXT.md` |
 
-### `attachments`
+### Tệp đính kèm
 
-Một bảng dùng chung cho mọi loại hồ sơ, theo ERD và `docs/deferred.md`.
+Theo TASK-04, Tệp đính kèm lưu ở cột JSONB `attachments` của từng Hồ sơ, không có bảng riêng. Mỗi phần tử gồm id, tên tệp, kiểu, dung lượng, SHA-256, đường dẫn tương đối, người tải và thời điểm tải. Nội dung tệp nằm trên đĩa (`AttachmentStorage`); API không trả đường dẫn và SHA-256 cho client.
 
-| Cột | Kiểu | Ghi chú |
-|---|---|---|
-| id | uuid | khóa chính |
-| document_type | varchar(30) | hiện chỉ có `Contract` |
-| document_id | uuid | id hồ sơ; **không có khóa ngoại** vì trỏ tới nhiều bảng |
-| file_name, content_type, size_bytes | | thông tin mô tả |
-| checksum_sha256 | varchar(64) | kiểm tra toàn vẹn |
-| storage_path | varchar(500) | đường dẫn tương đối; tệp nằm trên đĩa |
-| uploaded_by_id, uploaded_at | | khóa ngoại → `users` |
-
-Chỉ mục: (`document_type`, `document_id`).
+Khác với đề xuất bảng `ATTACHMENTS` trong `docs/deferred.md`: tìm một tệp theo id phải đọc JSON trong từng Hồ sơ, và DB không ràng buộc được người tải.
 
 ## 3. Thiết kế API
 
@@ -85,7 +79,7 @@ Lỗi 400 có dạng `{"errors": {"startDate": ["Ngày bắt đầu phải trư�
 | # | Vấn đề | Quyết định | Lý do |
 |---|---|---|---|
 | 1 | TASK-07 cần chọn Khách hàng; TASK-06 chỉ có `POST` và `GET` theo id | Dùng `Customer` của TASK-06, thêm API danh sách vào `CustomersController`, không tạo seed | Khách hàng seed không có nhật ký nên `GET /api/v1/customers/{id}` trả 404, và mã `count + 1` của TASK-06 có thể trùng mã seed. Nghiệm thu "chỉ chọn Khách hàng đang hoạt động" được chứng minh bằng test |
-| 2 | ERD có một bảng `ATTACHMENTS` dùng chung nhưng entity chưa có | Module `Attachments/` dùng chung, bảng có `document_type` + `document_id`, không khóa ngoại | Khớp ERD và `docs/deferred.md`; phụ lục, bảng giá sau này dùng lại được. Đổi lại DB không tự chặn bản ghi mồ côi, nên xóa hồ sơ phải xóa tệp bằng code |
+| 2 | ERD đề xuất bảng `ATTACHMENTS`, còn TASK-04 đã dùng cột JSONB `attachments` ở mọi Hồ sơ | Theo TASK-04, không tạo bảng riêng; `Attachments/` chỉ giữ phần ghi tệp, cắt tên tệp và định dạng JSON | `main` là nguồn chuẩn hiện tại và các Hồ sơ khác cũng dùng cột này. Đổi lại tìm tệp theo id kém hơn và không có khóa ngoại tới người tải |
 | 3 | Trang cũ có thanh "Kịch bản kiểm thử" nạp dữ liệu giả | Bỏ thanh này và toàn bộ dữ liệu giả khỏi trang hợp đồng | Nó chỉ phục vụ xem thiết kế; giữ lại sẽ hiện dữ liệu không có trong DB |
 | 4 | Nút "Gửi duyệt" cũ chỉ đổi nhãn "Chờ duyệt" ở trình duyệt trong khi DB vẫn là Nháp | Vô hiệu hóa 2 nút "Gửi duyệt" và "Chỉnh sửa" ở chế độ xem, kèm chú thích | Hiển thị trạng thái trái với DB là sai dữ liệu. Gửi duyệt thuộc TASK-08 (cần TASK-14), chỉnh sửa thuộc PB-17 (Sprint 2) |
 | 5 | Hai người tạo hợp đồng cùng lúc có thể nhận cùng số thứ tự mã | Chỉ mục duy nhất trên `code` + sinh lại mã khi trùng | An toàn mà không cần bảng đếm riêng; `Idempotency-Key` đã được `docs/deferred.md` hoãn |
@@ -125,7 +119,7 @@ npm run build
 6. **Giới hạn tệp** (10 MB, tối đa 10 tệp, các đuôi đã liệt kê) và **tiền tệ chỉ VND/USD** là giả định, nhóm có thể đổi.
 7. **Giá trị chỉ nhập số nguyên trên giao diện** trong khi API nhận tới 2 chữ số thập phân; đủ cho VND, có thể cần mở rộng cho USD.
 8. **Nơi lưu tệp:** hiện là `backend/src/Qtkd.Api/storage/` (đã `.gitignore`), đổi được bằng cấu hình `Storage:RootPath`. Môi trường triển khai thật cần chốt thư mục.
-9. **ERD cần cập nhật theo migration** (ADR 0002): bảng CONTRACT thêm tên, giá trị, loại tiền, 2 điều khoản, người phụ trách, ngày tạo; CUSTOMER bỏ `BLOCK`; ATTACHMENTS hợp nhất `STORAGE_KEY` và `STORAGE_PATH`, thêm `document_id`.
+9. **ERD cần cập nhật theo migration** (ADR 0002): TASK-04 đã đổi bảng CONTRACT; TASK-07 thêm `currency`. Cần chốt ATTACHMENTS dùng cột JSONB hay bảng riêng.
 
 ## 8. Ngoài phạm vi TASK-07
 

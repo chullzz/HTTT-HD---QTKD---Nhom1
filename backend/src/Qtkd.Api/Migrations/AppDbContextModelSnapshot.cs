@@ -596,6 +596,14 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("VND")
+                        .HasColumnName("currency");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
@@ -673,6 +681,8 @@ namespace Qtkd.Api.Migrations
                     b.ToTable("contracts", null, t =>
                         {
                             t.HasCheckConstraint("chk_contracts_content_version", "content_version >= 1");
+
+                            t.HasCheckConstraint("chk_contracts_dates", "effective_date IS NULL OR expiry_date IS NULL OR expiry_date >= effective_date");
 
                             t.HasCheckConstraint("chk_contracts_value", "contract_value IS NULL OR contract_value >= 0");
 
@@ -1375,6 +1385,18 @@ namespace Qtkd.Api.Migrations
                         .HasDatabaseName("ix_document_types_code");
 
                     b.ToTable("document_types", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000001"),
+                            Code = "Contract",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Hợp đồng",
+                            NumberPrefix = "HD",
+                            RequiresEsign = false,
+                            Status = "Active"
+                        });
                 });
 
             modelBuilder.Entity("Qtkd.Api.Pricing.PriceList", b =>

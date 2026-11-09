@@ -46,6 +46,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
 - **Chọn điều khoản dịch vụ từ danh mục** (UC-02, UC-10): TASK-07 nhập chữ tự do vì chưa có danh mục dịch vụ.
 - **Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
+- **Tệp đính kèm dùng cột JSONB hay bảng riêng:** TASK-04 lưu ở cột `attachments` của từng Hồ sơ, TASK-07 làm theo; mục ATTACHMENTS ở trên đề xuất bảng riêng. Người làm ERD cần chốt.
 
 ## Kế toán: hoãn
 

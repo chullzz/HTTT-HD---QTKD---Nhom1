@@ -5,6 +5,7 @@ using Npgsql;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Contracts;
@@ -74,8 +75,8 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
         }
 
         var contractId = Guid.NewGuid();
-        var now = DateTime.UtcNow;
-        var attachments = new List<Attachment>();
+        var now = DateTimeOffset.UtcNow;
+        var attachments = new List<StoredAttachment>();
 
         try
         {
@@ -83,19 +84,15 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
             {
                 var attachmentId = Guid.NewGuid();
                 var stored = await storage.SaveAsync(attachmentId, file, cancellationToken);
-                attachments.Add(new Attachment
-                {
-                    Id = attachmentId,
-                    DocumentType = AttachmentDocumentTypes.Contract,
-                    DocumentId = contractId,
-                    FileName = Truncate(AttachmentRules.SafeFileName(file.FileName), 255),
-                    ContentType = Truncate(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType, 100),
-                    SizeBytes = stored.SizeBytes,
-                    ChecksumSha256 = stored.ChecksumSha256,
-                    StoragePath = stored.StoragePath,
-                    UploadedById = currentUser.Id,
-                    UploadedAt = now,
-                });
+                attachments.Add(new StoredAttachment(
+                    attachmentId,
+                    Truncate(AttachmentRules.SafeFileName(file.FileName), 255),
+                    Truncate(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType, 100),
+                    stored.SizeBytes,
+                    stored.ChecksumSha256,
+                    stored.StoragePath,
+                    currentUser.Id,
+                    now));
             }
 
             await SaveWithGeneratedCodeAsync(
@@ -105,17 +102,19 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
                     Code = code,
                     Name = name!,
                     CustomerId = customer!.Id,
-                    StartDate = startDate!.Value,
-                    EndDate = endDate!.Value,
-                    Value = value!.Value,
+                    DocumentTypeId = DocumentTypeSeed.Contract.Id,
+                    IsAddendum = false,
+                    EffectiveDate = ToUtcMidnight(startDate!.Value),
+                    ExpiryDate = ToUtcMidnight(endDate!.Value),
+                    ContractValue = value!.Value,
                     Currency = currency!,
                     PaymentTerms = paymentTerms!,
                     ServiceTerms = serviceTerms!,
                     Status = ContractStatus.Draft,
-                    OwnerId = currentUser.Id,
+                    Attachments = StoredAttachments.ToJson(attachments),
+                    CreatedBy = currentUser.Id,
                     CreatedAt = now,
                 },
-                attachments,
                 cancellationToken);
         }
         catch
@@ -148,13 +147,11 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
 
     private async Task SaveWithGeneratedCodeAsync(
         Func<string, Contract> build,
-        List<Attachment> attachments,
         CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             db.Add(build(await NextCodeAsync(cancellationToken)));
-            db.AddRange(attachments);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -311,31 +308,30 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
 
     private static string Truncate(string text, int maxLength) => text.Length <= maxLength ? text : text[..maxLength];
 
+    /// <summary>Ngày hiệu lực lưu ở cột <c>timestamptz</c>: dùng nửa đêm UTC để đọc lại vẫn đúng ngày đã nhập.</summary>
+    private static DateTimeOffset ToUtcMidnight(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+    private static DateOnly? ToDate(DateTimeOffset? value) => value is { } date ? DateOnly.FromDateTime(date.UtcDateTime) : null;
+
     private async Task<ContractDetail?> LoadDetailAsync(Guid id, CancellationToken cancellationToken)
     {
-        var row = await db.Set<Contract>()
-            .AsNoTracking()
-            .Where(c => c.Id == id)
-            .Select(c => new
-            {
-                Contract = c,
-                c.Customer,
-                OwnerName = c.Owner.FullName,
-                DepartmentName = c.Owner.Department.Name,
-            })
+        var row = await (
+            from contract in db.Set<Contract>().AsNoTracking()
+            join customer in db.Set<Customer>() on contract.CustomerId equals customer.Id
+            join owner in db.Set<User>() on contract.CreatedBy equals owner.Id
+            where contract.Id == id
+            select new { Contract = contract, Customer = customer, OwnerName = owner.FullName, DepartmentName = owner.Department.Name })
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null)
         {
             return null;
         }
 
-        var attachments = await db.Set<Attachment>()
-            .AsNoTracking()
-            .Where(a => a.DocumentType == AttachmentDocumentTypes.Contract && a.DocumentId == id)
+        var attachments = StoredAttachments.FromJson(row.Contract.Attachments)
             .OrderBy(a => a.UploadedAt)
             .ThenBy(a => a.FileName)
             .Select(a => new AttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         var c = row.Contract;
         return new ContractDetail(
@@ -343,14 +339,14 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
             c.Code,
             c.Name,
             new CustomerSummary(row.Customer.Id, row.Customer.Code, row.Customer.Name, row.Customer.TaxCode, row.Customer.Status.ToString()),
-            c.StartDate,
-            c.EndDate,
-            c.Value,
+            ToDate(c.EffectiveDate),
+            ToDate(c.ExpiryDate),
+            c.ContractValue,
             c.Currency,
             c.PaymentTerms,
             c.ServiceTerms,
             c.Status.ToString(),
-            new ContractOwnerInfo(c.OwnerId, row.OwnerName, row.DepartmentName),
+            new ContractOwnerInfo(c.CreatedBy, row.OwnerName, row.DepartmentName),
             c.CreatedAt,
             attachments);
     }
