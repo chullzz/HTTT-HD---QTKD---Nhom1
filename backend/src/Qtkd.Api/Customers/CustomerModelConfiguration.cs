@@ -11,6 +11,7 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.Code).HasMaxLength(12);
         builder.Property(c => c.TaxCode).HasMaxLength(14);
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.Version).IsConcurrencyToken().HasDefaultValue(1);
         builder.HasIndex(c => c.Code).IsUnique();
         builder.HasIndex(c => c.TaxCode).IsUnique();
     }

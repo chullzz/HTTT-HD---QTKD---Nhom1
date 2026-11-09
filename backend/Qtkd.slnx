@@ -5,7 +5,4 @@
   <Folder Name="/tests/">
     <Project Path="tests/Qtkd.Api.Tests/Qtkd.Api.Tests.csproj" />
   </Folder>
-  <Folder Name="/data/">
-    <Project Path="../../data/Qtkd.Data.csproj" />
-  </Folder>
 </Solution>

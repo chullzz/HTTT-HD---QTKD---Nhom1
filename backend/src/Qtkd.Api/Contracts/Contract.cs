@@ -1,0 +1,43 @@
+namespace Qtkd.Api.Contracts;
+
+public class Contract
+{
+    public Guid Id { get; set; }
+    public required string Code { get; set; }
+    public Guid CustomerId { get; set; }
+    public Guid DocumentTypeId { get; set; }
+    public bool IsAddendum { get; set; }
+    public Guid? ParentContractId { get; set; }
+    public required string Name { get; set; }
+    public DateTimeOffset? EffectiveDate { get; set; }
+    public DateTimeOffset? ExpiryDate { get; set; }
+    public decimal? ContractValue { get; set; }
+    public string? PaymentTerms { get; set; }
+    public string? ServiceTerms { get; set; }
+    public string? ChangeTypes { get; set; } // JSONB mảng loại thay đổi nếu là phụ lục
+    public ContractStatus Status { get; set; } = ContractStatus.Draft;
+    public int ContentVersion { get; set; } = 1;
+    public string Attachments { get; set; } = "[]"; // JSONB array
+    public int Version { get; set; } = 1;
+    public Guid? AssignedAccountantId { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// 8 trạng thái hợp đồng chốt theo ADR 0003 và CONTEXT.md:
+/// Nháp (Draft), Chờ duyệt (PendingApproval), Yêu cầu sửa (RevisionRequested),
+/// Từ chối (Rejected), Đã duyệt (Approved), Hiệu lực (Active), Hết hạn (Expired), Đã hủy (Cancelled).
+/// </summary>
+public enum ContractStatus
+{
+    Draft,
+    PendingApproval,
+    RevisionRequested,
+    Rejected,
+    Approved,
+    Active,
+    Expired,
+    Cancelled
+}
