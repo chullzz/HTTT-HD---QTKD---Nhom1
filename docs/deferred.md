@@ -19,6 +19,14 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - **Khóa và mã:** khóa chính kiểu UUID thống nhất cho mọi bảng; mã nghiệp vụ (`KH-YYYY-NNNN`, `HD-YYYY-NNNN`) do hệ thống sinh, không nhập tay; mã số thuế không trùng.
 - **Đặt tên:** ĐÃ CHỐT (TASK-01.4): bảng số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`), cấu hình tự động trong code. ERD không bắt buộc đổi cách viết tên.
 
+## Khách hàng và nhật ký: ngoài TASK-06
+
+- **Khách hàng có mã định danh thuế nước ngoài:** ngoài phạm vi Sprint 1; TASK-06 chỉ hỗ trợ doanh nghiệp và Đơn vị phụ thuộc có mã số thuế Việt Nam (chốt ngày 08/11/2026).
+- **Màn hình tra cứu nhật ký thao tác:** ngoài TASK-06. Task này ghi nhật ký tạo Khách hàng thành công, chưa xây dựng màn hình tra cứu (chốt ngày 08/11/2026).
+- **Kích hoạt lại Khách hàng Tạm ngưng (UC-21):** TASK-06 chỉ gợi ý chức năng riêng khi phát hiện Mã số thuế trùng; không thực hiện kích hoạt lại (chốt ngày 08/11/2026).
+- **Cập nhật Khách hàng (UC-11):** ngoài TASK-06. Trang chi tiết của task này chỉ đọc, áp dụng cả Khách hàng vừa tạo và hồ sơ cũ được mở khi trùng Mã số thuế (chốt ngày 08/11/2026).
+- **Tích hợp tra cứu Mã số thuế tại cơ quan thuế:** ngoài TASK-06. Task chỉ kiểm tra định dạng và trùng trong hệ thống; không xác minh mã đã được cấp hay trạng thái thuế của doanh nghiệp (chốt ngày 08/11/2026).
+
 ## Phê duyệt: hoãn sang Sprint 2+
 
 - Màn hình cấu hình quy trình và loại hồ sơ (PB-14/15/16). Sprint 1 seed sẵn quy trình hợp đồng: Pháp chế → Ban Giám đốc.
@@ -27,7 +35,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Header Idempotency-Key. Sprint 1 chặn gửi trùng bằng ràng buộc duy nhất trong DB.
 - Outbox, Notification.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
-- Bảng `ROLE_PERMISSION` và kiểm tra quyền theo chức năng (PB-09).
+- Bảng `ROLE_PERMISSION`, màn hình cấu hình và cơ chế quản lý quyền theo chức năng (PB-09). TASK-06 vẫn áp dụng phạm vi người dùng đã chốt: Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem Khách hàng dùng chung; chưa xây dựng cơ chế phân quyền cấu hình.
 
 ## Hợp đồng: hoãn sang sprint sau
 

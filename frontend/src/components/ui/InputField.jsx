@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 export default function InputField({
@@ -17,10 +17,11 @@ export default function InputField({
   tabular = false,
   className = ''
 }) {
+  const inputId = useId();
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
       {label && (
-        <label className="text-sm font-medium text-[#475569] flex items-center justify-between">
+        <label htmlFor={inputId} className="text-sm font-medium text-[#475569] flex items-center justify-between">
           <span>
             {label} {required && <span className="text-red-500">*</span>}
           </span>
@@ -29,12 +30,16 @@ export default function InputField({
 
       <div className="relative">
         <input
+          id={inputId}
           type={type}
           name={name}
           value={value ?? ''}
           onChange={onChange}
           disabled={disabled}
           readOnly={readOnly}
+          aria-required={required}
+          aria-invalid={!!error}
+          aria-describedby={error || helperText ? `${inputId}-help` : undefined}
           placeholder={placeholder}
           className={`w-full h-10 px-3 ${Icon ? 'pr-10' : ''} rounded border text-sm text-[#0F172A] outline-none transition-all ${
             tabular ? 'tabular-nums' : ''
@@ -54,12 +59,12 @@ export default function InputField({
       </div>
 
       {error ? (
-        <p className="flex items-center text-xs text-[#BE123C] mt-0.5">
+        <p id={`${inputId}-help`} className="flex items-center text-xs text-[#BE123C] mt-0.5">
           <AlertCircle size={13} className="mr-1 shrink-0" />
           <span>{error}</span>
         </p>
       ) : helperText ? (
-        <p className="text-xs text-[#64748B] mt-0.5">{helperText}</p>
+        <p id={`${inputId}-help`} className="text-xs text-[#64748B] mt-0.5">{helperText}</p>
       ) : null}
     </div>
   );

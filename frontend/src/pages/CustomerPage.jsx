@@ -1,619 +1,291 @@
-import React, { useState } from 'react';
-import { 
-  ArrowLeft, 
-  AlertCircle, 
-  Save, 
-  ExternalLink, 
-  Check, 
-  CheckCircle2, 
-  Edit3, 
-  Plus 
-} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { AlertCircle, ExternalLink, Plus, Save } from 'lucide-react';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
-import { MOCK_CUSTOMERS } from '../data/mockData';
+import Modal from '../components/ui/Modal';
+import { apiFetch, getDevUserId } from '../services/api';
+
+const ENDPOINT = '/api/v1/customers';
+const EMPTY_FORM = {
+  name: '', taxCode: '', address: '', representative: '', position: '',
+  contactPerson: '', phone: '', email: ''
+};
+const FIELD_GROUPS = [
+  {
+    title: 'Thông tin doanh nghiệp',
+    subtitle: 'Thông tin nhận diện và địa chỉ đăng ký của khách hàng.',
+    fields: [
+      { name: 'taxCode', label: 'Mã số thuế', required: true, helperText: '10 chữ số hoặc 10 số-3 số cho đơn vị phụ thuộc.' },
+      { name: 'name', label: 'Tên khách hàng', required: true, wide: true },
+      { name: 'address', label: 'Địa chỉ', required: true, wide: true },
+      { name: 'representative', label: 'Người đại diện', required: true },
+      { name: 'position', label: 'Chức vụ' }
+    ]
+  },
+  {
+    title: 'Thông tin liên hệ',
+    subtitle: 'Đầu mối trao đổi nghiệp vụ và chứng từ hợp đồng.',
+    fields: [
+      { name: 'contactPerson', label: 'Người liên hệ', required: true },
+      { name: 'phone', label: 'Số điện thoại', type: 'tel', required: true },
+      { name: 'email', label: 'Email', type: 'email', wide: true }
+    ]
+  }
+];
+
+function statusLabel(status) {
+  return status === 'Suspended' ? 'Tạm ngưng' : 'Đang hoạt động';
+}
+
+function CustomerStatus({ status }) {
+  return <Badge status={status === 'Suspended' ? 'warning' : 'active'} text={statusLabel(status)} />;
+}
+
+function errorMessage(error, fallback) {
+  if (error.status === 401) return 'Vui lòng chọn người dùng để tiếp tục.';
+  if (error.status === 403) return 'Chỉ Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem khách hàng.';
+  if (error.status === 404) return 'Không tìm thấy hồ sơ khách hàng.';
+  return error.payload?.title ?? fallback;
+}
 
 export default function CustomerPage({ onCreateContractForCustomer }) {
-  // Page mode: 'edit' (create/update form) or 'view' (saved profile)
-  const [mode, setMode] = useState('edit');
-
-  // Customer Form Data
-  const [formData, setFormData] = useState({
-    id: 'KH-2026-0148',
-    taxCode: '0314582796',
-    name: 'Công ty TNHH Logistics Hải An',
-    address: '25 Nguyễn Thị Minh Khai, Phường Sài Gòn, TP. Hồ Chí Minh',
-    representative: 'Trần Minh Hải',
-    position: 'Giám đốc',
-    contactPerson: 'Nguyễn Thị Lan',
-    phone: '0903 456 789',
-    email: 'lan.nguyen@haianlogistics.vn',
-    status: 'active',
-    statusText: 'Đang hoạt động',
-    createdDate: '27/10/2026 · 09:30',
-    creator: 'Nguyễn Minh Anh',
-    department: 'Kinh doanh'
-  });
-
-  // Validation & Error States (matching PDF test cases)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const customerId = searchParams.get('id');
+  const [formData, setFormData] = useState({ ...EMPTY_FORM });
+  const [saved, setSaved] = useState(null);
+  const [createdId, setCreatedId] = useState(null);
   const [errors, setErrors] = useState({});
-  const [showMissingAlert, setShowMissingAlert] = useState(false);
-  const [showTaxExistsWarning, setShowTaxExistsWarning] = useState(false);
+  const [message, setMessage] = useState('');
+  const [existing, setExisting] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
+  const [devUserId, setDevUserId] = useState(getDevUserId);
+  const saving = useRef(false);
+  const busy = submitting || loading;
 
-  // Field change handler
-  const handleInputChange = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-    // Clear field-specific error as user types
-    if (errors[field]) {
-      setErrors(prev => ({ ...prev, [field]: null }));
-    }
-    if (field === 'taxCode' && showTaxExistsWarning) {
-      setShowTaxExistsWarning(false);
-    }
-  };
+  useEffect(() => {
+    const userChanged = () => setDevUserId(getDevUserId());
+    window.addEventListener('dev-user-changed', userChanged);
+    return () => window.removeEventListener('dev-user-changed', userChanged);
+  }, []);
 
-  // Form submission & business validation
-  const handleSubmit = (e) => {
-    e?.preventDefault();
-    const newErrors = {};
-
-    if (!formData.taxCode?.trim()) newErrors.taxCode = 'Vui lòng nhập mã số thuế.';
-    if (!formData.name?.trim()) newErrors.name = 'Vui lòng nhập tên khách hàng.';
-    if (!formData.phone?.trim()) newErrors.phone = 'Vui lòng nhập số điện thoại liên hệ.';
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      setShowMissingAlert(true);
-      setShowTaxExistsWarning(false);
+  useEffect(() => {
+    if (!customerId) {
+      setSaved(null);
+      setLoading(false);
       return;
     }
+    const controller = new AbortController();
+    setLoading(true);
+    setMessage('');
+    apiFetch(`${ENDPOINT}/${encodeURIComponent(customerId)}`, { signal: controller.signal })
+      .then((customer) => {
+        if (!controller.signal.aborted) {
+          setSaved(customer);
+          setExisting(null);
+          setErrors({});
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setMessage(errorMessage(error, 'Không thể mở hồ sơ. Vui lòng thử lại.'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [customerId, devUserId, readAttempt]);
 
-    // Check duplicate tax code simulation
-    if (formData.taxCode === '0314582796' && formData.id === 'KH-2026-0149') {
-      setShowTaxExistsWarning(true);
-      setShowMissingAlert(false);
-      setErrors({ taxCode: 'Mã số thuế này thuộc hồ sơ KH-2026-0148.' });
-      return;
-    }
+  function changeField(name, value) {
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    setErrors((previous) => ({ ...previous, [name]: null }));
+    if (name === 'taxCode') setExisting(null);
+  }
 
-    // Success save
-    setShowMissingAlert(false);
-    setShowTaxExistsWarning(false);
+  async function submit(event) {
+    event.preventDefault();
+    if (saving.current || loading) return;
+    saving.current = true;
+    setSubmitting(true);
     setErrors({});
-    setMode('view');
-  };
-
-  // Quick preset loader to test PDF states organically
-  const applyPreset = (presetType) => {
-    if (presetType === 'valid') {
-      setMode('edit');
-      setFormData({
-        id: 'KH-2026-0148',
-        taxCode: '0314582796',
-        name: 'Công ty TNHH Logistics Hải An',
-        address: '25 Nguyễn Thị Minh Khai, Phường Sài Gòn, TP. Hồ Chí Minh',
-        representative: 'Trần Minh Hải',
-        position: 'Giám đốc',
-        contactPerson: 'Nguyễn Thị Lan',
-        phone: '0903 456 789',
-        email: 'lan.nguyen@haianlogistics.vn',
-        status: 'active',
-        statusText: 'Đang hoạt động',
-        createdDate: '27/10/2026 · 09:30',
-        creator: 'Nguyễn Minh Anh',
-        department: 'Kinh doanh'
-      });
-      setErrors({});
-      setShowMissingAlert(false);
-      setShowTaxExistsWarning(false);
-    } else if (presetType === 'missing') {
-      setMode('edit');
-      setFormData({
-        id: 'KH-2026-0148',
-        taxCode: '',
-        name: '',
-        address: '25 Nguyễn Thị Minh Khai, Phường Sài Gòn, TP. Hồ Chí Minh',
-        representative: 'Trần Minh Hải',
-        position: 'Giám đốc',
-        contactPerson: 'Nguyễn Thị Lan',
-        phone: '',
-        email: 'lan.nguyen@haianlogistics.vn',
-        status: 'active',
-        statusText: 'Đang hoạt động',
-        createdDate: '27/10/2026 · 09:30',
-        creator: 'Nguyễn Minh Anh',
-        department: 'Kinh doanh'
-      });
-      setErrors({
-        taxCode: 'Vui lòng nhập mã số thuế.',
-        name: 'Vui lòng nhập tên khách hàng.',
-        phone: 'Vui lòng nhập số điện thoại liên hệ.'
-      });
-      setShowMissingAlert(true);
-      setShowTaxExistsWarning(false);
-    } else if (presetType === 'tax_exists') {
-      setMode('edit');
-      setFormData({
-        id: 'KH-2026-0149',
-        taxCode: '0314582796',
-        name: 'Công ty TNHH Logistics Hải An',
-        address: '25 Nguyễn Thị Minh Khai, Phường Sài Gòn, TP. Hồ Chí Minh',
-        representative: 'Trần Minh Hải',
-        position: 'Giám đốc',
-        contactPerson: 'Nguyễn Thị Lan',
-        phone: '0903 456 789',
-        email: 'lan.nguyen@haianlogistics.vn',
-        status: 'active',
-        statusText: 'Đang hoạt động',
-        createdDate: '27/10/2026 · 09:30',
-        creator: 'Nguyễn Minh Anh',
-        department: 'Kinh doanh'
-      });
-      setErrors({
-        taxCode: 'Mã số thuế này thuộc hồ sơ KH-2026-0148.'
-      });
-      setShowMissingAlert(false);
-      setShowTaxExistsWarning(true);
-    } else if (presetType === 'saved') {
-      setFormData(MOCK_CUSTOMERS[0]);
-      setErrors({});
-      setShowMissingAlert(false);
-      setShowTaxExistsWarning(false);
-      setMode('view');
+    setMessage('');
+    setExisting(null);
+    try {
+      const customer = await apiFetch(ENDPOINT, { method: 'POST', body: JSON.stringify(formData) });
+      setSaved(customer);
+      setCreatedId(customer.id);
+      setSearchParams({ id: customer.id }, { replace: true });
+    } catch (error) {
+      if (error.status === 400 && error.payload?.code === 'customer.validation_failed') {
+        const fieldErrors = Object.fromEntries(Object.entries(error.payload.errors ?? {})
+          .map(([name, messages]) => [name, messages.join(' ')]));
+        setErrors(fieldErrors);
+        setMessage('Vui lòng kiểm tra các thông tin được đánh dấu bên dưới.');
+      } else if (error.status === 409 && error.payload?.code === 'customer.tax_code_exists') {
+        setExisting(error.payload.existingCustomer);
+      } else {
+        setMessage(errorMessage(error, 'Không thể lưu khách hàng. Vui lòng thử lại.'));
+      }
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
     }
-  };
+  }
 
-  const isTaxDuplicate = showTaxExistsWarning;
+  function startNew() {
+    setFormData({ ...EMPTY_FORM });
+    setSaved(null);
+    setCreatedId(null);
+    setErrors({});
+    setExisting(null);
+    setMessage('');
+    setSearchParams({}, { replace: true });
+  }
+
+  function discard() {
+    setCancelOpen(false);
+    startNew();
+    if (location.key !== 'default' && window.history.state?.idx > 0) navigate(-1);
+  }
+
+  const viewing = saved && saved.id === customerId;
+  const status = viewing ? saved.status : 'Active';
 
   return (
-    <div className="space-y-6">
-      {/* Quick Test Bar for Reviewing PDF scenarios */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-2.5 px-4 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
-        <span className="font-semibold text-[#475569]">
-          🧪 Kịch bản kiểm thử dữ liệu (PB-01 Khách hàng):
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => applyPreset('valid')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              mode === 'edit' && !showMissingAlert && !showTaxExistsWarning
-                ? 'bg-[#0F766E] text-white'
-                : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
-            }`}
-          >
-            1. Tạo hồ sơ chuẩn
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('missing')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              showMissingAlert
-                ? 'bg-[#BE123C] text-white'
-                : 'bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FECDD3]'
-            }`}
-          >
-            2. Thử lỗi thiếu thông tin
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('tax_exists')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              showTaxExistsWarning
-                ? 'bg-[#B45309] text-white'
-                : 'bg-[#FFFBEB] text-[#B45309] hover:bg-[#FDE68A]'
-            }`}
-          >
-            3. Thử lỗi trùng mã số thuế
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('saved')}
-            className={`px-2.5 py-1 rounded font-medium transition-colors ${
-              mode === 'view'
-                ? 'bg-[#15803D] text-white'
-                : 'bg-[#F0FDF4] text-[#15803D] hover:bg-[#BBF7D0]'
-            }`}
-          >
-            4. Xem hồ sơ đã lưu
-          </button>
+    <div className="space-y-6" aria-busy={busy}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
+              {viewing ? saved.name : 'Tạo hồ sơ khách hàng'}
+            </h1>
+            {viewing && <CustomerStatus status={status} />}
+          </div>
+          <p className="text-sm text-[#475569] mt-1">
+            {viewing ? `${saved.code} · Hồ sơ khách hàng` : 'Thêm thông tin khách hàng để sử dụng khi lập hợp đồng.'}
+          </p>
         </div>
+        {viewing && <Button variant="secondary" icon={Plus} disabled={busy} onClick={startNew}>Tạo khách hàng mới</Button>}
       </div>
 
-      {/* Page Header */}
-      <div>
-        <button
-          type="button"
-          onClick={() => {
-            setMode('edit');
-            setShowMissingAlert(false);
-            setShowTaxExistsWarning(false);
-            setErrors({});
-          }}
-          className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3 transition-colors"
-        >
-          <ArrowLeft size={16} className="mr-2" />
-          <span>Danh sách khách hàng</span>
-        </button>
-
-        {mode === 'edit' ? (
-          <div>
-            <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-              Tạo hồ sơ khách hàng
-            </h1>
-            <p className="text-sm text-[#475569] mt-1">
-              Thêm thông tin khách hàng để sử dụng khi lập hợp đồng.
-            </p>
+      <div aria-live="polite" className="space-y-4">
+        {loading && <p className="text-sm text-[#475569]" role="status">Đang mở hồ sơ khách hàng…</p>}
+        {message && (
+          <div role="alert">
+            <AlertBanner type="error" title="Chưa thể hoàn tất thao tác" message={message}>
+              {customerId && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setReadAttempt((n) => n + 1)}>Thử mở lại</Button>}
+            </AlertBanner>
           </div>
-        ) : (
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-                {formData.name}
-              </h1>
-              <Badge status="active" text={formData.statusText || 'Đang hoạt động'} />
+        )}
+        {!viewing && existing && (
+          <AlertBanner type="warning" title="Khách hàng đã tồn tại"
+            message={`Mã số thuế ${formData.taxCode} đã được sử dụng. Dữ liệu bạn đang nhập vẫn được giữ nguyên.`}>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded border border-[#FDE68A] bg-white p-4">
+              <div>
+                <p className="font-semibold text-[#0F172A]">{existing.code} · {existing.name}</p>
+                <div className="mt-2"><CustomerStatus status={existing.status} /></div>
+                {existing.status === 'Suspended' && <p className="mt-2 text-sm">Hồ sơ đang Tạm ngưng. Hãy dùng chức năng kích hoạt lại riêng khi cần sử dụng tiếp.</p>}
+              </div>
+              <Button icon={ExternalLink} disabled={busy} onClick={() => {
+                setCreatedId(null);
+                if (customerId === existing.id) setReadAttempt((n) => n + 1);
+                else setSearchParams({ id: existing.id }, { replace: true });
+              }}>Mở hồ sơ cũ</Button>
             </div>
-            <p className="text-sm text-[#475569] mt-1 tabular-nums">
-              {formData.id} · Hồ sơ khách hàng
-            </p>
-          </div>
+          </AlertBanner>
+        )}
+        {viewing && createdId === saved.id && (
+          <AlertBanner type="success" title="Đã tạo hồ sơ khách hàng" message="Thông tin đã được lưu. Bạn có thể tạo hợp đồng cho khách hàng này." />
         )}
       </div>
 
-      {/* CONDITION 1: Missing Required Information Alert Banner */}
-      {mode === 'edit' && showMissingAlert && (
-        <AlertBanner
-          type="error"
-          title="Chưa thể lưu hồ sơ khách hàng"
-          message="Vui lòng bổ sung 3 thông tin bắt buộc được đánh dấu bên dưới."
-        />
-      )}
-
-      {/* CONDITION 2: Duplicate Tax Code Warning Banner & Existing Profile Card */}
-      {mode === 'edit' && showTaxExistsWarning && (
-        <div className="space-y-4">
-          <AlertBanner
-            type="warning"
-            title="Khách hàng đã tồn tại"
-            message={`Mã số thuế ${formData.taxCode} đã được sử dụng. Mở hồ sơ hiện có để tiếp tục, không cần tạo khách hàng mới.`}
-          />
-
-          {/* Existing Customer Preview Card */}
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-sm font-semibold text-[#0284C7]">KH-2026-0148</span>
-                  <Badge status="active" text="Đang hoạt động" />
-                </div>
-                <h3 className="text-lg font-heading font-bold text-[#0F172A] mb-3">
-                  Công ty TNHH Logistics Hải An
-                </h3>
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                icon={ExternalLink}
-                onClick={() => {
-                  setFormData(MOCK_CUSTOMERS[0]);
-                  setShowTaxExistsWarning(false);
-                  setErrors({});
-                  setMode('view');
-                }}
-              >
-                Mở hồ sơ khách hàng
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-y-2 gap-x-6 text-sm text-[#475569] pt-2 border-t border-[#F1F5F9]">
-              <div>
-                <span className="text-xs text-[#64748B] block">Mã số thuế</span>
-                <span className="font-semibold text-[#0F172A] tabular-nums">0314582796</span>
-              </div>
-              <div>
-                <span className="text-xs text-[#64748B] block">Người đại diện</span>
-                <span className="font-semibold text-[#0F172A]">Trần Minh Hải</span>
-              </div>
-              <div className="md:col-span-2">
-                <span className="text-xs text-[#64748B] block">Địa chỉ</span>
-                <span className="text-[#0F172A]">25 Nguyễn Thị Minh Khai, Phường Sài Gòn, TP. Hồ Chí Minh</span>
-              </div>
-              <div className="md:col-span-2">
-                <span className="text-xs text-[#64748B] block">Liên hệ</span>
-                <span className="text-[#0F172A]">Nguyễn Thị Lan · <span className="tabular-nums">0903 456 789</span></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CONDITION 3: Saved Customer Profile Success Banner */}
-      {mode === 'view' && (
-        <AlertBanner
-          type="success"
-          title="Đã tạo hồ sơ khách hàng"
-          message="Thông tin đã được lưu. Bạn có thể tạo hợp đồng cho khách hàng này."
-        />
-      )}
-
-      {/* Main Grid: Content Left, Side Cards Right */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* Left Column */}
         <div className="flex-1 w-full space-y-6">
-          {mode === 'edit' ? (
-            /* --- EDIT MODE FORM --- */
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Card 1: Thông tin doanh nghiệp */}
-              <Card
-                title="Thông tin doanh nghiệp"
-                subtitle="Thông tin nhận diện và địa chỉ đăng ký của khách hàng."
-              >
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <InputField
-                    label="Mã khách hàng"
-                    required
-                    value={formData.id}
-                    onChange={(e) => handleInputChange('id', e.target.value)}
-                    placeholder="KH-2026-0148"
-                    tabular
-                  />
-
-                  <InputField
-                    label="Mã số thuế"
-                    required
-                    value={formData.taxCode}
-                    onChange={(e) => handleInputChange('taxCode', e.target.value)}
-                    placeholder="Nhập mã số thuế"
-                    error={errors.taxCode}
-                    tabular
-                  />
-
-                  <div className="md:col-span-2">
-                    <InputField
-                      label="Tên khách hàng"
-                      required
-                      value={formData.name}
-                      onChange={(e) => handleInputChange('name', e.target.value)}
-                      placeholder="Nhập tên doanh nghiệp"
-                      error={errors.name}
-                    />
+          {!viewing ? (
+            <form noValidate onSubmit={submit} className="space-y-6">
+              {FIELD_GROUPS.map((group, index) => (
+                <Card key={group.title} title={group.title} subtitle={group.subtitle}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {index === 0 && <InputField label="Mã khách hàng" value="Tự động sinh" readOnly />}
+                    {group.fields.map(({ name, label, wide, ...props }) => (
+                      <InputField key={name} name={name} label={label} {...props}
+                        className={wide ? 'md:col-span-2' : ''} value={formData[name]}
+                        error={errors[name]} disabled={busy} onChange={(event) => changeField(name, event.target.value)} />
+                    ))}
                   </div>
-
-                  <div className="md:col-span-2">
-                    <InputField
-                      label="Địa chỉ"
-                      required
-                      value={formData.address}
-                      onChange={(e) => handleInputChange('address', e.target.value)}
-                      placeholder="Nhập địa chỉ đăng ký"
-                    />
-                  </div>
-
-                  <InputField
-                    label="Người đại diện"
-                    required
-                    value={formData.representative}
-                    onChange={(e) => handleInputChange('representative', e.target.value)}
-                    placeholder="Họ và tên người đại diện"
-                  />
-
-                  <InputField
-                    label="Chức vụ"
-                    value={formData.position}
-                    onChange={(e) => handleInputChange('position', e.target.value)}
-                    placeholder="Ví dụ: Giám đốc"
-                  />
-                </div>
-              </Card>
-
-              {/* Card 2: Thông tin liên hệ */}
-              <Card
-                title="Thông tin liên hệ"
-                subtitle="Đầu mối trao đổi nghiệp vụ và chứng từ hợp đồng."
-              >
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <InputField
-                    label="Người liên hệ"
-                    required
-                    value={formData.contactPerson}
-                    onChange={(e) => handleInputChange('contactPerson', e.target.value)}
-                    placeholder="Nhập tên người liên hệ"
-                  />
-
-                  <InputField
-                    label="Số điện thoại"
-                    required
-                    value={formData.phone}
-                    onChange={(e) => handleInputChange('phone', e.target.value)}
-                    placeholder="Nhập số điện thoại"
-                    error={errors.phone}
-                    tabular
-                  />
-
-                  <div className="md:col-span-2">
-                    <InputField
-                      label="Email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => handleInputChange('email', e.target.value)}
-                      placeholder="email@example.com"
-                    />
-                  </div>
-                </div>
-              </Card>
-
-              {/* Bottom Action Bar */}
-              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
-                <div className="flex items-center text-sm text-[#475569]">
-                  <AlertCircle size={16} className="mr-2 text-[#64748B] shrink-0" />
-                  <span>
-                    {isTaxDuplicate 
-                      ? 'Mở hồ sơ hiện có để tiếp tục' 
-                      : 'Kiểm tra thông tin trước khi lưu hồ sơ'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button
-                    variant="secondary"
-                    onClick={() => applyPreset('valid')}
-                  >
-                    Hủy
-                  </Button>
-                  
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={isTaxDuplicate}
-                    icon={Save}
-                  >
-                    Lưu khách hàng
-                  </Button>
+                </Card>
+              ))}
+              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+                <p className="text-sm text-[#475569]">Kiểm tra thông tin trước khi lưu hồ sơ.</p>
+                <div className="flex gap-3">
+                  <Button variant="secondary" disabled={busy} onClick={() => setCancelOpen(true)}>Hủy</Button>
+                  <Button type="submit" icon={Save} disabled={busy}>{submitting ? 'Đang lưu…' : 'Lưu khách hàng'}</Button>
                 </div>
               </div>
             </form>
           ) : (
-            /* --- VIEW MODE (Saved Customer Profile) --- */
             <div className="space-y-6">
-              {/* Card 1: Thông tin doanh nghiệp */}
-              <Card title="Thông tin doanh nghiệp">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 gap-x-6 text-sm">
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Mã khách hàng</p>
-                    <p className="font-semibold text-[#0F172A] tabular-nums">{formData.id}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Mã số thuế</p>
-                    <p className="font-semibold text-[#0F172A] tabular-nums">{formData.taxCode}</p>
-                  </div>
-                  <div className="md:col-span-2">
-                    <p className="text-xs text-[#64748B] mb-1">Tên khách hàng</p>
-                    <p className="font-semibold text-[#0F172A]">{formData.name}</p>
-                  </div>
-                  <div className="md:col-span-2">
-                    <p className="text-xs text-[#64748B] mb-1">Địa chỉ</p>
-                    <p className="text-[#0F172A] leading-relaxed">{formData.address}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Người đại diện</p>
-                    <p className="font-semibold text-[#0F172A]">{formData.representative}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Chức vụ</p>
-                    <p className="text-[#0F172A]">{formData.position || '—'}</p>
-                  </div>
-                </div>
-              </Card>
-
-              {/* Card 2: Thông tin liên hệ */}
-              <Card title="Thông tin liên hệ">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 gap-x-6 text-sm">
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Người liên hệ</p>
-                    <p className="font-semibold text-[#0F172A]">{formData.contactPerson}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#64748B] mb-1">Số điện thoại</p>
-                    <p className="font-semibold text-[#0F172A] tabular-nums">{formData.phone}</p>
-                  </div>
-                  <div className="md:col-span-2">
-                    <p className="text-xs text-[#64748B] mb-1">Email</p>
-                    <a href={`mailto:${formData.email}`} className="text-[#0284C7] hover:underline">
-                      {formData.email}
-                    </a>
-                  </div>
-                </div>
-              </Card>
-
-              {/* Action Footer Bar */}
-              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
-                <div className="flex items-center text-sm text-[#15803D]">
-                  <CheckCircle2 size={16} className="mr-2 text-[#16A34A] shrink-0" />
-                  <span className="font-medium">Thông tin đã được lưu</span>
-                </div>
-
-                <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button
-                    variant="secondary"
-                    icon={Edit3}
-                    onClick={() => setMode('edit')}
-                  >
-                    Chỉnh sửa
-                  </Button>
-
-                  <Button
-                    variant="primary"
-                    icon={Plus}
-                    onClick={() => onCreateContractForCustomer(formData)}
-                  >
-                    Tạo hợp đồng
-                  </Button>
-                </div>
+              {FIELD_GROUPS.map((group, index) => (
+                <Card key={group.title} title={group.title}>
+                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
+                    {index === 0 && <div><dt className="text-xs text-[#64748B] mb-1">Mã khách hàng</dt><dd className="font-semibold">{saved.code}</dd></div>}
+                    {group.fields.map(({ name, label, wide }) => (
+                      <div key={name} className={wide ? 'md:col-span-2' : ''}>
+                        <dt className="text-xs text-[#64748B] mb-1">{label}</dt>
+                        <dd className="font-medium break-words">{saved[name] || '—'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Card>
+              ))}
+              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+                <p className="text-sm text-[#475569]">Hồ sơ khách hàng chỉ đọc.</p>
+                <Button icon={Plus} disabled={busy || status === 'Suspended'} onClick={() => onCreateContractForCustomer?.({
+                  ...saved, statusText: statusLabel(saved.status)
+                })}>Tạo hợp đồng</Button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Right Column (Side Context Cards) */}
-        <div className="w-full lg:w-[320px] shrink-0 space-y-6">
-          {/* Card: Hồ sơ khách hàng */}
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 shadow-sm">
-            <h3 className="font-heading font-semibold text-base text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
-              Hồ sơ khách hàng
-            </h3>
-            <div className="mt-4 space-y-3">
-              <div>
-                <p className="text-xs text-[#475569] mb-1.5">
-                  {mode === 'edit' ? 'Trạng thái sau khi lưu' : 'Trạng thái hiện tại'}
-                </p>
-                <Badge status="active" text={formData.statusText || 'Đang hoạt động'} />
-              </div>
-              <p className="text-sm text-[#475569] leading-relaxed">
-                Hồ sơ đang hoạt động có thể được sử dụng khi lập hợp đồng.
-              </p>
-            </div>
-          </div>
-
-          {/* Card: Thông tin cần chuẩn bị */}
-          <div className="px-3 py-1 space-y-3">
-            <h4 className="font-semibold text-sm text-[#0F172A] flex items-center">
-              <AlertCircle size={16} className="mr-2 text-[#475569]" />
-              <span>Thông tin cần chuẩn bị</span>
-            </h4>
-            <p className="text-sm text-[#475569] leading-relaxed">
-              Mã số thuế giúp nhận diện khách hàng đã có trong hệ thống, tránh tạo hồ sơ trùng.
-            </p>
-            <p className="text-xs text-[#64748B]">
-              Dấu * thể hiện thông tin bắt buộc.
-            </p>
-          </div>
-
-          {/* Card 3: Thông tin ghi nhận (Chỉ hiển thị khi đã lưu) */}
-          {mode === 'view' && (
-            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 shadow-sm space-y-4">
-              <h3 className="font-heading font-semibold text-base text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
-                Thông tin ghi nhận
-              </h3>
-              <div>
-                <p className="text-xs text-[#64748B] mb-0.5">Người tạo</p>
-                <p className="text-sm font-semibold text-[#0F172A]">{formData.creator || 'Nguyễn Minh Anh'}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#64748B] mb-0.5">Ngày tạo</p>
-                <p className="text-sm font-medium text-[#0F172A] tabular-nums">{formData.createdDate || '27/10/2026 · 09:30'}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#64748B] mb-0.5">Bộ phận</p>
-                <p className="text-sm font-medium text-[#0F172A]">{formData.department || 'Kinh doanh'}</p>
-              </div>
-            </div>
+        <aside className="w-full lg:w-[300px] shrink-0 space-y-6">
+          <Card title="Hồ sơ khách hàng" bodyClassName="p-5 space-y-3">
+            <p className="text-xs text-[#475569]">{viewing ? 'Trạng thái hiện tại' : 'Trạng thái sau khi lưu'}</p>
+            <CustomerStatus status={status} />
+            <p className="text-sm text-[#475569]">{status === 'Suspended'
+              ? 'Khách hàng Tạm ngưng cần được kích hoạt lại trước khi lập hợp đồng mới.'
+              : 'Hồ sơ đang hoạt động có thể được sử dụng khi lập hợp đồng.'}</p>
+          </Card>
+          {viewing && (
+            <Card title="Thông tin ghi nhận" bodyClassName="p-5">
+              <dl className="space-y-4 text-sm">
+                <div><dt className="text-xs text-[#64748B]">Người tạo</dt><dd className="font-semibold mt-1">{saved.createdBy.fullName}</dd></div>
+                <div><dt className="text-xs text-[#64748B]">Ngày tạo</dt><dd className="mt-1">{new Date(saved.createdAt).toLocaleString('vi-VN')}</dd></div>
+                <div><dt className="text-xs text-[#64748B]">Bộ phận</dt><dd className="mt-1">{saved.createdBy.departmentName}</dd></div>
+              </dl>
+            </Card>
           )}
-        </div>
+          <div className="px-3 text-sm text-[#475569] space-y-3">
+            <p className="font-semibold flex items-center gap-2"><AlertCircle size={16} />Thông tin cần chuẩn bị</p>
+            <p>Mã số thuế giúp nhận diện khách hàng đã có trong hệ thống, tránh tạo hồ sơ trùng.</p>
+            <p className="text-xs">Dấu * thể hiện thông tin bắt buộc.</p>
+          </div>
+        </aside>
       </div>
+
+      <Modal isOpen={cancelOpen} onClose={() => setCancelOpen(false)} title="Bỏ thông tin đang nhập?"
+        footer={<><Button variant="secondary" onClick={() => setCancelOpen(false)}>Ở lại</Button><Button variant="destructive" onClick={discard}>Bỏ thông tin</Button></>}>
+        <p className="text-sm text-[#475569]">Thông tin chưa lưu sẽ bị xóa. Bạn có muốn quay về trang trước?</p>
+      </Modal>
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
+using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Scalar.AspNetCore;
@@ -26,6 +27,7 @@ builder.Services.AddAuthorizationBuilder()
 // Module nghiệp vụ: mỗi module một dòng, thêm module mới thì thêm dòng ở cuối danh sách.
 builder.Services.AddIdentityModule(builder.Environment);
 builder.Services.AddApprovalsModule();
+builder.Services.AddCustomersModule();
 
 var app = builder.Build();
 

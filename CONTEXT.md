@@ -24,20 +24,42 @@ _Avoid_: Role (khi ý là quyền)
 ## Khách hàng
 
 **Khách hàng** (`Customer`):
-Doanh nghiệp sử dụng dịch vụ của Công ty ABC, định danh duy nhất bằng mã số thuế. Nghiệp vụ "Đăng ký sử dụng dịch vụ" kết thúc trong hệ thống bằng việc tạo Khách hàng.
+Doanh nghiệp hoặc Đơn vị phụ thuộc của doanh nghiệp sử dụng dịch vụ của Công ty ABC, định danh duy nhất bằng mã số thuế đầy đủ; dữ liệu Khách hàng được phòng Kinh doanh quản lý chung. Nghiệp vụ "Đăng ký sử dụng dịch vụ" kết thúc trong hệ thống bằng việc tạo Khách hàng.
 _Avoid_: Client, đối tác, tài khoản, phiếu đăng ký (giấy tờ ngoài hệ thống)
+
+**Đơn vị phụ thuộc**:
+Đơn vị thuộc một doanh nghiệp, chẳng hạn chi nhánh, có mã số thuế riêng. Đơn vị này được ghi nhận là một Khách hàng riêng theo mã số thuế đầy đủ, không gộp với doanh nghiệp mẹ.
 
 **Mã khách hàng** (`Customer.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `KH-YYYY-NNNN`; người dùng không nhập tay.
+
+**Mã số thuế** (`Customer.TaxCode`):
+Định danh thuế đầy đủ của doanh nghiệp hoặc Đơn vị phụ thuộc, dùng để nhận diện duy nhất Khách hàng trong hệ thống.
+
+**Người đại diện** (`Customer.Representative`):
+Cá nhân được ghi nhận là người đại diện của doanh nghiệp Khách hàng trong thông tin giao dịch với Công ty ABC.
+
+**Người liên hệ** (`Customer.ContactPerson`):
+Cá nhân làm đầu mối trao đổi nghiệp vụ giữa doanh nghiệp Khách hàng và Công ty ABC.
+
+**Thông tin liên hệ**:
+Tên Người liên hệ cùng số điện thoại và email liên lạc của Khách hàng.
 
 **Tạm ngưng** (`Suspended`):
 Trạng thái khách hàng không được chọn khi lập hợp đồng mới; mở lại thì dùng tiếp hồ sơ cũ.
 _Avoid_: Block, khóa khách hàng
 
+## Nhật ký
+
+**Nhật ký thao tác** (`AuditLog`):
+Bản ghi một hành động nghiệp vụ trên đối tượng trong hệ thống, gắn với người thực hiện, thời điểm và kết quả hành động.
+
 ## Hợp đồng
 
 **Hợp đồng** (`Contract`):
 Thỏa thuận cung cấp dịch vụ giữa Công ty ABC và một Khách hàng, có thời gian hiệu lực, giá trị, điều khoản thanh toán và điều khoản dịch vụ.
+
+Thông tin lập Hợp đồng gồm Khách hàng, ngày bắt đầu và kết thúc, giá trị cùng loại tiền, điều khoản thanh toán, điều khoản dịch vụ và Tệp đính kèm. Chỉ chọn Khách hàng đang hoạt động; ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Hợp đồng mới ở trạng thái Nháp (PB-02).
 
 **Mã hợp đồng** (`Contract.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
@@ -88,6 +110,9 @@ Một bước trong Quy trình phê duyệt, chỉ định một Vai trò hoặc
 **Người duyệt** (`Approver`):
 Người dùng được phép xử lý một Bước duyệt trong một Lượt duyệt. Danh sách Người duyệt được chốt lúc Lượt duyệt vào bước đó, và không bao giờ chứa người đã Gửi duyệt.
 _Avoid_: Người được giao, assignee, reviewer
+
+**Danh sách hồ sơ chờ duyệt**:
+Các Hồ sơ đang ở Bước duyệt mà Người duyệt hiện tại có thẩm quyền xử lý. Từ danh sách này, Người duyệt mở nội dung Hồ sơ, Tệp đính kèm và ý kiến của các bước trước; khi không có Hồ sơ thì hiển thị thông báo (PB-04).
 
 **Nhận xử lý** (`Claim`):
 Một Người duyệt tự chọn một Hồ sơ đang chờ ở bước của mình; người xử lý trước thì bước hoàn thành, người khác không xử lý lại được.
