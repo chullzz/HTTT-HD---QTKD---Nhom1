@@ -9,6 +9,26 @@ public class User
 
     public required string Email { get; set; }
 
+    public string? Username { get; set; }
+
+    public string? PasswordHash { get; set; }
+
+    public string? Phone { get; set; }
+
+    public string? JobTitle { get; set; }
+
+    public string? Status { get; set; }
+
+    public bool MustChangePassword { get; set; }
+
+    public int FailedLoginCount { get; set; }
+
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    public DateTimeOffset? UpdatedAt { get; set; }
+
     public Guid DepartmentId { get; set; }
 
     public Department Department { get; set; } = null!;

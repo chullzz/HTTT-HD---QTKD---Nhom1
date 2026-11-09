@@ -12,4 +12,10 @@ public class Role
     public required string Code { get; set; }
 
     public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public string? Permissions { get; set; }
+
+    public DateTimeOffset? CreatedAt { get; set; }
 }

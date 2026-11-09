@@ -13,6 +13,11 @@ public class Customer
     public required string Phone { get; set; }
     public string? Email { get; set; }
     public CustomerStatus Status { get; set; } = CustomerStatus.Active;
+    public string? SuspensionReason { get; set; }
+    public int Version { get; set; } = 1;
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset? CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
 }
 
 public enum CustomerStatus { Active, Suspended }
