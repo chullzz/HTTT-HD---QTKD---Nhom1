@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -12,7 +13,11 @@ namespace Qtkd.Api.Contracts;
 
 [ApiController]
 [Route("api/v1/contracts")]
-public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAttachmentStorage storage) : ControllerBase
+public class ContractsController(
+    AppDbContext db,
+    ICurrentUser currentUser,
+    IAttachmentStorage storage,
+    IApprovalService approvalService) : ControllerBase
 {
     private const int MaxCodeAttempts = 5;
 
@@ -143,6 +148,149 @@ public class ContractsController(AppDbContext db, ICurrentUser currentUser, IAtt
         }
 
         return detail;
+    }
+
+    /// <summary>
+    /// Gửi hợp đồng đến bộ phận Pháp chế để phê duyệt (TASK-08 / PB-03).
+    /// Kiểm tra tính đầy đủ và hợp lệ theo CTR-02, ngăn chặn gửi trùng (idempotent theo PB-03)
+    /// và tích hợp với khung phê duyệt dùng chung (ADR 0005, ADR 0006).
+    /// </summary>
+    [HttpPost("{id:guid}/submit")]
+    public async Task<ActionResult<ContractDetail>> Submit(Guid id, [FromBody] SubmitContractRequest? request, CancellationToken cancellationToken)
+    {
+        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
+        {
+            return Forbid();
+        }
+
+        var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (contract is null)
+        {
+            return NotFound();
+        }
+
+        // CONTEXT.md: Duy nhất Người phụ trách được sửa và Gửi duyệt hồ sơ
+        if (contract.CreatedBy != currentUser.Id)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền gửi duyệt",
+                Detail = "Chỉ Người phụ trách hợp đồng mới được gửi duyệt (CONTEXT.md)."
+            });
+        }
+
+        if (contract.Status == ContractStatus.Rejected)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Hồ sơ đã bị từ chối",
+                Detail = "Hợp đồng đã bị Từ chối, không thể gửi duyệt lại (ADR 0004)."
+            });
+        }
+
+        if (contract.Status != ContractStatus.Draft && contract.Status != ContractStatus.RevisionRequested && contract.Status != ContractStatus.PendingApproval)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Trạng thái không hợp lệ",
+                Detail = $"Hợp đồng đang ở trạng thái '{contract.Status}', không thể gửi duyệt."
+            });
+        }
+
+        // Kiểm tra điều kiện CTR-02 chi tiết để phản hồi danh sách lỗi cho từng ô
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(contract.Name))
+        {
+            errors["name"] = ["Vui lòng nhập tên hợp đồng."];
+        }
+        else if (contract.Name.Length > ContractRules.MaxNameLength)
+        {
+            errors["name"] = [$"Tên hợp đồng tối đa {ContractRules.MaxNameLength} ký tự."];
+        }
+
+        var customer = await db.Set<Customer>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == contract.CustomerId, cancellationToken);
+        if (customer is null)
+        {
+            errors["customerId"] = ["Khách hàng không tồn tại."];
+        }
+        else if (customer.Status != CustomerStatus.Active)
+        {
+            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt hợp đồng (CTR-02)."];
+        }
+
+        if (contract.EffectiveDate is null)
+        {
+            errors["startDate"] = ["Vui lòng nhập ngày bắt đầu hiệu lực."];
+        }
+        if (contract.ExpiryDate is null)
+        {
+            errors["endDate"] = ["Vui lòng nhập ngày kết thúc hiệu lực."];
+        }
+        if (contract.EffectiveDate is not null && contract.ExpiryDate is not null && contract.EffectiveDate > contract.ExpiryDate)
+        {
+            errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
+        }
+
+        if (contract.ContractValue is null || contract.ContractValue <= 0)
+        {
+            errors["value"] = ["Giá trị hợp đồng phải lớn hơn 0."];
+        }
+
+        if (string.IsNullOrWhiteSpace(contract.PaymentTerms))
+        {
+            errors["paymentTerms"] = ["Vui lòng nhập điều khoản thanh toán."];
+        }
+        if (string.IsNullOrWhiteSpace(contract.ServiceTerms))
+        {
+            errors["serviceTerms"] = ["Vui lòng nhập điều khoản dịch vụ."];
+        }
+
+        var attachments = StoredAttachments.FromJson(contract.Attachments);
+        if (attachments.Count == 0)
+        {
+            errors["files"] = ["Hợp đồng phải có ít nhất một tệp đính kèm để gửi duyệt (CTR-02)."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors)
+            {
+                Title = "Hồ sơ không đủ điều kiện gửi duyệt (CTR-02)"
+            });
+        }
+
+        try
+        {
+            await approvalService.SubmitAsync(ApprovalSeed.ContractDocumentType, id, currentUser.Id, cancellationToken);
+        }
+        catch (ApprovalForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền gửi duyệt",
+                Detail = ex.Message
+            });
+        }
+        catch (ApprovalConflictException ex)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Xung đột quy trình duyệt",
+                Detail = ex.Message
+            });
+        }
+        catch (ApprovalValidationException ex)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Không thể gửi duyệt",
+                Detail = ex.Message
+            });
+        }
+
+        var detail = await LoadDetailAsync(id, cancellationToken);
+        return Ok(detail);
     }
 
     private async Task SaveWithGeneratedCodeAsync(

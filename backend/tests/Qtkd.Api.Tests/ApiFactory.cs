@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Approvals;
+using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Tests.Approvals;
@@ -26,6 +28,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 "Thiếu biến môi trường ConnectionStrings__Test. Thêm vào backend/.env (xem backend/.env.example).");
     }
 
+    /// <summary>Bật để kiểm thử với ContractApprovalHandler thật thay vì fake của Approval framework.</summary>
+    public bool UseRealContractApprovalHandler { get; set; }
+
     /// <summary>Loại hồ sơ giả đã cắm vào module Phê duyệt cho test tích hợp (TASK-14).</summary>
     public FakeApprovalHandler ContractHandler { get; } = new(ApprovalSeed.ContractDocumentType);
 
@@ -45,7 +50,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _connectionString);
         builder.ConfigureServices(services =>
         {
-            services.AddSingleton<IDocumentApprovalHandler>(ContractHandler);
+            services.RemoveAll<IDocumentApprovalHandler>();
+            services.AddScoped<ContractApprovalHandler>();
+            services.AddScoped<IDocumentApprovalHandler>(sp =>
+                UseRealContractApprovalHandler
+                    ? sp.GetRequiredService<ContractApprovalHandler>()
+                    : ContractHandler);
             services.AddSingleton<IDocumentApprovalHandler>(NoApproverHandler);
         });
     }

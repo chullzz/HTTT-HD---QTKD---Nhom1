@@ -64,3 +64,9 @@ public record ContractDetail(
     ContractOwnerInfo Owner,
     DateTimeOffset CreatedAt,
     List<AttachmentInfo> Attachments);
+
+/// <summary>Yêu cầu gửi duyệt hợp đồng (tùy chọn kèm ghi chú gửi duyệt).</summary>
+public class SubmitContractRequest
+{
+    public string? Notes { get; set; }
+}

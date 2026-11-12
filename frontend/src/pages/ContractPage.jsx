@@ -19,6 +19,7 @@ import TextareaField from '../components/ui/TextareaField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
+import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import { apiFetch, ApiError } from '../services/api';
 
 // Quy định tệp đính kèm: giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
@@ -104,6 +105,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -288,6 +290,30 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     setFormError(null);
     setIsDropdownOpen(false);
     setSearchQuery('');
+    setIsSubmitModalOpen(false);
+  };
+
+  const handleSubmitForApproval = async () => {
+    try {
+      const updated = await apiFetch(`/api/v1/contracts/${contract.id}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({})
+      });
+      setContract(updated);
+      setIsSubmitModalOpen(false);
+      setFormError(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        setErrors(error.errors);
+        setFormError(error.message);
+      } else if (error instanceof ApiError && error.status === 403) {
+        setFormError('Bạn không có quyền gửi duyệt hợp đồng này.');
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
+        setFormError(error.message);
+      } else {
+        setFormError('Không thể gửi duyệt hợp đồng. Vui lòng thử lại.');
+      }
+    }
   };
 
   const statusLabel = contract ? STATUS_LABELS[contract.status] ?? contract.status : STATUS_LABELS.Draft;
@@ -341,11 +367,18 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
       )}
 
       {/* Lưu nháp thành công */}
-      {mode === 'view' && (
+      {mode === 'view' && contract.status === 'Draft' && (
         <AlertBanner
           type="success"
           title="Đã lưu hợp đồng nháp"
           message="Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt."
+        />
+      )}
+      {mode === 'view' && formError && (
+        <AlertBanner
+          type="error"
+          title="Chưa thể gửi duyệt hợp đồng"
+          message={formError}
         />
       )}
 
@@ -730,18 +763,21 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  {/* Chỉnh sửa hợp đồng là PB-17 (Sprint 2); gửi duyệt là TASK-08: chưa làm trong TASK-07. */}
+                  {/* Chỉnh sửa hợp đồng là PB-17 (Sprint 2). */}
                   <span title="Chỉnh sửa hợp đồng làm ở Sprint 2 (PB-17)">
                     <Button variant="secondary" icon={Edit3} disabled>
                       Chỉnh sửa
                     </Button>
                   </span>
 
-                  <span title="Gửi duyệt thuộc TASK-08">
-                    <Button variant="primary" icon={SendHorizontal} disabled>
+                  <Button
+                    variant="primary"
+                    icon={SendHorizontal}
+                    onClick={() => setIsSubmitModalOpen(true)}
+                    disabled={contract.status !== 'Draft' && contract.status !== 'RevisionRequested'}
+                  >
                       Gửi duyệt
-                    </Button>
-                  </span>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -804,6 +840,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
           )}
         </div>
       </div>
+
+      <SubmitApprovalModal
+        isOpen={isSubmitModalOpen}
+        onClose={() => setIsSubmitModalOpen(false)}
+        onConfirm={handleSubmitForApproval}
+        contract={contract}
+      />
     </div>
   );
 }

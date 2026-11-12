@@ -22,14 +22,14 @@ export default function SubmitApprovalModal({
   const isValueValid = !errors.value;
   const isDatesValid = !errors.dates;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!isValid) return;
     setIsSubmitting(true);
-    // Giả lập độ trễ xử lý và chống double submit
-    setTimeout(() => {
+    try {
+      await onConfirm();
+    } finally {
       setIsSubmitting(false);
-      onConfirm();
-    }, 300);
+    }
   };
 
   return (
