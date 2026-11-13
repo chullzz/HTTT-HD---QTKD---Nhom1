@@ -64,3 +64,19 @@ export async function apiFetch(path, options = {}) {
   }
   return response.status === 204 ? null : response.json();
 }
+
+// Tải tệp qua API rồi lưu về máy; dùng fetch vì thẻ <a> không gửi được header người dùng.
+export async function apiDownload(path, fileName) {
+  const devUserId = getDevUserId();
+  const response = await fetch(path, { headers: devUserId ? { [DEV_USER_HEADER]: devUserId } : {} });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new ApiError(response.status, payload?.detail ?? `GET ${path} thất bại (${response.status})`, payload);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
