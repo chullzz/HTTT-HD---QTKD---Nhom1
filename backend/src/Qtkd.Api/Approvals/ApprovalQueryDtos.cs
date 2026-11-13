@@ -1,5 +1,7 @@
 namespace Qtkd.Api.Approvals;
 
+public record ApprovalDecisionInput(string Decision, string? Reason);
+
 /// <summary>Một dòng trong danh sách hồ sơ chờ xử lý (UC-04).</summary>
 public record PendingApprovalItem(
     Guid InstanceId,
