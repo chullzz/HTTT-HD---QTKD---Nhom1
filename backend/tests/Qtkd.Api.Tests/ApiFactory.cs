@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Approvals;
+using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Tests.Approvals;
@@ -14,7 +16,7 @@ namespace Qtkd.Api.Tests;
 /// (constitution, nguyên tắc VII). Database được xóa và tạo lại từ migration mỗi lần chạy bộ test.
 /// Connection string lấy từ biến môi trường <c>ConnectionStrings__Test</c> (backend/.env hoặc CI).
 /// </summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string _connectionString;
 
@@ -25,6 +27,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ?? throw new InvalidOperationException(
                 "Thiếu biến môi trường ConnectionStrings__Test. Thêm vào backend/.env (xem backend/.env.example).");
     }
+
+    protected virtual bool UseRealContractApprovalHandler => false;
 
     /// <summary>Loại hồ sơ giả đã cắm vào module Phê duyệt cho test tích hợp (TASK-14).</summary>
     public FakeApprovalHandler ContractHandler { get; } = new(ApprovalSeed.ContractDocumentType);
@@ -45,7 +49,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _connectionString);
         builder.ConfigureServices(services =>
         {
-            services.AddSingleton<IDocumentApprovalHandler>(ContractHandler);
+            var contractRegistration = services.FirstOrDefault(
+                descriptor => descriptor.ServiceType == typeof(IDocumentApprovalHandler)
+                    && descriptor.ImplementationType == typeof(ContractApprovalHandler));
+            if (contractRegistration is not null)
+            {
+                services.Remove(contractRegistration);
+            }
+
+            services.RemoveAll<ContractApprovalHandler>();
+            services.AddScoped<ContractApprovalHandler>();
+            services.AddScoped<IDocumentApprovalHandler>(sp =>
+                UseRealContractApprovalHandler
+                    ? sp.GetRequiredService<ContractApprovalHandler>()
+                    : ContractHandler);
             services.AddSingleton<IDocumentApprovalHandler>(NoApproverHandler);
         });
     }
@@ -62,7 +79,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 }
 
 [CollectionDefinition(Name)]
-public sealed class ApiCollection : ICollectionFixture<ApiFactory>
+public sealed class ApiCollection : ICollectionFixture<ApiFactory>, ICollectionFixture<RealContractApiFactory>
 {
     public const string Name = "Api";
+}
+
+public sealed class RealContractApiFactory : ApiFactory
+{
+    protected override bool UseRealContractApprovalHandler => true;
 }
