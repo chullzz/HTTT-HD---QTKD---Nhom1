@@ -88,7 +88,7 @@ export default function SubmitApprovalModal({
         <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs space-y-2.5">
           <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
             <span className="text-[#64748B] font-medium">Mã hợp đồng:</span>
-            <span className="font-bold text-[#0F172A] font-mono">{contract.id || 'Chưa có mã'}</span>
+            <span className="font-bold text-[#0F172A] font-mono">{contract.code || 'Chưa có mã'}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Tên hợp đồng:</span>
