@@ -10,6 +10,7 @@ public static class ContractsModule
     {
         services.AddScoped<ContractApprovalHandler>();
         services.AddScoped<IDocumentApprovalHandler, ContractApprovalHandler>();
+        services.AddScoped<IApprovalDocumentReader, ContractApprovalDocumentReader>();
         return services;
     }
 }
