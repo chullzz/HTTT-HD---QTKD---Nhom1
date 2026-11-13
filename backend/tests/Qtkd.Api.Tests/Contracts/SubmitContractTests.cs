@@ -19,7 +19,7 @@ namespace Qtkd.Api.Tests.Contracts;
 /// tích hợp khung phê duyệt dùng chung và phân quyền người gửi.
 /// </summary>
 [Collection(ApiCollection.Name)]
-public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
+public class SubmitContractTests(RealContractApiFactory api) : IAsyncLifetime
 {
     private static readonly string StorageRoot = Path.Combine(Path.GetTempPath(), "qtkd-submit-tests-" + Guid.NewGuid().ToString("N"));
 
@@ -37,8 +37,6 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        api.UseRealContractApprovalHandler = true;
-
         if (_activeCustomerId != Guid.Empty)
         {
             return;
@@ -54,21 +52,14 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
             .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Status, CustomerStatus.Suspended));
     }
 
-    public Task DisposeAsync()
-    {
-        api.UseRealContractApprovalHandler = false;
-        return Task.CompletedTask;
-    }
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task Submit_valid_draft_contract_succeeds_and_creates_approval_instance()
     {
         var contract = await CreateDraftContractAsync(withAttachment: true);
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest
-        {
-            Notes = "Kính trình Pháp chế thẩm định."
-        });
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var submitted = await response.Content.ReadFromJsonAsync<ContractDetail>();
@@ -111,11 +102,11 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
     {
         var contract = await CreateDraftContractAsync(withAttachment: true);
 
-        var first = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var first = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
         // Gửi lại lần 2 (ngăn chặn gửi trùng lặp / idempotent)
-        var second = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var second = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
 
         using var scope = Factory.Services.CreateScope();
@@ -127,12 +118,36 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Resubmit_pending_contract_returns_existing_approval_when_customer_is_suspended()
+    {
+        var contract = await CreateDraftContractAsync(withAttachment: true);
+
+        var first = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Set<Contract>()
+                .Where(c => c.Id == contract.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.CustomerId, _suspendedCustomerId));
+        }
+
+        var retry = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var submitted = await retry.Content.ReadFromJsonAsync<ContractDetail>();
+        Assert.NotNull(submitted);
+        Assert.Equal("PendingApproval", submitted.Status);
+    }
+
+    [Fact]
     public async Task Submit_by_non_owner_returns_forbidden()
     {
         var contract = await CreateDraftContractAsync(withAttachment: true);
 
         // Văn Bình không phải là người phụ trách hợp đồng này (Minh Anh tạo)
-        var response = await Client(VanBinh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(VanBinh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -142,7 +157,7 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
     {
         var contract = await CreateDraftContractAsync(withAttachment: false);
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
@@ -171,7 +186,7 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.CustomerId, _suspendedCustomerId));
         }
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
@@ -194,7 +209,7 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.EffectiveDate, (DateTimeOffset?)null));
         }
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
@@ -215,7 +230,7 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ContractStatus.Rejected));
         }
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -233,7 +248,7 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ContractStatus.RevisionRequested));
         }
 
-        var response = await Client(MinhAnh).PostAsJsonAsync($"/api/v1/contracts/{contract.Id}/submit", new SubmitContractRequest());
+        var response = await Client(MinhAnh).PostAsync($"/api/v1/contracts/{contract.Id}/submit", content: null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var submitted = await response.Content.ReadFromJsonAsync<ContractDetail>();
@@ -241,7 +256,12 @@ public class SubmitContractTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal("PendingApproval", submitted.Status);
     }
 
-    private HttpClient Client(Guid userId) => api.CreateClientAs(userId);
+    private HttpClient Client(Guid userId)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(DevUserAuthenticationHandler.HeaderName, userId.ToString());
+        return client;
+    }
 
     private async Task<ContractDetail> CreateDraftContractAsync(bool withAttachment)
     {

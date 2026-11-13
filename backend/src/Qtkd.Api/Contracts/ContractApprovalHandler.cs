@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
-using Qtkd.Api.Attachments;
-using Qtkd.Api.Customers;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Contracts;
@@ -46,89 +44,29 @@ public sealed class ContractApprovalHandler(AppDbContext db) : IDocumentApproval
             return false;
         }
 
-        // Ràng buộc CTR-02: Tên hợp đồng
-        if (string.IsNullOrWhiteSpace(contract.Name) || contract.Name.Length > ContractRules.MaxNameLength)
-        {
-            return false;
-        }
-
-        // Ràng buộc CTR-02: Thời gian hiệu lực
-        if (contract.EffectiveDate is null || contract.ExpiryDate is null || contract.EffectiveDate > contract.ExpiryDate)
-        {
-            return false;
-        }
-
-        // Ràng buộc CTR-02: Giá trị hợp đồng
-        if (contract.ContractValue is null || contract.ContractValue <= 0)
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(contract.Currency) || !ContractRules.Currencies.Contains(contract.Currency))
-        {
-            return false;
-        }
-
-        // Ràng buộc CTR-02: Điều khoản hợp đồng
-        if (string.IsNullOrWhiteSpace(contract.PaymentTerms) || string.IsNullOrWhiteSpace(contract.ServiceTerms))
-        {
-            return false;
-        }
-
-        // Ràng buộc CTR-02: Khách hàng phải đang hoạt động
-        var customer = await db.Set<Customer>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == contract.CustomerId, cancellationToken);
-        if (customer is null || customer.Status != CustomerStatus.Active)
-        {
-            return false;
-        }
-
-        // Ràng buộc CTR-02: Có ít nhất một tệp đính kèm bắt buộc
-        var attachments = StoredAttachments.FromJson(contract.Attachments);
-        if (attachments.Count == 0)
-        {
-            return false;
-        }
-
-        return true;
+        var errors = await ContractSubmissionValidator.ValidateAsync(db, contract, cancellationToken);
+        return errors.Count == 0;
     }
 
     public async Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        var contract = await db.Set<Contract>().FindAsync([documentId], cancellationToken);
-        if (contract is not null)
-        {
-            contract.Status = ContractStatus.PendingApproval;
-            contract.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-    }
+        => await SetStatusAsync(documentId, ContractStatus.PendingApproval, cancellationToken);
 
     public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        var contract = await db.Set<Contract>().FindAsync([documentId], cancellationToken);
-        if (contract is not null)
-        {
-            contract.Status = ContractStatus.Approved;
-            contract.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-    }
+        => await SetStatusAsync(documentId, ContractStatus.Approved, cancellationToken);
 
     public async Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        var contract = await db.Set<Contract>().FindAsync([documentId], cancellationToken);
-        if (contract is not null)
-        {
-            contract.Status = ContractStatus.RevisionRequested;
-            contract.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-    }
+        => await SetStatusAsync(documentId, ContractStatus.RevisionRequested, cancellationToken);
 
     public async Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+        => await SetStatusAsync(documentId, ContractStatus.Rejected, cancellationToken);
+
+    private async Task SetStatusAsync(Guid documentId, ContractStatus status, CancellationToken cancellationToken)
     {
-        var contract = await db.Set<Contract>().FindAsync([documentId], cancellationToken);
-        if (contract is not null)
-        {
-            contract.Status = ContractStatus.Rejected;
-            contract.UpdatedAt = DateTimeOffset.UtcNow;
-        }
+        var contract = await db.Set<Contract>()
+            .SingleOrDefaultAsync(c => c.Id == documentId, cancellationToken)
+            ?? throw new ApprovalNotFoundException("Không tìm thấy Hợp đồng.");
+
+        contract.Status = status;
+        contract.UpdatedAt = DateTimeOffset.UtcNow;
     }
 }

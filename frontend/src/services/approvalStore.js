@@ -20,8 +20,10 @@ export function validateContractDraft(contract) {
   if (!contract.name?.trim()) {
     errors.name = 'Tên hợp đồng là bắt buộc, không được để trống.';
   }
-  if (!contract.customer?.name || !contract.customer?.id || contract.customer.status === 'Suspended') {
+  if (!contract.customer?.name || !contract.customer?.id) {
     errors.customer = 'Khách hàng là bắt buộc.';
+  } else if (contract.customer.status === 'Suspended') {
+    errors.customer = 'Khách hàng đang tạm ngưng, không thể gửi duyệt.';
   }
   const numericValue = Number(String(contract.value ?? '').replace(/[^\d.-]/g, ''));
   if (!contract.value?.toString().trim() || !Number.isFinite(numericValue) || numericValue <= 0) {

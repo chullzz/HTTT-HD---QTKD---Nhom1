@@ -9,7 +9,8 @@ export default function SubmitApprovalModal({
   isOpen,
   onClose,
   onConfirm,
-  contract
+  contract,
+  submitError
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -21,6 +22,11 @@ export default function SubmitApprovalModal({
   const isCustomerValid = !errors.customer;
   const isValueValid = !errors.value;
   const isDatesValid = !errors.dates;
+  const isAttachmentsValid = !errors.files;
+  const apiErrorDetails = Object.values(submitError?.errors || {});
+  const apiErrorMessage = apiErrorDetails.length > 0
+    ? apiErrorDetails.join(' ')
+    : submitError?.message;
 
   const handleConfirm = async () => {
     if (!isValid) return;
@@ -61,12 +67,20 @@ export default function SubmitApprovalModal({
       }
     >
       <div className="space-y-4">
+        {submitError && (
+          <AlertBanner
+            type="error"
+            title="Không thể gửi duyệt hợp đồng"
+            message={apiErrorMessage}
+          />
+        )}
+
         {/* Cảnh báo nếu hồ sơ thiếu thông tin bắt buộc */}
         {!isValid && (
           <AlertBanner
             type="error"
             title="Hồ sơ thiếu thông tin bắt buộc (PB-03)"
-            message="Không thể gửi duyệt hợp đồng khi còn thiếu các trường bắt buộc: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực hoặc Điều khoản hợp đồng."
+            message="Không thể gửi duyệt hợp đồng khi còn thiếu hoặc chưa hợp lệ: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực, Điều khoản hợp đồng hoặc Tệp đính kèm."
           />
         )}
 
@@ -84,8 +98,8 @@ export default function SubmitApprovalModal({
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Khách hàng:</span>
-            <span className={`font-medium text-right truncate max-w-[280px] ${!isCustomerValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
-              {contract.customer?.name ? `${contract.customer.name} (${contract.customer.taxCode || contract.customer.id})` : '(Chưa chọn khách hàng)'}
+            <span className={`font-medium text-right max-w-[280px] ${!isCustomerValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+              {errors.customer || (contract.customer?.name ? `${contract.customer.name} (${contract.customer.taxCode || contract.customer.id})` : '(Chưa chọn khách hàng)')}
             </span>
           </div>
           <div className="flex items-center justify-between">
@@ -98,6 +112,12 @@ export default function SubmitApprovalModal({
             <span className="text-[#64748B]">Thời hạn hiệu lực:</span>
             <span className={`font-medium tabular-nums ${!isDatesValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
               {contract.startDate && contract.endDate ? `${contract.startDate} → ${contract.endDate}` : '(Chưa nhập đủ thời hạn)'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[#64748B]">Tệp đính kèm:</span>
+            <span className={`font-medium text-right max-w-[280px] ${!isAttachmentsValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+              {errors.files || `${contract.attachments?.length || 0} tệp`}
             </span>
           </div>
         </div>

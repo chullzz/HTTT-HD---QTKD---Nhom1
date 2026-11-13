@@ -156,7 +156,7 @@ public class ContractsController(
     /// và tích hợp với khung phê duyệt dùng chung (ADR 0005, ADR 0006).
     /// </summary>
     [HttpPost("{id:guid}/submit")]
-    public async Task<ActionResult<ContractDetail>> Submit(Guid id, [FromBody] SubmitContractRequest? request, CancellationToken cancellationToken)
+    public async Task<ActionResult<ContractDetail>> Submit(Guid id, CancellationToken cancellationToken)
     {
         if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
         {
@@ -197,67 +197,17 @@ public class ContractsController(
             });
         }
 
-        // Kiểm tra điều kiện CTR-02 chi tiết để phản hồi danh sách lỗi cho từng ô
-        var errors = new Dictionary<string, string[]>();
+        if (contract.Status != ContractStatus.PendingApproval)
+        {
+            var errors = await ContractSubmissionValidator.ValidateAsync(db, contract, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(contract.Name))
-        {
-            errors["name"] = ["Vui lòng nhập tên hợp đồng."];
-        }
-        else if (contract.Name.Length > ContractRules.MaxNameLength)
-        {
-            errors["name"] = [$"Tên hợp đồng tối đa {ContractRules.MaxNameLength} ký tự."];
-        }
-
-        var customer = await db.Set<Customer>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == contract.CustomerId, cancellationToken);
-        if (customer is null)
-        {
-            errors["customerId"] = ["Khách hàng không tồn tại."];
-        }
-        else if (customer.Status != CustomerStatus.Active)
-        {
-            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt hợp đồng (CTR-02)."];
-        }
-
-        if (contract.EffectiveDate is null)
-        {
-            errors["startDate"] = ["Vui lòng nhập ngày bắt đầu hiệu lực."];
-        }
-        if (contract.ExpiryDate is null)
-        {
-            errors["endDate"] = ["Vui lòng nhập ngày kết thúc hiệu lực."];
-        }
-        if (contract.EffectiveDate is not null && contract.ExpiryDate is not null && contract.EffectiveDate > contract.ExpiryDate)
-        {
-            errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
-        }
-
-        if (contract.ContractValue is null || contract.ContractValue <= 0)
-        {
-            errors["value"] = ["Giá trị hợp đồng phải lớn hơn 0."];
-        }
-
-        if (string.IsNullOrWhiteSpace(contract.PaymentTerms))
-        {
-            errors["paymentTerms"] = ["Vui lòng nhập điều khoản thanh toán."];
-        }
-        if (string.IsNullOrWhiteSpace(contract.ServiceTerms))
-        {
-            errors["serviceTerms"] = ["Vui lòng nhập điều khoản dịch vụ."];
-        }
-
-        var attachments = StoredAttachments.FromJson(contract.Attachments);
-        if (attachments.Count == 0)
-        {
-            errors["files"] = ["Hợp đồng phải có ít nhất một tệp đính kèm để gửi duyệt (CTR-02)."];
-        }
-
-        if (errors.Count > 0)
-        {
-            return ValidationProblem(new ValidationProblemDetails(errors)
+            if (errors.Count > 0)
             {
-                Title = "Hồ sơ không đủ điều kiện gửi duyệt (CTR-02)"
-            });
+                return ValidationProblem(new ValidationProblemDetails(errors)
+                {
+                    Title = "Hồ sơ không đủ điều kiện gửi duyệt (CTR-02)"
+                });
+            }
         }
 
         try

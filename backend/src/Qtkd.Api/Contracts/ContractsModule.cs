@@ -9,7 +9,7 @@ public static class ContractsModule
     public static IServiceCollection AddContractsModule(this IServiceCollection services)
     {
         services.AddScoped<ContractApprovalHandler>();
-        services.AddScoped<IDocumentApprovalHandler>(sp => sp.GetRequiredService<ContractApprovalHandler>());
+        services.AddScoped<IDocumentApprovalHandler, ContractApprovalHandler>();
         return services;
     }
 }

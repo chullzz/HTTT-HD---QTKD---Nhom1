@@ -106,6 +106,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -301,11 +302,17 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
       });
       setContract(updated);
       setIsSubmitModalOpen(false);
+      setSubmitError(null);
       setFormError(null);
     } catch (error) {
+      const fieldErrors = error instanceof ApiError ? error.errors : {};
+      setSubmitError({
+        message: error instanceof ApiError ? error.message : 'Không thể gửi duyệt hợp đồng. Vui lòng thử lại.',
+        errors: fieldErrors
+      });
       if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
-        setFormError(error.message);
+        setFormError('Backend từ chối gửi duyệt. Vui lòng kiểm tra các lỗi trong cửa sổ xác nhận.');
       } else if (error instanceof ApiError && error.status === 403) {
         setFormError('Bạn không có quyền gửi duyệt hợp đồng này.');
       } else if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
@@ -773,7 +780,10 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                   <Button
                     variant="primary"
                     icon={SendHorizontal}
-                    onClick={() => setIsSubmitModalOpen(true)}
+                    onClick={() => {
+                      setSubmitError(null);
+                      setIsSubmitModalOpen(true);
+                    }}
                     disabled={contract.status !== 'Draft' && contract.status !== 'RevisionRequested'}
                   >
                       Gửi duyệt
@@ -843,9 +853,13 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
 
       <SubmitApprovalModal
         isOpen={isSubmitModalOpen}
-        onClose={() => setIsSubmitModalOpen(false)}
+        onClose={() => {
+          setSubmitError(null);
+          setIsSubmitModalOpen(false);
+        }}
         onConfirm={handleSubmitForApproval}
         contract={contract}
+        submitError={submitError}
       />
     </div>
   );
