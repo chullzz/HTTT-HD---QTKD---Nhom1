@@ -166,11 +166,13 @@ export default function ApprovalDetailPage() {
         />
       )}
 
+      {/* Ngoài khối detail: tải lại sau quyết định có lỗi thì vẫn biết quyết định đã được ghi nhận hay chưa. */}
+      {decisionResult && (
+        <AlertBanner type={decisionResult.type} title={decisionResult.title} message={decisionResult.message} />
+      )}
+
       {detail && (
         <>
-          {decisionResult && (
-            <AlertBanner type={decisionResult.type} title={decisionResult.title} message={decisionResult.message} />
-          )}
 
           {detail.isActionable ? (
             <Card title="Hành động xử lý hồ sơ" subtitle="Yêu cầu sửa và Từ chối bắt buộc nhập lý do (APR-03).">

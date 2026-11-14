@@ -99,6 +99,7 @@ export default function ReasonModal({
             onChange={(e) => setReason(e.target.value)}
             onBlur={() => setTouched(true)}
             rows={4}
+            maxLength={1000}
             placeholder={isRevision ? 'Nhập chi tiết các nội dung hoặc điều khoản cần chỉnh sửa...' : 'Nhập căn cứ từ chối phê duyệt hồ sơ...'}
             className={`w-full text-xs p-3 rounded-md border bg-white focus:outline-none focus:ring-2 transition-colors ${
               touched && !isValid 
