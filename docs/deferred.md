@@ -34,6 +34,8 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Hai người bấm duyệt cùng lúc (PB-12). Sprint 2 xử lý bằng khóa lạc quan hoặc khóa dòng.
 - Header Idempotency-Key. Sprint 1 chặn gửi trùng bằng ràng buộc duy nhất trong DB.
 - Outbox, Notification.
+- **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): TASK-10 chỉ hiện lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
+- **Đồng ý không bắt buộc nhận xét** (chốt ngày 14/11/2026, khác UC-05 A4.3): bấm Đồng ý chỉ mở popup xác nhận, không có ô nhận xét. Yêu cầu sửa và Từ chối bắt buộc lý do, chỉ cần không rỗng (bỏ ngưỡng 10 ký tự của bản mô phỏng TASK-05). Áp dụng cho mọi Bước duyệt.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
 - Bảng `ROLE_PERMISSION`, màn hình cấu hình và cơ chế quản lý quyền theo chức năng (PB-09). TASK-06 vẫn áp dụng phạm vi người dùng đã chốt: Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem Khách hàng dùng chung; chưa xây dựng cơ chế phân quyền cấu hình.
 
