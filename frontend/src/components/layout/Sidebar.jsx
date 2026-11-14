@@ -29,7 +29,7 @@ export default function Sidebar() {
           <div key={section} className="flex flex-col gap-1 mb-3">
             <p className="px-3 text-xs font-semibold text-[#64748B] mb-2 uppercase tracking-wider">{section}</p>
             {routes
-              .filter((route) => route.section === section)
+              .filter((route) => route.section === section && !route.hidden)
               .map(({ path, label, icon: Icon }) => (
                 <NavLink
                   key={path}

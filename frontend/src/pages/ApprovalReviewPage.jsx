@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useNavigate, useLocation, useParams } from 'react-router';
+import { useNavigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { 
   ArrowLeft, 
   CheckCircle2, 
@@ -25,6 +25,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import ReasonModal from '../components/approval/ReasonModal';
+import ApprovalInstanceReview from '../components/approval/ApprovalInstanceReview';
 import { 
   useApprovalStore, 
   approveDossier, 
@@ -41,6 +42,7 @@ export default function ApprovalReviewPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
 
   const { dossiers, currentUser } = useApprovalStore();
 
@@ -63,6 +65,9 @@ export default function ApprovalReviewPage() {
     isOpen: false,
     actionType: 'revision' // 'revision' | 'reject'
   });
+
+  const instanceId = searchParams.get('instance') || location.state?.instanceId;
+  if (instanceId) return <ApprovalInstanceReview instanceId={instanceId} />;
 
   if (!currentUser) {
     return (

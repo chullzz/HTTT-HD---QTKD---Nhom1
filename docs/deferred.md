@@ -64,3 +64,8 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Seed người dùng cho demo: ít nhất 2 nhân viên Kinh doanh, 1 Trưởng phòng Kinh doanh, 1 Pháp chế, 1 Ban Giám đốc. Thêm 1 Pháp chế thứ hai nếu muốn demo "người xử lý trước thì bước hoàn thành".
 - Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
 - Đăng nhập giả đã có trong walking skeleton: ô "Đang đóng vai" trên giao diện, header `X-Dev-User`, chỉ bật ở môi trường Development. Code nghiệp vụ lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Sprint 2 thay bằng đăng nhập thật (PB-07).
+
+## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
+
+- Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
+- Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
