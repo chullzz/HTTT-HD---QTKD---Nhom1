@@ -1,5 +1,5 @@
 // Gọi API phê duyệt thật của backend (ADR 0005, ADR 0006).
-// Màn hình mô phỏng vẫn dùng approvalStore; khi có Lượt duyệt thật (id GUID) thì dùng các hàm ở đây.
+// Dùng chung API đọc của TASK-09 cho màn hình chi tiết và màn hình phê duyệt.
 
 import { apiFetch } from './api.js';
 
@@ -11,11 +11,11 @@ export const APPROVAL_DECISIONS = {
 };
 
 export function getApprovalInstance(instanceId) {
-  return apiFetch(`/api/v1/approvals/instances/${instanceId}`);
+  return apiFetch(`/api/v1/approvals/${instanceId}`);
 }
 
 export function decideApprovalInstance(instanceId, decision, reason = null) {
-  return apiFetch(`/api/v1/approvals/instances/${instanceId}/decision`, {
+  return apiFetch(`/api/v1/approvals/${instanceId}/decision`, {
     method: 'POST',
     body: JSON.stringify({ decision, reason })
   });

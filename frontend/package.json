@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --import tsx --test src/components/approval/*.test.jsx",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -18,7 +19,9 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
+    "react-test-renderer": "18.3.1",
     "tailwindcss": "^3.4.17",
+    "tsx": "4.23.15",
     "vite": "^6.0.3"
   }
 }

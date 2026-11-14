@@ -38,8 +38,6 @@ import {
   canUserApproveStep
 } from '../services/approvalStore';
 
-const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export default function ApprovalReviewPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,6 +51,13 @@ export default function ApprovalReviewPage() {
     return dossiers.filter(item => isItemInUserScope(item, currentUser));
   }, [dossiers, currentUser]);
 
+  // Xác định hồ sơ mục tiêu: từ state route, từ params id, hoặc hồ sơ đầu tiên trong phạm vi
+  const requestedId = location.state?.dossierId || location.state?.item?.id || id || null;
+  const currentDossier = requestedId
+    ? dossiers.find(i => i.id === requestedId)
+    : scopedDossiers[0];
+  const isOutOfScope = Boolean(currentDossier) && !isItemInUserScope(currentDossier, currentUser);
+
   const [alertInfo, setAlertInfo] = useState(null);
 
   // State Modal Lý do (Yêu cầu sửa / Từ chối)
@@ -61,24 +66,8 @@ export default function ApprovalReviewPage() {
     actionType: 'revision' // 'revision' | 'reject'
   });
 
-  // Lượt duyệt thật của backend (TASK-11): trang xem và xử lý qua API, không dùng dữ liệu mô phỏng.
-  // Mở từ danh sách bằng ?instance=<guid> hoặc state { instanceId }; giữ nguyên trang mô phỏng
-  // TASK-05 cho các hồ sơ demo chưa có Lượt duyệt thật (danh sách thật thuộc TASK-09).
-  const instanceId =
-    searchParams.get('instance') ||
-    location.state?.instanceId ||
-    (id && GUID_PATTERN.test(id) ? id : null);
-
-  if (instanceId) {
-    return <ApprovalInstanceReview instanceId={instanceId} />;
-  }
-
-  // Xác định hồ sơ mục tiêu: từ state route, từ params id, hoặc hồ sơ đầu tiên trong phạm vi
-  const requestedId = location.state?.dossierId || location.state?.item?.id || id || null;
-  const currentDossier = requestedId
-    ? dossiers.find(i => i.id === requestedId)
-    : scopedDossiers[0];
-  const isOutOfScope = Boolean(currentDossier) && !isItemInUserScope(currentDossier, currentUser);
+  const instanceId = searchParams.get('instance') || location.state?.instanceId;
+  if (instanceId) return <ApprovalInstanceReview instanceId={instanceId} />;
 
   if (!currentUser) {
     return (

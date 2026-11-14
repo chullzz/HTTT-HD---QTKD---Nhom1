@@ -1,396 +1,292 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import {
-  ArrowLeft,
-  Ban,
-  CheckCircle2,
-  FileEdit,
-  FileText,
-  Loader2,
-  Lock,
-  RefreshCw,
-  ShieldCheck
-} from 'lucide-react';
-import Button from '../ui/Button';
-import Badge from '../ui/Badge';
+import { ArrowLeft, Ban, CheckCircle2, Circle, Clock, Download, FileEdit, FileText, RefreshCw } from 'lucide-react';
 import AlertBanner from '../ui/AlertBanner';
+import Button from '../ui/Button';
+import Card from '../ui/Card';
 import ReasonModal from './ReasonModal';
-import {
-  APPROVAL_DECISIONS,
-  decideApprovalInstance,
-  getApprovalInstance
-} from '../../services/approvals';
+import { apiDownload } from '../../services/api';
+import { APPROVAL_DECISIONS, decideApprovalInstance, getApprovalInstance } from '../../services/approvals';
 
-// Nhãn hiển thị cho trạng thái Lượt duyệt / Bước duyệt của backend.
-const INSTANCE_STATUS = {
-  Running: { text: 'Đang xử lý', badge: 'warning' },
-  Approved: { text: 'Đã duyệt', badge: 'active' },
-  RevisionRequested: { text: 'Yêu cầu sửa', badge: 'error' },
-  Rejected: { text: 'Từ chối', badge: 'error' }
+const ROUND_STATUS_LABELS = {
+  Running: 'Đang chạy',
+  Approved: 'Đã duyệt',
+  RevisionRequested: 'Yêu cầu sửa',
+  Rejected: 'Từ chối',
 };
 
-const STEP_STATUS = {
+const STEP_STATUS_LABELS = {
   Pending: 'Chưa tới',
   InProgress: 'Đang xử lý',
-  Completed: 'Đã xong'
+  Completed: 'Đã xong',
 };
 
-const ACTION_LABEL = {
+const ACTION_LABELS = {
   Approve: 'Đồng ý',
   RequestRevision: 'Yêu cầu sửa',
-  Reject: 'Từ chối'
+  Reject: 'Từ chối',
 };
 
-function formatDateTime(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+function formatDateTime(iso) {
+  const date = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function formatFileSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function formatSize(bytes) {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/**
- * Xem một Lượt duyệt thật theo id và xử lý quyết định Đồng ý / Yêu cầu sửa / Từ chối.
- * Backend quyết định ai được duyệt (ApprovalService, ADR 0006); giao diện chỉ hiện nút khi
- * `canCurrentUserAct` trả về true và vẫn hiển thị lỗi 400/403/409 từ API nếu có.
- */
+function StepIcon({ status }) {
+  if (status === 'Completed') return <CheckCircle2 size={18} className="text-[#16A34A] shrink-0 mt-0.5" />;
+  if (status === 'InProgress') return <Clock size={18} className="text-[#D97706] shrink-0 mt-0.5" />;
+  return <Circle size={18} className="text-[#CBD5E1] shrink-0 mt-0.5" />;
+}
+
+function RoundSteps({ round }) {
+  return (
+    <ol className="space-y-3">
+      {round.steps.map((step) => (
+        <li key={step.orderNo} className="flex gap-3 text-xs">
+          <StepIcon status={step.status} />
+          <div className="min-w-0">
+            <p className="font-semibold text-[#0F172A]">
+              Bước {step.orderNo}: {step.name} · {STEP_STATUS_LABELS[step.status] ?? step.status}
+            </p>
+            {step.status === 'Completed' ? (
+              <>
+                <p className="text-[#475569] mt-0.5">
+                  {step.completedByName} · {ACTION_LABELS[step.action] ?? step.action} · {formatDateTime(step.completedAtUtc)}
+                </p>
+                {step.reason && <p className="text-[#0F172A] mt-1 whitespace-pre-wrap">Ý kiến: {step.reason}</p>}
+              </>
+            ) : (
+              step.approverNames.length > 0 && <p className="text-[#475569] mt-0.5">Người duyệt: {step.approverNames.join(', ')}</p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function ApprovalInstanceReview({ instanceId }) {
   const navigate = useNavigate();
-
-  const [details, setDetails] = useState(null);
+  const [loadedDetail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
+  const [error, setError] = useState(null);
+  const [downloadError, setDownloadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [actionMessage, setActionMessage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [reasonModal, setReasonModal] = useState({ isOpen: false, actionType: 'revision' });
+  const loadVersion = useRef(0);
+  const actionVersion = useRef(0);
+  const actionPending = useRef(false);
+  const detail = loadedDetail?.instanceId === instanceId ? loadedDetail : null;
 
   const load = useCallback(async () => {
+    // Phản hồi của lần tải cũ không được thay nội dung hoặc quyền xử lý đang hiển thị.
+    const version = ++loadVersion.current;
     setLoading(true);
-    setLoadError(null);
+    setError(null);
+    setDetail(null);
     try {
-      setDetails(await getApprovalInstance(instanceId));
-    } catch (error) {
-      setDetails(null);
-      setLoadError(error.message);
+      const result = await getApprovalInstance(instanceId);
+      if (version === loadVersion.current) setDetail(result);
+    } catch (err) {
+      if (version === loadVersion.current) setError(err);
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, [instanceId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // Đổi vai ở ô "Đang đóng vai" thì tải lại để cập nhật quyền xử lý.
-  useEffect(() => {
-    const handleUserChange = () => load();
-    window.addEventListener('dev-user-changed', handleUserChange);
-    return () => window.removeEventListener('dev-user-changed', handleUserChange);
+    const resetAndLoad = () => {
+      ++actionVersion.current;
+      actionPending.current = false;
+      setSubmitting(false);
+      setActionError(null);
+      setActionMessage(null);
+      setDownloadError(null);
+      setReasonModal({ isOpen: false, actionType: 'revision' });
+      void load();
+    };
+    resetAndLoad();
+    window.addEventListener('dev-user-changed', resetAndLoad);
+    return () => {
+      ++loadVersion.current;
+      ++actionVersion.current;
+      window.removeEventListener('dev-user-changed', resetAndLoad);
+    };
   }, [load]);
 
   const decide = async (decision, reason = null) => {
+    if (!detail?.isActionable || loading || actionPending.current) return;
+    // Đổi Hồ sơ hoặc Người dùng trong khi gửi quyết định thì bỏ qua phản hồi của ngữ cảnh cũ.
+    const version = ++actionVersion.current;
+    actionPending.current = true;
     setSubmitting(true);
     setActionError(null);
     setActionMessage(null);
     try {
-      await decideApprovalInstance(instanceId, decision, reason);
+      await decideApprovalInstance(detail.instanceId, decision, reason);
+      if (version !== actionVersion.current) return;
       setActionMessage(
         decision === APPROVAL_DECISIONS.approve
           ? 'Đã ghi nhận Đồng ý. Trạng thái Lượt duyệt và Hồ sơ đã cập nhật.'
           : decision === APPROVAL_DECISIONS.revision
             ? 'Đã gửi Yêu cầu sửa kèm lý do. Hồ sơ trở về Người phụ trách.'
-            : 'Đã Từ chối hồ sơ. Hồ sơ kết thúc vĩnh viễn và không gửi duyệt lại được.'
+            : 'Đã Từ chối hồ sơ. Hồ sơ kết thúc và không gửi duyệt lại được.'
       );
       await load();
-    } catch (error) {
-      setActionError(error.message);
+    } catch (err) {
+      if (version !== actionVersion.current) return;
+      setActionError(err.message);
+      if (err.status === 409 || err.status === 403) await load();
     } finally {
-      setSubmitting(false);
+      if (version === actionVersion.current) {
+        actionPending.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
-  if (loading) {
-    return (
-      <div className="p-8 text-center bg-white rounded-md border border-[#E2E8F0] text-[#64748B]">
-        <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin" />
-        Đang tải Lượt duyệt...
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="space-y-4">
-        <AlertBanner type="error" title="Không tải được Lượt duyệt" message={loadError} />
-        <div className="flex gap-2">
-          <Button variant="primary" size="sm" onClick={load} className="flex items-center gap-2">
-            <RefreshCw className="w-4 h-4" />
-            Thử lại
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate('/ho-so-cho-duyet')}>
-            Quay lại danh sách
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const status = INSTANCE_STATUS[details.status] ?? { text: details.status, badge: 'draft' };
-  const currentStep = details.currentStep;
-  const canAct = details.canCurrentUserAct && details.status === 'Running';
-  const document = details.document;
-  const attachments = document?.attachments ?? [];
-  const owner = details.owner ?? details.submittedBy;
+  const download = async (attachment) => {
+    setDownloadError(null);
+    try {
+      await apiDownload(`/api/v1/approvals/${instanceId}/attachments/${attachment.id}`, attachment.fileName);
+    } catch (err) {
+      setDownloadError(`Không tải được tệp ${attachment.fileName}: ${err.message}`);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {actionMessage && <AlertBanner type="success" title="Thao tác thành công" message={actionMessage} />}
-      {actionError && <AlertBanner type="error" title="Không thực hiện được thao tác" message={actionError} />}
-
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <button
-            type="button"
-            onClick={() => navigate('/ho-so-cho-duyet')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] hover:underline mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Quay lại danh sách hồ sơ chờ duyệt
-          </button>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl sm:text-2xl font-bold font-heading text-[#0F172A]">
-              {document?.name ?? `Lượt duyệt ${details.id}`}
-            </h1>
-            {document?.code && (
-              <span className="text-sm font-bold text-[#64748B] font-mono">({document.code})</span>
-            )}
-            <Badge status={status.badge} text={status.text} />
-          </div>
-          <p className="text-xs text-[#475569] mt-1">
-            Người phụ trách: <span className="font-semibold text-[#0F172A]">{owner.fullName}</span> (
-            {owner.departmentName}) · Gửi lúc:{' '}
-            <span className="tabular-nums">{formatDateTime(details.submittedAtUtc)}</span>
-          </p>
+          <h1 className="text-xl sm:text-2xl font-bold font-heading text-[#0F172A]">
+            {detail ? `${detail.documentCode} · ${detail.documentName}` : 'Chi tiết hồ sơ'}
+          </h1>
+          {detail && (
+            <p className="text-xs text-[#475569] mt-1">
+              {detail.documentTypeName} · Gửi bởi {detail.currentRound.submittedByName} · {formatDateTime(detail.currentRound.submittedAtUtc)}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" icon={ArrowLeft} onClick={() => navigate('/ho-so-cho-duyet')}>
+            Danh sách
+          </Button>
+          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={load} disabled={loading}>
+            Làm mới
+          </Button>
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row items-start gap-6">
-        <div className="w-full lg:flex-1 space-y-6 min-w-0">
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
-            <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
-              Nội dung Hồ sơ
-            </h2>
+      {loading && !detail && <p className="text-xs text-[#64748B]">Đang tải hồ sơ...</p>}
+      {actionError && <AlertBanner type="error" title="Không thực hiện được thao tác" message={actionError} />}
+      {actionMessage && <AlertBanner type="success" title="Thao tác thành công" message={actionMessage} />}
 
-            {document ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {document.fields.map((field) => (
-                  <div
-                    key={field.label}
-                    className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md min-w-0"
-                  >
-                    <span className="text-xs text-[#64748B] block mb-1">{field.label}</span>
-                    <span className="text-sm font-semibold text-[#0F172A] whitespace-pre-line break-words">
-                      {field.value || '—'}
-                    </span>
-                  </div>
-                ))}
+      {error && (
+        <AlertBanner
+          type="error"
+          title={error.status === 403 ? 'Không có quyền xem' : error.status === 404 ? 'Không tìm thấy hồ sơ' : 'Không tải được hồ sơ'}
+          message={error.message}
+        />
+      )}
+
+      {detail && (
+        <>
+          {detail.isActionable ? (
+            <Card title="Hành động xử lý hồ sơ">
+              <div className="flex flex-wrap gap-3">
+                <Button icon={CheckCircle2} disabled={submitting || loading} onClick={() => decide(APPROVAL_DECISIONS.approve)}>
+                  {detail.currentRound.steps.at(-1)?.status === 'InProgress' ? 'Phê duyệt hợp đồng (Hoàn tất)' : 'Đồng ý'}
+                </Button>
+                <Button variant="secondary" icon={FileEdit} disabled={submitting || loading}
+                  onClick={() => setReasonModal({ isOpen: true, actionType: 'revision' })}>
+                  Yêu cầu sửa
+                </Button>
+                <Button variant="destructive" icon={Ban} disabled={submitting || loading}
+                  onClick={() => setReasonModal({ isOpen: true, actionType: 'reject' })}>
+                  Từ chối
+                </Button>
               </div>
-            ) : (
-              <p className="text-xs text-[#64748B]">Không đọc được nội dung Hồ sơ của Lượt duyệt này.</p>
-            )}
+            </Card>
+          ) : (
+            <AlertBanner type="warning" title="Chỉ xem" message={detail.statusMessage} />
+          )}
 
-            <div>
-              <h4 className="text-xs font-semibold text-[#475569] tracking-wide mb-1.5">
-                Tệp đính kèm hồ sơ ({attachments.length})
-              </h4>
-              {attachments.length === 0 ? (
-                <p className="text-xs text-[#64748B]">Hồ sơ chưa có tệp đính kèm.</p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {attachments.map((file) => (
-                    <div
-                      key={file.id}
-                      className="flex items-center gap-2.5 p-3 border border-[#E2E8F0] rounded-md bg-[#F8FAFC] min-w-0"
-                    >
-                      <FileText className="w-5 h-5 text-[#0F766E] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#0F172A] truncate">{file.fileName}</p>
-                        <p className="text-xs text-[#64748B] tabular-nums">
-                          {formatFileSize(file.sizeBytes)} · Tải lên: {formatDateTime(file.uploadedAt)}
-                        </p>
-                      </div>
+          {downloadError && <AlertBanner type="error" title="Lỗi tải tệp" message={downloadError} />}
+
+          <div className="flex flex-col lg:flex-row gap-6 items-start">
+            <div className="flex-1 w-full space-y-6 min-w-0">
+              <Card title="Nội dung hồ sơ">
+                <dl className="space-y-3 text-xs">
+                  {detail.fields.map((field) => (
+                    <div key={field.label} className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-1">
+                      <dt className="font-semibold text-[#475569]">{field.label}</dt>
+                      <dd className="text-[#0F172A] whitespace-pre-wrap break-words">{field.value}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
+              </Card>
+
+              <Card title={`Tệp đính kèm (${detail.attachments.length})`}>
+                {detail.attachments.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">Hồ sơ không có tệp đính kèm.</p>
+                ) : (
+                  <ul className="divide-y divide-[#E2E8F0]">
+                    {detail.attachments.map((attachment) => (
+                      <li key={attachment.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <FileText size={16} className="text-[#64748B] shrink-0" />
+                          <span className="truncate font-medium text-[#0F172A]">{attachment.fileName}</span>
+                          <span className="text-[#64748B] shrink-0">{formatSize(attachment.sizeBytes)}</span>
+                        </span>
+                        <Button variant="secondary" size="sm" icon={Download} onClick={() => download(attachment)}>
+                          Tải về
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+
+            <div className="w-full lg:w-[380px] shrink-0 space-y-6">
+              <Card title="Tiến độ phê duyệt" subtitle={ROUND_STATUS_LABELS[detail.currentRound.status] ?? detail.currentRound.status}>
+                <RoundSteps round={detail.currentRound} />
+              </Card>
+
+              {detail.previousRounds.length > 0 && (
+                <Card title="Các lần duyệt trước">
+                  <div className="space-y-5">
+                    {detail.previousRounds.map((round) => (
+                      <div key={round.instanceId}>
+                        <p className="text-xs font-semibold text-[#475569] mb-2">
+                          {formatDateTime(round.submittedAtUtc)} · {ROUND_STATUS_LABELS[round.status] ?? round.status}
+                        </p>
+                        <RoundSteps round={round} />
+                      </div>
+                    ))}
+                  </div>
+                </Card>
               )}
             </div>
           </div>
-
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-5 space-y-4">
-            <h2 className="text-base font-semibold font-heading text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
-              Nhật ký tiến trình phê duyệt
-            </h2>
-
-            <div className="relative border-l-2 border-[#E2E8F0] ml-3.5 space-y-6 py-2">
-              {details.steps.map((step) => (
-                <div key={step.id} className="relative pl-6">
-                  <div
-                    className={`absolute -left-[9px] top-0.5 w-4 h-4 rounded-full border-2 border-white flex items-center justify-center ${
-                      step.status === 'Completed'
-                        ? step.action === 'Approve'
-                          ? 'bg-[#16A34A]'
-                          : 'bg-[#E11D48]'
-                        : step.status === 'InProgress'
-                          ? 'bg-[#0284C7]'
-                          : 'bg-[#CBD5E1]'
-                    }`}
-                  />
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0F172A]">
-                        Bước {step.orderNo}: {step.name}
-                      </p>
-                      <span className="text-xs text-[#64748B]">{STEP_STATUS[step.status] ?? step.status}</span>
-                    </div>
-                    {step.completedBy && (
-                      <p className="text-xs text-[#475569]">
-                        {step.action ? `${ACTION_LABEL[step.action] ?? step.action} · ` : ''}
-                        {step.completedBy.fullName} ({step.completedBy.roleName}) ·{' '}
-                        <span className="tabular-nums">{formatDateTime(step.completedAtUtc)}</span>
-                      </p>
-                    )}
-                    {step.status === 'InProgress' && (
-                      <p className="text-xs text-[#475569]">
-                        Người duyệt: {step.approvers.map((approver) => approver.fullName).join(', ') || '—'}
-                      </p>
-                    )}
-                    {step.reason && (
-                      <div className="mt-1.5 p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#334155] leading-relaxed">
-                        "{step.reason}"
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="w-full lg:w-[320px] shrink-0 space-y-5 lg:sticky lg:top-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-md p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-[#475569] tracking-wide flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
-              Thẩm quyền phê duyệt
-            </h3>
-
-            <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#64748B]">Bước hiện tại:</span>
-                <span className="font-bold text-[#0F172A]">
-                  {currentStep ? `${currentStep.orderNo} / ${details.steps.length}` : '—'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#64748B]">Người duyệt bước này:</span>
-                <span className="font-semibold text-[#0F766E] text-right">
-                  {currentStep?.approvers.map((approver) => approver.fullName).join(', ') || '—'}
-                </span>
-              </div>
-            </div>
-
-            {details.status === 'Running' && !canAct && (
-              <div className="p-3 rounded-md bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
-                <div className="flex items-start gap-2">
-                  <Lock className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold">Không có thẩm quyền xử lý</p>
-                    <p className="mt-0.5 text-[#B45309]">
-                      Chỉ Người duyệt đã chốt ở bước hiện tại mới được Đồng ý / Yêu cầu sửa / Từ chối (ADR 0006).
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {details.status !== 'Running' && (
-              <div className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#475569]">
-                Lượt duyệt đã kết thúc ở trạng thái <strong>{status.text}</strong>.
-              </div>
-            )}
-          </div>
-
-          {canAct && (
-            <div className="bg-white border border-[#E2E8F0] rounded-md p-4 space-y-3">
-              <h3 className="text-xs font-semibold text-[#0F172A] border-b border-[#F1F5F9] pb-2">
-                Hành động xử lý hồ sơ
-              </h3>
-
-              <div className="space-y-2.5">
-                <Button
-                  variant="primary"
-                  onClick={() => decide(APPROVAL_DECISIONS.approve)}
-                  disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  {currentStep?.orderNo === details.steps.length ? 'Phê duyệt hợp đồng (Hoàn tất)' : 'Đồng ý'}
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  onClick={() => setReasonModal({ isOpen: true, actionType: 'revision' })}
-                  disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <FileEdit className="w-4 h-4 text-[#D97706]" />
-                  Yêu cầu sửa đổi
-                </Button>
-
-                <Button
-                  variant="destructive"
-                  onClick={() => setReasonModal({ isOpen: true, actionType: 'reject' })}
-                  disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2"
-                >
-                  <Ban className="w-4 h-4" />
-                  Từ chối hồ sơ
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <div className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B] space-y-1.5 leading-relaxed">
-            <p className="font-semibold text-[#0F172A]">Ràng buộc hệ thống:</p>
-            <p>• Từ chối hồ sơ sẽ kết thúc vĩnh viễn (ADR 0004).</p>
-            <p>• Yêu cầu sửa bắt buộc giải trình lý do (APR-03).</p>
-            <p>• Người lập hợp đồng không được tự duyệt (APR-02).</p>
-          </div>
-        </div>
-      </div>
-
+        </>
+      )}
       <ReasonModal
-        isOpen={reasonModal.isOpen}
+        isOpen={Boolean(detail) && reasonModal.isOpen}
         actionType={reasonModal.actionType}
-        contractCode={document?.code ?? details.id}
+        contractCode={detail?.documentCode ?? ''}
         onClose={() => setReasonModal((config) => ({ ...config, isOpen: false }))}
-        onConfirm={(reason) =>
-          decide(
-            reasonModal.actionType === 'revision' ? APPROVAL_DECISIONS.revision : APPROVAL_DECISIONS.reject,
-            reason
-          )
-        }
+        onConfirm={(reason) => decide(
+          reasonModal.actionType === 'revision' ? APPROVAL_DECISIONS.revision : APPROVAL_DECISIONS.reject,
+          reason
+        )}
       />
     </div>
   );
