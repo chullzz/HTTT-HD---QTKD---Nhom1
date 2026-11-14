@@ -9,6 +9,7 @@ public static class ApprovalsModule
     public static IServiceCollection AddApprovalsModule(this IServiceCollection services)
     {
         services.AddScoped<IApprovalService, ApprovalService>();
+        services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
         return services;
     }
 }

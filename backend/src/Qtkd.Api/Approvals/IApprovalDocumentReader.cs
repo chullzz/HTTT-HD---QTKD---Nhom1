@@ -1,0 +1,42 @@
+using Qtkd.Api.Attachments;
+using Qtkd.Api.Shared;
+
+namespace Qtkd.Api.Approvals;
+
+/// <summary>Thông tin rút gọn của một Hồ sơ cho danh sách hồ sơ chờ xử lý.</summary>
+public record ApprovalDocumentSummary(Guid DocumentId, string Code, string Name, string? CustomerName, string? CustomerTaxCode);
+
+/// <summary>Một dòng nội dung của Hồ sơ; Loại hồ sơ tự quyết định nhãn và cách trình bày.</summary>
+public record ApprovalDocumentField(string Label, string Value);
+
+/// <summary>
+/// Nội dung Hồ sơ để người duyệt xem; module Phê duyệt không cần biết các trường riêng của từng Loại hồ sơ.
+/// Tệp đính kèm lưu trong chính Hồ sơ (cột JSONB <c>attachments</c>), nên Loại hồ sơ trả kèm danh sách tệp.
+/// </summary>
+public record ApprovalDocumentContent(
+    Guid DocumentId,
+    string Code,
+    string Name,
+    Guid OwnerId,
+    IReadOnlyList<ApprovalDocumentField> Fields,
+    IReadOnlyList<StoredAttachment> Attachments);
+
+/// <summary>
+/// Mỗi Loại hồ sơ cài interface này để module Phê duyệt đọc được Hồ sơ mà không truy cập bảng của module khác
+/// (ADR 0005). Tách khỏi <see cref="IDocumentApprovalHandler"/> vì ở đây chỉ đọc, không tham gia transaction duyệt.
+/// </summary>
+public interface IApprovalDocumentReader
+{
+    /// <summary>Mã Loại hồ sơ, khớp <see cref="WorkflowDefinition.DocumentType"/>.</summary>
+    string DocumentType { get; }
+
+    /// <summary>Tên Loại hồ sơ hiển thị cho người dùng.</summary>
+    string DocumentTypeName { get; }
+
+    Task<IReadOnlyDictionary<Guid, ApprovalDocumentSummary>> GetSummariesAsync(IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken);
+
+    Task<ApprovalDocumentContent?> GetContentAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>Quyền xem theo Loại hồ sơ, dành cho người không tham gia Lượt duyệt (UC-04 A6, đề bài mục 5.5).</summary>
+    bool CanView(ApprovalDocumentContent document, ICurrentUser user);
+}

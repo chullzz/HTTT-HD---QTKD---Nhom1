@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
@@ -71,7 +72,15 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options;
         await using var db = new AppDbContext(options);
-        await db.Database.EnsureDeletedAsync();
+        try
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            // ApiFactory và RealContractApiFactory cùng khởi tạo song song: cả hai thấy database còn tồn tại,
+            // bên đến sau DROP thì database đã bị bên kia xóa. Mục đích là database không còn, nên bỏ qua.
+        }
         // Migration và seed được áp khi API khởi động (Program.cs, môi trường Development).
     }
 
