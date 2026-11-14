@@ -68,7 +68,6 @@ dotnet test                         # cần ConnectionStrings__Test trong backen
 
 cd ../frontend
 npm ci                              # cài đúng phiên bản trong package-lock.json
-npm test                            # kiểm tra trạng thái và thao tác phê duyệt trên giao diện
 npm run build
 ```
 

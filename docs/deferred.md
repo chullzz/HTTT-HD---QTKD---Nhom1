@@ -69,3 +69,4 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
 - Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
+- Các nút Đồng ý / Yêu cầu sửa / Từ chối thuộc TASK-10 và TASK-11; API chi tiết đã trả `isActionable` để hai task này dùng. Trang `/phe-duyet-ho-so` (mô phỏng của TASK-05) vẫn dùng dữ liệu giả cho tới khi hai task đó nối backend.

@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Mvc;
-
 namespace Qtkd.Api.Approvals;
 
 /// <summary>
@@ -12,8 +10,6 @@ public static class ApprovalsModule
     {
         services.AddScoped<IApprovalService, ApprovalService>();
         services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
-        services.AddSingleton<ApprovalExceptionFilter>();
-        services.Configure<MvcOptions>(options => options.Filters.AddService<ApprovalExceptionFilter>());
         return services;
     }
 }
