@@ -1,12 +1,61 @@
 using Microsoft.AspNetCore.Mvc;
+using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Approvals;
 
-/// <summary>API chỉ đọc cho danh sách và chi tiết hồ sơ chờ xử lý (PB-04). Các thao tác duyệt thuộc TASK-10, TASK-11.</summary>
+/// <summary>Quyết định của Người duyệt: <c>Approve</c>, <c>RequestRevision</c> hoặc <c>Reject</c>; hai loại sau bắt buộc lý do.</summary>
+public record ApprovalDecisionRequest(string Decision, string? Reason);
+
+/// <summary>Danh sách, chi tiết hồ sơ chờ xử lý (PB-04) và quyết định của Người duyệt ở Bước hiện tại (PB-05, PB-06).</summary>
 [ApiController]
 [Route("api/v1/approvals")]
-public class ApprovalsController(IApprovalQueryService queries) : ControllerBase
+public class ApprovalsController(IApprovalQueryService queries, IApprovalService approvals, ICurrentUser currentUser) : ControllerBase
 {
+    /// <summary>
+    /// Đồng ý / Yêu cầu sửa / Từ chối ở Bước duyệt hiện tại, dùng chung cho mọi bước (Pháp chế, Ban Giám đốc).
+    /// 400: quyết định không hợp lệ hoặc thiếu lý do (APR-03); 403: không phải Người duyệt (APR-01);
+    /// 409: bước đã được xử lý hoặc Lượt duyệt đã kết thúc (APR-02).
+    /// </summary>
+    [HttpPost("{instanceId:guid}/decision")]
+    public async Task<IActionResult> Decide(Guid instanceId, ApprovalDecisionRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            switch (request.Decision)
+            {
+                case nameof(ApprovalAction.Approve):
+                    await approvals.ApproveAsync(instanceId, currentUser.Id, request.Reason, cancellationToken);
+                    break;
+                case nameof(ApprovalAction.RequestRevision):
+                    await approvals.RequestRevisionAsync(instanceId, currentUser.Id, request.Reason ?? string.Empty, cancellationToken);
+                    break;
+                case nameof(ApprovalAction.Reject):
+                    await approvals.RejectAsync(instanceId, currentUser.Id, request.Reason ?? string.Empty, cancellationToken);
+                    break;
+                default:
+                    return Problem(detail: "Quyết định phải là Approve, RequestRevision hoặc Reject.", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            return NoContent();
+        }
+        catch (ApprovalValidationException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (ApprovalNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (ApprovalForbiddenException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
+        }
+        catch (ApprovalConflictException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
     /// <summary>Danh sách Hồ sơ đang chờ người đăng nhập xử lý; không có Hồ sơ nào thì trả danh sách rỗng.</summary>
     [HttpGet("pending")]
     public async Task<ActionResult<IReadOnlyList<PendingApprovalItem>>> GetPending(CancellationToken cancellationToken) =>
