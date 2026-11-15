@@ -118,11 +118,14 @@ export default function ApprovalDetailPage() {
     } catch (err) {
       // 403/409: hồ sơ không còn chờ người này (APR-01, APR-02); tải lại để hiện trạng thái hiện tại.
       setDecisionResult({ type: 'error', title: 'Không thực hiện được', message: err.message });
-    } finally {
-      setSubmitting(false);
-      await load();
     }
+    // Giữ khóa nút đến khi tải lại xong; nếu mở khóa sớm, nút từ dữ liệu cũ vẫn bấm được và gửi trùng.
+    await load();
+    setSubmitting(false);
   };
+
+  // Khóa nút quyết định cả khi đang tải lại (kể cả bấm Làm mới): dữ liệu đang hiện có thể đã cũ.
+  const busy = submitting || loading;
 
   const download = async (attachment) => {
     setDownloadError(null);
@@ -177,13 +180,13 @@ export default function ApprovalDetailPage() {
           {detail.isActionable ? (
             <Card title="Hành động xử lý hồ sơ" subtitle="Yêu cầu sửa và Từ chối bắt buộc nhập lý do (APR-03).">
               <div className="flex flex-wrap gap-3">
-                <Button icon={CheckCircle2} disabled={submitting} onClick={() => setConfirmApproveOpen(true)}>
+                <Button icon={CheckCircle2} disabled={busy} onClick={() => setConfirmApproveOpen(true)}>
                   Đồng ý
                 </Button>
-                <Button variant="secondary" icon={FileEdit} disabled={submitting} onClick={() => setReasonAction('revision')}>
+                <Button variant="secondary" icon={FileEdit} disabled={busy} onClick={() => setReasonAction('revision')}>
                   Yêu cầu sửa
                 </Button>
-                <Button variant="destructive" icon={Ban} disabled={submitting} onClick={() => setReasonAction('reject')}>
+                <Button variant="destructive" icon={Ban} disabled={busy} onClick={() => setReasonAction('reject')}>
                   Từ chối
                 </Button>
               </div>
@@ -264,7 +267,7 @@ export default function ApprovalDetailPage() {
                 </Button>
                 <Button
                   icon={CheckCircle2}
-                  disabled={submitting}
+                  disabled={busy}
                   onClick={() => {
                     setConfirmApproveOpen(false);
                     decide('Approve');
@@ -284,7 +287,7 @@ export default function ApprovalDetailPage() {
             isOpen={reasonAction !== null}
             actionType={reasonAction ?? 'revision'}
             contractCode={detail.documentCode}
-            isSubmitting={submitting}
+            isSubmitting={busy}
             onClose={() => setReasonAction(null)}
             onConfirm={(reason) => decide(reasonAction === 'reject' ? 'Reject' : 'RequestRevision', reason)}
           />
