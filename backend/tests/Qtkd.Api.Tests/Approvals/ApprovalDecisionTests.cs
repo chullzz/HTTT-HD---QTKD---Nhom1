@@ -141,14 +141,28 @@ public class ApprovalDecisionTests(RealContractApiFactory api) : IAsyncLifetime
 
     public static TheoryData<Guid> NonApproversOfTheLegalStep() => new() { DucHung, MinhAnh };
 
-    [Fact]
-    public async Task An_unknown_decision_is_a_bad_request()
+    [Theory]
+    [InlineData("999")]
+    [InlineData("0")]
+    [InlineData("Approved")]
+    public async Task An_unknown_decision_is_a_bad_request(string decision)
     {
         var (_, instanceId) = await CreateAndSubmitAsync();
 
-        var response = await DecideAsync(instanceId, QuocMinh, "999", reason: null);
+        var response = await DecideAsync(instanceId, QuocMinh, decision, reason: null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_decision_name_is_case_insensitive()
+    {
+        var (contractId, instanceId) = await CreateAndSubmitAsync();
+
+        var response = await DecideAsync(instanceId, QuocMinh, "reject", "Khách hàng đang tranh chấp công nợ.");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(ContractStatus.Rejected, await ContractStatusAsync(contractId));
     }
 
     [Fact]

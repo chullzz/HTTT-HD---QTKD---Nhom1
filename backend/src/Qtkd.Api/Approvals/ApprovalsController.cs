@@ -21,7 +21,8 @@ public class ApprovalsController(IApprovalQueryService queries, IApprovalService
     {
         try
         {
-            switch (request.Decision)
+            // Không phân biệt hoa thường; chỉ nhận đúng tên hành động (không nhận số như "0").
+            switch (Enum.GetNames<ApprovalAction>().FirstOrDefault(name => name.Equals(request.Decision, StringComparison.OrdinalIgnoreCase)))
             {
                 case nameof(ApprovalAction.Approve):
                     await approvals.ApproveAsync(instanceId, currentUser.Id, request.Reason, cancellationToken);
