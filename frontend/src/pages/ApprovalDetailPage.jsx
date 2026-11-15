@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ArrowLeft, CheckCircle2, Circle, Clock, Download, FileText, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, Circle, Clock, Download, FileEdit, FileText, RefreshCw } from 'lucide-react';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
+import Modal from '../components/ui/Modal';
+import ReasonModal from '../components/approval/ReasonModal';
 import { apiDownload, apiFetch } from '../services/api';
 
 const ROUND_STATUS_LABELS = {
@@ -23,6 +25,12 @@ const ACTION_LABELS = {
   Approve: 'Đồng ý',
   RequestRevision: 'Yêu cầu sửa',
   Reject: 'Từ chối',
+};
+
+const DECISION_SUCCESS = {
+  Approve: 'Đã Đồng ý. Hồ sơ chuyển sang bước duyệt tiếp theo, hoặc chuyển Đã duyệt nếu đây là bước cuối.',
+  RequestRevision: 'Đã Yêu cầu sửa. Hồ sơ được trả về Người phụ trách kèm lý do.',
+  Reject: 'Đã Từ chối. Hồ sơ kết thúc ở trạng thái Từ chối.',
 };
 
 function formatDateTime(iso) {
@@ -75,6 +83,10 @@ export default function ApprovalDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
+  const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
+  const [reasonAction, setReasonAction] = useState(null); // 'revision' | 'reject' | null
+  const [submitting, setSubmitting] = useState(false);
+  const [decisionResult, setDecisionResult] = useState(null); // { type, title, message }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +104,28 @@ export default function ApprovalDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Đồng ý / Yêu cầu sửa / Từ chối ở bước hiện tại (PB-05, PB-06). Sau đó tải lại để hồ sơ chuyển sang chỉ xem.
+  const decide = async (decision, reason = null) => {
+    setSubmitting(true);
+    setDecisionResult(null);
+    try {
+      await apiFetch(`/api/v1/approvals/${instanceId}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, reason }),
+      });
+      setDecisionResult({ type: 'success', title: 'Đã ghi nhận quyết định', message: DECISION_SUCCESS[decision] });
+    } catch (err) {
+      // 403/409: hồ sơ không còn chờ người này (APR-01, APR-02); tải lại để hiện trạng thái hiện tại.
+      setDecisionResult({ type: 'error', title: 'Không thực hiện được', message: err.message });
+    }
+    // Giữ khóa nút đến khi tải lại xong; nếu mở khóa sớm, nút từ dữ liệu cũ vẫn bấm được và gửi trùng.
+    await load();
+    setSubmitting(false);
+  };
+
+  // Khóa nút quyết định cả khi đang tải lại (kể cả bấm Làm mới): dữ liệu đang hiện có thể đã cũ.
+  const busy = submitting || loading;
 
   const download = async (attachment) => {
     setDownloadError(null);
@@ -135,14 +169,28 @@ export default function ApprovalDetailPage() {
         />
       )}
 
+      {/* Ngoài khối detail: tải lại sau quyết định có lỗi thì vẫn biết quyết định đã được ghi nhận hay chưa. */}
+      {decisionResult && (
+        <AlertBanner type={decisionResult.type} title={decisionResult.title} message={decisionResult.message} />
+      )}
+
       {detail && (
         <>
+
           {detail.isActionable ? (
-            <AlertBanner
-              type="info"
-              title="Hồ sơ đang chờ bạn xử lý"
-              message="Các thao tác Đồng ý, Yêu cầu sửa, Từ chối thuộc TASK-10 và TASK-11, chưa có trên màn hình này."
-            />
+            <Card title="Hành động xử lý hồ sơ" subtitle="Yêu cầu sửa và Từ chối bắt buộc nhập lý do (APR-03).">
+              <div className="flex flex-wrap gap-3">
+                <Button icon={CheckCircle2} disabled={busy} onClick={() => setConfirmApproveOpen(true)}>
+                  Đồng ý
+                </Button>
+                <Button variant="secondary" icon={FileEdit} disabled={busy} onClick={() => setReasonAction('revision')}>
+                  Yêu cầu sửa
+                </Button>
+                <Button variant="destructive" icon={Ban} disabled={busy} onClick={() => setReasonAction('reject')}>
+                  Từ chối
+                </Button>
+              </div>
+            </Card>
           ) : (
             <AlertBanner type="warning" title="Chỉ xem" message={detail.statusMessage} />
           )}
@@ -205,6 +253,44 @@ export default function ApprovalDetailPage() {
               )}
             </div>
           </div>
+
+          <Modal
+            isOpen={confirmApproveOpen}
+            onClose={() => setConfirmApproveOpen(false)}
+            title="Xác nhận Đồng ý"
+            subtitle={`Áp dụng cho hồ sơ: ${detail.documentCode}`}
+            maxWidth="max-w-md"
+            footer={
+              <>
+                <Button variant="secondary" onClick={() => setConfirmApproveOpen(false)}>
+                  Hủy bỏ
+                </Button>
+                <Button
+                  icon={CheckCircle2}
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmApproveOpen(false);
+                    decide('Approve');
+                  }}
+                >
+                  Xác nhận Đồng ý
+                </Button>
+              </>
+            }
+          >
+            <p className="text-xs text-[#334155] leading-relaxed">
+              Bạn xác nhận Đồng ý ở bước hiện tại? Hồ sơ sẽ chuyển sang bước duyệt tiếp theo, hoặc chuyển Đã duyệt nếu đây là bước cuối.
+            </p>
+          </Modal>
+
+          <ReasonModal
+            isOpen={reasonAction !== null}
+            actionType={reasonAction ?? 'revision'}
+            contractCode={detail.documentCode}
+            isSubmitting={busy}
+            onClose={() => setReasonAction(null)}
+            onConfirm={(reason) => decide(reasonAction === 'reject' ? 'Reject' : 'RequestRevision', reason)}
+          />
         </>
       )}
     </div>

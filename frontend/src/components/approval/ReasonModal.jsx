@@ -8,7 +8,8 @@ export default function ReasonModal({
   onClose,
   onConfirm,
   actionType = 'revision', // 'revision' | 'reject'
-  contractCode = ''
+  contractCode = '',
+  isSubmitting = false
 }) {
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
@@ -21,8 +22,8 @@ export default function ReasonModal({
   }, [isOpen]);
 
   const isRevision = actionType === 'revision';
-  const minLength = 10;
-  const isValid = reason.trim().length >= minLength;
+  // APR-03: chỉ cần không rỗng, khớp kiểm tra ở backend.
+  const isValid = reason.trim().length > 0;
 
   const handleConfirm = () => {
     setTouched(true);
@@ -56,7 +57,7 @@ export default function ReasonModal({
           <Button
             variant={isRevision ? 'primary' : 'destructive'}
             onClick={handleConfirm}
-            disabled={!isValid}
+            disabled={!isValid || isSubmitting}
             className="flex items-center gap-2"
           >
             {isRevision ? <FileEdit className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
@@ -99,6 +100,7 @@ export default function ReasonModal({
             onChange={(e) => setReason(e.target.value)}
             onBlur={() => setTouched(true)}
             rows={4}
+            maxLength={1000}
             placeholder={isRevision ? 'Nhập chi tiết các nội dung hoặc điều khoản cần chỉnh sửa...' : 'Nhập căn cứ từ chối phê duyệt hồ sơ...'}
             className={`w-full text-xs p-3 rounded-md border bg-white focus:outline-none focus:ring-2 transition-colors ${
               touched && !isValid 
@@ -106,14 +108,9 @@ export default function ReasonModal({
                 : 'border-[#CBD5E1] focus:ring-[#0F766E]/20 focus:border-[#0F766E]'
             }`}
           />
-          <div className="flex items-center justify-between text-xs">
-            <span className={touched && !isValid ? 'text-[#BE123C] font-medium' : 'text-[#64748B]'}>
-              {touched && !isValid ? `Vui lòng nhập tối thiểu ${minLength} ký tự` : `Tối thiểu ${minLength} ký tự`}
-            </span>
-            <span className="text-[#64748B] tabular-nums">
-              {reason.length}/{minLength} ký tự
-            </span>
-          </div>
+          {touched && !isValid && (
+            <p className="text-xs text-[#BE123C] font-medium">Vui lòng nhập lý do</p>
+          )}
         </div>
 
         {/* Gợi ý lý do mẫu */}

@@ -34,6 +34,9 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Hai người bấm duyệt cùng lúc (PB-12). Sprint 2 xử lý bằng khóa lạc quan hoặc khóa dòng.
 - Header Idempotency-Key. Sprint 1 chặn gửi trùng bằng ràng buộc duy nhất trong DB.
 - Outbox, Notification.
+- **Ghi `system_audit_logs` cho hành động phê duyệt** (UC-05 "ghi nhật ký"): TASK-10 không ghi thêm. Mỗi Đồng ý / Yêu cầu sửa / Từ chối đã được lưu ở Bước của lượt duyệt (`approval_instance_steps`: người xử lý, thời điểm, hành động, lý do) trong cùng transaction và hiện ở mục tiến độ trên trang chi tiết. Ghi vào bảng nhật ký chung chờ nhóm thống nhất cách dùng `AuditLog` chung (xem mục Hợp đồng bên dưới) (chốt ngày 15/11/2026).
+- **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): TASK-10 chỉ hiện lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
+- **Đồng ý không bắt buộc nhận xét** (chốt ngày 14/11/2026, thay thế yêu cầu "nhập nhận xét khi Đồng ý" trong bản UC-05 cũ; UC-05 trong `docs/suc/suc01-16.md` đã cập nhật theo): bấm Đồng ý chỉ mở popup xác nhận, không có ô nhận xét. Yêu cầu sửa và Từ chối bắt buộc lý do, chỉ cần không rỗng (bỏ ngưỡng 10 ký tự của bản mô phỏng TASK-05). Áp dụng cho mọi Bước duyệt.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
 - Bảng `ROLE_PERMISSION`, màn hình cấu hình và cơ chế quản lý quyền theo chức năng (PB-09). TASK-06 vẫn áp dụng phạm vi người dùng đã chốt: Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem Khách hàng dùng chung; chưa xây dựng cơ chế phân quyền cấu hình.
 
