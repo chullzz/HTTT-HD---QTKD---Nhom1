@@ -142,6 +142,26 @@ public class ApprovalDecisionTests(RealContractApiFactory api) : IAsyncLifetime
     public static TheoryData<Guid> NonApproversOfTheLegalStep() => new() { DucHung, MinhAnh };
 
     [Theory]
+    [InlineData("""{ "reason": "Thiếu điều khoản phạt." }""")]
+    [InlineData("""{ "decision": null, "reason": "Thiếu điều khoản phạt." }""")]
+    public async Task A_missing_or_null_decision_fails_model_validation_and_changes_nothing(string json)
+    {
+        var (contractId, instanceId) = await CreateAndSubmitAsync();
+
+        var response = await Client(QuocMinh).PostAsync(
+            $"/api/v1/approvals/{instanceId}/decision",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        // Lỗi đến từ model validation ([ApiController] + Decision không nullable), không phải từ action.
+        var problem = await response.Content.ReadFromJsonAsync<global::System.Text.Json.JsonDocument>();
+        Assert.True(problem!.RootElement.GetProperty("errors").TryGetProperty("Decision", out _));
+        var instance = await LoadInstanceAsync(instanceId);
+        Assert.Equal(ApprovalStepStatus.InProgress, instance.Steps.Single(s => s.OrderNo == 1).Status);
+        Assert.Equal(ContractStatus.PendingApproval, await ContractStatusAsync(contractId));
+    }
+
+    [Theory]
     [InlineData("999")]
     [InlineData("0")]
     [InlineData("Approved")]
