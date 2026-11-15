@@ -8,7 +8,8 @@ export default function ReasonModal({
   onClose,
   onConfirm,
   actionType = 'revision', // 'revision' | 'reject'
-  contractCode = ''
+  contractCode = '',
+  isSubmitting = false
 }) {
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
@@ -56,7 +57,7 @@ export default function ReasonModal({
           <Button
             variant={isRevision ? 'primary' : 'destructive'}
             onClick={handleConfirm}
-            disabled={!isValid}
+            disabled={!isValid || isSubmitting}
             className="flex items-center gap-2"
           >
             {isRevision ? <FileEdit className="w-4 h-4" /> : <Ban className="w-4 h-4" />}

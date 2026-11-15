@@ -284,6 +284,7 @@ export default function ApprovalDetailPage() {
             isOpen={reasonAction !== null}
             actionType={reasonAction ?? 'revision'}
             contractCode={detail.documentCode}
+            isSubmitting={submitting}
             onClose={() => setReasonAction(null)}
             onConfirm={(reason) => decide(reasonAction === 'reject' ? 'Reject' : 'RequestRevision', reason)}
           />
