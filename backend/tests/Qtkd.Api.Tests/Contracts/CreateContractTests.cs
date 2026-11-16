@@ -414,6 +414,90 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal("VND", contract.Currency);
     }
 
+    [Fact]
+    public async Task List_limits_sales_staff_to_owned_contracts_and_sales_head_sees_both_owners()
+    {
+        using var firstForm = ValidForm();
+        var first = await CreateAsync(firstForm);
+        using var secondForm = ValidForm(value: "1234.56", currency: "USD");
+        var response = await Client(IdentitySeed.Users.VanBinh.Id).PostAsync("/api/v1/contracts", secondForm);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var second = await response.Content.ReadFromJsonAsync<ContractDetail>();
+        Assert.NotNull(second);
+
+        var owned = await Client(MinhAnh).GetFromJsonAsync<List<ContractListItem>>("/api/v1/contracts");
+        Assert.NotNull(owned);
+        Assert.Contains(owned, item => item.Id == first.Id);
+        Assert.DoesNotContain(owned, item => item.Id == second.Id);
+        Assert.All(owned, item => Assert.Equal(MinhAnh, item.Owner.Id));
+
+        var managed = await Client(IdentitySeed.Users.ThuHa.Id).GetFromJsonAsync<List<ContractListItem>>("/api/v1/contracts");
+        Assert.NotNull(managed);
+        Assert.Contains(managed, item => item.Id == first.Id);
+        var listed = Assert.Single(managed, item => item.Id == second.Id);
+        Assert.Equal(second.Customer, listed.Customer);
+        Assert.Equal(second.Name, listed.Name);
+        Assert.Equal(1234.56m, listed.Value);
+        Assert.Equal("USD", listed.Currency);
+        Assert.Equal("Draft", listed.Status);
+        Assert.Equal(second.Owner, listed.Owner);
+        Assert.Equal(managed.OrderByDescending(item => item.CreatedAt).ThenBy(item => item.Id), managed);
+    }
+
+    [Fact]
+    public async Task List_returns_an_empty_array_for_sales_staff_without_contracts()
+    {
+        var userId = Guid.NewGuid();
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var owner = await db.Set<User>().SingleAsync(user => user.Id == MinhAnh);
+            db.Add(new User
+            {
+                Id = userId,
+                FullName = "Sales staff without contracts",
+                Email = $"{userId:N}@example.test",
+                DepartmentId = owner.DepartmentId,
+                RoleId = owner.RoleId,
+                Status = "Active",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            var response = await Client(userId).GetAsync("/api/v1/contracts");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Empty((await response.Content.ReadFromJsonAsync<List<ContractListItem>>())!);
+        }
+        finally
+        {
+            using var scope = Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Set<User>().Where(user => user.Id == userId).ExecuteDeleteAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("9a7e3c51-2d4b-4f6a-8c1e-000000000004")]
+    [InlineData("9a7e3c51-2d4b-4f6a-8c1e-000000000006")]
+    [InlineData("9a7e3c51-2d4b-4f6a-8c1e-000000000007")]
+    public async Task List_is_forbidden_outside_sales(string userId)
+    {
+        var response = await Client(Guid.Parse(userId)).GetAsync("/api/v1/contracts");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_requires_login()
+    {
+        var response = await Factory.CreateClient().GetAsync("/api/v1/contracts");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     // ---- Hàm hỗ trợ ----
 
     private HttpClient Client(Guid userId)

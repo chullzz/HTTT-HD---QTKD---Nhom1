@@ -5,7 +5,7 @@ Bộ kiểm thử nằm ở [tests/e2e](../../../tests/e2e). Nó thao tác Chrom
 ## Điều kiện
 
 - .NET SDK 10 theo `global.json`, Node.js 24 và npm, PostgreSQL 17 trở lên, Chrome và `psql` có trong PATH.
-- Checkout đúng commit `main` muốn nghiệm thu. Kịch bản và harness được chạy từ nhánh TASK-13; ứng dụng có thể chạy ở một checkout riêng của commit đó.
+- Chạy backend, frontend và harness từ cùng commit cần kiểm thử. Bộ test hiện tại có thêm hồi quy USD/danh sách, cần code bổ sung local trên nhánh TASK-13. Để tái hiện lần nghiệm thu gốc `main@058e958`, dùng harness tại `0d0bf74` trước phần sửa ứng dụng.
 - Hai database riêng: một database dùng cho E2E có tên kết thúc bằng `_e2e`, một database dùng cho `ConnectionStrings__Test`. Bộ test backend xóa và tạo lại database test; không trỏ biến này vào database demo hay dữ liệu đang dùng.
 - E2E tạo dữ liệu giả có tên `TASK13`; ca kiểm tra Tạm ngưng chỉ cập nhật trạng thái Khách hàng do chính ca đó vừa tạo trong database `_e2e`. Ca kiểm tra gửi trùng đọc số Lượt duyệt từ database này.
 
@@ -50,7 +50,7 @@ npm ci
 # Thay thông tin kết nối bằng database E2E đang được API sử dụng.
 export E2E_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/qtkd_sprint1_e2e'
 export E2E_BASE_URL='http://127.0.0.1:3000'
-export E2E_SOURCE_COMMIT='<SHA của main đang chạy>'
+export E2E_SOURCE_COMMIT='<SHA của commit ứng dụng thực tế đang chạy>'
 npm test
 ```
 

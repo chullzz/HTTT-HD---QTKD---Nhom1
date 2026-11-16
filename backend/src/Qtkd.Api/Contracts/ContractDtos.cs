@@ -49,6 +49,17 @@ public record AttachmentInfo(Guid Id, string FileName, string ContentType, long 
 
 public record ContractOwnerInfo(Guid Id, string FullName, string DepartmentName);
 
+public record ContractListItem(
+    Guid Id,
+    string Code,
+    string Name,
+    CustomerSummary Customer,
+    decimal? Value,
+    string Currency,
+    string Status,
+    ContractOwnerInfo Owner,
+    DateTimeOffset CreatedAt);
+
 public record ContractDetail(
     Guid Id,
     string Code,

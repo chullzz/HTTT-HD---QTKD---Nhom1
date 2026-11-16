@@ -317,7 +317,7 @@ test('PB-02: suspended customers cannot be selected or used for a new Contract',
   expect(customer.id).toMatch(/^[0-9a-f-]{36}$/);
   queryDatabase(`UPDATE customers SET status = 'Suspended' WHERE id = '${customer.id}'`);
   const activeResponse = page.waitForResponse(response => response.url().includes('/api/v1/customers?status=Active'));
-  await page.goto('/hop-dong');
+  await page.goto('/hop-dong/tao-moi');
   const active = await (await activeResponse).json();
   expect(active.some(item => item.id === customer.id)).toBe(false);
   await page.getByText('Chọn khách hàng', { exact: true }).click();

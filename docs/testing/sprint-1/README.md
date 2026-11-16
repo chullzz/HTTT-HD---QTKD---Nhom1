@@ -2,7 +2,7 @@
 
 Ngày kiểm thử: **16/11/2026**, khoảng **11:17–11:18 (UTC+7)**. Người phụ trách: **Hoàn**, kiểm thử toàn bộ phần việc TASK-13.1 và TASK-13.2 theo lựa chọn đã chốt.
 
-Ứng dụng được chạy từ checkout riêng của **`main@058e958e345904d6b04b9f170ff68c5a18752d7d`**. Nhánh TASK-13 bổ sung harness và tài liệu; code ứng dụng trong checkout nghiệm thu không bị sửa. Các Người dùng được lấy từ seed thật; Khách hàng và Hợp đồng là dữ liệu giả được tạo qua giao diện/API trong database riêng.
+Ứng dụng được chạy từ checkout riêng của **`main@058e958e345904d6b04b9f170ff68c5a18752d7d`**. Trong lần nghiệm thu gốc này, TASK-13 chỉ bổ sung harness và tài liệu; code ứng dụng trong checkout nghiệm thu không bị sửa. Các Người dùng được lấy từ seed thật; Khách hàng và Hợp đồng là dữ liệu giả được tạo qua giao diện/API trong database riêng. Phần sửa ứng dụng local sau đó được ghi riêng trong [bản bổ sung](local-contract-navigation.md).
 
 ## Kết quả
 
@@ -63,6 +63,7 @@ Id Hợp đồng, id Lượt duyệt và Khách hàng tương ứng có trong [r
 
 ## Bàn giao và phạm vi còn lại
 
+- Bản sửa và demo local bổ sung ngày 16/11/2026: [USD có phần lẻ và danh sách Hợp đồng](local-contract-navigation.md). Đây là thay đổi trên nhánh TASK-13; kết quả và ảnh của `main@058e958` ở các mục phía trên giữ nguyên theo lần nghiệm thu gốc.
 - [Kịch bản demo đủ ba kết quả](demo.md) đã được diễn tập bằng bộ E2E trên Chrome, gồm đổi Người dùng, thao tác popup, tải tệp và reload kết quả.
 - [Hướng dẫn chạy lại](run.md) mô tả môi trường, database riêng và vị trí bằng chứng.
 - Không phát hiện lỗi ứng dụng làm thất bại 21 tiêu chí trong lần chạy này. Hai lần sửa harness trước đó xử lý selector tiêu đề trùng và phản hồi HTTP 204; không ghi chúng thành bug nghiệp vụ của ứng dụng.

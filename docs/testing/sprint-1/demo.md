@@ -52,6 +52,7 @@ Sprint 1 dừng ở việc trả Hồ sơ kèm lý do. Chỉnh sửa Hợp đồ
 
 ## Các tình huống kiểm tra bổ sung
 
+- Bản local trên nhánh TASK-13 có thêm [demo danh sách, mở lại Hợp đồng sau F5 và USD có phần lẻ](local-contract-navigation.md). Trên bản này, mục Hợp đồng mở danh sách; bấm **Tạo hợp đồng** để đến form.
 - MST trùng: báo **Khách hàng đã tồn tại**, bấm **Mở hồ sơ cũ** mở đúng Khách hàng và không ghi đè thông tin.
 - Ngày bắt đầu sau ngày kết thúc: báo lỗi, chưa lưu Hợp đồng.
 - Không có PDF: lưu Nháp được, xác nhận Gửi duyệt bị khóa; gửi thẳng API cũng bị từ chối.

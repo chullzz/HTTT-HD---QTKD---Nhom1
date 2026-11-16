@@ -8,7 +8,8 @@ export default function Button({
   disabled = false,
   icon: Icon,
   className = '',
-  size = 'md'
+  size = 'md',
+  ...buttonProps
 }) {
   const sizeStyles = {
     sm: 'h-8 px-3 text-xs',
@@ -27,6 +28,7 @@ export default function Button({
 
   return (
     <button
+      {...buttonProps}
       type={type}
       onClick={onClick}
       disabled={disabled}
