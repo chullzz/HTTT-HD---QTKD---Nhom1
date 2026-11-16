@@ -7,6 +7,8 @@
 node_modules/
 dist/
 *.local
+tests/e2e/test-results/
+tests/e2e/playwright-report/
 
 # Nhóm dùng npm (package-lock.json). Lock file của trình quản lý gói khác không được vào repo.
 bun.lock

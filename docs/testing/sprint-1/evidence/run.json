@@ -1,0 +1,222 @@
+{
+  "sourceCommit": "058e958e345904d6b04b9f170ff68c5a18752d7d",
+  "runId": "1794802661134",
+  "startedAtUtc": "2026-11-16T04:17:41.134Z",
+  "baseURL": "http://127.0.0.1:3000",
+  "scenarios": [
+    {
+      "outcome": "Approved",
+      "customer": {
+        "id": "5b285c43-2cc4-4dbe-b3cf-65f1ae83351d",
+        "code": "KH-2026-0001",
+        "name": "Công ty TASK13 Đồng ý 1794802661134",
+        "taxCode": "9902661135",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:17:48.542669+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "c95826f7-4e08-4a7a-a1ac-5ca79fd8c378",
+      "contractCode": "HD-2026-0001",
+      "instanceId": "c5141452-4f48-433e-9696-c7d0b987ace3",
+      "contractStatus": "Approved",
+      "roundStatus": "Approved"
+    },
+    {
+      "outcome": "RevisionRequested",
+      "stage": "legal",
+      "customer": {
+        "id": "7da0839b-9e0b-4dac-933e-446ec45ead72",
+        "code": "KH-2026-0002",
+        "name": "Công ty TASK13 legal-RequestRevision 1794802661134",
+        "taxCode": "9902661136",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:17:57.666431+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "169d733d-0320-4a0a-9889-fbde1c6675e7",
+      "contractCode": "HD-2026-0002",
+      "instanceId": "d389f28b-17ed-4130-a3b3-0aef8d2aaaca",
+      "contractStatus": "RevisionRequested",
+      "roundStatus": "RevisionRequested"
+    },
+    {
+      "outcome": "Rejected",
+      "stage": "legal",
+      "customer": {
+        "id": "c6327d47-5b9c-47da-a192-9aed5fbf5126",
+        "code": "KH-2026-0003",
+        "name": "Công ty TASK13 legal-Reject 1794802661134",
+        "taxCode": "9902661137",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:18:01.692765+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "fd69524f-9981-46a7-866a-a66694b7e6cf",
+      "contractCode": "HD-2026-0003",
+      "instanceId": "74d2a130-9817-49c3-97ed-b7958973617d",
+      "contractStatus": "Rejected",
+      "roundStatus": "Rejected"
+    },
+    {
+      "outcome": "RevisionRequested",
+      "stage": "director",
+      "customer": {
+        "id": "909151cc-8bed-4a57-b38e-0285fb5bb7a2",
+        "code": "KH-2026-0004",
+        "name": "Công ty TASK13 director-RequestRevision 1794802661134",
+        "taxCode": "9902661138",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:18:05.819399+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "5b1f32ca-1eb9-44e6-87ca-f2bdeb76b90a",
+      "contractCode": "HD-2026-0004",
+      "instanceId": "19a92627-8473-452c-b6dc-0a083dad9667",
+      "contractStatus": "RevisionRequested",
+      "roundStatus": "RevisionRequested"
+    },
+    {
+      "outcome": "Rejected",
+      "stage": "director",
+      "customer": {
+        "id": "135969d6-b7c9-4661-93bd-c381916a3f0e",
+        "code": "KH-2026-0005",
+        "name": "Công ty TASK13 director-Reject 1794802661134",
+        "taxCode": "9902661139",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:18:11.015028+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "d36956f0-dd01-453d-bd9a-a005a14a8dd9",
+      "contractCode": "HD-2026-0005",
+      "instanceId": "1f04d5dd-bd32-4ac3-9297-87b19ba5acc2",
+      "contractStatus": "Rejected",
+      "roundStatus": "Rejected"
+    },
+    {
+      "outcome": "SubmissionBlocked",
+      "customer": {
+        "id": "da053135-3f68-44ce-bee9-3af9b6ca0bc9",
+        "code": "KH-2026-0006",
+        "name": "Công ty TASK13 Kiểm tra dữ liệu 1794802661134",
+        "taxCode": "9902661140",
+        "address": "Số 13, đường Cảng ABC, TP. Hồ Chí Minh",
+        "representative": "Nguyễn Thanh Sơn",
+        "position": null,
+        "contactPerson": "Lê Minh Châu",
+        "phone": "0901234567",
+        "email": "demo-task13@example.test",
+        "status": "Active",
+        "createdAt": "2026-11-16T04:18:15.896583+00:00",
+        "createdBy": {
+          "id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001",
+          "fullName": "Nguyễn Minh Anh",
+          "departmentName": "Kinh doanh"
+        }
+      },
+      "contractId": "8d17ddc2-2dbd-4738-8984-c9a095e5128c",
+      "contractCode": "HD-2026-0006",
+      "contractStatus": "Draft"
+    },
+    {
+      "outcome": "SuspendedCustomerBlocked",
+      "customerId": "9ed3e89d-fd20-4a7f-a03b-b65d636121f8",
+      "customerCode": "KH-2026-0007"
+    }
+  ],
+  "checks": [
+    {
+      "title": "PB-04: empty inbox has an explicit message",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-01..06: create, validate, submit, review and approve a real Contract",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-05/06: legal RequestRevision requires a reason and persists the result",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-05/06: legal Reject requires a reason and persists the result",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-05/06: director RequestRevision requires a reason and persists the result",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-05/06: director Reject requires a reason and persists the result",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-01/03: duplicate customer opens the original; missing attachment blocks submission",
+      "status": "passed",
+      "errors": []
+    },
+    {
+      "title": "PB-02: suspended customers cannot be selected or used for a new Contract",
+      "status": "passed",
+      "errors": []
+    }
+  ],
+  "finishedAtUtc": "2026-11-16T04:18:20.013Z",
+  "browserVersion": "155.0.8059.39",
+  "nodeVersion": "v24.22.3"
+}
