@@ -1,6 +1,6 @@
-# Bổ sung local — giá trị Hợp đồng và danh sách Kinh doanh
+# Giá trị Hợp đồng và danh sách Kinh doanh
 
-Ngày 16/11/2026, người dùng yêu cầu sửa trực tiếp trên nhánh `Task-13-verify-sprint-one-and-prepare-demo`, tạo commit local, không tạo issue và chưa push. Đây là bản bổ sung trên nhánh; báo cáo `main@058e958` trong [README](README.md) vẫn mô tả lần nghiệm thu gốc.
+Bản bổ sung TASK-13 ngày 16/11/2026 sửa việc nhập giá trị có phần lẻ, thêm danh sách Hợp đồng và mở lại chi tiết theo URL. Báo cáo `main@058e958` trong [README](README.md) vẫn mô tả lần nghiệm thu gốc; kết quả dưới đây áp dụng cho bản bổ sung này.
 
 ## Thay đổi
 
@@ -21,6 +21,16 @@ Test hồi quy USD đã chạy trước sửa và thất bại với `Expected: 
 - Không thay đổi entity/schema và không tạo migration. Kiểm thử dùng database riêng; giữ nguyên dữ liệu demo của người dùng.
 
 Test mới: [CreateContractTests.cs](../../../backend/tests/Qtkd.Api.Tests/Contracts/CreateContractTests.cs), [contract-navigation.spec.mjs](../../../tests/e2e/specs/contract-navigation.spec.mjs). Chạy lại theo [run.md](run.md), chọn database kiểm thử riêng và đặt `E2E_SOURCE_COMMIT` theo commit thực tế đang chạy. Khi kiểm thử thay đổi chưa commit, ghi rõ là working tree, không gắn nhầm bằng chứng đó cho commit gốc.
+
+## Ảnh kiểm chứng
+
+Trưởng phòng Kinh doanh xem được Hợp đồng của cả Minh Anh và Văn Bình; giá trị USD có phần lẻ được giữ đúng:
+
+![Danh sách Hợp đồng của Trưởng phòng Kinh doanh](evidence/contract-list-manager.png)
+
+Hợp đồng USD sau khi lưu và tải lại trang:
+
+![Hợp đồng USD sau F5](evidence/contract-usd-after-reload.png)
 
 ## Demo trực tiếp
 
