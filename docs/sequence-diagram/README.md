@@ -2,9 +2,9 @@
 
 PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
-# Danh sách Sequence Diagram [UC-01] đến [UC-06]
+# Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case thuộc phân hệ Khách hàng, Hợp đồng và Quy trình phê duyệt nội bộ của Công ty ABC.
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC.
 
 ## Danh mục tài liệu
 
@@ -16,6 +16,8 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-04** | Xem hồ sơ chờ xử lý   | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán)   |
 | **UC-05** | Kiểm tra hợp đồng     | [uc-05-review-contract.md](uc-05-review-contract.md)               | Nhân viên Pháp chế                     |
 | **UC-06** | Phê duyệt hợp đồng    | [uc-06-approve-contract.md](uc-06-approve-contract.md)             | Ban Giám đốc                           |
+| **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống                   |
+| **UC-15** | Chỉnh sửa hợp đồng    | [uc-15-update-contract.md](uc-15-update-contract.md)               | Nhân viên Kinh doanh                   |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
