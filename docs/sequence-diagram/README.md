@@ -16,8 +16,11 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-04** | Xem hồ sơ chờ xử lý   | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán)   |
 | **UC-05** | Kiểm tra hợp đồng     | [uc-05-review-contract.md](uc-05-review-contract.md)               | Nhân viên Pháp chế                     |
 | **UC-06** | Phê duyệt hợp đồng    | [uc-06-approve-contract.md](uc-06-approve-contract.md)             | Ban Giám đốc                           |
+| **UC-08** | Quản lý người dùng    | [uc-08-manage-users.md](uc-08-manage-users.md)                     | Quản trị hệ thống                      |
+| **UC-09** | Quản lý vai trò và phân quyền | [uc-09-role-permissions.md](uc-09-role-permissions.md)     | Quản trị hệ thống                      |
 | **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống                   |
 | **UC-15** | Chỉnh sửa hợp đồng    | [uc-15-update-contract.md](uc-15-update-contract.md)               | Nhân viên Kinh doanh                   |
+| **UC-24** | Đổi mật khẩu cá nhân  | [uc-24-change-password.md](uc-24-change-password.md)               | Người dùng nội bộ                      |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
