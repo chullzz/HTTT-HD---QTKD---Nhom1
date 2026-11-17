@@ -21,6 +21,8 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import { apiFetch, ApiError } from '../services/api';
+import useDevUserId from '../hooks/useDevUserId';
+import { CONTRACT_STATUS_LABELS as STATUS_LABELS, CONTRACT_STATUS_BADGES as STATUS_BADGES } from '../data/contractStatus';
 
 // Quy định tệp đính kèm: giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
 const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg'];
@@ -38,34 +40,12 @@ const EMPTY_FORM = {
   serviceTerms: ''
 };
 
-// Trạng thái hợp đồng (ADR 0003) -> nhãn tiếng Việt và kiểu Badge.
-const STATUS_LABELS = {
-  Draft: 'Nháp',
-  PendingApproval: 'Chờ duyệt',
-  RevisionRequested: 'Yêu cầu sửa',
-  Rejected: 'Từ chối',
-  Approved: 'Đã duyệt',
-  Active: 'Hiệu lực',
-  Expired: 'Hết hạn',
-  Cancelled: 'Đã hủy'
-};
-const STATUS_BADGES = {
-  Draft: 'draft',
-  PendingApproval: 'warning',
-  RevisionRequested: 'warning',
-  Rejected: 'error',
-  Approved: 'active',
-  Active: 'active',
-  Expired: 'draft',
-  Cancelled: 'error'
-};
-
 const CURRENCY_LABELS = { VND: 'VND — Việt Nam Đồng', USD: 'USD — Đô la Mỹ' };
 
-// Giá trị tiền: chỉ giữ chữ số, hiển thị có dấu chấm ngăn cách hàng nghìn (2.400.000.000).
-function formatDigits(text) {
-  const digits = (text ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+// Giữ nguyên dữ liệu nhập; chỉ chuẩn hóa dấu thập phân khi định dạng hợp lệ.
+function parseContractValue(text) {
+  const value = text.trim().replace(',', '.');
+  return /^\d+(?:\.\d{1,2})?$/.test(value) ? value : null;
 }
 
 function formatMoney(value) {
@@ -95,9 +75,12 @@ function checkFiles(files) {
   return null;
 }
 
-export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail }) {
+export default function ContractPage({ contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved }) {
+  const userId = useDevUserId();
   // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
   const [contract, setContract] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
+  const [detailError, setDetailError] = useState(null);
   const mode = contract ? 'view' : 'edit';
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -114,6 +97,22 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const customerSelectRef = useRef(null);
+
+  useEffect(() => {
+    if (!contractId) return undefined;
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    apiFetch(`/api/v1/contracts/${contractId}`)
+      .then(detail => { if (!cancelled) setContract(detail); })
+      .catch(error => {
+        if (!cancelled) setDetailError(error.status === 404
+          ? 'Không tìm thấy hợp đồng hoặc bạn không có quyền xem.'
+          : error.status === 401 ? 'Hãy chọn người dùng để xem hợp đồng.' : 'Không tải được hợp đồng. Vui lòng thử lại.');
+      })
+      .finally(() => { if (!cancelled) setDetailLoading(false); });
+    return () => { cancelled = true; };
+  }, [contractId, userId]);
 
   // Khung chọn khách hàng che các ô bên dưới nên đóng khi bấm ra ngoài hoặc nhấn Esc.
   useEffect(() => {
@@ -133,7 +132,10 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   }, [isDropdownOpen]);
 
   useEffect(() => {
+    if (contractId) return undefined;
     let cancelled = false;
+    setCustomersState('loading');
+    setFormError(null);
     apiFetch('/api/v1/customers?status=Active')
       .then((list) => {
         if (cancelled) return;
@@ -154,7 +156,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [contractId, userId]);
 
   // Đi từ trang Khách hàng sang: chọn sẵn khách hàng đó (khớp theo mã số thuế) nếu họ đang hoạt động.
   useEffect(() => {
@@ -230,9 +232,10 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
       found.startDate = 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.';
     }
 
-    const digits = form.value.replace(/\D/g, '');
-    if (!digits) found.value = 'Vui lòng nhập giá trị hợp đồng.';
-    else if (Number(digits) <= 0) found.value = 'Giá trị hợp đồng phải lớn hơn 0.';
+    const value = parseContractValue(form.value);
+    if (!form.value.trim()) found.value = 'Vui lòng nhập giá trị hợp đồng.';
+    else if (!value) found.value = 'Nhập số tiền dương, tối đa 2 chữ số thập phân; không dùng dấu phân cách hàng nghìn.';
+    else if (Number(value) <= 0) found.value = 'Giá trị hợp đồng phải lớn hơn 0.';
 
     if (!form.paymentTerms.trim()) found.paymentTerms = 'Vui lòng nhập điều khoản thanh toán.';
     if (!form.serviceTerms.trim()) found.serviceTerms = 'Vui lòng nhập điều khoản dịch vụ.';
@@ -257,7 +260,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     body.append('customerId', form.customerId);
     body.append('startDate', dmyToIso(form.startDate));
     body.append('endDate', dmyToIso(form.endDate));
-    body.append('value', form.value.replace(/\D/g, ''));
+    body.append('value', parseContractValue(form.value));
     body.append('currency', form.currency);
     body.append('paymentTerms', form.paymentTerms.trim());
     body.append('serviceTerms', form.serviceTerms.trim());
@@ -265,7 +268,9 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
 
     setSubmitting(true);
     try {
-      setContract(await apiFetch('/api/v1/contracts', { method: 'POST', body }));
+      const created = await apiFetch('/api/v1/contracts', { method: 'POST', body });
+      setContract(created);
+      onSaved?.(created);
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
@@ -280,18 +285,6 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
     } finally {
       setSubmitting(false);
     }
-  };
-
-  // Quay lại form trống để lập hợp đồng mới.
-  const resetForm = () => {
-    setContract(null);
-    setForm(EMPTY_FORM);
-    setFiles([]);
-    setErrors({});
-    setFormError(null);
-    setIsDropdownOpen(false);
-    setSearchQuery('');
-    setIsSubmitModalOpen(false);
   };
 
   const handleSubmitForApproval = async () => {
@@ -327,13 +320,21 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
   const statusBadge = contract ? STATUS_BADGES[contract.status] ?? 'draft' : 'draft';
   const hasErrors = Object.keys(errors).length > 0 || formError;
 
+  if (detailLoading) return <p className="text-sm text-[#64748B]">Đang tải hợp đồng...</p>;
+  if (detailError) return (
+    <div className="space-y-4">
+      <Button variant="secondary" icon={ArrowLeft} onClick={onBack}>Danh sách hợp đồng</Button>
+      <AlertBanner type="error" title="Chưa thể xem hợp đồng" message={detailError} />
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div>
         <button
           type="button"
-          onClick={resetForm}
+          onClick={onBack}
           className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3 transition-colors"
         >
           <ArrowLeft size={16} className="mr-2" />
@@ -551,8 +552,9 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     label="Giá trị hợp đồng"
                     required
                     value={form.value}
-                    onChange={(e) => setField('value', formatDigits(e.target.value))}
-                    placeholder="2.400.000.000"
+                    onChange={(e) => setField('value', e.target.value)}
+                    placeholder="2400000000 hoặc 1234,56"
+                    helperText="Tối đa 2 chữ số thập phân, dùng dấu chấm hoặc dấu phẩy; không dùng dấu phân cách hàng nghìn."
                     error={errors.value}
                     tabular
                   />
@@ -658,7 +660,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button variant="secondary" onClick={resetForm} disabled={submitting}>
+                  <Button variant="secondary" onClick={onBack} disabled={submitting}>
                     Hủy
                   </Button>
 
@@ -777,7 +779,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     </Button>
                   </span>
 
-                  <Button
+                  {contract.owner.id === userId && <Button
                     variant="primary"
                     icon={SendHorizontal}
                     onClick={() => {
@@ -787,7 +789,7 @@ export default function ContractPage({ preSelectedCustomer, onOpenCustomerDetail
                     disabled={contract.status !== 'Draft' && contract.status !== 'RevisionRequested'}
                   >
                       Gửi duyệt
-                  </Button>
+                  </Button>}
                 </div>
               </div>
             </div>

@@ -47,6 +47,7 @@ Khác với đề xuất bảng `ATTACHMENTS` trong `docs/deferred.md`: tìm m�
 
 | Method + đường dẫn | Mô tả | Mã trả về |
 |---|---|---|
+| `GET /api/v1/contracts` | Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy của mình, Trưởng phòng thấy tất cả | 200; 401; 403 |
 | `GET /api/v1/customers?status=Active` | Danh sách khách hàng cho ô chọn; thêm vào `CustomersController` của TASK-06, chỉ vai trò Kinh doanh | 200; 401; 403 |
 | `POST /api/v1/contracts` (multipart/form-data) | Tạo hợp đồng Nháp | 201 + chi tiết; 400 lỗi theo ô; 401; 403 |
 | `GET /api/v1/contracts/{id}` | Chi tiết hợp đồng | 200; 404 |
@@ -72,7 +73,8 @@ Lỗi 400 có dạng `{"errors": {"startDate": ["Ngày bắt đầu phải trư�
   - Nút "Lưu nháp" gửi `FormData` kèm tệp tới `POST /api/v1/contracts`, khóa nút khi đang gửi (chống bấm đúp), hiện lỗi đỏ dưới từng ô; thành công thì hiện chi tiết với mã hợp đồng, trạng thái Nháp, người tạo, ngày tạo và tệp đính kèm lấy từ server.
   - Khối "Tệp đính kèm": chọn nhiều tệp, kiểm tra định dạng và dung lượng ngay ở trình duyệt, gỡ từng tệp.
   - Ô "Mã hợp đồng" chỉ đọc ("Hệ thống tự sinh khi lưu").
-  - Ô giá trị tự định dạng dấu chấm hàng nghìn; ngày nhập DD/MM/YYYY và đổi sang `yyyy-MM-dd` khi gửi.
+  - Ô giá trị giữ nguyên dữ liệu nhập, nhận tối đa 2 chữ số thập phân với dấu chấm hoặc dấu phẩy; không dùng dấu phân cách hàng nghìn. Khi gửi, chỉ đổi dấu phẩy thập phân thành dấu chấm. Ngày nhập DD/MM/YYYY và đổi sang `yyyy-MM-dd` khi gửi.
+  - Bổ sung local trên nhánh TASK-13 theo yêu cầu ngày 16/11/2026: `/hop-dong` là danh sách có tìm kiếm/lọc trạng thái; `/hop-dong/tao-moi` tạo mới; `/hop-dong/{id}` tải lại chi tiết từ API, giữ đúng Hồ sơ sau F5. Người xem không phải Người phụ trách không có nút Gửi duyệt.
 
 ## 5. Quyết định thiết kế
 
@@ -117,7 +119,7 @@ npm run build
 4. **Ai được xem hợp đồng:** hiện Nhân viên Kinh doanh chỉ xem của mình, các vai trò khác xem hết. Cần đối chiếu với PB-04/PB-05 khi làm danh sách.
 5. **Tệp đính kèm không bắt buộc khi lưu nháp.** CTR-02 chỉ bắt buộc khi gửi duyệt, và #15 chỉ yêu cầu "lưu được tệp". Nếu nhóm muốn bắt buộc ngay khi tạo thì sửa một chỗ.
 6. **Giới hạn tệp** (10 MB, tối đa 10 tệp, các đuôi đã liệt kê) và **tiền tệ chỉ VND/USD** là giả định, nhóm có thể đổi.
-7. **Giá trị chỉ nhập số nguyên trên giao diện** trong khi API nhận tới 2 chữ số thập phân; đủ cho VND, có thể cần mở rộng cho USD.
+7. **Giá trị có phần lẻ:** bản bổ sung local TASK-13 nhận tới 2 chữ số thập phân như API, giữ đúng USD có phần lẻ; nhập sai định dạng thì báo lỗi và giữ nguyên nội dung, không tự loại dấu/chữ để tạo thành số khác.
 8. **Nơi lưu tệp:** hiện là `backend/src/Qtkd.Api/storage/` (đã `.gitignore`), đổi được bằng cấu hình `Storage:RootPath`. Môi trường triển khai thật cần chốt thư mục.
 9. **ERD cần cập nhật theo migration** (ADR 0002): TASK-04 đã đổi bảng CONTRACT; TASK-07 thêm `currency`. Cần chốt ATTACHMENTS dùng cột JSONB hay bảng riêng.
 
@@ -127,5 +129,5 @@ npm run build
 
 - Gửi hợp đồng đi duyệt (TASK-08), khung phê duyệt (TASK-14), danh sách hồ sơ chờ xử lý (TASK-09).
 - Sửa hợp đồng (PB-17, Sprint 2); cột version chống sửa đè sẽ thêm cùng lúc đó.
-- Danh sách hợp đồng (nút "Danh sách hợp đồng" hiện chỉ quay về form trống), tải tệp về, xóa tệp.
+- Danh sách và mở lại Hợp đồng đã được bổ sung local trên nhánh TASK-13 theo yêu cầu ngày 16/11/2026. Tải/xóa tệp từ trang Hợp đồng vẫn chưa triển khai; tải tệp từ Chi tiết Hồ sơ phê duyệt đã có ở TASK-09.
 - Header `Idempotency-Key` (hoãn sang Sprint 2).

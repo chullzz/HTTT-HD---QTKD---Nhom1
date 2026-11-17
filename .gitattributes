@@ -1,6 +1,9 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
+# Keep PDF fixture bytes intact; its cross-reference table contains significant spaces.
+tests/e2e/fixtures/*.pdf binary
+
 # File do công cụ sinh ra: GitHub thu gọn trong diff của PR và không tính vào thống kê ngôn ngữ.
 **/packages.lock.json                          linguist-generated=true
 frontend/package-lock.json                     linguist-generated=true

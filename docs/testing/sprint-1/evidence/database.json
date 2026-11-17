@@ -1,0 +1,69 @@
+{
+  "sourceCommit": "058e958e345904d6b04b9f170ff68c5a18752d7d",
+  "runId": "1794802661134",
+  "serverVersion": "18.6",
+  "contracts": [
+    {
+      "code": "HD-2026-0001",
+      "status": "Approved",
+      "approval_instance_count": 1
+    },
+    {
+      "code": "HD-2026-0002",
+      "status": "RevisionRequested",
+      "approval_instance_count": 1
+    },
+    {
+      "code": "HD-2026-0003",
+      "status": "Rejected",
+      "approval_instance_count": 1
+    },
+    {
+      "code": "HD-2026-0004",
+      "status": "RevisionRequested",
+      "approval_instance_count": 1
+    },
+    {
+      "code": "HD-2026-0005",
+      "status": "Rejected",
+      "approval_instance_count": 1
+    },
+    {
+      "code": "HD-2026-0006",
+      "status": "Draft",
+      "approval_instance_count": 0
+    }
+  ],
+  "approvalInstances": [
+    {
+      "id": "c5141452-4f48-433e-9696-c7d0b987ace3",
+      "document_id": "c95826f7-4e08-4a7a-a1ac-5ca79fd8c378",
+      "status": "Approved",
+      "submitted_by_user_id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001"
+    },
+    {
+      "id": "d389f28b-17ed-4130-a3b3-0aef8d2aaaca",
+      "document_id": "169d733d-0320-4a0a-9889-fbde1c6675e7",
+      "status": "RevisionRequested",
+      "submitted_by_user_id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001"
+    },
+    {
+      "id": "74d2a130-9817-49c3-97ed-b7958973617d",
+      "document_id": "fd69524f-9981-46a7-866a-a66694b7e6cf",
+      "status": "Rejected",
+      "submitted_by_user_id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001"
+    },
+    {
+      "id": "19a92627-8473-452c-b6dc-0a083dad9667",
+      "document_id": "5b1f32ca-1eb9-44e6-87ca-f2bdeb76b90a",
+      "status": "RevisionRequested",
+      "submitted_by_user_id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001"
+    },
+    {
+      "id": "1f04d5dd-bd32-4ac3-9297-87b19ba5acc2",
+      "document_id": "d36956f0-dd01-453d-bd9a-a005a14a8dd9",
+      "status": "Rejected",
+      "submitted_by_user_id": "9a7e3c51-2d4b-4f6a-8c1e-000000000001"
+    }
+  ]
+}

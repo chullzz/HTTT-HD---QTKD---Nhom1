@@ -27,6 +27,39 @@ public class ContractsController(
 
     private static readonly string TruongPhongKinhDoanh = IdentitySeed.Roles.TruongPhongKinhDoanh.Code;
 
+    /// <summary>Danh sách Hợp đồng: nhân viên chỉ thấy Hồ sơ mình phụ trách, Trưởng phòng thấy tất cả.</summary>
+    [HttpGet]
+    public async Task<ActionResult<List<ContractListItem>>> List(CancellationToken cancellationToken)
+    {
+        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
+        {
+            return Forbid();
+        }
+
+        var contracts = db.Set<Contract>().AsNoTracking().Where(contract => !contract.IsAddendum);
+        if (currentUser.RoleCode == NhanVienKinhDoanh)
+        {
+            contracts = contracts.Where(contract => contract.CreatedBy == currentUser.Id);
+        }
+
+        return await (
+            from contract in contracts
+            join customer in db.Set<Customer>() on contract.CustomerId equals customer.Id
+            join owner in db.Set<User>() on contract.CreatedBy equals owner.Id
+            orderby contract.CreatedAt descending, contract.Id
+            select new ContractListItem(
+                contract.Id,
+                contract.Code,
+                contract.Name,
+                new CustomerSummary(customer.Id, customer.Code, customer.Name, customer.TaxCode, customer.Status.ToString()),
+                contract.ContractValue,
+                contract.Currency,
+                contract.Status.ToString(),
+                new ContractOwnerInfo(owner.Id, owner.FullName, owner.Department.Name),
+                contract.CreatedAt))
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Tạo Hợp đồng ở trạng thái Nháp (PB-02). Chỉ nhân viên và trưởng phòng Kinh doanh được tạo.
     /// Lỗi nhập liệu trả 400 kèm thông báo theo từng ô (khóa là tên trường dạng camelCase).

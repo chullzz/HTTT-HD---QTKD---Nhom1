@@ -1,8 +1,9 @@
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { Building2, FileText, ClipboardCheck, ShieldCheck } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ContractPage from './pages/ContractPage';
+import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ApprovalReviewPage from './pages/ApprovalReviewPage';
@@ -23,7 +24,7 @@ function CustomerRoute() {
   const navigate = useNavigate();
   return (
     <CustomerPage
-      onCreateContractForCustomer={(customer) => navigate('/hop-dong', { state: { customer } })}
+      onCreateContractForCustomer={(customer) => navigate('/hop-dong/tao-moi', { state: { customer } })}
     />
   );
 }
@@ -31,9 +32,14 @@ function CustomerRoute() {
 function ContractRoute() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { contractId } = useParams();
   return (
     <ContractPage
+      key={contractId ?? 'create'}
+      contractId={contractId}
       preSelectedCustomer={location.state?.customer}
+      onBack={() => navigate('/hop-dong')}
+      onSaved={(contract) => navigate(`/hop-dong/${contract.id}`, { replace: true })}
       onOpenCustomerDetail={(customer) => navigate(customer?.code
         ? `/khach-hang?id=${encodeURIComponent(customer.id)}`
         : '/khach-hang')}
@@ -44,7 +50,9 @@ function ContractRoute() {
 export const routes = [
   // Khối Kinh doanh (PB-01, PB-02, PB-03)
   { path: '/khach-hang', label: 'Khách hàng', section: 'Kinh doanh', icon: Building2, element: <CustomerRoute /> },
-  { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, element: <ContractRoute /> },
+  { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, element: <ContractListPage /> },
+  { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
+  { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },

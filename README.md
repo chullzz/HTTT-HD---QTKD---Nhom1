@@ -13,6 +13,7 @@
 | [docs/adr/](docs/adr/) | Các quyết định kiến trúc đã chốt |
 | [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
 | [docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md](docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md) | Phạm vi giao diện mô phỏng PB-01 → PB-06 của TASK-05 |
+| [docs/testing/sprint-1/](docs/testing/sprint-1/README.md) | Kết quả nghiệm thu PB-01 → PB-06, bằng chứng E2E và kịch bản demo Sprint 1 |
 
 Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 

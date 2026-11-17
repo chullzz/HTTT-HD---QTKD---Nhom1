@@ -1,0 +1,523 @@
+{
+  "sourceCommit": "058e958e345904d6b04b9f170ff68c5a18752d7d",
+  "counters": {
+    "total": 125,
+    "executed": 125,
+    "passed": 125,
+    "failed": 0,
+    "error": 0,
+    "timeout": 0,
+    "aborted": 0,
+    "inconclusive": 0,
+    "passedButRunAborted": 0,
+    "notRunnable": 0,
+    "notExecuted": 0,
+    "disconnected": 0,
+    "warning": 0,
+    "completed": 0,
+    "inProgress": 0,
+    "pending": 0
+  },
+  "tests": [
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_of_an_unknown_instance_is_not_found",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_contract_with_suspended_customer_fails_CTR02_validation",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Approve_at_the_last_step_marks_the_instance_approved_and_calls_the_handler",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_revision_requested_contract_succeeds",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Database_rejects_an_expiry_date_before_the_effective_date",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_starts_as_draft_with_generated_code_and_current_user_as_owner",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Legal_request_revision_returns_the_contract_to_the_owner_with_the_reason",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"representative\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Identity.CurrentUserTests.Me_returns_the_user_being_played",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_accepts_start_date_equal_to_end_date",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.A_second_legal_approver_gets_a_conflict_after_the_step_was_processed",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_twice_returns_the_same_running_instance_and_saves_only_one",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.An_unknown_decision_is_a_bad_request(decision: \"0\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"031458279-6001\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_links_the_contract_to_the_seeded_document_type",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Identity.CurrentUserTests.Me_without_dev_user_is_unauthorized",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"email\", value: \"invalid-email\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_invalid_value(value: \"0\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Database_rejects_a_second_running_instance_for_the_same_document",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Request_revision_and_reject_without_a_reason_are_rejected_and_change_nothing(decision: \"RequestRevision\", reason: null)",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Attachment_of_another_document_cannot_be_opened_through_this_instance",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.A_missing_or_null_decision_fails_model_validation_and_changes_nothing(json: \"{ \\\"reason\\\": \\\"Thiếu điều khoản phạt.\\\" }\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_twice_by_same_owner_is_idempotent_and_creates_only_one_instance",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_a_suspended_customer",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Customer_list_filtered_by_active_excludes_suspended_customers",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Get_returns_not_found_for_an_unknown_contract",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Request_revision_requires_a_reason",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_is_forbidden_for_a_legal_department_user",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_without_a_handler_for_the_document_type_is_rejected",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_is_empty_for_a_user_with_nothing_to_process",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Created_customer_can_be_read_with_its_original_creator",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Attachment_downloads_the_stored_content_with_its_file_name",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_and_attachment_are_forbidden_for_a_sales_employee_who_does_not_own_the_document",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_requires_login",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Reject_requires_a_reason_and_ends_the_instance",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.A_missing_or_null_decision_fails_model_validation_and_changes_nothing(json: \"{ \\\"decision\\\": null, \\\"reason\\\": \\\"Thiếu điều kho\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_moves_to_the_director_after_legal_approves",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.A_decision_on_an_unknown_instance_is_not_found",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_contract_without_attachments_fails_CTR02_validation",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Users_who_are_not_approvers_of_the_legal_step_are_forbidden(userId: 9a7e3c51-2d4b-4f6a-8c1e-000000000006)",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Legal_reject_ends_the_contract",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Saved_customer_preserves_normalized_tax_phone_and_optional_fields(taxCode: \" 0314582796001 \", expectedTaxCode: \"0314582796-001\", phone: \" +84 28-3822 1234 \", expectedPhone: \"+842838221234\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_in_parallel_never_produces_a_duplicate_code",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.A_user_who_is_not_an_approver_of_the_current_step_cannot_act",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"address\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_generates_distinct_increasing_codes",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Resubmit_after_request_revision_starts_a_new_instance_from_the_first_step",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Sales_staff_cannot_see_a_contract_owned_by_someone_else_but_the_sales_head_can",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_unsupported_currency",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Users_who_are_not_approvers_of_the_legal_step_are_forbidden(userId: 9a7e3c51-2d4b-4f6a-8c1e-000000000001)",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_when_the_document_is_not_ready_is_rejected",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_is_read_only_once_the_instance_has_finished",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_is_read_only_for_a_later_approver_before_the_step_reaches_them",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Concurrent_distinct_tax_codes_receive_distinct_customer_codes",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_without_attachments_is_allowed_for_a_draft",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_invalid_value(value: \"abc\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_valid_draft_contract_succeeds_and_creates_approval_instance",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_contract_with_missing_dates_fails_validation",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"name\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"contactPerson\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"0314582796-000\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_when_the_handler_fails_rolls_back_the_new_instance",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Legal_approve_without_a_comment_moves_the_contract_to_the_director",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"phone\", value: \"0903call789\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"phone\", value: \"090+3456789\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_start_date_after_end_date",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Approving_an_instance_that_already_finished_is_rejected",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"phone\", value: \"+ - \")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Seed_contract_workflow_is_data_with_two_steps_in_order",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_stores_only_the_file_name_never_a_client_supplied_path",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"+0314582796\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Audit_storage_failure_rolls_back_customer_and_allows_a_clean_retry",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_attachment_with_a_disallowed_extension_and_stores_nothing",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.A_rejected_document_cannot_be_submitted_again",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Customer_list_is_forbidden_outside_the_sales_department",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_invalid_value(value: \"-5\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Request_revision_and_reject_without_a_reason_are_rejected_and_change_nothing(decision: \"RequestRevision\", reason: \"\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Saved_customer_preserves_normalized_tax_phone_and_optional_fields(taxCode: \" 0314582796 \", expectedTaxCode: \"0314582796\", phone: \" 0903 456-789 \", expectedPhone: \"0903456789\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Sales_head_can_create_a_contract",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_creates_one_running_instance_with_the_first_step_approvers",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Second_approver_after_the_step_is_done_gets_step_already_processed",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Identity.CurrentUserTests.Me_with_unknown_user_is_unauthorized",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"031458 2796\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_rejected_contract_returns_conflict",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Identity.CurrentUserTests.Dev_users_lists_every_seeded_user_without_login",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_invalid_value(value: \"10.123\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_saves_customer_dates_value_terms_and_attachments",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_by_another_user_while_an_instance_is_running_is_forbidden",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_is_read_only_for_an_approver_whose_step_was_already_processed",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.Request_revision_and_reject_without_a_reason_are_rejected_and_change_nothing(decision: \"Reject\", reason: \"   \")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_reports_every_missing_required_field",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_unknown_customer",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_never_puts_the_submitter_in_the_approver_list",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Request_revision_returns_the_document_to_the_owner_and_calls_the_handler",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_shows_content_attachments_and_step_progress",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.The_decision_name_is_case_insensitive",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"taxCode\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_leaves_the_list_after_the_last_step_finishes",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Retrying_a_saved_tax_code_returns_the_original_customer_without_overwriting_it",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_ignores_a_code_or_status_sent_by_the_client",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Approve_moves_to_the_next_step_and_snapshots_its_approvers",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Duplicate_suspended_customer_is_opened_without_reactivation",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_requires_a_signed_in_user",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_shows_the_comment_of_the_previous_approver",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"031458279A\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Concurrent_submissions_create_one_customer_and_return_the_same_existing_profile",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Unknown_customer_returns_a_structured_not_found_error",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"0314582796000\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_lists_the_document_only_for_approvers_of_the_current_step",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Submit_with_no_approver_left_after_removing_the_submitter_is_rejected",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Submit_by_non_owner_returns_forbidden",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Missing_required_information_is_reported_without_saving(field: \"phone\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Handler_failure_rolls_back_the_approval_and_the_instance_state",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Pending_does_not_include_a_user_who_got_the_role_after_the_list_was_fixed",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_writes_attachment_files_to_disk_with_matching_checksum",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalServiceTests.Approver_list_is_fixed_when_the_instance_enters_the_step",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Only_sales_staff_and_sales_manager_can_create_and_read_shared_customers",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.SubmitContractTests.Resubmit_pending_contract_returns_existing_approval_when_customer_is_suspended",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_is_available_to_the_submitter",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Invalid_formats_are_reported_without_saving(field: \"taxCode\", value: \"031458279\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.An_unknown_decision_is_a_bad_request(decision: \"999\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Customers.CustomerTests.Saved_customer_preserves_normalized_tax_phone_and_optional_fields(taxCode: \" 0314582796-002 \", expectedTaxCode: \"0314582796-002\", phone: \" 028-3822 1234 \", expectedPhone: \"02838221234\")",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Contracts.CreateContractTests.Create_rejects_an_attachment_that_is_too_large",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalInboxTests.Detail_keeps_the_revision_reason_after_the_document_is_resubmitted",
+      "outcome": "Passed"
+    },
+    {
+      "name": "Qtkd.Api.Tests.Approvals.ApprovalDecisionTests.An_unknown_decision_is_a_bad_request(decision: \"Approved\")",
+      "outcome": "Passed"
+    }
+  ]
+}

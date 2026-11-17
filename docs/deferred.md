@@ -63,7 +63,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 ## Ảnh hưởng tới các task Sprint 1
 
 - TASK-08, 09, 10, 11 đều dựa trên cùng phần phê duyệt (ADR 0005, 0006). Nên có một task dựng khung phần phê duyệt làm trước, và 4 task kia đặt "Blocked by" vào task đó. Sprint plan hiện chưa có task này.
-- Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy Hợp đồng mình phụ trách, còn Trưởng phòng Kinh doanh thấy tất cả. Seed cần có 1 Trưởng phòng Kinh doanh.
+- Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy Hợp đồng mình phụ trách, còn Trưởng phòng Kinh doanh thấy tất cả. Bổ sung local trên nhánh TASK-13 ngày 16/11/2026 theo yêu cầu của người dùng: danh sách, tìm kiếm/lọc trạng thái và mở chi tiết theo URL. Seed đã có 1 Trưởng phòng Kinh doanh.
 - Seed người dùng cho demo: ít nhất 2 nhân viên Kinh doanh, 1 Trưởng phòng Kinh doanh, 1 Pháp chế, 1 Ban Giám đốc. Thêm 1 Pháp chế thứ hai nếu muốn demo "người xử lý trước thì bước hoàn thành".
 - Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
 - Đăng nhập giả đã có trong walking skeleton: ô "Đang đóng vai" trên giao diện, header `X-Dev-User`, chỉ bật ở môi trường Development. Code nghiệp vụ lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Sprint 2 thay bằng đăng nhập thật (PB-07).
