@@ -45,9 +45,16 @@ Cá nhân làm đầu mối trao đổi nghiệp vụ giữa doanh nghiệp Khá
 **Thông tin liên hệ**:
 Tên Người liên hệ cùng số điện thoại và email liên lạc của Khách hàng.
 
+**Đang hoạt động** (`Active`):
+Trạng thái mặc định của Khách hàng mới tạo; chỉ Khách hàng ở trạng thái này được chọn khi lập Hồ sơ mới.
+
 **Tạm ngưng** (`Suspended`):
 Trạng thái khách hàng không được chọn khi lập hợp đồng mới; mở lại thì dùng tiếp hồ sơ cũ.
 _Avoid_: Block, khóa khách hàng
+
+**Kích hoạt lại** (`Reactivate`):
+Chuyển Khách hàng Tạm ngưng về Đang hoạt động, giữ nguyên mã và hồ sơ cũ, không tạo Khách hàng mới. Cả tạm ngưng lẫn kích hoạt lại đều bắt buộc lý do (UC-21).
+_Avoid_: Mở khóa khách hàng, tạo lại khách hàng
 
 ## Nhật ký
 
