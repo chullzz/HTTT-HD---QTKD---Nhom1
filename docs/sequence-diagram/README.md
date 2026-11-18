@@ -2,24 +2,28 @@
 
 PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
-# Danh sách Sequence Diagram [UC-01] đến [UC-06]
+# Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case thuộc phân hệ Khách hàng, Hợp đồng và Quy trình phê duyệt nội bộ của Công ty ABC.
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case thuộc phân hệ Khách hàng, Hợp đồng, Bảng giá và Quy trình phê duyệt nội bộ của Công ty ABC.
 
 ## Danh mục tài liệu
 
-| Mã UC     | Tên Use Case          | File Sequence Diagram                                              | Actor chính                            |
-| :-------- | :-------------------- | :----------------------------------------------------------------- | :------------------------------------- |
-| **UC-01** | Tạo hồ sơ khách hàng  | [uc-01-create-customer.md](uc-01-create-customer.md)               | Nhân viên Kinh doanh                   |
-| **UC-02** | Tạo hợp đồng          | [uc-02-create-contract.md](uc-02-create-contract.md)               | Nhân viên Kinh doanh                   |
-| **UC-03** | Gửi hồ sơ trình duyệt | [uc-03-submit-document.md](uc-03-submit-document.md)               | Người phụ trách (Kinh doanh / Kế toán) |
-| **UC-04** | Xem hồ sơ chờ xử lý   | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán)   |
-| **UC-05** | Kiểm tra hợp đồng     | [uc-05-review-contract.md](uc-05-review-contract.md)               | Nhân viên Pháp chế                     |
-| **UC-06** | Phê duyệt hợp đồng    | [uc-06-approve-contract.md](uc-06-approve-contract.md)             | Ban Giám đốc                           |
+| Mã UC | Tên Use Case | File Sequence Diagram | Actor chính | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- |
+| **UC-01** | Tạo hồ sơ khách hàng | [uc-01-create-customer.md](uc-01-create-customer.md) | Nhân viên Kinh doanh | Sinh mã `KH-YYYY-NNNN`, kiểm tra MST |
+| **UC-02** | Tạo hợp đồng | [uc-02-create-contract.md](uc-02-create-contract.md) | Nhân viên Kinh doanh | Lưu nháp, kiểm tra KH Active, hiệu lực, giá trị |
+| **UC-03** | Gửi hồ sơ trình duyệt (Hợp đồng) | [uc-03-submit-document.md](uc-03-submit-document.md) | Người phụ trách (NVKD / Kế toán) | Kiểm tra CTR-02, khởi tạo lượt duyệt |
+| **UC-03** | Gửi hồ sơ trình duyệt (Bảng giá) | [uc-03-submit-pricelist.md](uc-03-submit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra PRC-01, PRC-02, PRC-03; giao Ban Giám đốc |
+| **UC-04** | Xem hồ sơ chờ xử lý | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán) | APR-01 lọc theo người duyệt đích danh |
+| **UC-05** | Kiểm tra hợp đồng | [uc-05-review-contract.md](uc-05-review-contract.md) | Nhân viên Pháp chế | Đồng ý, Yêu cầu sửa, Từ chối |
+| **UC-06** | Phê duyệt hợp đồng | [uc-06-approve-contract.md](uc-06-approve-contract.md) | Ban Giám đốc | Bước cuối, chuyển Approved, tác vụ định kỳ chuyển Active (CTR-05) |
+| **UC-29** | Tạo bảng giá | [uc-29-create-pricelist.md](uc-29-create-pricelist.md) | Nhân viên Kinh doanh | Lưu nháp phiên bản 1, kiểm tra PRC-01, PRC-02, PRC-03 |
+| **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
 - **Idempotency-Key**: Chống double submit ở các thao tác tạo mới và gửi duyệt (mục 5.5).
 - **Optimistic Locking**: Sử dụng `RowVersion` / phiên bản bước để xử lý race condition và xung đột đồng thời (APR-02).
+- **Ràng buộc duy nhất có điều kiện (Conditional Unique Constraint)**: Mỗi hồ sơ chỉ có tối đa một Lượt duyệt (`ApprovalInstance`) đang thực thi trong DB (ADR 0005, PB-03).
 - **Transactional Outbox Pattern**: Đảm bảo tin cậy cho việc phát sinh thông báo qua `Notification Service` (APR-07).
-- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái và quyết định duyệt vào `AuditLogs`.
+- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái, tạo mới, chỉnh sửa và quyết định duyệt vào `AuditLogs`.
