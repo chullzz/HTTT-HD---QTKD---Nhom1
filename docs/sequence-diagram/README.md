@@ -4,7 +4,7 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 # Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Bảng giá, Danh mục dịch vụ và Quy trình phê duyệt nội bộ).
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Bảng giá, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
 ## Danh mục tài liệu
 
@@ -17,8 +17,12 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-04** | Xem hồ sơ chờ xử lý | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán) | APR-01 lọc theo người duyệt đích danh |
 | **UC-05** | Kiểm tra hợp đồng | [uc-05-review-contract.md](uc-05-review-contract.md) | Nhân viên Pháp chế | Đồng ý, Yêu cầu sửa, Từ chối |
 | **UC-06** | Phê duyệt hợp đồng | [uc-06-approve-contract.md](uc-06-approve-contract.md) | Ban Giám đốc | Bước cuối, chuyển Approved, tác vụ định kỳ chuyển Active (CTR-05) |
+| **UC-07.2** | Đăng nhập & Phiên làm việc JWT | [uc-07.2-login.md](uc-07.2-login.md) | Người dùng (Nội bộ / Khách hàng) | Tạm khóa 15 phút sau 5 lần sai, mật khẩu tạm, gia hạn Refresh Token |
+| **UC-07.3** | Đăng xuất | [uc-07.3-logout.md](uc-07.3-logout.md) | Người dùng (Nội bộ / Khách hàng) | Thu hồi token trên server, xóa token client, tự động đăng xuất sau 30 phút |
 | **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống | Mã dịch vụ duy nhất, không xóa dịch vụ đã dùng (PB-10) |
 | **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
+| **UC-22** | Khóa / Mở khóa tài khoản | [uc-22-lock-unlock-account.md](uc-22-lock-unlock-account.md) | Quản trị hệ thống | Kiểm tra hồ sơ chờ duyệt dở dang, chuyển giao người xử lý, thu hồi phiên |
+| **UC-23** | Đặt lại mật khẩu | [uc-23-reset-password.md](uc-23-reset-password.md) | Quản trị hệ thống | Mật khẩu tạm dạng băm, cờ bắt buộc đổi mật khẩu, gửi email qua Outbox |
 | **UC-29** | Tạo bảng giá | [uc-29-create-pricelist.md](uc-29-create-pricelist.md) | Nhân viên Kinh doanh | Lưu nháp phiên bản 1, kiểm tra PRC-01, PRC-02, PRC-03 |
 | **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
 
@@ -27,5 +31,5 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 - **Idempotency-Key**: Chống double submit ở các thao tác tạo mới và gửi duyệt (mục 5.5).
 - **Optimistic Locking**: Sử dụng `RowVersion` / phiên bản bước để xử lý race condition và xung đột đồng thời (APR-02).
 - **Ràng buộc duy nhất có điều kiện (Conditional Unique Constraint)**: Mỗi hồ sơ chỉ có tối đa một Lượt duyệt (`ApprovalInstance`) đang thực thi trong DB (ADR 0005, PB-03).
-- **Transactional Outbox Pattern**: Đảm bảo tin cậy cho việc phát sinh thông báo qua `Notification Service` (APR-07).
-- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái, tạo mới, chỉnh sửa và quyết định duyệt vào `AuditLogs`.
+- **Transactional Outbox Pattern**: Đảm bảo tin cậy cho việc phát sinh thông báo qua `Notification Service` (APR-07) và gửi email mật khẩu tạm.
+- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái, tạo mới, chỉnh sửa, khóa/mở khóa tài khoản và quyết định duyệt vào `AuditLogs`.
