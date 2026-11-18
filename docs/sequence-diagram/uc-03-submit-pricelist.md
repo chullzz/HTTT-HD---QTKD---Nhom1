@@ -3,7 +3,7 @@
 - **Actor**: Người phụ trách bảng giá (`Owner` - Nhân viên Kinh doanh)
 - **Mục tiêu**: Khởi tạo Lượt duyệt (`ApprovalInstance`) mới cho Bảng giá, kiểm tra các điều kiện gửi duyệt đặc thù của Bảng giá (`PRC-01`, `PRC-02`, `PRC-03`), chuyển trạng thái Bảng giá sang Chờ duyệt (`PendingApproval`), khóa chỉnh sửa và chốt danh sách Người duyệt Bước 1 giao cho **Ban Giám đốc** (tuân thủ ADR 0005, ADR 0006, APR-01).
 - **Ràng buộc nghiệp vụ & kỹ thuật chính**:
-  - Tiền điều kiện trạng thái: Bảng giá phải ở trạng thái "Nháp" (`Draft`) hoặc "Yêu cầu sửa" (`RevisionRequested`). Bảng giá bị "Từ chối" (`Rejected`) phải được chỉnh sửa về "Nháp" trước khi gửi lại (PRC-06, ADR 0004).
+  - Tiền điều kiện trạng thái: Bảng giá phải ở trạng thái Nháp (`Draft`) hoặc Yêu cầu sửa (`RevisionRequested`). Bảng giá bị Từ chối (`Rejected`) phải được chỉnh sửa về Nháp trước khi gửi lại (PRC-06, ADR 0004).
   - Chặn gửi trùng (Double submit): Áp dụng `Idempotency-Key` và Ràng buộc duy nhất có điều kiện trong DB: mỗi Hồ sơ chỉ có tối đa một Lượt duyệt đang chạy (`Status = 'InProgress'`). Nếu gửi trùng khi đã có lượt duyệt đang chạy, API trả về thành công với lượt duyệt hiện có (ADR 0005, PB-03).
   - Kiểm tra điều kiện gửi duyệt Bảng giá:
     - `PRC-01`: Bắt buộc có phạm vi áp dụng rõ ràng và đối tượng áp dụng đang hợp lệ.
@@ -23,23 +23,20 @@ sequenceDiagram
     participant Worker as Background Outbox Worker
     participant NS as Notification Service
 
-    Owner->>UI: 1. Mở chi tiết Bảng giá & nhấn "Gửi trình duyệt"
+    Owner->>UI: 1. Mở chi tiết Bảng giá và bấm Gửi trình duyệt
     UI->>API: GET /api/v1/workflows/preview?documentType=PriceList
-    activate API
     API->>DB: Truy vấn quy trình duyệt đang kích hoạt của Bảng giá (WorkflowDefinition)
     DB-->>API: Trả về quy trình Bảng giá (Bước 1: Ban Giám đốc phê duyệt)
     API-->>UI: 200 OK (Tóm tắt quy trình: Bước 1 - Ban Giám đốc)
-    deactivate API
-    UI-->>Owner: 2. Hiển thị Popup xác nhận quy trình duyệt (Giao Ban Giám đốc) & ô nhập ghi chú
+    UI-->>Owner: 2. Hiển thị Popup xác nhận quy trình duyệt (Giao Ban Giám đốc) và ô ghi chú
 
-    Owner->>UI: 3. Nhập ghi chú (tùy chọn) & xác nhận gửi
+    Owner->>UI: 3. Nhập ghi chú tùy chọn và xác nhận gửi
     UI->>API: POST /api/v1/pricelists/{id}/submit (Notes + Idempotency-Key)
-    activate API
 
-    API->>DB: SELECT * FROM PriceLists WHERE Id = @Id; SELECT * FROM PriceListItems WHERE PriceListId = @Id;<br/>SELECT Id, Status FROM ApprovalInstances WHERE DocumentId = @Id AND Status = 'InProgress';
-    DB-->>API: Trả về thông tin Bảng giá, các dòng giá và tiến trình duyệt hiện tại (nếu có)
+    API->>DB: Đọc Bảng giá, danh sách dòng giá và Lượt duyệt hiện tại nếu có
+    DB-->>API: Dữ liệu Bảng giá và tiến trình duyệt hiện tại nếu có
 
-    alt Bảng giá không ở trạng thái "Draft" hoặc "RevisionRequested"
+    alt Bảng giá không ở trạng thái Draft hoặc RevisionRequested
         API-->>UI: 400 Bad Request (Bảng giá không ở trạng thái được phép gửi duyệt)
         UI-->>Owner: Báo lỗi và khóa nút gửi duyệt
     else Đang có một Lượt duyệt đang thực thi (Chặn gửi trùng theo ADR 0005, PB-03)
@@ -49,18 +46,18 @@ sequenceDiagram
         API-->>UI: 422 Unprocessable Entity (Chưa có quy trình phê duyệt Bảng giá kích hoạt)
         UI-->>Owner: Thông báo liên hệ Quản trị hệ thống cấu hình quy trình
     else Kiểm tra điều kiện gửi duyệt Bảng giá (PRC-01, PRC-02, PRC-03)
-        API->>API: Validate PRC-01 (Phạm vi rõ ràng, KH/HĐ hợp lệ) & PRC-02 (Ngày bắt đầu <= Ngày kết thúc)
-        alt Vi phạm PRC-01 hoặc PRC-02 (Thiếu phạm vi, ngày không hợp lệ, đơn giá <= 0)
-            API-->>UI: 400 Bad Request (Danh sách điều kiện PRC-01/PRC-02 chưa đạt)
+        API->>API: Kiểm tra PRC-01 (Phạm vi rõ ràng) và PRC-02 (Ngày bắt đầu không lớn hơn ngày kết thúc)
+        alt Vi phạm PRC-01 hoặc PRC-02 (Thiếu phạm vi, ngày sai hoặc đơn giá không hợp lệ)
+            API-->>UI: 400 Bad Request (Danh sách điều kiện PRC-01 hoặc PRC-02 chưa đạt)
             UI-->>Owner: Liệt kê chi tiết các điều kiện chưa đạt, giữ nguyên trạng thái
         else Kiểm tra trùng lặp hiệu lực PRC-03
-            API->>DB: Kiểm tra chồng lấn thời gian hiệu lực với bảng giá đã duyệt/áp dụng khác
+            API->>DB: Kiểm tra chồng lấn thời gian hiệu lực với bảng giá đã duyệt khác
             DB-->>API: Kết quả kiểm tra thời gian hiệu lực
             alt Trùng thời gian hiệu lực với bảng giá đã duyệt khác (Vi phạm PRC-03)
                 API-->>UI: 409 Conflict (Trùng thời gian hiệu lực với bảng giá khác)
                 UI-->>Owner: Báo lỗi trùng hiệu lực, yêu cầu điều chỉnh thời gian trước khi gửi
             else Đạt toàn bộ điều kiện nghiệp vụ
-                API->>DB: Chốt danh sách Người duyệt bước 1:<br/>SELECT Id FROM Users WHERE Role = 'Director' AND Id != @CurrentUserId (ADR 0006)
+                API->>DB: Chốt danh sách Ban Giám đốc khả dụng loại trừ người gửi (ADR 0006)
                 DB-->>API: Danh sách thành viên Ban Giám đốc khả dụng
                 
                 alt Không có người duyệt Ban Giám đốc nào khả dụng (Danh sách rỗng)
@@ -71,7 +68,7 @@ sequenceDiagram
                         Note over API,DB: Transaction: Khởi tạo Lượt duyệt + Khóa Bảng giá + Outbox Event (ADR 0005)
                         API->>DB: INSERT INTO ApprovalInstances (DocumentId, DocumentType='PriceList', Status='InProgress', CurrentStep=1)
                         API->>DB: INSERT INTO ApprovalInstanceSteps (InstanceId, StepOrder=1, Role='Director', Status='Pending')
-                        API->>DB: INSERT INTO ApprovalStepApprovers (StepId, ApproverId) VALUES (...) [Danh sách BGĐ đã chốt]
+                        API->>DB: INSERT INTO ApprovalStepApprovers lưu danh sách BGĐ đã chốt
                         API->>DB: UPDATE PriceLists SET Status = 'PendingApproval' WHERE Id = @Id (Khóa chỉnh sửa)
                         API->>DB: INSERT INTO AuditLogs (UserId, Action='SubmitPriceList', Status='PendingApproval', ...)
                         API->>DB: INSERT INTO OutboxEvents (EventType='PriceListSubmitted', Payload=..., Status='Ready')
@@ -79,17 +76,16 @@ sequenceDiagram
                     end
 
                     API-->>UI: 200 OK (Trạng thái mới: PendingApproval + Tiến trình bước Ban Giám đốc)
-                    deactivate API
                     UI-->>Owner: 7. Thông báo gửi duyệt thành công, chuyển màn hình sang chế độ Chờ duyệt
 
                     par Xử lý thông báo bất đồng bộ qua Transactional Outbox (APR-07)
                         Worker->>DB: Quét OutboxEvents chưa gửi
                         DB-->>Worker: Lấy sự kiện PriceListSubmitted
-                        Worker->>NS: Gửi thông báo "Có bảng giá cần duyệt" tới các thành viên Ban Giám đốc đã chốt
+                        Worker->>NS: Gửi thông báo Có bảng giá cần duyệt tới các thành viên Ban Giám đốc đã chốt
                         alt Gửi thông báo thành công
                             Worker->>DB: Đánh dấu OutboxEvents = 'Processed'
                         else Dịch vụ thông báo tạm thời lỗi
-                            Worker->>Worker: Lưu trong Outbox để thử lại định kỳ (Dữ liệu duyệt không bị ảnh hưởng)
+                            Worker->>Worker: Lưu trong Outbox để thử lại định kỳ
                         end
                     end
                 end
