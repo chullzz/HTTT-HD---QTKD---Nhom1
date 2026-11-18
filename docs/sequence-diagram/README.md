@@ -23,6 +23,9 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-21** | Tạm ngưng / kích hoạt lại khách hàng | [uc-21-suspend-reactivate-customer.md](uc-21-suspend-reactivate-customer.md) | Nhân viên Kinh doanh | Bắt buộc lý do, KH Tạm ngưng không chọn được khi tạo HĐ, kích hoạt lại dùng hồ sơ cũ (PB-23) |
 | **UC-29** | Tạo bảng giá | [uc-29-create-pricelist.md](uc-29-create-pricelist.md) | Nhân viên Kinh doanh | Lưu nháp phiên bản 1, kiểm tra PRC-01, PRC-02, PRC-03 |
 | **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
+| **UC-31** | Tạo phiên bản mới bảng giá | [uc-31-create-pricelist-version.md](uc-31-create-pricelist-version.md) | Nhân viên Kinh doanh | Tạo Version mới từ bản Approved/Active, tăng Version + 1, giữ giá cũ cho bảng thanh toán (PB-33, PRC-04) |
+| **UC-32** | Phê duyệt bảng giá | [uc-32-approve-pricelist.md](uc-32-approve-pricelist.md) | Ban Giám đốc | Duyệt/Từ chối/Yêu cầu sửa; tác vụ tự động chuyển Active và Superseded bản cũ khi đến ngày hiệu lực (PB-34) |
+| **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
