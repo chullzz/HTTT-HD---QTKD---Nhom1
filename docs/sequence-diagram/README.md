@@ -4,27 +4,36 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 # Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC.
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Bảng giá, Danh mục dịch vụ và Quy trình phê duyệt nội bộ).
 
 ## Danh mục tài liệu
 
-| Mã UC     | Tên Use Case          | File Sequence Diagram                                              | Actor chính                            |
-| :-------- | :-------------------- | :----------------------------------------------------------------- | :------------------------------------- |
-| **UC-01** | Tạo hồ sơ khách hàng  | [uc-01-create-customer.md](uc-01-create-customer.md)               | Nhân viên Kinh doanh                   |
-| **UC-02** | Tạo hợp đồng          | [uc-02-create-contract.md](uc-02-create-contract.md)               | Nhân viên Kinh doanh                   |
-| **UC-03** | Gửi hồ sơ trình duyệt | [uc-03-submit-document.md](uc-03-submit-document.md)               | Người phụ trách (Kinh doanh / Kế toán) |
-| **UC-04** | Xem hồ sơ chờ xử lý   | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán)   |
-| **UC-05** | Kiểm tra hợp đồng     | [uc-05-review-contract.md](uc-05-review-contract.md)               | Nhân viên Pháp chế                     |
-| **UC-06** | Phê duyệt hợp đồng    | [uc-06-approve-contract.md](uc-06-approve-contract.md)             | Ban Giám đốc                           |
-| **UC-08** | Quản lý người dùng    | [uc-08-manage-users.md](uc-08-manage-users.md)                     | Quản trị hệ thống                      |
-| **UC-09** | Quản lý vai trò và phân quyền | [uc-09-role-permissions.md](uc-09-role-permissions.md)     | Quản trị hệ thống                      |
-| **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống                   |
-| **UC-15** | Chỉnh sửa hợp đồng    | [uc-15-update-contract.md](uc-15-update-contract.md)               | Nhân viên Kinh doanh                   |
-| **UC-24** | Đổi mật khẩu cá nhân  | [uc-24-change-password.md](uc-24-change-password.md)               | Người dùng nội bộ                      |
+| Mã UC | Tên Use Case | File Sequence Diagram | Actor chính | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- |
+| **UC-01** | Tạo hồ sơ khách hàng | [uc-01-create-customer.md](uc-01-create-customer.md) | Nhân viên Kinh doanh | Sinh mã `KH-YYYY-NNNN`, kiểm tra MST |
+| **UC-02** | Tạo hợp đồng | [uc-02-create-contract.md](uc-02-create-contract.md) | Nhân viên Kinh doanh | Lưu nháp, kiểm tra KH Active, hiệu lực, giá trị |
+| **UC-03** | Gửi hồ sơ trình duyệt (Hợp đồng) | [uc-03-submit-document.md](uc-03-submit-document.md) | Người phụ trách (NVKD / Kế toán) | Kiểm tra CTR-02, khởi tạo lượt duyệt |
+| **UC-03** | Gửi hồ sơ trình duyệt (Bảng giá) | [uc-03-submit-pricelist.md](uc-03-submit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra PRC-01, PRC-02, PRC-03; giao Ban Giám đốc |
+| **UC-04** | Xem hồ sơ chờ xử lý | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán) | APR-01 lọc theo người duyệt đích danh |
+| **UC-05** | Kiểm tra hợp đồng | [uc-05-review-contract.md](uc-05-review-contract.md) | Nhân viên Pháp chế | Đồng ý, Yêu cầu sửa, Từ chối |
+| **UC-06** | Phê duyệt hợp đồng | [uc-06-approve-contract.md](uc-06-approve-contract.md) | Ban Giám đốc | Bước cuối, chuyển Approved, tác vụ định kỳ chuyển Active (CTR-05) |
+| **UC-08** | Quản lý người dùng | [uc-08-manage-users.md](uc-08-manage-users.md) | Quản trị hệ thống | Tạo/sửa tài khoản, chặn trùng Email, tìm theo Phòng ban; không xóa cứng để giữ Nhật ký thao tác (PB-08) |
+| **UC-09** | Quản lý vai trò và phân quyền | [uc-09-role-permissions.md](uc-09-role-permissions.md) | Quản trị hệ thống | Vai trò chọn Quyền từ danh sách cố định, không kế thừa; giữ người quản trị cuối cùng (PB-09) |
+| **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống | Mã dịch vụ duy nhất, không xóa dịch vụ đã dùng (PB-10) |
+| **UC-11** | Cập nhật hồ sơ khách hàng | [uc-11-update-customer.md](uc-11-update-customer.md) | Nhân viên Kinh doanh | Không sửa mã KH, kiểm tra như UC-01, lưu trước/sau, optimistic locking (PB-11) |
+| **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
+| **UC-21** | Tạm ngưng / kích hoạt lại khách hàng | [uc-21-suspend-reactivate-customer.md](uc-21-suspend-reactivate-customer.md) | Nhân viên Kinh doanh | Bắt buộc lý do, KH Tạm ngưng không chọn được khi tạo HĐ, kích hoạt lại dùng hồ sơ cũ (PB-23) |
+| **UC-24** | Đổi mật khẩu cá nhân | [uc-24-change-password.md](uc-24-change-password.md) | Người dùng nội bộ | Bắt buộc đổi ở lần đăng nhập đầu tiên; mật khẩu không vào Nhật ký thao tác (PB-26) |
+| **UC-29** | Tạo bảng giá | [uc-29-create-pricelist.md](uc-29-create-pricelist.md) | Nhân viên Kinh doanh | Lưu nháp phiên bản 1, kiểm tra PRC-01, PRC-02, PRC-03 |
+| **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
+| **UC-31** | Tạo phiên bản mới bảng giá | [uc-31-create-pricelist-version.md](uc-31-create-pricelist-version.md) | Nhân viên Kinh doanh | Tạo Version mới từ bản Approved/Active, tăng Version + 1, giữ giá cũ cho bảng thanh toán (PB-33, PRC-04) |
+| **UC-32** | Phê duyệt bảng giá | [uc-32-approve-pricelist.md](uc-32-approve-pricelist.md) | Ban Giám đốc | Duyệt/Từ chối/Yêu cầu sửa; tác vụ tự động chuyển Active và Superseded bản cũ khi đến ngày hiệu lực (PB-34) |
+| **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
 - **Idempotency-Key**: Chống double submit ở các thao tác tạo mới và gửi duyệt (mục 5.5).
 - **Optimistic Locking**: Sử dụng `RowVersion` / phiên bản bước để xử lý race condition và xung đột đồng thời (APR-02).
+- **Ràng buộc duy nhất có điều kiện (Conditional Unique Constraint)**: Mỗi hồ sơ chỉ có tối đa một Lượt duyệt (`ApprovalInstance`) đang thực thi trong DB (ADR 0005, PB-03).
 - **Transactional Outbox Pattern**: Đảm bảo tin cậy cho việc phát sinh thông báo qua `Notification Service` (APR-07).
-- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái và quyết định duyệt vào `AuditLogs`.
+- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái, tạo mới, chỉnh sửa và quyết định duyệt vào `AuditLogs`.

@@ -45,9 +45,16 @@ Cá nhân làm đầu mối trao đổi nghiệp vụ giữa doanh nghiệp Khá
 **Thông tin liên hệ**:
 Tên Người liên hệ cùng số điện thoại và email liên lạc của Khách hàng.
 
+**Đang hoạt động** (`Active`):
+Trạng thái mặc định của Khách hàng mới tạo; chỉ Khách hàng ở trạng thái này được chọn khi lập Hồ sơ mới.
+
 **Tạm ngưng** (`Suspended`):
 Trạng thái khách hàng không được chọn khi lập hợp đồng mới; mở lại thì dùng tiếp hồ sơ cũ.
 _Avoid_: Block, khóa khách hàng
+
+**Kích hoạt lại** (`Reactivate`):
+Chuyển Khách hàng Tạm ngưng về Đang hoạt động, giữ nguyên mã và hồ sơ cũ, không tạo Khách hàng mới. Cả tạm ngưng lẫn kích hoạt lại đều bắt buộc lý do (UC-21).
+_Avoid_: Mở khóa khách hàng, tạo lại khách hàng
 
 ## Nhật ký
 
@@ -142,3 +149,30 @@ Hành động kết thúc Lượt duyệt và trả Hồ sơ về Người phụ
 **Từ chối** (`Reject`):
 Hành động kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do.
 _Avoid_: Trả về (dùng Yêu cầu sửa)
+
+## Bảng giá
+
+**Bảng giá** (`PriceList`):
+Hồ sơ quy định đơn giá các dịch vụ áp dụng cho một Khách hàng hoặc Hợp đồng trong một khoảng thời gian hiệu lực xác định (PRC-01, PRC-02).
+_Avoid_: Báo giá (khi ý là hồ sơ bảng giá), biểu giá
+
+**Mã bảng giá** (`PriceList.Code`):
+Mã nghiệp vụ do hệ thống sinh theo mẫu `BG-YYYY-NNNN`; người dùng không nhập tay.
+
+**Phiên bản bảng giá** (`PriceList.Version`):
+Số thứ tự phiên bản của bảng giá, bắt đầu từ 1 và tự động tăng thêm 1 khi tạo phiên bản mới từ bảng giá đang áp dụng (PB-33). Phiên bản mới liên kết với bảng giá gốc qua `ParentPriceListId`.
+
+**Dòng giá** (`PriceListItem`):
+Quy định đơn giá của một dịch vụ cụ thể trong bảng giá kèm đơn vị tính.
+
+### Trạng thái bảng giá
+
+**Nháp** (`Draft`): vừa tạo mới (phiên bản 1) hoặc vừa tạo phiên bản mới từ bảng giá cũ, hoặc được lưu sau khi sửa từ Từ chối / Yêu cầu sửa; được phép sửa, xóa hoặc gửi duyệt.
+**Chờ duyệt** (`PendingApproval`): đã gửi duyệt, đang có một Lượt duyệt chạy; bị khóa không được chỉnh sửa trực tiếp.
+**Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về kèm góp ý; Người phụ trách được sửa và gửi lại.
+**Từ chối** (`Rejected`): bị người duyệt từ chối kèm lý do; được sửa và gửi lại (PRC-06). Bảng giá gốc đang áp dụng không bị ảnh hưởng (PB-34).
+**Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực.
+**Đang áp dụng** (`Active`): đã duyệt và đến ngày hiệu lực (`EffectiveStartDate <= CURRENT_DATE`); được dùng để tính cước và lập bảng thanh toán.
+**Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
+**Hết hiệu lực** (`Expired`): quá ngày kết thúc áp dụng (`EffectiveEndDate < CURRENT_DATE`).
+
