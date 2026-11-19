@@ -62,6 +62,18 @@ function formatSize(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+// UC-15 A2.x: lý do không sửa được theo trạng thái (backend vẫn chặn lại).
+const NOT_EDITABLE_MESSAGES = {
+  PendingApproval: { type: 'info', title: 'Hợp đồng đang chờ duyệt', message: 'Hợp đồng đang trong quy trình duyệt nên chưa sửa được.' },
+  Approved: { type: 'info', title: 'Hợp đồng đã duyệt', message: 'Hợp đồng đã duyệt không sửa trực tiếp được. Muốn thay đổi nội dung, hãy tạo phụ lục hợp đồng.' },
+  Active: { type: 'info', title: 'Hợp đồng đang hiệu lực', message: 'Hợp đồng đã duyệt không sửa trực tiếp được. Muốn thay đổi nội dung, hãy tạo phụ lục hợp đồng.' },
+  Rejected: { type: 'warning', title: 'Hợp đồng đã bị từ chối', message: 'Từ chối là trạng thái kết thúc nên hợp đồng không sửa được.' },
+  Cancelled: { type: 'info', title: 'Hợp đồng đã hủy', message: 'Hợp đồng đã hủy chỉ được xem.' },
+  Expired: { type: 'info', title: 'Hợp đồng đã hết hạn', message: 'Hợp đồng đã hết hạn chỉ được xem.' }
+};
+
+const isEditableStatus = (status) => status === 'Draft' || status === 'RevisionRequested';
+
 function checkFiles(files) {
   if (files.length > MAX_FILES) return `Tối đa ${MAX_FILES} tệp đính kèm.`;
   for (const file of files) {
@@ -81,10 +93,14 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
   const [contract, setContract] = useState(null);
   const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
   const [detailError, setDetailError] = useState(null);
-  const mode = contract ? 'view' : 'edit';
+  // Đang sửa một Hợp đồng đã lưu (PB-17): dùng lại form tạo, khóa ô Khách hàng.
+  const [editing, setEditing] = useState(false);
+  const mode = contract && !editing ? 'view' : 'edit';
+  const [notice, setNotice] = useState(null);
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [files, setFiles] = useState([]);
+  const [removedIds, setRemovedIds] = useState([]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -242,7 +258,35 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
 
     const fileProblem = checkFiles(files);
     if (fileProblem) found.files = fileProblem;
+    else if (keptAttachments.length + files.length > MAX_FILES) found.files = `Tối đa ${MAX_FILES} tệp đính kèm.`;
     return found;
+  };
+
+  const keptAttachments = contract ? contract.attachments.filter((a) => !removedIds.includes(a.id)) : [];
+
+  const startEdit = () => {
+    setForm({
+      name: contract.name,
+      customerId: contract.customer.id,
+      startDate: isoToDmy(contract.startDate),
+      endDate: isoToDmy(contract.endDate),
+      value: String(contract.value),
+      currency: contract.currency,
+      paymentTerms: contract.paymentTerms ?? '',
+      serviceTerms: contract.serviceTerms ?? ''
+    });
+    setFiles([]);
+    setRemovedIds([]);
+    setErrors({});
+    setFormError(null);
+    setNotice(null);
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setErrors({});
+    setFormError(null);
+    setEditing(false);
   };
 
   const handleSubmit = async (event) => {
@@ -257,7 +301,6 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
 
     const body = new FormData();
     body.append('name', form.name.trim());
-    body.append('customerId', form.customerId);
     body.append('startDate', dmyToIso(form.startDate));
     body.append('endDate', dmyToIso(form.endDate));
     body.append('value', parseContractValue(form.value));
@@ -265,20 +308,40 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
     body.append('paymentTerms', form.paymentTerms.trim());
     body.append('serviceTerms', form.serviceTerms.trim());
     files.forEach((file) => body.append('files', file));
+    if (contract) {
+      // Gửi kèm version đã đọc để backend chặn sửa đè (PB-17).
+      body.append('version', contract.version);
+      removedIds.forEach((id) => body.append('removedAttachmentIds', id));
+    } else {
+      body.append('customerId', form.customerId);
+    }
 
     setSubmitting(true);
     try {
+      if (contract) {
+        const updated = await apiFetch(`/api/v1/contracts/${contract.id}`, { method: 'PUT', body });
+        setContract(updated);
+        setEditing(false);
+        setNotice({ type: 'success', title: 'Đã lưu thay đổi', message: 'Trạng thái hợp đồng giữ nguyên. Gửi duyệt lại khi đã sẵn sàng.' });
+        return;
+      }
       const created = await apiFetch('/api/v1/contracts', { method: 'POST', body });
       setContract(created);
       onSaved?.(created);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400) {
+      if (contract && error instanceof ApiError && error.status === 409) {
+        // Người khác đã lưu trước hoặc trạng thái đã đổi: không lưu, tải lại dữ liệu mới nhất (UC-15 A6).
+        const latest = await apiFetch(`/api/v1/contracts/${contract.id}`).catch(() => null);
+        if (latest) setContract(latest);
+        setEditing(false);
+        setNotice({ type: 'error', title: 'Chưa lưu được thay đổi', message: error.message });
+      } else if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
         setFormError('Backend từ chối dữ liệu. Vui lòng kiểm tra các ô báo lỗi.');
       } else if (error instanceof ApiError && error.status === 401) {
         setFormError('Chưa chọn người dùng. Hãy chọn một người ở ô "Đang đóng vai" cuối thanh bên.');
       } else if (error instanceof ApiError && error.status === 403) {
-        setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
+        setFormError(contract ? error.message : 'Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
       } else {
         setFormError('Không lưu được hợp đồng. Vui lòng thử lại.');
       }
@@ -344,10 +407,12 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
         {mode === 'edit' ? (
           <div>
             <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-              Tạo hợp đồng
+              {contract ? `Sửa hợp đồng ${contract.code}` : 'Tạo hợp đồng'}
             </h1>
             <p className="text-sm text-[#475569] mt-1">
-              Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.
+              {contract
+                ? 'Cập nhật nội dung hợp đồng chưa duyệt; trạng thái giữ nguyên sau khi lưu.'
+                : 'Lập hợp đồng mới và lưu nháp để chuẩn bị gửi duyệt.'}
             </p>
           </div>
         ) : (
@@ -374,8 +439,18 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
         />
       )}
 
+      {/* Góp ý của người duyệt khi Yêu cầu sửa (UC-15 bước 3) */}
+      {contract?.status === 'RevisionRequested' && contract.revisionReason && (
+        <AlertBanner type="warning" title="Góp ý của người duyệt" message={contract.revisionReason} />
+      )}
+
+      {mode === 'view' && notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message} />}
+      {mode === 'view' && NOT_EDITABLE_MESSAGES[contract.status] && (
+        <AlertBanner {...NOT_EDITABLE_MESSAGES[contract.status]} />
+      )}
+
       {/* Lưu nháp thành công */}
-      {mode === 'view' && contract.status === 'Draft' && (
+      {mode === 'view' && !notice && contract.status === 'Draft' && (
         <AlertBanner
           type="success"
           title="Đã lưu hợp đồng nháp"
@@ -406,7 +481,7 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <InputField
                     label="Mã hợp đồng"
-                    value=""
+                    value={contract?.code ?? ''}
                     placeholder="Hệ thống tự sinh khi lưu (HD-YYYY-NNNN)"
                     readOnly
                     disabled
@@ -422,7 +497,17 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                     error={errors.name}
                   />
 
-                  {/* Searchable Customer Select Dropdown Component */}
+                  {contract ? (
+                    <InputField
+                      className="md:col-span-2"
+                      label="Khách hàng"
+                      value={`${contract.customer.name} · ${contract.customer.code}`}
+                      helperText="Không đổi khách hàng khi sửa hợp đồng."
+                      readOnly
+                      disabled
+                    />
+                  ) : (
+                  /* Searchable Customer Select Dropdown Component */
                   <div ref={customerSelectRef} className="md:col-span-2 relative">
                     <label className="text-sm font-medium text-[#475569] block mb-1.5">
                       Khách hàng <span className="text-red-500">*</span>
@@ -524,6 +609,7 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               </Card>
 
@@ -611,6 +697,26 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                 subtitle={`Không bắt buộc khi lưu nháp. Định dạng ${ALLOWED_EXTENSIONS.join(', ')}; tối đa ${MAX_FILES} tệp, mỗi tệp ${MAX_FILE_BYTES / (1024 * 1024)} MB.`}
               >
                 <div className="space-y-3">
+                  {keptAttachments.length > 0 && (
+                    <ul className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-lg">
+                      {keptAttachments.map((file) => (
+                        <li key={file.id} className="px-3 py-2 flex items-center justify-between text-sm">
+                          <span className="min-w-0 truncate text-[#0F172A]">
+                            {file.fileName} <span className="text-xs text-[#64748B] tabular-nums">({formatSize(file.sizeBytes)})</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setRemovedIds((prev) => [...prev, file.id])}
+                            aria-label={`Bỏ tệp ${file.fileName}`}
+                            className="ml-3 p-1 rounded text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#BE123C]"
+                          >
+                            <X size={15} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
                   <label className="inline-flex items-center h-10 px-4 rounded border border-[#CBD5E1] bg-white text-sm font-semibold text-[#0F172A] cursor-pointer hover:bg-[#F8FAFC] hover:border-[#94A3B8] transition-colors">
                     <Paperclip size={16} className="mr-2 shrink-0" />
                     Chọn tệp
@@ -656,16 +762,16 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                 <div className="flex items-center text-sm text-[#475569]">
                   <AlertCircle size={16} className="mr-2 text-[#64748B] shrink-0" />
-                  <span>Hợp đồng mới được lưu ở trạng thái Nháp</span>
+                  <span>{contract ? 'Trạng thái hợp đồng giữ nguyên sau khi lưu' : 'Hợp đồng mới được lưu ở trạng thái Nháp'}</span>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  <Button variant="secondary" onClick={onBack} disabled={submitting}>
+                  <Button variant="secondary" onClick={contract ? cancelEdit : onBack} disabled={submitting}>
                     Hủy
                   </Button>
 
                   <Button type="submit" variant="primary" icon={FileText} disabled={submitting}>
-                    {submitting ? 'Đang lưu...' : 'Lưu nháp'}
+                    {submitting ? 'Đang lưu...' : contract ? 'Lưu' : 'Lưu nháp'}
                   </Button>
                 </div>
               </div>
@@ -772,12 +878,12 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  {/* Chỉnh sửa hợp đồng là PB-17 (Sprint 2). */}
-                  <span title="Chỉnh sửa hợp đồng làm ở Sprint 2 (PB-17)">
-                    <Button variant="secondary" icon={Edit3} disabled>
+                  {/* PB-17: chỉ Người phụ trách sửa được, và chỉ ở Nháp hoặc Yêu cầu sửa. */}
+                  {contract.owner.id === userId && isEditableStatus(contract.status) && (
+                    <Button variant="secondary" icon={Edit3} onClick={startEdit}>
                       Chỉnh sửa
                     </Button>
-                  </span>
+                  )}
 
                   {contract.owner.id === userId && <Button
                     variant="primary"
@@ -786,7 +892,7 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                       setSubmitError(null);
                       setIsSubmitModalOpen(true);
                     }}
-                    disabled={contract.status !== 'Draft' && contract.status !== 'RevisionRequested'}
+                    disabled={!isEditableStatus(contract.status)}
                   >
                       Gửi duyệt
                   </Button>}
