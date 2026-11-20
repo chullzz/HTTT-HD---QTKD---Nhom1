@@ -14,6 +14,7 @@ public static class IdentityModule
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
         if (environment.IsDevelopment())
         {

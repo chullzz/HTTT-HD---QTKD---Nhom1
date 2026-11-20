@@ -968,31 +968,81 @@ namespace Qtkd.Api.Migrations
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000001"),
                             Code = "NV_KINH_DOANH",
-                            Name = "Nhân viên Kinh doanh"
+                            Description = "Quản lý khách hàng, lập hồ sơ hợp đồng và bảng giá",
+                            Name = "Nhân viên Kinh doanh",
+                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"ServiceCatalog.View\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000002"),
                             Code = "TP_KINH_DOANH",
-                            Name = "Trưởng phòng Kinh doanh"
+                            Description = "Quản lý toàn bộ khách hàng, hợp đồng, bảng giá và giám sát tiến độ kinh doanh",
+                            Name = "Trưởng phòng Kinh doanh",
+                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"ServiceCatalog.View\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000003"),
                             Code = "NV_PHAP_CHE",
-                            Name = "Nhân viên Pháp chế"
+                            Description = "Kiểm tra tính pháp lý, rà soát điều khoản hợp đồng và tham gia bước thẩm định",
+                            Name = "Nhân viên Pháp chế",
+                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\",\"Customer.View\"]"
+                        },
+                        new
+                        {
+                            Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000010"),
+                            Code = "TP_PHAP_CHE",
+                            Description = "Quản lý và giám sát thẩm định pháp lý hợp đồng",
+                            Name = "Trưởng phòng Pháp chế",
+                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\",\"Customer.View\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000004"),
                             Code = "GIAM_DOC",
-                            Name = "Giám đốc"
+                            Description = "Phê duyệt các hồ sơ hợp đồng, bảng giá và các quyết định kinh doanh trọng yếu",
+                            Name = "Giám đốc",
+                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"PriceList.View\",\"PriceList.Approve\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"Customer.View\",\"Settlement.View\",\"Volume.View\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000005"),
                             Code = "QUAN_TRI",
-                            Name = "Quản trị hệ thống"
+                            Description = "Toàn quyền quản trị người dùng, vai trò, phân quyền và cấu hình hệ thống",
+                            Name = "Quản trị hệ thống",
+                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"PriceList.Approve\",\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"ServiceCatalog.View\",\"ServiceCatalog.Manage\",\"User.View\",\"User.Manage\",\"Role.View\",\"Role.Manage\",\"AuditLog.View\",\"System.Manage\"]"
+                        },
+                        new
+                        {
+                            Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000006"),
+                            Code = "NV_KHAI_THAC",
+                            Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
+                            Name = "Nhân viên Khai thác",
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Contract.View\",\"ServiceCatalog.View\"]"
+                        },
+                        new
+                        {
+                            Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
+                            Code = "TP_KHAI_THAC",
+                            Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
+                            Name = "Trưởng phòng Khai thác",
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Contract.View\",\"ServiceCatalog.View\"]"
+                        },
+                        new
+                        {
+                            Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000008"),
+                            Code = "NV_KE_TOAN",
+                            Description = "Lập bảng thanh toán dựa trên biểu giá và sản lượng, theo dõi thanh toán",
+                            Name = "Nhân viên Kế toán",
+                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Volume.View\",\"PriceList.View\",\"Contract.View\"]"
+                        },
+                        new
+                        {
+                            Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000009"),
+                            Code = "TP_KE_TOAN",
+                            Description = "Quản lý bảng thanh toán, phân công người phụ trách và khóa/mở khóa kỳ thanh toán",
+                            Name = "Trưởng phòng Kế toán",
+                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Volume.View\",\"PriceList.View\",\"Contract.View\"]"
                         });
                 });
 
@@ -1086,13 +1136,33 @@ namespace Qtkd.Api.Migrations
                     b.HasData(
                         new
                         {
+                            Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000000"),
+                            DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000006"),
+                            Email = "admin@abc.local",
+                            FailedLoginCount = 0,
+                            FullName = "Quản trị viên hệ thống",
+                            JobTitle = "Quản trị viên",
+                            MustChangePassword = false,
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000001",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000005"),
+                            Status = "Active",
+                            Username = "admin"
+                        },
+                        new
+                        {
                             Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000001"),
                             DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000001"),
                             Email = "minhanh@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Nguyễn Minh Anh",
+                            JobTitle = "Nhân viên",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000001")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000002",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000001"),
+                            Status = "Active",
+                            Username = "minhanh"
                         },
                         new
                         {
@@ -1101,8 +1171,13 @@ namespace Qtkd.Api.Migrations
                             Email = "vanbinh@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Trần Văn Bình",
+                            JobTitle = "Nhân viên",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000001")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000003",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000001"),
+                            Status = "Active",
+                            Username = "vanbinh"
                         },
                         new
                         {
@@ -1111,8 +1186,13 @@ namespace Qtkd.Api.Migrations
                             Email = "thuha@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Lê Thu Hà",
+                            JobTitle = "Trưởng phòng",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000002")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000004",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000002"),
+                            Status = "Active",
+                            Username = "thuha"
                         },
                         new
                         {
@@ -1121,8 +1201,13 @@ namespace Qtkd.Api.Migrations
                             Email = "quocminh@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Phạm Quốc Minh",
+                            JobTitle = "Nhân viên",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000003")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000005",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000003"),
+                            Status = "Active",
+                            Username = "quocminh"
                         },
                         new
                         {
@@ -1131,8 +1216,13 @@ namespace Qtkd.Api.Migrations
                             Email = "thitrang@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Võ Thị Trang",
+                            JobTitle = "Nhân viên",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000003")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000006",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000003"),
+                            Status = "Active",
+                            Username = "thitrang"
                         },
                         new
                         {
@@ -1141,8 +1231,13 @@ namespace Qtkd.Api.Migrations
                             Email = "duchung@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Hoàng Đức Hùng",
+                            JobTitle = "Giám đốc",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000004")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000008",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000004"),
+                            Status = "Active",
+                            Username = "duchung"
                         },
                         new
                         {
@@ -1151,8 +1246,58 @@ namespace Qtkd.Api.Migrations
                             Email = "hainam@abc.local",
                             FailedLoginCount = 0,
                             FullName = "Đỗ Hải Nam",
+                            JobTitle = "Quản trị viên",
                             MustChangePassword = false,
-                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000005")
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000007",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000005"),
+                            Status = "Active",
+                            Username = "hainam"
+                        },
+                        new
+                        {
+                            Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000008"),
+                            DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000002"),
+                            Email = "minhhoang@abc.local",
+                            FailedLoginCount = 0,
+                            FullName = "Vũ Minh Hoàng",
+                            JobTitle = "Nhân viên",
+                            MustChangePassword = false,
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000009",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000006"),
+                            Status = "Active",
+                            Username = "minhhoang"
+                        },
+                        new
+                        {
+                            Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000009"),
+                            DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000003"),
+                            Email = "thuhuong@abc.local",
+                            FailedLoginCount = 0,
+                            FullName = "Đặng Thu Hương",
+                            JobTitle = "Nhân viên",
+                            MustChangePassword = false,
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000010",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000008"),
+                            Status = "Active",
+                            Username = "thuhuong"
+                        },
+                        new
+                        {
+                            Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000010"),
+                            DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000003"),
+                            Email = "baongoc@abc.local",
+                            FailedLoginCount = 0,
+                            FullName = "Ngô Bảo Ngọc",
+                            JobTitle = "Trưởng phòng",
+                            MustChangePassword = false,
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000011",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000009"),
+                            Status = "Active",
+                            Username = "baongoc"
                         });
                 });
 
