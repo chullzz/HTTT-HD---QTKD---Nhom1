@@ -68,5 +68,8 @@ public sealed class ContractApprovalHandler(AppDbContext db) : IDocumentApproval
 
         contract.Status = status;
         contract.UpdatedAt = DateTimeOffset.UtcNow;
+
+        // Đổi trạng thái cũng tăng Version để form sửa đang mở (đọc lúc còn Nháp) không lưu đè được (PB-17).
+        contract.Version++;
     }
 }

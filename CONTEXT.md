@@ -68,6 +68,11 @@ Thỏa thuận cung cấp dịch vụ giữa Công ty ABC và một Khách hàng
 
 Thông tin lập Hợp đồng gồm Khách hàng, ngày bắt đầu và kết thúc, giá trị cùng loại tiền, điều khoản thanh toán, điều khoản dịch vụ và Tệp đính kèm. Chỉ chọn Khách hàng đang hoạt động; ngày bắt đầu phải trước hoặc trùng ngày kết thúc. Hợp đồng mới ở trạng thái Nháp (PB-02).
 
+Sửa Hợp đồng (PB-17): chỉ Người phụ trách, chỉ khi Nháp hoặc Yêu cầu sửa; không đổi Khách hàng. Lưu xong trạng thái giữ nguyên, không tự Gửi duyệt lại. Hợp đồng đã duyệt muốn thay đổi thì tạo Phụ lục.
+
+**Phiên bản nội dung** (`Contract.ContentVersion`):
+Số lần nội dung Hợp đồng đã được lưu, bắt đầu từ 1 và tăng 1 mỗi lần sửa. Khác với `Contract.Version` là cột chống sửa đè, tăng cả khi đổi trạng thái.
+
 **Mã hợp đồng** (`Contract.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
 

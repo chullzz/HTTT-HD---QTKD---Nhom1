@@ -43,7 +43,8 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 ## Hợp đồng: hoãn sang sprint sau
 
 - **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Demo Sprint 1 dừng ở **Đã duyệt**.
-- **Sửa hợp đồng** (PB-17, Sprint 2). Sprint 1 chỉ cho thấy Hợp đồng chuyển sang Yêu cầu sửa kèm lý do. Nếu TASK-07 xong sớm thì cho sửa ở Nháp và Yêu cầu sửa bằng chính form tạo, như phần làm thêm.
+- **Nhật ký sửa Hợp đồng** (UC-15 bước 7, các trường đổi kèm giá trị trước/sau): TASK-39 chưa ghi, chờ thống nhất `AuditLog` dùng chung như mục Nhật ký tạo Hợp đồng bên dưới.
+- **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
 - **Nhật ký tạo Hợp đồng** (UC-02): TASK-07 mới ghi người tạo và thời điểm trên Hợp đồng. `AuditLog` hiện gắn riêng với Khách hàng nên cần thống nhất cách dùng chung trước khi làm.
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.

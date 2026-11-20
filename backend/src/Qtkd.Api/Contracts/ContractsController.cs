@@ -74,36 +74,7 @@ public class ContractsController(
         }
 
         var errors = new Dictionary<string, string[]>();
-
-        var name = request.Name?.Trim();
-        if (string.IsNullOrEmpty(name))
-        {
-            errors["name"] = ["Vui lòng nhập tên hợp đồng."];
-        }
-        else if (name.Length > ContractRules.MaxNameLength)
-        {
-            errors["name"] = [$"Tên hợp đồng tối đa {ContractRules.MaxNameLength} ký tự."];
-        }
-
-        var startDate = ParseDate(request.StartDate, "startDate", "Ngày bắt đầu", errors);
-        var endDate = ParseDate(request.EndDate, "endDate", "Ngày kết thúc", errors);
-        if (startDate is not null && endDate is not null && startDate > endDate)
-        {
-            // Nghiệm thu PB-02: ngày bắt đầu sau ngày kết thúc thì báo lỗi.
-            errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
-        }
-
-        var value = ParseValue(request.Value, errors);
-
-        var currency = request.Currency?.Trim().ToUpperInvariant();
-        if (currency is null or "" || !ContractRules.Currencies.Contains(currency))
-        {
-            errors["currency"] = [$"Đơn vị tiền tệ phải là một trong: {string.Join(", ", ContractRules.Currencies)}."];
-        }
-
-        var paymentTerms = RequireText(request.PaymentTerms, "paymentTerms", "Điều khoản thanh toán", errors);
-        var serviceTerms = RequireText(request.ServiceTerms, "serviceTerms", "Điều khoản dịch vụ", errors);
-
+        var content = ValidateContent(request, errors);
         var customer = await FindCustomerAsync(request.CustomerId, errors, cancellationToken);
         var files = ValidateFiles(request.Files, errors);
 
@@ -118,36 +89,23 @@ public class ContractsController(
 
         try
         {
-            foreach (var file in files)
-            {
-                var attachmentId = Guid.NewGuid();
-                var stored = await storage.SaveAsync(attachmentId, file, cancellationToken);
-                attachments.Add(new StoredAttachment(
-                    attachmentId,
-                    Truncate(AttachmentRules.SafeFileName(file.FileName), 255),
-                    Truncate(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType, 100),
-                    stored.SizeBytes,
-                    stored.ChecksumSha256,
-                    stored.StoragePath,
-                    currentUser.Id,
-                    now));
-            }
+            await SaveFilesAsync(files, now, attachments, cancellationToken);
 
             await SaveWithGeneratedCodeAsync(
                 code => new Contract
                 {
                     Id = contractId,
                     Code = code,
-                    Name = name!,
+                    Name = content!.Name,
                     CustomerId = customer!.Id,
                     DocumentTypeId = DocumentTypeSeed.Contract.Id,
                     IsAddendum = false,
-                    EffectiveDate = ToUtcMidnight(startDate!.Value),
-                    ExpiryDate = ToUtcMidnight(endDate!.Value),
-                    ContractValue = value!.Value,
-                    Currency = currency!,
-                    PaymentTerms = paymentTerms!,
-                    ServiceTerms = serviceTerms!,
+                    EffectiveDate = ToUtcMidnight(content.StartDate),
+                    ExpiryDate = ToUtcMidnight(content.EndDate),
+                    ContractValue = content.Value,
+                    Currency = content.Currency,
+                    PaymentTerms = content.PaymentTerms,
+                    ServiceTerms = content.ServiceTerms,
                     Status = ContractStatus.Draft,
                     Attachments = StoredAttachments.ToJson(attachments),
                     CreatedBy = currentUser.Id,
@@ -158,11 +116,7 @@ public class ContractsController(
         catch
         {
             // Không để lại tệp mồ côi trên đĩa khi không lưu được hợp đồng.
-            foreach (var attachment in attachments)
-            {
-                storage.Delete(attachment.StoragePath);
-            }
-
+            DeleteFiles(attachments);
             throw;
         }
 
@@ -181,6 +135,102 @@ public class ContractsController(
         }
 
         return detail;
+    }
+
+    /// <summary>
+    /// Sửa Hợp đồng chưa duyệt (PB-17, UC-15). Chỉ Người phụ trách, chỉ khi Nháp hoặc Yêu cầu sửa (CTR-01).
+    /// Trạng thái giữ nguyên, phiên bản nội dung tăng 1; lưu không tự gửi duyệt lại.
+    /// Chống sửa đè: <c>version</c> client gửi phải bằng <c>Version</c> hiện tại, lệch thì 409.
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [RequestSizeLimit(MaxRequestBytes)]
+    public async Task<ActionResult<ContractDetail>> Update(Guid id, [FromForm] UpdateContractRequest request, CancellationToken cancellationToken)
+    {
+        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
+        {
+            return Forbid();
+        }
+
+        var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (contract is null)
+        {
+            return NotFound();
+        }
+
+        if (contract.CreatedBy != currentUser.Id)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền sửa",
+                Detail = "Chỉ Người phụ trách hợp đồng mới được sửa (CONTEXT.md)."
+            });
+        }
+
+        if (contract.Status is not (ContractStatus.Draft or ContractStatus.RevisionRequested))
+        {
+            return NotEditable(contract.Status);
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        var content = ValidateContent(request, errors);
+        if (request.Version is null)
+        {
+            errors["version"] = ["Thiếu phiên bản bản ghi, vui lòng tải lại hợp đồng."];
+        }
+
+        var files = ValidateFiles(request.Files, errors);
+        var removedIds = request.RemovedAttachmentIds ?? [];
+        var existing = StoredAttachments.FromJson(contract.Attachments);
+        var kept = existing.Where(a => !removedIds.Contains(a.Id)).ToList();
+        if (!errors.ContainsKey("files") && kept.Count + files.Count > AttachmentRules.MaxFilesPerUpload)
+        {
+            errors["files"] = [$"Tối đa {AttachmentRules.MaxFilesPerUpload} tệp đính kèm."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors));
+        }
+
+        if (request.Version != contract.Version)
+        {
+            return VersionConflict();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var added = new List<StoredAttachment>();
+        try
+        {
+            await SaveFilesAsync(files, now, added, cancellationToken);
+
+            contract.Name = content!.Name;
+            contract.EffectiveDate = ToUtcMidnight(content.StartDate);
+            contract.ExpiryDate = ToUtcMidnight(content.EndDate);
+            contract.ContractValue = content.Value;
+            contract.Currency = content.Currency;
+            contract.PaymentTerms = content.PaymentTerms;
+            contract.ServiceTerms = content.ServiceTerms;
+            contract.Attachments = StoredAttachments.ToJson([.. kept, .. added]);
+            contract.ContentVersion++;
+            contract.Version++;
+            contract.UpdatedAt = now;
+
+            // Version là concurrency token: người khác lưu xen giữa lúc đọc và lúc ghi thì UPDATE không khớp dòng nào.
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            DeleteFiles(added);
+            return VersionConflict();
+        }
+        catch
+        {
+            DeleteFiles(added);
+            throw;
+        }
+
+        DeleteFiles(existing.Where(a => removedIds.Contains(a.Id)));
+        return Ok(await LoadDetailAsync(id, cancellationToken));
     }
 
     /// <summary>
@@ -274,6 +324,110 @@ public class ContractsController(
 
         var detail = await LoadDetailAsync(id, cancellationToken);
         return Ok(detail);
+    }
+
+    /// <summary>409 khi Hợp đồng không ở Nháp/Yêu cầu sửa, kèm hướng dẫn theo trạng thái (UC-15 A2.1–A2.4).</summary>
+    private ConflictObjectResult NotEditable(ContractStatus status)
+    {
+        var (title, detail) = status switch
+        {
+            ContractStatus.PendingApproval => ("Hợp đồng đang chờ duyệt", "Hợp đồng đang trong quy trình duyệt, không sửa được."),
+            ContractStatus.Approved or ContractStatus.Active => (
+                "Hợp đồng đã duyệt",
+                "Hợp đồng đã duyệt không sửa trực tiếp được (CTR-07). Muốn thay đổi nội dung, hãy tạo phụ lục hợp đồng."),
+            ContractStatus.Rejected => ("Hợp đồng đã bị từ chối", "Hợp đồng bị Từ chối là trạng thái kết thúc, không sửa được (CTR-04)."),
+            _ => ("Hợp đồng chỉ được xem", "Hợp đồng đã hủy hoặc hết hạn chỉ được xem."),
+        };
+
+        var problem = new ProblemDetails { Title = title, Detail = detail, Status = StatusCodes.Status409Conflict };
+        problem.Extensions["reason"] = "StatusNotEditable";
+        problem.Extensions["currentStatus"] = status.ToString();
+        if (status is ContractStatus.Approved or ContractStatus.Active)
+        {
+            problem.Extensions["suggestion"] = "CreateAddendum";
+        }
+
+        return Conflict(problem);
+    }
+
+    private ConflictObjectResult VersionConflict()
+    {
+        var problem = new ProblemDetails
+        {
+            Title = "Hợp đồng đã được cập nhật",
+            Detail = "Hợp đồng đã được cập nhật từ lúc bạn mở. Vui lòng tải lại để xem dữ liệu mới nhất.",
+            Status = StatusCodes.Status409Conflict,
+        };
+        problem.Extensions["reason"] = "VersionConflict";
+        return Conflict(problem);
+    }
+
+    /// <summary>Nội dung Hợp đồng đã kiểm tra (dùng chung cho tạo và sửa).</summary>
+    private sealed record ContractContent(
+        string Name, DateOnly StartDate, DateOnly EndDate, decimal Value, string Currency, string PaymentTerms, string ServiceTerms);
+
+    /// <summary>Kiểm tra nội dung như UC-02; trả null khi có lỗi (lỗi ghi vào <paramref name="errors"/>).</summary>
+    private static ContractContent? ValidateContent(ContractContentRequest request, Dictionary<string, string[]> errors)
+    {
+        var name = request.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            errors["name"] = ["Vui lòng nhập tên hợp đồng."];
+        }
+        else if (name.Length > ContractRules.MaxNameLength)
+        {
+            errors["name"] = [$"Tên hợp đồng tối đa {ContractRules.MaxNameLength} ký tự."];
+        }
+
+        var startDate = ParseDate(request.StartDate, "startDate", "Ngày bắt đầu", errors);
+        var endDate = ParseDate(request.EndDate, "endDate", "Ngày kết thúc", errors);
+        if (startDate is not null && endDate is not null && startDate > endDate)
+        {
+            // Nghiệm thu PB-02: ngày bắt đầu sau ngày kết thúc thì báo lỗi.
+            errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
+        }
+
+        var value = ParseValue(request.Value, errors);
+
+        var currency = request.Currency?.Trim().ToUpperInvariant();
+        if (currency is null or "" || !ContractRules.Currencies.Contains(currency))
+        {
+            errors["currency"] = [$"Đơn vị tiền tệ phải là một trong: {string.Join(", ", ContractRules.Currencies)}."];
+        }
+
+        var paymentTerms = RequireText(request.PaymentTerms, "paymentTerms", "Điều khoản thanh toán", errors);
+        var serviceTerms = RequireText(request.ServiceTerms, "serviceTerms", "Điều khoản dịch vụ", errors);
+
+        return errors.Count > 0
+            ? null
+            : new ContractContent(name!, startDate!.Value, endDate!.Value, value!.Value, currency!, paymentTerms!, serviceTerms!);
+    }
+
+    /// <summary>Lưu tệp lên đĩa; tệp đã lưu được thêm dần vào <paramref name="saved"/> để bên gọi dọn khi lỗi.</summary>
+    private async Task SaveFilesAsync(List<IFormFile> files, DateTimeOffset now, List<StoredAttachment> saved, CancellationToken cancellationToken)
+    {
+        foreach (var file in files)
+        {
+            var attachmentId = Guid.NewGuid();
+            var stored = await storage.SaveAsync(attachmentId, file, cancellationToken);
+            saved.Add(new StoredAttachment(
+                attachmentId,
+                Truncate(AttachmentRules.SafeFileName(file.FileName), 255),
+                Truncate(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType, 100),
+                stored.SizeBytes,
+                stored.ChecksumSha256,
+                stored.StoragePath,
+                currentUser.Id,
+                now));
+        }
+    }
+
+    private void DeleteFiles(IEnumerable<StoredAttachment> attachments)
+    {
+        foreach (var attachment in attachments)
+        {
+            storage.Delete(attachment.StoragePath);
+        }
     }
 
     private async Task SaveWithGeneratedCodeAsync(
@@ -465,6 +619,21 @@ public class ContractsController(
             .ToList();
 
         var c = row.Contract;
+
+        // UC-15 bước 3: Hợp đồng bị Yêu cầu sửa thì kèm góp ý của người duyệt ở Lượt duyệt gần nhất.
+        string? revisionReason = null;
+        if (c.Status == ContractStatus.RevisionRequested)
+        {
+            revisionReason = await db.Set<ApprovalInstanceStep>()
+                .AsNoTracking()
+                .Where(s => s.ApprovalInstance.DocumentType == ApprovalSeed.ContractDocumentType
+                    && s.ApprovalInstance.DocumentId == id
+                    && s.Action == ApprovalAction.RequestRevision)
+                .OrderByDescending(s => s.CompletedAtUtc)
+                .Select(s => s.Reason)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         return new ContractDetail(
             c.Id,
             c.Code,
@@ -479,6 +648,9 @@ public class ContractsController(
             c.Status.ToString(),
             new ContractOwnerInfo(c.CreatedBy, row.OwnerName, row.DepartmentName),
             c.CreatedAt,
-            attachments);
+            attachments,
+            c.Version,
+            c.ContentVersion,
+            revisionReason);
     }
 }
