@@ -6,6 +6,7 @@ using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Scalar.AspNetCore;
 
@@ -33,6 +34,7 @@ builder.Services.AddApprovalsModule();
 builder.Services.AddCustomersModule();
 builder.Services.AddAttachmentsModule();
 builder.Services.AddContractsModule();
+builder.Services.AddPricingModule();
 
 var app = builder.Build();
 

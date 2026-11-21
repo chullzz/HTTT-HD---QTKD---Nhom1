@@ -32,6 +32,7 @@ public class ServiceGroupConfiguration : IEntityTypeConfiguration<ServiceGroup>
         builder.Property(sg => sg.Code).HasMaxLength(30).IsRequired();
         builder.HasIndex(sg => sg.Code).IsUnique();
         builder.Property(sg => sg.Name).HasMaxLength(150).IsRequired();
+        builder.HasData(CatalogSeed.Groups);
     }
 }
 
@@ -39,17 +40,15 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
 {
     public void Configure(EntityTypeBuilder<Service> builder)
     {
-        builder.ToTable("services", t =>
-        {
-            t.HasCheckConstraint("chk_services_tax_rate", "default_tax_rate >= 0 AND default_tax_rate <= 1");
-        });
+        builder.ToTable("services");
 
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Code).HasMaxLength(30).IsRequired();
         builder.HasIndex(s => s.Code).IsUnique();
         builder.Property(s => s.Name).HasMaxLength(150).IsRequired();
-        builder.Property(s => s.Unit).HasMaxLength(30).IsRequired();
-        builder.Property(s => s.DefaultTaxRate).HasPrecision(5, 4);
+        builder.HasMany<ContractService>().WithOne().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(s => s.UnitOfMeasureId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<TaxRate>().WithMany().HasForeignKey(s => s.TaxRateId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(s => s.Status).HasMaxLength(20).HasDefaultValue("Active");
 
         builder.HasOne<ServiceGroup>()

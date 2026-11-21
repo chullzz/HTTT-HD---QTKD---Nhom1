@@ -708,6 +708,9 @@ namespace Qtkd.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_contract_services");
 
+                    b.HasIndex("ServiceId")
+                        .HasDatabaseName("ix_contract_services_service_id");
+
                     b.HasIndex("ContractId", "ServiceId")
                         .IsUnique()
                         .HasDatabaseName("ix_contract_services_contract_id_service_id");
@@ -1730,11 +1733,6 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<decimal>("DefaultTaxRate")
-                        .HasPrecision(5, 4)
-                        .HasColumnType("numeric(5,4)")
-                        .HasColumnName("default_tax_rate");
-
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
@@ -1761,11 +1759,13 @@ namespace Qtkd.Api.Migrations
                         .HasDefaultValue("Active")
                         .HasColumnName("status");
 
-                    b.Property<string>("Unit")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("unit");
+                    b.Property<Guid>("TaxRateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_rate_id");
+
+                    b.Property<Guid>("UnitOfMeasureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_of_measure_id");
 
                     b.HasKey("Id")
                         .HasName("pk_services");
@@ -1777,10 +1777,13 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("ServiceGroupId")
                         .HasDatabaseName("ix_services_service_group_id");
 
-                    b.ToTable("services", null, t =>
-                        {
-                            t.HasCheckConstraint("chk_services_tax_rate", "default_tax_rate >= 0 AND default_tax_rate <= 1");
-                        });
+                    b.HasIndex("TaxRateId")
+                        .HasDatabaseName("ix_services_tax_rate_id");
+
+                    b.HasIndex("UnitOfMeasureId")
+                        .HasDatabaseName("ix_services_unit_of_measure_id");
+
+                    b.ToTable("services", (string)null);
                 });
 
             modelBuilder.Entity("Qtkd.Api.Pricing.ServiceGroup", b =>
@@ -1814,6 +1817,104 @@ namespace Qtkd.Api.Migrations
                         .HasDatabaseName("ix_service_groups_code");
 
                     b.ToTable("service_groups", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("30000000-0000-0000-0000-000000000001"),
+                            Code = "TRANSPORT",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Vận chuyển"
+                        },
+                        new
+                        {
+                            Id = new Guid("30000000-0000-0000-0000-000000000002"),
+                            Code = "STORAGE",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Lưu kho"
+                        },
+                        new
+                        {
+                            Id = new Guid("30000000-0000-0000-0000-000000000003"),
+                            Code = "HANDLING",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Bốc xếp"
+                        },
+                        new
+                        {
+                            Id = new Guid("30000000-0000-0000-0000-000000000004"),
+                            Code = "EQUIPMENT",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Vận hành thiết bị"
+                        });
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Pricing.TaxRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("HasBeenUsed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_been_used");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("name");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("rate");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_rates");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_rates_name");
+
+                    b.ToTable("tax_rates", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_tax_rates_rate", "rate >= 0 AND rate <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Pricing.UnitOfMeasure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_units_of_measure");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_units_of_measure_name");
+
+                    b.ToTable("units_of_measure", (string)null);
                 });
 
             modelBuilder.Entity("Qtkd.Api.System.CustomerAccount", b =>
@@ -2551,6 +2652,13 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_contract_services_contracts_contract_id");
+
+                    b.HasOne("Qtkd.Api.Pricing.Service", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_services_services_service_id");
                 });
 
             modelBuilder.Entity("Qtkd.Api.Customers.AuditLog", b =>
@@ -2713,6 +2821,20 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_services_service_group_service_group_id");
+
+                    b.HasOne("Qtkd.Api.Pricing.TaxRate", null)
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_services_tax_rate_tax_rate_id");
+
+                    b.HasOne("Qtkd.Api.Pricing.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_services_unit_of_measure_unit_of_measure_id");
                 });
 
             modelBuilder.Entity("Qtkd.Api.System.CustomerAccount", b =>
