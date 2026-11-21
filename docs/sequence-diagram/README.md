@@ -21,6 +21,7 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-07.3** | Đăng xuất | [uc-07.3-logout.md](uc-07.3-logout.md) | Người dùng (Nội bộ / Khách hàng) | Thu hồi token trên server, xóa token client, tự động đăng xuất sau 30 phút |
 | **UC-08** | Quản lý người dùng | [uc-08-manage-users.md](uc-08-manage-users.md) | Quản trị hệ thống | Tạo/sửa tài khoản, chặn trùng Email, tìm theo Phòng ban; không xóa cứng để giữ Nhật ký thao tác (PB-08) |
 | **UC-09** | Quản lý vai trò và phân quyền | [uc-09-role-permissions.md](uc-09-role-permissions.md) | Quản trị hệ thống | Vai trò chọn Quyền từ danh sách cố định, không kế thừa; giữ người quản trị cuối cùng (PB-09) |
+| **UC-09** | Điều hướng giao diện theo quyền | [uc-09-ui-rbac-navigation.md](uc-09-ui-rbac-navigation.md) | Người dùng (Nội bộ / Khách hàng) | Ẩn menu Sidebar, nút thao tác và chặn Route Guard theo Quyền; ma trận Vai trò × Quyền 6 Phòng ban (PB-09) |
 | **UC-10** | Quản lý danh mục dịch vụ | [uc-10-manage-service-catalog.md](uc-10-manage-service-catalog.md) | Quản trị hệ thống | Mã dịch vụ duy nhất, không xóa dịch vụ đã dùng (PB-10) |
 | **UC-11** | Cập nhật hồ sơ khách hàng | [uc-11-update-customer.md](uc-11-update-customer.md) | Nhân viên Kinh doanh | Không sửa mã KH, kiểm tra như UC-01, lưu trước/sau, optimistic locking (PB-11) |
 | **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
@@ -33,6 +34,8 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-31** | Tạo phiên bản mới bảng giá | [uc-31-create-pricelist-version.md](uc-31-create-pricelist-version.md) | Nhân viên Kinh doanh | Tạo Version mới từ bản Approved/Active, tăng Version + 1, giữ giá cũ cho bảng thanh toán (PB-33, PRC-04) |
 | **UC-32** | Phê duyệt bảng giá | [uc-32-approve-pricelist.md](uc-32-approve-pricelist.md) | Ban Giám đốc | Duyệt/Từ chối/Yêu cầu sửa; tác vụ tự động chuyển Active và Superseded bản cũ khi đến ngày hiệu lực (PB-34) |
 | **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
+| **UC-51** | Gửi yêu cầu đăng ký sử dụng dịch vụ | [uc-51-submit-service-registration.md](uc-51-submit-service-registration.md) | Khách hàng / Nhân viên Kinh doanh | Khách hàng gửi yêu cầu trực tuyến, kiểm tra trường bắt buộc, cấp mã tiếp nhận và chuyển NVKD xử lý (PB-52) |
+| **UC-57** | Xem bảng giá đang áp dụng và lịch sử phiên bản | [uc-57-view-customer-pricelists.md](uc-57-view-customer-pricelists.md) | Khách hàng | Tra cứu bảng giá hiệu lực và lịch sử phiên bản trên Cổng khách hàng, cô lập dữ liệu theo `customer_id` (PB-58) |
 | **PB-13** | Tự động ghi nhật ký hệ thống | [audit-log-interceptor.md](audit-log-interceptor.md) | Hệ thống / Mọi Actor | Bắt vết tự động qua DbContext Interceptor, cùng transaction, bất biến không sửa/xóa (PB-13) |
 | **UC-48** | Tra cứu nhật ký hệ thống | [uc-48-search-audit-logs.md](uc-48-search-audit-logs.md) | Quản trị hệ thống | Lọc đa tiêu chí, phân trang, xem chi tiết trước/sau ở chế độ chỉ đọc (PB-49) |
 
