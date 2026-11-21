@@ -1,7 +1,8 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
+import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import ContractPage from './pages/ContractPage';
 import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
@@ -58,6 +59,7 @@ export const routes = [
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },
   { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, element: <ApprovalDetailPage /> },
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
+  { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;

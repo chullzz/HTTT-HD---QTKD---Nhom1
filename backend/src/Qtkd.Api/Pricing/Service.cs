@@ -6,8 +6,8 @@ public class Service
     public required string Code { get; set; }
     public required string Name { get; set; }
     public Guid ServiceGroupId { get; set; }
-    public required string Unit { get; set; }
-    public decimal DefaultTaxRate { get; set; }
+    public Guid UnitOfMeasureId { get; set; }
+    public Guid TaxRateId { get; set; }
     public bool IsMandatoryOnPayment { get; set; }
     public string? Description { get; set; }
     public string Status { get; set; } = "Active";

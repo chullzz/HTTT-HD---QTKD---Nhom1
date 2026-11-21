@@ -155,6 +155,26 @@ Hành động kết thúc Lượt duyệt và trả Hồ sơ về Người phụ
 Hành động kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do.
 _Avoid_: Trả về (dùng Yêu cầu sửa)
 
+## Danh mục dịch vụ
+
+**Dịch vụ** (`Service`):
+Hoạt động logistics Công ty ABC cung cấp, thuộc một Nhóm dịch vụ và chọn một Đơn vị tính cùng một Thuế suất mặc định từ các danh mục dùng chung.
+
+Chỉ được xóa Dịch vụ chưa từng được dùng ở bất kỳ Hồ sơ nào. Dịch vụ đã dùng chỉ được Ngừng sử dụng, giữ nguyên dữ liệu trên Hồ sơ đã có (UC-10 A3.3, PB-10).
+
+**Nhóm dịch vụ** (`ServiceGroup`):
+Nhóm phân loại Dịch vụ, gồm vận chuyển, lưu kho, bốc xếp và vận hành thiết bị.
+
+**Đơn vị tính** (`UnitOfMeasure`):
+Mục trong danh mục dùng chung xác định cách đo lượng Dịch vụ, ví dụ container, tấn, chuyến hoặc ngày lưu kho; được quản lý độc lập với Dịch vụ.
+
+Được sửa tên khi chưa có Dịch vụ sử dụng đơn vị này phát sinh Bảng giá, sản lượng hoặc Bảng thanh toán. Khi đã phát sinh, tên không được thay đổi; vẫn được sửa mô tả. Muốn dùng đơn vị khác thì tạo Đơn vị tính mới.
+
+**Thuế suất** (`TaxRate`):
+Mục trong danh mục dùng chung xác định tỷ lệ thuế, được quản lý độc lập với Dịch vụ. Thuế suất được chọn trên Dịch vụ là giá trị mặc định; Bảng thanh toán giữ thuế tại thời điểm lập.
+
+Thuế suất chưa được Dịch vụ nào sử dụng được sửa tỷ lệ. Khi đã được sử dụng, tỷ lệ không được thay đổi; vẫn được sửa tên và mô tả. Muốn áp dụng tỷ lệ khác thì tạo Thuế suất mới và chọn lại trên Dịch vụ.
+
 ## Bảng giá
 
 **Bảng giá** (`PriceList`):
