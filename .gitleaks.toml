@@ -1,0 +1,15 @@
+title = "Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for EF Core migrations, seed data, and tests"
+paths = [
+    '''(^|/)backend/src/Qtkd\.Api/Migrations/''',
+    '''(^|/)backend/src/Qtkd\.Api/Identity/IdentitySeed\.cs$''',
+    '''(^|/)backend/tests/'''
+]
+values = [
+    "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX"
+]
