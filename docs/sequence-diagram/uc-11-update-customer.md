@@ -1,10 +1,10 @@
 # [UC-11] Cập nhật hồ sơ khách hàng (Sequence Diagram)
 
 - **Actor**: Nhân viên Kinh doanh. Trưởng phòng Kinh doanh cũng được thực hiện vì dữ liệu Khách hàng được phòng Kinh doanh quản lý chung và Vai trò cấp trên chứa đủ quyền cần thiết (CONTEXT.md, quyết định 5 của UC-01).
-- **Mục tiêu**: Sửa mọi thông tin của Khách hàng trừ Mã khách hàng; các Hồ sơ tạo sau thời điểm lưu dùng thông tin mới.
+- **Mục tiêu**: Sửa mọi thông tin của Khách hàng trừ Mã khách hàng; các màn hình Hợp đồng đọc thông tin Khách hàng hiện tại. Thông tin tại thời điểm lập Hồ sơ chưa được lưu riêng (xem docs/deferred.md).
 - **Ràng buộc chính**: Kiểm tra dữ liệu như khi tạo mới (UC-01). Nếu Mã số thuế thay đổi thì mã mới, sau khi chuẩn hóa, chưa thuộc Khách hàng khác. Chống sửa đè bằng cột `Version` (optimistic locking). Cập nhật Khách hàng và ghi Nhật ký thao tác (các trường thay đổi, giá trị trước/sau) trong cùng transaction. Không có thay đổi thì không ghi nhật ký.
 - **Đặc tả**: [UC-11 trong docs/suc/suc01-16.md](../suc/suc01-16.md), PB-11 (#62), quy tắc nhập liệu tại [Làm rõ UC-01 cho TASK-06](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06), thuật ngữ Khách hàng trong [CONTEXT.md](../../CONTEXT.md).
-- **Trạng thái tài liệu**: thiết kế để triển khai ở TASK-37; endpoint `PUT` chưa có trong code.
+- **Trạng thái tài liệu**: đã triển khai ở TASK-37; endpoint `PUT` dùng chung quy tắc nhập liệu với tạo mới.
 
 ```mermaid
 sequenceDiagram
@@ -101,3 +101,4 @@ sequenceDiagram
 - **Lưu lại thông tin cũ và mới** (PB-11): Nhật ký thao tác chỉ chứa các trường thực sự thay đổi, mỗi trường kèm giá trị trước và sau, cùng người sửa và thời điểm. Nhật ký được ghi trong cùng transaction với cập nhật; lưu thất bại thì không để lại nhật ký.
 - **Nhật ký thao tác dùng chung**: TASK-40 hợp nhất `Customers/AuditLog` và `System/SystemAuditLog`. Bảng `customer_audit_logs` hiện có unique index trên `CustomerId` và được dùng để đọc người tạo trong `GET /api/v1/customers/{id}`, nên không được ghi thêm dòng thứ hai vào bảng này. Nhật ký `UpdateCustomer` ghi vào Nhật ký thao tác dùng chung (`system_audit_logs`, trường `ChangesJson`).
 - **Khách hàng Tạm ngưng** vẫn sửa được thông tin; UC-11 không giới hạn theo trạng thái.
+- **Điểm vào giao diện**: danh sách trên màn hình Khách hàng tìm theo mã, tên hoặc Mã số thuế và lọc trạng thái; dùng API danh sách hiện có, chưa phân trang phía server.

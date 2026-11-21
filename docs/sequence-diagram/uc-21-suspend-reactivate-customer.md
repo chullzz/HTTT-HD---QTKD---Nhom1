@@ -4,7 +4,7 @@
 - **Mục tiêu**: Chuyển Khách hàng Đang hoạt động (`Active`) sang Tạm ngưng (`Suspended`) để chặn lập Hồ sơ mới, hoặc kích hoạt lại Khách hàng Tạm ngưng để dùng tiếp hồ sơ cũ, không tạo Khách hàng mới.
 - **Ràng buộc chính**: Bắt buộc nhập lý do cho cả hai thao tác (UC-21 bước 4, PB-23). Tạm ngưng không đổi trạng thái các Hợp đồng đã có. Khách hàng Tạm ngưng không chọn được khi tạo Hợp đồng. Đổi trạng thái và ghi Nhật ký thao tác (trạng thái trước/sau, lý do) trong cùng transaction, chống ghi đè bằng `Version`.
 - **Đặc tả**: [UC-21 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-23 (#65), trạng thái **Tạm ngưng** và trạng thái Hợp đồng trong [CONTEXT.md](../../CONTEXT.md).
-- **Trạng thái tài liệu**: thiết kế để triển khai ở TASK-37; các endpoint `suspend` và `reactivate` chưa có trong code.
+- **Trạng thái tài liệu**: đã triển khai ở TASK-37; các endpoint `suspend` và `reactivate` nhận lý do cùng version đã đọc.
 
 ## 1. Tạm ngưng Khách hàng
 
@@ -76,7 +76,7 @@ sequenceDiagram
         end
     end
 
-    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được
+    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được; Nháp / Yêu cầu sửa chưa được gửi duyệt khi Khách hàng Tạm ngưng
 ```
 
 ## 2. Kích hoạt lại Khách hàng
@@ -179,3 +179,4 @@ sequenceDiagram
 - **Chặn tạo Hợp đồng** đã có trong code: giao diện lấy danh sách `?status=Active` và backend kiểm tra `customer.Status != CustomerStatus.Active` khi tạo Hợp đồng và khi Gửi duyệt (`ContractsController`, `ContractSubmissionValidator`). TASK-37 thêm test cho trường hợp Khách hàng bị Tạm ngưng.
 - **Nhật ký thao tác**: `SuspendCustomer` và `ReactivateCustomer` ghi trạng thái trước/sau và lý do vào Nhật ký thao tác dùng chung (`system_audit_logs`: `StatusBefore`, `StatusAfter`, `Note`), không ghi vào `customer_audit_logs` (xem ghi chú tương ứng ở [UC-11](uc-11-update-customer.md)). TASK-40 hợp nhất hai bảng này.
 - **Ngoài phạm vi sơ đồ**: chặn chọn Khách hàng Tạm ngưng khi lập Bảng giá (UC-29) thuộc task bảng giá. Hành vi của tài khoản cổng khách hàng khi Khách hàng Tạm ngưng (vẫn đăng nhập, không gửi được yêu cầu mới, UC-56) thuộc các task cổng khách hàng. Từ chối yêu cầu đăng ký ở A3 thuộc UC-51.
+- **CTR-02 khi Gửi duyệt**: Khách hàng Tạm ngưng vẫn chặn Gửi duyệt Hợp đồng Nháp / Yêu cầu sửa. Các Lượt duyệt đã chạy tiếp tục bình thường; kích hoạt lại Khách hàng trước khi Gửi duyệt mới (chốt TASK-37 ngày 22/11/2026).
