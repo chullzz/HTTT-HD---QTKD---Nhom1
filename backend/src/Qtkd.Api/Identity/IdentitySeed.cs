@@ -16,7 +16,7 @@ public static class IdentitySeed
     /// <summary>
     /// Mật khẩu băm mặc định cho các tài khoản seed (PBKDF2-HMAC-SHA256, 100.000 vòng lặp) ứng với "Admin@123".
     /// </summary>
-    public const string DefaultPasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX";
+    public const string DefaultPasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX"; // gitleaks:allow
 
     public static class Departments
     {
