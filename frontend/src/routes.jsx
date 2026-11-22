@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, Send } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -68,9 +68,10 @@ export const routes = [
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
 
-  // Đăng ký sử dụng dịch vụ (PB-52): trang khách hàng gửi không cần đăng nhập, trang tiếp nhận cho Kinh doanh
+  // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh; trang khách hàng gửi yêu cầu (UC-51,
+  // actor Khách hàng) ẩn khỏi menu nhân viên, mở qua đường link cho tới khi có Cổng khách hàng (TASK-24.1).
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, element: <ServiceRegistrationListPage /> },
-  { path: '/dang-ky-dich-vu', label: 'Đăng ký sử dụng dịch vụ', section: 'Khách hàng', icon: Send, element: <ServiceRegistrationPage /> },
+  { path: '/dang-ky-dich-vu', label: 'Đăng ký sử dụng dịch vụ', section: 'Khách hàng', hidden: true, element: <ServiceRegistrationPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;

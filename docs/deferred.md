@@ -77,6 +77,7 @@ Bối cảnh/code đối chiếu và phương án chưa chốt nằm ở [thiế
 - **Idempotency-Key khi gửi yêu cầu** (UC-51 bước 4): TASK-38 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API tạo hai Yêu cầu khác mã.
 - **Chuyển trạng thái yêu cầu sau khi tiếp nhận** (đã liên hệ, đã tạo Khách hàng, từ chối) và gắn `customer_id` khi tạo Khách hàng từ yêu cầu: PB-52 chưa yêu cầu; yêu cầu giữ trạng thái Chờ tiếp nhận.
 - **Điền sẵn thông tin khi Khách hàng đang đăng nhập Cổng khách hàng** (sơ đồ UC-51): chờ tài khoản khách hàng (TASK-24.1, #106).
+- **Đưa trang `/dang-ky-dich-vu` sang giao diện khách hàng**: UC-51 có actor là Khách hàng, nhưng chưa có khung giao diện riêng cho khách hàng. TASK-38 tạm đặt trang trong ứng dụng nội bộ, ẩn khỏi sidebar nhân viên và mở qua đường link. Khi Cổng khách hàng (TASK-24.1, #106) có giao diện, chuyển trang sang đó; API `POST /api/v1/service-registrations` giữ nguyên.
 - **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có.
 
 ## Kế toán: hoãn
