@@ -27,6 +27,11 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - **Cập nhật Khách hàng (UC-11):** ngoài TASK-06. Trang chi tiết của task này chỉ đọc, áp dụng cả Khách hàng vừa tạo và hồ sơ cũ được mở khi trùng Mã số thuế (chốt ngày 08/11/2026).
 - **Tích hợp tra cứu Mã số thuế tại cơ quan thuế:** ngoài TASK-06. Task chỉ kiểm tra định dạng và trùng trong hệ thống; không xác minh mã đã được cấp hay trạng thái thuế của doanh nghiệp (chốt ngày 08/11/2026).
 
+## Khách hàng: ngoài TASK-37
+
+- **Thông tin Khách hàng tại thời điểm lập Hồ sơ:** TASK-37 giữ cách đọc thông tin Khách hàng hiện tại trên Hợp đồng đã có. Khi sửa tên hoặc Mã số thuế, các màn hình Hợp đồng cũng hiển thị thông tin mới; Nhật ký thao tác giữ giá trị cũ/mới để truy vết. Lưu riêng thông tin tại thời điểm lập từng loại Hồ sơ, bao gồm xử lý dữ liệu cũ, sẽ làm ở task riêng (chốt ngày 22/11/2026).
+- **Hợp nhất nhật ký:** TASK-37 ghi chỉnh sửa và chuyển trạng thái vào `system_audit_logs`; giữ nguyên nhật ký tạo trong `customer_audit_logs`. Hợp nhất hai bảng thuộc TASK-40.
+
 ## Phê duyệt: hoãn sang Sprint 2+
 
 - Màn hình cấu hình quy trình và loại hồ sơ (PB-14/15/16). Sprint 1 seed sẵn quy trình hợp đồng: Pháp chế → Ban Giám đốc.
