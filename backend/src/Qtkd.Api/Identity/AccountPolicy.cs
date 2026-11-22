@@ -1,0 +1,24 @@
+namespace Qtkd.Api.Identity;
+
+/// <summary>Chính sách khóa đăng nhập theo UC-07.2 (A3).</summary>
+public static class AccountPolicy
+{
+    /// <summary>Số lần nhập sai mật khẩu liên tiếp thì tài khoản bị tạm khóa.</summary>
+    public const int MaxFailedLogins = 5;
+
+    /// <summary>Thời gian tạm khóa, tính bằng phút.</summary>
+    public const int TemporaryLockMinutes = 15;
+}
+
+/// <summary>Trạng thái tài khoản dùng trong code (cột <c>users.status</c>).</summary>
+public static class UserStatuses
+{
+    /// <summary>Bị Quản trị hệ thống khóa (UC-22): không đăng nhập được cho tới khi được mở khóa.</summary>
+    public const string Locked = "Locked";
+}
+
+/// <summary>Loại tài khoản trong Phiên đăng nhập (<c>user_sessions.user_type</c>).</summary>
+public static class UserTypes
+{
+    public const string InternalUser = "InternalUser";
+}

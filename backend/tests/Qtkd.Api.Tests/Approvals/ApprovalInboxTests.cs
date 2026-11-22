@@ -295,9 +295,7 @@ public class ApprovalInboxTests(RealContractApiFactory api) : IAsyncLifetime
 
     private HttpClient Client(Guid userId)
     {
-        var client = Factory.CreateClient();
-        client.DefaultRequestHeaders.Add(DevUserAuthenticationHandler.HeaderName, userId.ToString());
-        return client;
+        return Factory.CreateClientAs(userId);
     }
 
     private async Task<Guid> CreateCustomerAsync()

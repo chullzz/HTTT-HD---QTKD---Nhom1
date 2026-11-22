@@ -24,7 +24,7 @@ cd backend; dotnet tool restore; dotnet restore; cd ..
 cd frontend; npm ci; cd ..
 ```
 
-Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, backend chạy ở `localhost:5080`, frontend ở `localhost:3000`. Chọn người dùng ở ô **"Đang đóng vai"** góc dưới sidebar.
+Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, backend chạy ở `localhost:5080`, frontend ở `localhost:3000`. Đăng nhập bằng tài khoản mẫu (ví dụ `admin` / `Admin@123`, danh sách ở README); muốn đổi vai thì đăng xuất rồi đăng nhập tài khoản khác.
 
 > `backend/.env` chứa mật khẩu và **không bao giờ được commit** (đã có trong `.gitignore`).
 
@@ -66,7 +66,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 **Sprint 1**
 - MVP: chạy xuyên suốt từ tạo khách hàng → tạo hợp đồng → gửi duyệt → Pháp chế → Ban Giám đốc → **Đã duyệt** (PB-01..06).
-- **Đăng nhập giả**: chọn người ở ô "Đang đóng vai", chỉ có ở môi trường dev. Code lấy người dùng hiện tại qua `ICurrentUser`. Sprint 2 thay bằng đăng nhập thật.
+- **Đăng nhập**: từ TASK-24 là đăng nhập thật (JWT); đăng nhập giả "Đang đóng vai" và header `X-Dev-User` đã bỏ. Code lấy người dùng hiện tại qua `ICurrentUser`. Tài khoản mẫu dùng cho dev ghi ở README.
 
 ### 1.3 Hàng rào tự động
 

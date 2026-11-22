@@ -73,10 +73,18 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Danh sách Hợp đồng: nhân viên Kinh doanh chỉ thấy Hợp đồng mình phụ trách, còn Trưởng phòng Kinh doanh thấy tất cả. Bổ sung local trên nhánh TASK-13 ngày 16/11/2026 theo yêu cầu của người dùng: danh sách, tìm kiếm/lọc trạng thái và mở chi tiết theo URL. Seed đã có 1 Trưởng phòng Kinh doanh.
 - Seed người dùng cho demo: ít nhất 2 nhân viên Kinh doanh, 1 Trưởng phòng Kinh doanh, 1 Pháp chế, 1 Ban Giám đốc. Thêm 1 Pháp chế thứ hai nếu muốn demo "người xử lý trước thì bước hoàn thành".
 - Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
-- Đăng nhập giả đã có trong walking skeleton: ô "Đang đóng vai" trên giao diện, header `X-Dev-User`, chỉ bật ở môi trường Development. Code nghiệp vụ lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Sprint 2 thay bằng đăng nhập thật (PB-07).
+- Đăng nhập giả của Sprint 1 (ô "Đang đóng vai", header `X-Dev-User`) **đã được thay bằng đăng nhập thật ở TASK-24 (PB-07)**. Code nghiệp vụ vẫn lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Bộ tài khoản mẫu trong `IdentitySeed` được giữ cho dev (mật khẩu chung `Admin@123`).
 
 ## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
 
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
 - Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
 - Các nút Đồng ý / Yêu cầu sửa / Từ chối thuộc TASK-10 và TASK-11; API chi tiết đã trả `isActionable` để hai task này dùng. Trang `/phe-duyet-ho-so` (mô phỏng của TASK-05) vẫn dùng dữ liệu giả cho tới khi hai task đó nối backend.
+
+## Đăng nhập (TASK-24): hoãn
+
+- **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): TASK-24 chưa làm; phiên chỉ hết hạn theo access token 60 phút và refresh token 7 ngày. Làm khi có task giao diện phiên làm việc.
+- **Bắt buộc đổi mật khẩu khi dùng mật khẩu tạm** (UC-07.2 A5): đăng nhập trả cờ `MustChangePassword` nhưng backend chưa chặn các API khác. Làm cùng UC-24 (đổi mật khẩu) và UC-23 (đặt lại mật khẩu).
+- **Đăng nhập tài khoản khách hàng, xác thực email** (UC-07.1, UC-07.2 A4.2): thuộc TASK-24.1.
+- **Bộ E2E Sprint 1 (`tests/e2e`)** còn dùng header `X-Dev-User` và ô "Đang đóng vai", cần chuyển sang đăng nhập bằng token khi chạy lại nghiệm thu.
+- **Lưu token ở `localStorage`**: chấp nhận cho giai đoạn phát triển; cân nhắc cookie HttpOnly khi triển khai thật.

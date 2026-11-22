@@ -1,13 +1,36 @@
-import React from 'react';
-import { NavLink } from 'react-router';
-import { Anchor, HelpCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { NavLink, useNavigate } from 'react-router';
+import { Anchor, HelpCircle, LogOut } from 'lucide-react';
 import { routes } from '../../routes';
-import DevUserSwitcher from './DevUserSwitcher';
+import { getCurrentUser, logout } from '../../services/api';
 
-// Mục điều hướng lấy từ src/routes.jsx, nhóm theo `section`. Thêm trang không cần sửa file này.
+function initials(fullName) {
+  if (!fullName) return 'U';
+  const words = fullName.trim().split(/\s+/);
+  return (words.length > 1 ? words[words.length - 2][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
+}
+
+// Mục điều hướng lấy từ src/routes.jsx, nhóm theo `section`.
 const sections = [...new Set(routes.map((route) => route.section))];
 
 export default function Sidebar() {
+  const [currentUser, setCurrentUser] = useState(getCurrentUser);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleAuthChange = (e) => {
+      setCurrentUser(e.detail?.user ?? getCurrentUser());
+    };
+    window.addEventListener('auth-changed', handleAuthChange);
+    return () => window.removeEventListener('auth-changed', handleAuthChange);
+  }, []);
+
+  const handleLogout = async () => {
+    if (window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?')) {
+      await logout();
+    }
+  };
+
   return (
     <aside className="w-[260px] bg-white border-r border-[#E2E8F0] flex flex-col h-screen fixed top-0 left-0 z-30 select-none">
       {/* Brand Header */}
@@ -17,7 +40,7 @@ export default function Sidebar() {
         </div>
         <div className="overflow-hidden">
           <h1 className="font-heading font-bold text-[#0F172A] leading-tight text-base tracking-tight truncate">
-            ABC Logsitics
+            ABC Logistics
           </h1>
           <p className="text-xs text-[#475569] truncate">Freight Settlement</p>
         </div>
@@ -57,19 +80,51 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* User Footer Anchor (DESIGN.md): người dùng hiện tại */}
-      <div className="border-t border-[#E2E8F0] p-4 flex flex-col gap-2 bg-white">
+      {/* User Footer Anchor: Thông tin người dùng đăng nhập & Nút đăng xuất (TASK-24, PB-07) */}
+      <div className="border-t border-[#E2E8F0] p-4 flex flex-col gap-3 bg-white">
         <button
           type="button"
           onClick={() => alert('Trung tâm hỗ trợ nghiệp vụ Freight Settlement')}
-          className="flex items-center text-sm text-[#475569] hover:text-[#0F172A] px-2 py-1.5 rounded transition-colors"
+          className="flex items-center text-sm text-[#475569] hover:text-[#0F172A] px-2 py-1 rounded transition-colors"
         >
           <HelpCircle size={17} className="mr-2.5 text-[#64748B]" />
           <span>Trung tâm hỗ trợ</span>
         </button>
 
         <div className="pt-2 border-t border-[#F1F5F9]">
-          <DevUserSwitcher />
+          {currentUser ? (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[#F0FDFA] border border-[#CCFBF1] flex items-center justify-center text-[#0F766E] font-bold text-xs tracking-wider shrink-0">
+                  {initials(currentUser.fullName)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0F172A] leading-tight truncate">
+                    {currentUser.fullName}
+                  </p>
+                  <p className="text-xs text-[#64748B] truncate">
+                    {currentUser.roleName || currentUser.roleCode}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Đăng xuất"
+                className="p-1.5 rounded-md text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors shrink-0"
+              >
+                <LogOut size={17} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="w-full flex items-center justify-center py-2 px-3 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] rounded-md hover:bg-[#CCFBF1] transition-colors"
+            >
+              Đăng nhập
+            </button>
+          )}
         </div>
       </div>
     </aside>

@@ -29,7 +29,7 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 // Module nghiệp vụ: mỗi module một dòng, thêm module mới thì thêm dòng ở cuối danh sách.
-builder.Services.AddIdentityModule(builder.Environment);
+builder.Services.AddIdentityModule(builder.Environment, builder.Configuration);
 builder.Services.AddApprovalsModule();
 builder.Services.AddCustomersModule();
 builder.Services.AddAttachmentsModule();

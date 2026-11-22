@@ -37,17 +37,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Loại hồ sơ giả thứ hai, dùng cho trường hợp Quy trình không còn Người duyệt nào.</summary>
     public FakeApprovalHandler NoApproverHandler { get; } = new("ContractWithoutApprovers");
 
-    public HttpClient CreateClientAs(Guid userId)
-    {
-        var client = CreateClient();
-        client.DefaultRequestHeaders.Add(DevUserAuthenticationHandler.HeaderName, userId.ToString());
-        return client;
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Default", _connectionString);
+        builder.UseSetting("Jwt:Key", TestAuth.JwtKey);
         builder.ConfigureServices(services =>
         {
             var contractRegistration = services.FirstOrDefault(
