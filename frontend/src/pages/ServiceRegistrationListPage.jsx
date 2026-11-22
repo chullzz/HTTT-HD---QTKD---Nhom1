@@ -12,7 +12,7 @@ import { apiFetch, getDevUserId } from '../services/api';
 const ENDPOINT = '/api/v1/service-registrations';
 
 function errorMessage(error) {
-  if (error.status === 401) return 'Vui lòng chọn người dùng để tiếp tục.';
+  if (error.status === 401) return 'Vui lòng đăng nhập để tiếp tục.';
   if (error.status === 403) return 'Chỉ Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được xem yêu cầu đăng ký.';
   if (error.status === 404) return 'Không tìm thấy yêu cầu đăng ký.';
   return error.payload?.title ?? 'Không thể tải yêu cầu đăng ký. Vui lòng thử lại.';

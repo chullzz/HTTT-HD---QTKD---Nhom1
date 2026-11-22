@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import AppLayout from './components/layout/AppLayout';
 import LoginPage from './pages/LoginPage';
-import { DEFAULT_PATH, routes } from './routes';
+import { DEFAULT_PATH, publicRoutes, routes } from './routes';
 import { isAuthenticated } from './services/api';
 
 function ProtectedRoute({ children }) {
@@ -19,6 +19,9 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {publicRoutes.map((route) => (
+          <Route key={route.path} path={route.path} element={route.element} />
+        ))}
         <Route
           element={
             <ProtectedRoute>

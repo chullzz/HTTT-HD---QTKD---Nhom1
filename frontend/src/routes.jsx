@@ -68,10 +68,22 @@ export const routes = [
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
 
-  // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh; trang khách hàng gửi yêu cầu (UC-51,
-  // actor Khách hàng) ẩn khỏi menu nhân viên, mở qua đường link cho tới khi có Cổng khách hàng (TASK-24.1).
+  // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, element: <ServiceRegistrationListPage /> },
-  { path: '/dang-ky-dich-vu', label: 'Đăng ký sử dụng dịch vụ', section: 'Khách hàng', hidden: true, element: <ServiceRegistrationPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;
+
+// Trang công khai: không cần đăng nhập, không nằm trong khung ứng dụng nội bộ (sidebar, header).
+// UC-51: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ khi chưa có tài khoản. Chuyển sang Cổng khách hàng
+// khi TASK-24.1 có giao diện riêng.
+export const publicRoutes = [
+  {
+    path: '/dang-ky-dich-vu',
+    element: (
+      <main className="min-h-screen bg-[#F8FAFC] px-4 py-8">
+        <div className="mx-auto max-w-4xl"><ServiceRegistrationPage /></div>
+      </main>
+    ),
+  },
+];
