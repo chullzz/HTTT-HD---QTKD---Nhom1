@@ -71,6 +71,14 @@ Bối cảnh/code đối chiếu và phương án chưa chốt nằm ở [thiế
 - **Mã `BG-{năm}`** lấy năm theo UTC; chốt năm theo múi giờ nghiệp vụ khi có quy ước mã chung.
 - **Outbox/Notification:** tiếp tục theo mục phê duyệt ở trên; sơ đồ gửi Bảng giá chỉ ra phần thông báo về sau. Nghiệm thu #93 là BGĐ nhận thấy Hồ sơ trong inbox dùng chung, không phụ thuộc một service thông báo đã chạy.
 
+## Yêu cầu đăng ký sử dụng dịch vụ (TASK-38): chưa làm
+
+- **Outbox và worker gửi thông báo** (UC-51 bước 6c): TASK-38 ghi thẳng `notifications` cho từng nhân viên Kinh doanh đang hoạt động trong cùng transaction; chưa có `outbox_events` và worker, theo mục "Outbox, Notification" ở trên. Chưa có màn hình đọc thông báo.
+- **Idempotency-Key khi gửi yêu cầu** (UC-51 bước 4): TASK-38 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API tạo hai Yêu cầu khác mã.
+- **Chuyển trạng thái yêu cầu sau khi tiếp nhận** (đã liên hệ, đã tạo Khách hàng, từ chối) và gắn `customer_id` khi tạo Khách hàng từ yêu cầu: PB-52 chưa yêu cầu; yêu cầu giữ trạng thái Chờ tiếp nhận.
+- **Điền sẵn thông tin khi Khách hàng đang đăng nhập Cổng khách hàng** (sơ đồ UC-51): chờ tài khoản khách hàng (TASK-24.1, #106).
+- **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có.
+
 ## Kế toán: hoãn
 
 - **Phân công** (PB-51): Trưởng phòng Kế toán chọn nhân viên Kế toán làm Người phụ trách bảng thanh toán. Nhân viên Kế toán không tự chọn Hồ sơ và chỉ thấy Hồ sơ mình phụ trách.
