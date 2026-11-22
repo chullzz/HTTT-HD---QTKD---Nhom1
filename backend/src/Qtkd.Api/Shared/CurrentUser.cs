@@ -33,15 +33,16 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
             ? user
             : throw new InvalidOperationException("Không có người dùng đã xác thực trong request hiện tại.");
 
-    public Guid Id => Guid.Parse(Get(AppClaimTypes.UserId));
+    public Guid Id => Guid.Parse(Get(AppClaimTypes.UserId, "sub"));
 
-    public string FullName => Get(AppClaimTypes.FullName);
+    public string FullName => Get(AppClaimTypes.FullName, "name");
 
     public string DepartmentCode => Get(AppClaimTypes.DepartmentCode);
 
-    public string RoleCode => Get(AppClaimTypes.RoleCode);
+    public string RoleCode => Get(AppClaimTypes.RoleCode, "role");
 
-    private string Get(string claimType) =>
+    private string Get(string claimType, string? fallbackType = null) =>
         Principal.FindFirstValue(claimType)
+        ?? (fallbackType != null ? Principal.FindFirstValue(fallbackType) : null)
         ?? throw new InvalidOperationException($"Thiếu claim '{claimType}'.");
 }

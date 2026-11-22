@@ -8,7 +8,7 @@ namespace Qtkd.Api.Tests.Identity;
 public class CurrentUserTests(ApiFactory api)
 {
     [Fact]
-    public async Task Me_without_dev_user_is_unauthorized()
+    public async Task Me_without_token_is_unauthorized()
     {
         var response = await api.CreateClient().GetAsync("/api/me");
 
@@ -24,7 +24,7 @@ public class CurrentUserTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Me_returns_the_user_being_played()
+    public async Task Me_returns_the_authenticated_user()
     {
         var quocMinh = IdentitySeed.Users.QuocMinh;
 
@@ -35,16 +35,5 @@ public class CurrentUserTests(ApiFactory api)
         Assert.Equal("Phạm Quốc Minh", me.FullName);
         Assert.Equal("Pháp chế", me.DepartmentName);
         Assert.Equal("NV_PHAP_CHE", me.RoleCode);
-    }
-
-    [Fact]
-    public async Task Dev_users_lists_every_seeded_user_without_login()
-    {
-        var users = await api.CreateClient().GetFromJsonAsync<List<UserSummary>>("/api/dev/users");
-
-        Assert.NotNull(users);
-        Assert.Equal(
-            IdentitySeed.Users.All.Select(u => u.Id).Order(),
-            users.Select(u => u.Id).Order());
     }
 }
