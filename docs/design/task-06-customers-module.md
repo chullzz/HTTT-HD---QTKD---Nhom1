@@ -143,7 +143,7 @@ Schema được tạo qua entity/configuration và tối đa một migration tro
 
 Thay đổi dùng chung cần thiết: `apiFetch` hiện bỏ nội dung phản hồi lỗi. Cần giữ payload JSON lỗi trong `ApiError`, đồng thời giữ tương thích các thuộc tính `status` và `message` hiện có. Nếu body không đọc được thì vẫn bảo toàn trạng thái HTTP. Quy tắc Khách hàng được xử lý trong caller Khách hàng, không đặt trong `apiFetch` dùng chung.
 
-Việc đăng nhập vẫn qua adapter hiện có gắn `X-Dev-User`. Liên kết sang form Hợp đồng tiếp tục dùng thông tin định danh Khách hàng, không đưa nghiệp vụ tạo Hợp đồng vào module này.
+Việc đăng nhập (khi viết tài liệu này là adapter `X-Dev-User` của Sprint 1; từ TASK-24 là đăng nhập thật bằng token, code vẫn lấy người dùng qua `ICurrentUser`). Liên kết sang form Hợp đồng tiếp tục dùng thông tin định danh Khách hàng, không đưa nghiệp vụ tạo Hợp đồng vào module này.
 
 ## 5. Seam kiểm thử
 

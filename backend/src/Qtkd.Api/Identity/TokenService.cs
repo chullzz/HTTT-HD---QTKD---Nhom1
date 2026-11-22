@@ -34,12 +34,12 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             new(AppClaimTypes.RoleCode, user.Role?.Code ?? string.Empty),
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new("userType", "InternalUser")
+            new(AppClaimTypes.UserType, UserTypes.InternalUser)
         };
 
         if (!string.IsNullOrWhiteSpace(user.Username))
         {
-            claims.Add(new Claim("username", user.Username));
+            claims.Add(new Claim(AppClaimTypes.Username, user.Username));
         }
 
         var signingCredentials = new SigningCredentials(
@@ -74,45 +74,5 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
         var bytes = Encoding.UTF8.GetBytes(token);
         var hash = SHA256.HashData(bytes);
         return Convert.ToHexString(hash);
-    }
-
-    public static string CreateTestToken(
-        Guid userId,
-        string fullName,
-        string departmentCode,
-        string roleCode,
-        JwtOptions? customOptions = null)
-    {
-        var opts = customOptions ?? new JwtOptions();
-        var now = DateTimeOffset.UtcNow;
-        var expiresAt = now.AddHours(2);
-
-        var claims = new List<Claim>
-        {
-            new(AppClaimTypes.UserId, userId.ToString()),
-            new(AppClaimTypes.FullName, fullName),
-            new(AppClaimTypes.DepartmentCode, departmentCode),
-            new(AppClaimTypes.RoleCode, roleCode),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new("userType", "InternalUser")
-        };
-
-        var signingCredentials = new SigningCredentials(
-            opts.SecurityKey,
-            SecurityAlgorithms.HmacSha256);
-
-        var tokenDescriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(claims),
-            Issuer = opts.Issuer,
-            Audience = opts.Audience,
-            NotBefore = now.UtcDateTime,
-            Expires = expiresAt.UtcDateTime,
-            SigningCredentials = signingCredentials
-        };
-
-        var handler = new JwtSecurityTokenHandler();
-        var token = handler.CreateToken(tokenDescriptor);
-        return handler.WriteToken(token);
     }
 }

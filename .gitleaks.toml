@@ -8,7 +8,6 @@ description = "Global allowlist for EF Core migrations, seed data, and tests"
 paths = [
     '''(^|/)backend/src/Qtkd\.Api/Migrations/''',
     '''(^|/)backend/src/Qtkd\.Api/Identity/IdentitySeed\.cs$''',
-    '''(^|/)backend/src/Qtkd\.Api/Identity/JwtOptions\.cs$''',
     '''(^|/)backend/tests/'''
 ]
 values = [

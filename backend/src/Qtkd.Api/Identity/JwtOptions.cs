@@ -11,8 +11,11 @@ public class JwtOptions
 
     public string Audience { get; set; } = "Qtkd.App";
 
-    // Khóa ký mặc định an toàn cho môi trường test/dev (256-bit).
-    public string Key { get; set; } = "ABCLogistics_Qtkd_Super_Secret_Jwt_Signing_Key_2026_Secure_Key!"; // gitleaks:allow
+    /// <summary>Độ dài tối thiểu của khóa ký HMAC-SHA256 (256 bit).</summary>
+    public const int MinimumKeyLength = 32;
+
+    /// <summary>Khóa ký JWT, đọc từ cấu hình <c>Jwt__Key</c>. Không có giá trị mặc định trong source.</summary>
+    public string Key { get; set; } = string.Empty;
 
     public int AccessTokenLifetimeMinutes { get; set; } = 60;
 

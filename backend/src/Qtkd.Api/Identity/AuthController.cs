@@ -61,7 +61,7 @@ public class AuthController(
         }
 
         // Kiểm tra tài khoản bị quản trị viên khóa qua UC-22 (Status = Locked)
-        if (string.Equals(user.Status, "Locked", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
             {
@@ -98,9 +98,9 @@ public class AuthController(
         if (!isPasswordValid)
         {
             user.FailedLoginCount++;
-            if (user.FailedLoginCount >= 5)
+            if (user.FailedLoginCount >= AccountPolicy.MaxFailedLogins)
             {
-                user.LockedUntil = now.AddMinutes(15);
+                user.LockedUntil = now.AddMinutes(AccountPolicy.TemporaryLockMinutes);
                 db.Add(new SystemAuditLog
                 {
                     Id = Guid.NewGuid(),
@@ -156,7 +156,7 @@ public class AuthController(
         var session = new UserSession
         {
             Id = Guid.NewGuid(),
-            UserType = "InternalUser",
+            UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(accessToken),
             RefreshTokenHash = tokenService.HashToken(refreshToken),
@@ -233,7 +233,7 @@ public class AuthController(
             .Include(u => u.Role)
             .SingleOrDefaultAsync(u => u.Id == session.UserId, cancellationToken);
 
-        if (user is null || string.Equals(user.Status, "Locked", StringComparison.OrdinalIgnoreCase)
+        if (user is null || string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase)
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             session.IsRevoked = true;
@@ -255,7 +255,7 @@ public class AuthController(
         var newSession = new UserSession
         {
             Id = Guid.NewGuid(),
-            UserType = "InternalUser",
+            UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(newAccessToken),
             RefreshTokenHash = tokenService.HashToken(newRefreshToken),

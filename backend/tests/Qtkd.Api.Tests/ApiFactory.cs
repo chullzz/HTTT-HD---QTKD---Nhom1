@@ -37,29 +37,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Loại hồ sơ giả thứ hai, dùng cho trường hợp Quy trình không còn Người duyệt nào.</summary>
     public FakeApprovalHandler NoApproverHandler { get; } = new("ContractWithoutApprovers");
 
-    public HttpClient CreateClientAs(Guid userId)
-    {
-        var client = CreateClient();
-        var user = IdentitySeed.Users.All.FirstOrDefault(u => u.Id == userId);
-        string token;
-        if (user != null)
-        {
-            var deptCode = IdentitySeed.Departments.All.FirstOrDefault(d => d.Id == user.DepartmentId)?.Code ?? "KINH_DOANH";
-            var roleCode = IdentitySeed.Roles.All.FirstOrDefault(r => r.Id == user.RoleId)?.Code ?? "NV_KINH_DOANH";
-            token = TokenService.CreateTestToken(user.Id, user.FullName, deptCode, roleCode);
-        }
-        else
-        {
-            token = TokenService.CreateTestToken(userId, "Test User", "KINH_DOANH", "NV_KINH_DOANH");
-        }
-        client.DefaultRequestHeaders.Authorization = new global::System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        return client;
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Default", _connectionString);
+        builder.UseSetting("Jwt:Key", TestAuth.JwtKey);
         builder.ConfigureServices(services =>
         {
             var contractRegistration = services.FirstOrDefault(

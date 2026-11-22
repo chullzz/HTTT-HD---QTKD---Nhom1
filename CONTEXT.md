@@ -175,6 +175,23 @@ Mục trong danh mục dùng chung xác định tỷ lệ thuế, được quả
 
 Thuế suất chưa được Dịch vụ nào sử dụng được sửa tỷ lệ. Khi đã được sử dụng, tỷ lệ không được thay đổi; vẫn được sửa tên và mô tả. Muốn áp dụng tỷ lệ khác thì tạo Thuế suất mới và chọn lại trên Dịch vụ.
 
+## Đăng nhập và phiên làm việc
+
+**Tài khoản nội bộ** (`User`, bảng `users`):
+Thông tin đăng nhập của Người dùng: tên đăng nhập hoặc email, mật khẩu băm, trạng thái. Tài khoản của Khách hàng nằm ở bảng riêng `customer_accounts` (TASK-24.1), không dùng chung với `users`.
+
+**Phiên đăng nhập** (`UserSession`):
+Một lần đăng nhập thành công, gồm hash của access token (JWT, sống 60 phút) và refresh token (sống 7 ngày). Mọi request chỉ được chấp nhận khi phiên của access token còn hiệu lực; đăng xuất, làm mới token (xoay vòng) hoặc khóa tài khoản làm phiên cũ mất hiệu lực ngay, không đợi token hết hạn. Code nghiệp vụ không đọc token mà hỏi `ICurrentUser`.
+
+**Tạm khóa** (`LockedUntil`):
+Sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa đăng nhập 15 phút (UC-07.2 A3); API trả `423`. Tự hết hạn, không cần Quản trị hệ thống.
+
+**Khóa tài khoản** (`Status = Locked`):
+Do Quản trị hệ thống khóa (UC-22); API trả `403` cho tới khi được mở khóa. Khác với Tạm khóa.
+
+**Tài khoản mẫu**:
+Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật khẩu chung `Admin@123`) để các thành viên đăng nhập thử theo từng Vai trò. Thay cho ô "Đang đóng vai" của Sprint 1; không dùng ở môi trường thật.
+
 ## Bảng giá
 
 **Bảng giá** (`PriceList`):

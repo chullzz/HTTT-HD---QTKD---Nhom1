@@ -54,7 +54,9 @@ cd frontend
 npm run dev
 ```
 
-Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Trên giao diện, chọn người dùng ở ô **"Đang đóng vai"** ở chân sidebar: đây là đăng nhập giả của Sprint 1, chỉ có ở môi trường dev.
+Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Mở http://localhost:3000 sẽ vào trang **đăng nhập** (từ TASK-24, không còn ô "Đang đóng vai"). Dùng tài khoản mẫu: tên đăng nhập `admin`, `minhanh`, `vanbinh`, `thuha`, `quocminh`, `thitrang`, `duchung`, `hainam`, `minhhoang`, `thuhuong`, `baongoc` (hoặc email `<tên>@abc.local`), mật khẩu chung `Admin@123`. Muốn đóng vai phòng ban khác thì **Đăng xuất** rồi đăng nhập tài khoản khác. Danh sách tài khoản mẫu và vai trò nằm ở `backend/src/Qtkd.Api/Identity/IdentitySeed.cs`; chỉ dùng cho dev, không dùng ở môi trường thật.
+
+Khóa ký JWT lấy từ `Jwt__Key` trong `backend/.env`. Để trống khi chạy dev: app tự sinh khóa mỗi lần chạy (restart backend thì phiên tự làm mới). Gọi API bằng tay/script thì đăng nhập `POST /api/v1/auth/login` lấy `accessToken`, rồi gửi header `Authorization: Bearer <token>`; header `X-Dev-User` đã bị bỏ.
 
 ## Kiểm tra trước khi mở PR
 

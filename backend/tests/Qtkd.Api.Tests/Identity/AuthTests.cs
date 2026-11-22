@@ -2,10 +2,13 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Tests.Identity;
 
@@ -14,7 +17,7 @@ namespace Qtkd.Api.Tests.Identity;
 /// </summary>
 public class AuthTokenUnitTests
 {
-    private readonly JwtOptions _options = new();
+    private readonly JwtOptions _options = TestAuth.Options;
     private readonly TokenService _tokenService;
 
     public AuthTokenUnitTests()
@@ -25,10 +28,17 @@ public class AuthTokenUnitTests
     [Fact]
     public void Access_token_contains_all_required_user_claims()
     {
-        var quocMinh = IdentitySeed.Users.QuocMinh;
-        // Gán thủ công Department & Role để test độc lập
-        quocMinh.Department = IdentitySeed.Departments.PhapChe;
-        quocMinh.Role = IdentitySeed.Roles.NhanVienPhapChe;
+        var seed = IdentitySeed.Users.QuocMinh;
+        // Dùng bản sao: gán Department/Role lên đối tượng seed dùng chung sẽ làm hỏng việc nạp seed của test khác.
+        var quocMinh = new User
+        {
+            Id = seed.Id,
+            FullName = seed.FullName,
+            Email = seed.Email,
+            Username = seed.Username,
+            Department = IdentitySeed.Departments.PhapChe,
+            Role = IdentitySeed.Roles.NhanVienPhapChe
+        };
 
         var (tokenString, expiresAt) = _tokenService.GenerateAccessToken(quocMinh);
 
@@ -53,7 +63,7 @@ public class AuthTokenUnitTests
         Assert.Equal(quocMinh.FullName, principal.FindFirstValue(AppClaimTypes.FullName));
         Assert.Equal("PHAP_CHE", principal.FindFirstValue(AppClaimTypes.DepartmentCode));
         Assert.Equal("NV_PHAP_CHE", principal.FindFirstValue(AppClaimTypes.RoleCode));
-        Assert.Equal("InternalUser", principal.FindFirstValue("userType"));
+        Assert.Equal(UserTypes.InternalUser, principal.FindFirstValue(AppClaimTypes.UserType));
     }
 
     [Fact]
@@ -102,7 +112,7 @@ public class AuthIntegrationTests(ApiFactory api)
         Assert.False(string.IsNullOrWhiteSpace(result.RefreshToken));
         Assert.True(result.ExpiresIn > 0);
         Assert.Equal("admin@abc.local", result.User.Email);
-        Assert.Equal("QUAN_TRI_HE_THONG", result.User.RoleCode);
+        Assert.Equal("QUAN_TRI", result.User.RoleCode);
 
         // Kiểm tra token này gọi được /api/me
         client.DefaultRequestHeaders.Authorization = new global::System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", result.AccessToken);
@@ -165,7 +175,7 @@ public class AuthIntegrationTests(ApiFactory api)
     public async Task Login_5_times_wrong_locks_account_temporarily_for_15_minutes()
     {
         var client = api.CreateClient();
-        var targetUser = "thitrang";
+        var targetUser = "baongoc";
 
         // Thử sai 4 lần -> đều trả 401
         for (var i = 1; i <= 4; i++)
@@ -243,5 +253,127 @@ public class AuthIntegrationTests(ApiFactory api)
             RefreshToken: loginData.RefreshToken
         ));
         Assert.Equal(HttpStatusCode.Unauthorized, refreshRes.StatusCode);
+    }
+
+    // ---- Bổ sung cho các ô nghiệm thu 3, 4, 6, 7 của TASK-24 ----
+
+    [Fact]
+    public async Task Login_with_account_locked_by_admin_returns_403()
+    {
+        await SetUserStateAsync("thuhuong", UserStatuses.Locked);
+        try
+        {
+            var response = await api.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(
+                UsernameOrEmail: "thuhuong",
+                Password: IdentitySeed.DefaultPassword));
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+        finally
+        {
+            await SetUserStateAsync("thuhuong", "Active");
+        }
+    }
+
+    [Fact]
+    public async Task Access_token_stops_working_after_logout()
+    {
+        var login = await LoginAsync("minhhoang");
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new global::System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", login.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/me")).StatusCode);
+
+        var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new LogoutRequest(RefreshToken: login.RefreshToken));
+        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+        // Đăng xuất xong, access token cũ (chưa hết hạn) không còn gọi được API: phải đăng nhập lại.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Old_access_token_stops_working_after_refresh_rotation()
+    {
+        var login = await LoginAsync("vanbinh");
+        var refreshRes = await api.CreateClient().PostAsJsonAsync("/api/v1/auth/refresh-token",
+            new RefreshTokenRequest(RefreshToken: login.RefreshToken));
+        var refreshed = await refreshRes.Content.ReadFromJsonAsync<RefreshTokenResponse>();
+        Assert.NotNull(refreshed);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(login.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetMeAsync(refreshed.AccessToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Access_token_is_rejected_when_account_gets_locked_mid_session()
+    {
+        var login = await LoginAsync("thuha");
+        Assert.Equal(HttpStatusCode.OK, (await GetMeAsync(login.AccessToken)).StatusCode);
+
+        await SetUserStateAsync("thuha", UserStatuses.Locked);
+        try
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(login.AccessToken)).StatusCode);
+        }
+        finally
+        {
+            await SetUserStateAsync("thuha", "Active");
+        }
+    }
+
+    [Fact]
+    public async Task Expired_access_token_returns_401()
+    {
+        var user = IdentitySeed.Users.QuocMinh;
+        var token = TestAuth.CreateToken(
+            user.Id, user.FullName, "PHAP_CHE", "NV_PHAP_CHE",
+            notBefore: DateTimeOffset.UtcNow.AddHours(-2),
+            expires: DateTimeOffset.UtcNow.AddHours(-1));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Valid_signature_without_a_session_returns_401()
+    {
+        var user = IdentitySeed.Users.QuocMinh;
+        var token = TestAuth.CreateToken(user.Id, user.FullName, "PHAP_CHE", "NV_PHAP_CHE");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Legacy_dev_user_header_no_longer_authenticates()
+    {
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-User", IdentitySeed.Users.Admin.Id.ToString());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    private async Task<LoginResponse> LoginAsync(string username)
+    {
+        var response = await api.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(
+            UsernameOrEmail: username,
+            Password: IdentitySeed.DefaultPassword));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(data);
+        return data;
+    }
+
+    private Task<HttpResponseMessage> GetMeAsync(string accessToken)
+    {
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new global::System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        return client.GetAsync("/api/me");
+    }
+
+    private async Task SetUserStateAsync(string username, string status)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Set<User>()
+            .Where(u => u.Username == username)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.Status, status));
     }
 }
