@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Customers;
 
@@ -47,6 +48,18 @@ public class CreateCustomer(AppDbContext db, ICurrentUser currentUser)
             Customer = customer,
             UserId = currentUser.Id,
             OccurredAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = currentUser.Id,
+            Action = "CreateCustomer",
+            EntityType = "Customer",
+            EntityId = customer.Id,
+            EntityCode = customer.Code,
+            StatusBefore = null,
+            StatusAfter = customer.Status.ToString(),
+            CreatedAt = DateTimeOffset.UtcNow
         });
         try
         {

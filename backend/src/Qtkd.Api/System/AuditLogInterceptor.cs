@@ -140,14 +140,6 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
                 continue;
             }
 
-            // Nếu là tạo Customer mà đã có customer_audit_logs đi kèm thì bỏ qua
-            if (entry.Entity is Customers.Customer && entry.State == EntityState.Added &&
-                context.ChangeTracker.Entries<Customers.AuditLog>().Any(a => a.State == EntityState.Added &&
-                    (a.Entity.CustomerId == entityId || a.Entity.Customer == entry.Entity)))
-            {
-                continue;
-            }
-
             // Xác định mã định danh nghiệp vụ (EntityCode) nếu có
             string? entityCode = null;
             var codeProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "Code");

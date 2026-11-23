@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
@@ -344,5 +345,69 @@ public class AuditLogInterceptorTests(ApiFactory api)
         Assert.NotNull(audit);
         Assert.Equal(userId, audit.UserId);
         Assert.Equal(clientIp, audit.IpAddress);
+    }
+
+    [Fact]
+    public async Task Customer_creation_is_recorded_in_shared_system_audit_logs()
+    {
+        using var client = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        var input = new
+        {
+            name = $"Khách hàng Test Audit {Guid.NewGuid():N}"[..25],
+            taxCode = $"{Random.Shared.Next(100000000, 999999999)}",
+            address = "Địa chỉ thử nghiệm",
+            representative = "Nguyễn Văn Đại Diện",
+            contactPerson = "Trần Thị Liên Hệ",
+            phone = "0901234567"
+        };
+
+        var response = await client.PostAsJsonAsync("/api/v1/customers", input);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var customerId = body.GetProperty("id").GetGuid();
+
+        await using var db = CreateDbContext();
+        var audit = await db.Set<SystemAuditLog>()
+            .SingleOrDefaultAsync(a => a.EntityId == customerId && a.Action == "CreateCustomer");
+
+        Assert.NotNull(audit);
+        Assert.Equal("Customer", audit.EntityType);
+        Assert.Equal("Active", audit.StatusAfter);
+        Assert.Equal(IdentitySeed.Users.MinhAnh.Id, audit.UserId);
+
+        // Đảm bảo bảng cũ customer_audit_logs vẫn ghi nhận đồng thời để tương thích
+        var legacyAudit = await db.Set<AuditLog>().SingleOrDefaultAsync(a => a.CustomerId == customerId);
+        Assert.NotNull(legacyAudit);
+        Assert.Equal(IdentitySeed.Users.MinhAnh.Id, legacyAudit.UserId);
+    }
+
+    [Fact]
+    public async Task Approval_decisions_are_recorded_in_shared_system_audit_logs()
+    {
+        var documentId = Guid.NewGuid();
+        using var scope = api.Services.CreateScope();
+        var approvalService = scope.ServiceProvider.GetRequiredService<IApprovalService>();
+
+        // 1. Submit duyệt
+        var instance = await approvalService.SubmitAsync(
+            ApprovalSeed.ContractDocumentType, documentId, IdentitySeed.Users.MinhAnh.Id);
+
+        await using var db = CreateDbContext();
+        var submitAudit = await db.Set<SystemAuditLog>()
+            .SingleOrDefaultAsync(a => a.EntityId == documentId && a.Action == "SubmitApproval");
+        Assert.NotNull(submitAudit);
+        Assert.Equal(ApprovalSeed.ContractDocumentType, submitAudit.EntityType);
+        Assert.Equal(IdentitySeed.Users.MinhAnh.Id, submitAudit.UserId);
+
+        // 2. Quyết định duyệt (Đồng ý)
+        var step = instance.Steps.OrderBy(s => s.OrderNo).First();
+        var approver = step.Approvers.First().UserId;
+        await approvalService.ApproveAsync(instance.Id, approver, "Đồng ý chuyển bước tiếp theo");
+
+        var approveAudit = await db.Set<SystemAuditLog>()
+            .SingleOrDefaultAsync(a => a.EntityId == documentId && a.Action == "Approve");
+        Assert.NotNull(approveAudit);
+        Assert.Equal("Đồng ý chuyển bước tiếp theo", approveAudit.Note);
+        Assert.Equal(approver, approveAudit.UserId);
     }
 }

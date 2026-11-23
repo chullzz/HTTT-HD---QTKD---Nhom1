@@ -91,7 +91,8 @@ public class CustomerLifecycleTests(ApiFactory api)
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var id = original.GetProperty("id").GetGuid();
-        Assert.False(await db.Set<SystemAuditLog>().AnyAsync(a => a.EntityId == id));
+        Assert.False(await db.Set<SystemAuditLog>().AnyAsync(a => a.EntityId == id && a.Action == "UpdateCustomer"));
+        Assert.Single(await db.Set<SystemAuditLog>().Where(a => a.EntityId == id).ToListAsync());
         Assert.Null((await db.Set<Customer>().SingleAsync(c => c.Id == id)).UpdatedAt);
     }
 
@@ -153,11 +154,11 @@ public class CustomerLifecycleTests(ApiFactory api)
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var id = original.GetProperty("id").GetGuid();
-        Assert.Single(await db.Set<SystemAuditLog>().Where(a => a.EntityId == id).ToListAsync());
+        Assert.Equal(2, await db.Set<SystemAuditLog>().Where(a => a.EntityId == id).CountAsync());
         var latest = await client.GetFromJsonAsync<JsonElement>(Url(original));
         Assert.Equal(2, latest.GetProperty("version").GetInt32());
         // Một cập nhật chỉ đổi tên không đưa các trường không đổi vào nhật ký.
-        var audit = await db.Set<SystemAuditLog>().SingleAsync(a => a.EntityId == id);
+        var audit = await db.Set<SystemAuditLog>().SingleAsync(a => a.EntityId == id && a.Action == "UpdateCustomer");
         using var changes = JsonDocument.Parse(audit.ChangesJson!);
         Assert.Single(changes.RootElement.GetProperty("before").EnumerateObject());
     }
@@ -234,7 +235,7 @@ public class CustomerLifecycleTests(ApiFactory api)
             Assert.Equal(original.GetProperty(key).ToString(), active.GetProperty(key).ToString());
         Assert.Equal(3, active.GetProperty("version").GetInt32());
         await Error(await client.PostAsJsonAsync($"{Url(active)}/reactivate", new { reason = "Lặp", version = 3 }), HttpStatusCode.Conflict, "customer.status_changed");
-        var audits = await db.Set<SystemAuditLog>().Where(a => a.EntityId == id).OrderBy(a => a.CreatedAt).ToListAsync();
+        var audits = await db.Set<SystemAuditLog>().Where(a => a.EntityId == id && a.Action != "CreateCustomer").OrderBy(a => a.CreatedAt).ToListAsync();
         Assert.Equal(2, audits.Count);
         Assert.Equal(("SuspendCustomer", "Active", "Suspended", "Nợ chưa đối soát"), (audits[0].Action, audits[0].StatusBefore, audits[0].StatusAfter, audits[0].Note));
         Assert.Equal(("ReactivateCustomer", "Suspended", "Active", "Đã đối soát"), (audits[1].Action, audits[1].StatusBefore, audits[1].StatusAfter, audits[1].Note));
@@ -256,7 +257,7 @@ public class CustomerLifecycleTests(ApiFactory api)
         Assert.Contains(error.GetProperty("code").GetString(), new[] { "customer.status_changed", "customer.version_conflict" });
         using var scope = api.Services.CreateScope();
         var id = original.GetProperty("id").GetGuid();
-        Assert.Single(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().Where(a => a.EntityId == id).ToListAsync());
+        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().Where(a => a.EntityId == id).CountAsync());
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Approvals;
 
@@ -97,6 +98,17 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
 
         // Trạng thái Hồ sơ đổi trong cùng transaction với Lượt duyệt, qua interface của Loại hồ sơ (ADR 0005).
         await handler.OnSubmittedAsync(documentId, cancellationToken);
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = submittedByUserId,
+            Action = "SubmitApproval",
+            EntityType = documentType,
+            EntityId = documentId,
+            StatusBefore = "Draft",
+            StatusAfter = "PendingApproval",
+            CreatedAt = instance.SubmittedAtUtc
+        });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return instance;
@@ -168,6 +180,9 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
 
         var handler = FindHandler(instance.DocumentType);
 
+        var beforeStatus = instance.Status.ToString();
+        var afterStatus = beforeStatus;
+
         switch (action)
         {
             case ApprovalAction.Approve:
@@ -181,6 +196,7 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
                     {
                         instance.Status = ApprovalInstanceStatus.Approved;
                         instance.CompletedAtUtc = now;
+                        afterStatus = "Approved";
                         await db.SaveChangesAsync(cancellationToken);
                         await handler.OnApprovedAsync(instance.DocumentId, cancellationToken);
                     }
@@ -188,6 +204,7 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
                     {
                         var nextWorkflowStep = instance.WorkflowDefinition.Steps.Single(s => s.Id == nextStep.WorkflowStepId);
                         nextStep.Status = ApprovalStepStatus.InProgress;
+                        afterStatus = "Running";
                         await SnapshotApproversAsync(nextStep, nextWorkflowStep, instance.SubmittedByUserId, cancellationToken);
                         await db.SaveChangesAsync(cancellationToken);
                     }
@@ -198,6 +215,7 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
             case ApprovalAction.RequestRevision:
                 instance.Status = ApprovalInstanceStatus.RevisionRequested;
                 instance.CompletedAtUtc = now;
+                afterStatus = "RevisionRequested";
                 await db.SaveChangesAsync(cancellationToken);
                 await handler.OnRevisionRequestedAsync(instance.DocumentId, cancellationToken);
                 break;
@@ -205,6 +223,7 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
             case ApprovalAction.Reject:
                 instance.Status = ApprovalInstanceStatus.Rejected;
                 instance.CompletedAtUtc = now;
+                afterStatus = "Rejected";
                 await db.SaveChangesAsync(cancellationToken);
                 await handler.OnRejectedAsync(instance.DocumentId, cancellationToken);
                 break;
@@ -212,6 +231,25 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
             default:
                 throw new ArgumentOutOfRangeException(nameof(action), action, "Hành động phê duyệt không hợp lệ.");
         }
+
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = approverUserId,
+            Action = action switch
+            {
+                ApprovalAction.Approve => "Approve",
+                ApprovalAction.RequestRevision => "RequestRevision",
+                ApprovalAction.Reject => "Reject",
+                _ => action.ToString()
+            },
+            EntityType = instance.DocumentType,
+            EntityId = instance.DocumentId,
+            StatusBefore = beforeStatus,
+            StatusAfter = afterStatus,
+            Note = trimmedComment,
+            CreatedAt = now
+        });
 
         // Thay đổi Hồ sơ do handler ghi qua AppDbContext dùng chung được lưu trong cùng transaction.
         await db.SaveChangesAsync(cancellationToken);
