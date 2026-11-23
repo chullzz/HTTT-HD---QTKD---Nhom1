@@ -1,8 +1,9 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
+import PriceListPage from './pages/PriceListPage';
 import ContractPage from './pages/ContractPage';
 import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
@@ -54,6 +55,10 @@ export const routes = [
   { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, element: <ContractListPage /> },
   { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
   { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
+
+  { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, element: <PriceListPage /> },
+  { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, element: <PriceListPage /> },
+  { path: '/bang-gia/:priceListId', label: 'Chi tiết bảng giá', section: 'Kinh doanh', hidden: true, element: <PriceListPage /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },
