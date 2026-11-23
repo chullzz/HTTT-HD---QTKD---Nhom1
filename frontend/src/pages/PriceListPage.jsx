@@ -8,11 +8,14 @@ import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch, apiDownload, getCurrentUser } from '../services/api';
 import useDevUserId from '../hooks/useDevUserId';
+import { formatPrice } from '../services/priceFormatting';
 
 const inputClass = 'w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white focus:outline-[#0284C7] disabled:bg-slate-100';
 const statusNames = { Draft: 'Nháp', PendingApproval: 'Chờ duyệt', Approved: 'Đã duyệt', Active: 'Đang áp dụng', Rejected: 'Từ chối', RevisionRequested: 'Yêu cầu sửa', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' };
 const newLine = () => ({ key: crypto.randomUUID(), serviceId: '', unitPrice: '', note: '' });
-const number = value => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value);
+const badgeClass = status => status === 'PendingApproval' ? 'bg-amber-50 text-amber-800'
+  : ['Approved', 'Active'].includes(status) ? 'bg-green-50 text-green-800'
+  : status === 'Rejected' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-600';
 
 export default function PriceListPage() {
   const { priceListId } = useParams();
@@ -140,9 +143,9 @@ function PriceListWorkspace({ id, creating }) {
       <div className="flex justify-end"><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</Button></div>
     </form>}
     {detail && <>
-      <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"><div className="flex justify-between gap-4"><h2 className="font-semibold">Thông tin bảng giá · Phiên bản {detail.versionNumber}</h2><span className="text-sm rounded px-3 py-1 bg-amber-50 text-amber-800">{statusNames[detail.status] ?? detail.status}</span></div>
-        <dl className="grid md:grid-cols-2 gap-4 text-sm"><div><dt className="text-slate-600">Khách hàng</dt><dd>{detail.customerName}</dd></div><div><dt className="text-slate-600">Hợp đồng</dt><dd>{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</dd></div><div><dt className="text-slate-600">Thời gian hiệu lực</dt><dd>{isoToDmy(detail.startDate)} – {isoToDmy(detail.endDate)}</dd></div><div><dt className="text-slate-600">Ghi chú</dt><dd>{detail.note || '—'}</dd></div></dl>
-        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-3">Dịch vụ</th><th className="p-3">Đơn vị tính</th><th className="p-3 text-right">Đơn giá</th><th className="p-3">Ghi chú</th></tr></thead><tbody>{detail.lines.map(l => <tr key={l.serviceId} className="border-t"><td className="p-3">{l.serviceCode} · {l.serviceName}</td><td className="p-3">{l.unit}</td><td className="p-3 text-right tabular-nums">{number(l.unitPrice)}</td><td className="p-3">{l.note || '—'}</td></tr>)}</tbody></table></div>
+      <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"><div className="flex justify-between gap-4"><h2 className="font-semibold">Thông tin bảng giá · Phiên bản {detail.versionNumber}</h2><span className={`text-sm rounded px-3 py-1 ${badgeClass(detail.status)}`}>{statusNames[detail.status] ?? detail.status}</span></div>
+        <dl className="grid md:grid-cols-2 gap-4 text-sm"><div><dt className="text-slate-600">Khách hàng</dt><dd>{detail.customerName}</dd></div><div><dt className="text-slate-600">Hợp đồng</dt><dd>{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</dd></div><div><dt className="text-slate-600">Nhóm dịch vụ</dt><dd>{detail.serviceGroupName ?? 'Tất cả nhóm'}</dd></div><div><dt className="text-slate-600">Thời gian hiệu lực</dt><dd>{isoToDmy(detail.startDate)} – {isoToDmy(detail.endDate)}</dd></div><div><dt className="text-slate-600">Ghi chú</dt><dd>{detail.note || '—'}</dd></div></dl>
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-3">Dịch vụ</th><th className="p-3">Đơn vị tính</th><th className="p-3 text-right">Đơn giá</th><th className="p-3">Ghi chú</th></tr></thead><tbody>{detail.lines.map(l => <tr key={l.serviceId} className="border-t"><td className="p-3">{l.serviceCode} · {l.serviceName}</td><td className="p-3">{l.unit}</td><td className="p-3 text-right tabular-nums">{formatPrice(l.unitPrice)}</td><td className="p-3">{l.note || '—'}</td></tr>)}</tbody></table></div>
         {detail.attachments.map(a => <button key={a.id} className="block text-sm text-sky-700 underline" onClick={() => apiDownload(`/api/v1/pricelists/${id}/attachments/${a.id}`, a.fileName).catch(report)}>{a.fileName}</button>)}
         <div className="flex flex-wrap justify-end gap-3">{detail.approvalInstanceId && <Link className="text-sm text-sky-700 underline py-2" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>Xem tiến độ duyệt</Link>}{detail.status === 'Draft' && detail.ownerId === getCurrentUser()?.id && <Button icon={Send} disabled={busy || !lookup?.workflow?.steps?.length} onClick={() => setConfirm(true)}>Gửi duyệt</Button>}</div>
         {detail.status === 'Draft' && !lookup?.workflow?.steps?.length && <AlertBanner type="warning" message="Chưa cấu hình quy trình Bảng giá đang hoạt động. Liên hệ Quản trị hệ thống." />}
