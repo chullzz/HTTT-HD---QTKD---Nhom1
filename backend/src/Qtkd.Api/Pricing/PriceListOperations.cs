@@ -28,9 +28,9 @@ public sealed class PriceListLineInput
     public string? Note { get; set; }
 }
 
-public record PriceListLineDetail(Guid ServiceId, string ServiceCode, string ServiceName, string Unit, decimal UnitPrice, string? Note);
+public record PriceListLineDetail(Guid ServiceId, string ServiceCode, string ServiceName, string Unit, string UnitPrice, string? Note);
 public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? CustomerName, Guid? ContractId,
-    string? ContractCode, Guid? ServiceGroupId, string Status, int VersionNumber, int Version, string StartDate,
+    string? ContractCode, Guid? ServiceGroupId, string? ServiceGroupName, string Status, int VersionNumber, int Version, string StartDate,
     string? EndDate, string? Note, Guid OwnerId, IReadOnlyList<PriceListLineDetail> Lines,
     IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
@@ -126,10 +126,11 @@ public sealed class PriceListOperations(AppDbContext db)
                            join service in db.Set<Service>() on line.ServiceId equals service.Id
                            where line.PriceListId == id
                            orderby service.Code
-                           select new PriceListLineDetail(service.Id, service.Code, service.Name, line.Unit, line.UnitPrice, line.Note)).ToListAsync(ct);
+                           select new PriceListLineDetail(service.Id, service.Code, service.Name, line.Unit, line.UnitPrice.ToString("0.00", CultureInfo.InvariantCulture), line.Note)).ToListAsync(ct);
+        var groupName = await db.Set<ServiceGroup>().Where(g => g.Id == p.ServiceGroupId).Select(g => g.Name).SingleOrDefaultAsync(ct);
         var instance = await db.Set<ApprovalInstance>().Where(i => i.DocumentType == ApprovalSeed.PriceListDocumentType && i.DocumentId == id)
             .OrderByDescending(i => i.SubmittedAtUtc).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
-        return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId,
+        return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
             p.Status, p.VersionNumber, p.Version, Date(p.EffectiveFrom), p.EffectiveTo is { } end ? Date(end) : null,
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
                 .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance);
