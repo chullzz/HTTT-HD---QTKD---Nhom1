@@ -17,6 +17,8 @@ public class PriceList
     public string? Note { get; set; }
     public string Attachments { get; set; } = "[]"; // JSONB array
     public int Version { get; set; } = 1;
+    public Guid? CreateKey { get; set; }
+    public string? CreateRequestHash { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }

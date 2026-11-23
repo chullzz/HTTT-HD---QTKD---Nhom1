@@ -19,7 +19,7 @@ public class DocumentTypeConfiguration : IEntityTypeConfiguration<DocumentType>
         builder.Property(dt => dt.RequiredItems).HasColumnType("jsonb");
         builder.Property(dt => dt.SignRounds).HasColumnType("jsonb");
         builder.Property(dt => dt.Status).HasMaxLength(20).HasDefaultValue("Active");
-        builder.HasData(DocumentTypeSeed.Contract);
+        builder.HasData(DocumentTypeSeed.Contract, DocumentTypeSeed.PriceList);
     }
 }
 
@@ -74,6 +74,8 @@ public class PriceListConfiguration : IEntityTypeConfiguration<PriceList>
         builder.Property(pl => pl.Status).HasMaxLength(30).HasDefaultValue("Draft");
         builder.Property(pl => pl.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(pl => pl.Version).IsConcurrencyToken().HasDefaultValue(1);
+        builder.Property(pl => pl.CreateRequestHash).HasMaxLength(64);
+        builder.HasIndex(pl => new { pl.CreatedBy, pl.CreateKey }).IsUnique().HasFilter("create_key IS NOT NULL");
 
         builder.HasOne<Customer>()
             .WithMany()
