@@ -7,6 +7,10 @@ namespace Qtkd.Api.Approvals;
 /// </summary>
 public static class ApprovalSeed
 {
+    public const string PriceListDocumentType = "PriceList";
+    public static readonly Guid PriceListDefinitionId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000002");
+    public static readonly Guid PriceListDirectorStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000021");
+
     public const string ContractDocumentType = "Contract";
 
     public const string ContractDefinitionName = "Quy trình phê duyệt Hợp đồng";

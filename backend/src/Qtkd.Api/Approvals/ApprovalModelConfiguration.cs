@@ -17,6 +17,14 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
 
         builder.HasData(new
         {
+            Id = ApprovalSeed.PriceListDefinitionId,
+            Name = "Quy trình phê duyệt Bảng giá",
+            DocumentType = ApprovalSeed.PriceListDocumentType,
+            IsActive = true,
+        });
+
+        builder.HasData(new
+        {
             Id = ApprovalSeed.ContractDefinitionId,
             Name = ApprovalSeed.ContractDefinitionName,
             DocumentType = ApprovalSeed.ContractDocumentType,
@@ -42,6 +50,14 @@ public class WorkflowStepConfiguration : IEntityTypeConfiguration<WorkflowStep>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasData(
+            new
+            {
+                Id = ApprovalSeed.PriceListDirectorStepId,
+                WorkflowDefinitionId = ApprovalSeed.PriceListDefinitionId,
+                OrderNo = 1,
+                Name = "Ban Giám đốc",
+                ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
+            },
             new
             {
                 Id = ApprovalSeed.PhapCheStepId,
