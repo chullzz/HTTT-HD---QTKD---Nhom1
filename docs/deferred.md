@@ -30,7 +30,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 ## Khách hàng: ngoài TASK-37
 
 - **Thông tin Khách hàng tại thời điểm lập Hồ sơ:** TASK-37 giữ cách đọc thông tin Khách hàng hiện tại trên Hợp đồng đã có. Khi sửa tên hoặc Mã số thuế, các màn hình Hợp đồng cũng hiển thị thông tin mới; Nhật ký thao tác giữ giá trị cũ/mới để truy vết. Lưu riêng thông tin tại thời điểm lập từng loại Hồ sơ, bao gồm xử lý dữ liệu cũ, sẽ làm ở task riêng (chốt ngày 22/11/2026).
-- **Hợp nhất nhật ký:** TASK-37 ghi chỉnh sửa và chuyển trạng thái vào `system_audit_logs`; giữ nguyên nhật ký tạo trong `customer_audit_logs`. TASK-40 xây dựng cơ chế tự động ghi nhật ký chung qua `AuditLogInterceptor` và bảo vệ bất biến (chống sửa xóa) ở cả EF Core và PostgreSQL Trigger; giữ tương thích bảng `customer_audit_logs` để các nghiệp vụ đọc thông tin người tạo Khách hàng không bị ảnh hưởng.
+- **Hợp nhất nhật ký:** TASK-37 ghi chỉnh sửa và chuyển trạng thái vào `system_audit_logs`; giữ nguyên nhật ký tạo trong `customer_audit_logs`. TASK-40 đã xây dựng cơ chế tự động ghi nhật ký chung qua `AuditLogInterceptor` và bảo vệ bất biến (chống sửa xóa) ở cả EF Core và PostgreSQL Trigger; tạo Khách hàng được ghi đồng thời vào `system_audit_logs` dùng chung và `customer_audit_logs` để các nghiệp vụ đọc thông tin người tạo Khách hàng không bị ảnh hưởng.
 
 ## Phê duyệt: hoãn sang Sprint 2+
 
@@ -39,7 +39,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - Hai người bấm duyệt cùng lúc (PB-12). Sprint 2 xử lý bằng khóa lạc quan hoặc khóa dòng.
 - Header Idempotency-Key. Sprint 1 chặn gửi trùng bằng ràng buộc duy nhất trong DB.
 - Outbox, Notification.
-- **Ghi `system_audit_logs` cho hành động phê duyệt** (UC-05 "ghi nhật ký"): TASK-10 không ghi thêm. Mỗi Đồng ý / Yêu cầu sửa / Từ chối đã được lưu ở Bước của lượt duyệt (`approval_instance_steps`: người xử lý, thời điểm, hành động, lý do) trong cùng transaction và hiện ở mục tiến độ trên trang chi tiết. Ghi vào bảng nhật ký chung chờ nhóm thống nhất cách dùng `AuditLog` chung (xem mục Hợp đồng bên dưới) (chốt ngày 15/11/2026).
+- **Ghi `system_audit_logs` cho hành động phê duyệt** (UC-05 "ghi nhật ký"): Đã giải quyết ở TASK-40. Mỗi hành động gửi duyệt (SubmitApproval) và quyết định duyệt (Đồng ý / Yêu cầu sửa / Từ chối) đều được lưu vào `system_audit_logs` dùng chung trong cùng transaction của thao tác duyệt, đồng thời vẫn lưu ở `approval_instance_steps` để phục vụ tiến độ giao diện.
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): TASK-10 chỉ hiện lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
 - **Đồng ý không bắt buộc nhận xét** (chốt ngày 14/11/2026, thay thế yêu cầu "nhập nhận xét khi Đồng ý" trong bản UC-05 cũ; UC-05 trong `docs/suc/suc01-16.md` đã cập nhật theo): bấm Đồng ý chỉ mở popup xác nhận, không có ô nhận xét. Yêu cầu sửa và Từ chối bắt buộc lý do, chỉ cần không rỗng (bỏ ngưỡng 10 ký tự của bản mô phỏng TASK-05). Áp dụng cho mọi Bước duyệt.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
@@ -48,10 +48,9 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 ## Hợp đồng: hoãn sang sprint sau
 
 - **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Demo Sprint 1 dừng ở **Đã duyệt**.
-- **Nhật ký sửa Hợp đồng** (UC-15 bước 7, các trường đổi kèm giá trị trước/sau): TASK-39 chưa ghi, chờ thống nhất `AuditLog` dùng chung như mục Nhật ký tạo Hợp đồng bên dưới.
+- **Nhật ký tạo và sửa Hợp đồng** (UC-02, UC-15 bước 7): Đã giải quyết ở TASK-40. Cơ chế `AuditLogInterceptor` tự động ghi nhận nhật ký tạo và sửa Hợp đồng (kèm diff trước/sau dạng JSONB) vào `system_audit_logs`.
 - **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
-- **Nhật ký tạo Hợp đồng** (UC-02): TASK-07 mới ghi người tạo và thời điểm trên Hợp đồng. `AuditLog` hiện gắn riêng với Khách hàng nên cần thống nhất cách dùng chung trước khi làm.
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
 - **Chọn điều khoản dịch vụ từ danh mục** (UC-02, UC-10): TASK-07 nhập chữ tự do vì chưa có danh mục dịch vụ.
 - **Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
