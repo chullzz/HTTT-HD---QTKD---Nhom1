@@ -116,6 +116,10 @@ spacing:
   space-xl: 2rem
 ---
 
+## Bảng giá (TASK-31)
+
+Khi thiết kế form nhiều Dòng giá, trang chi tiết và xác nhận Gửi duyệt, đọc [thiết kế TASK-31](docs/design/task-31-pricelists.md#hành-vi-giao-diện). Dùng các component hiện có và bảng dữ liệu bên dưới: cột Đơn giá căn phải, số dạng tabular; Đơn vị tính chỉ đọc theo Dịch vụ. Lỗi gắn đúng trường/dòng và giữ dữ liệu đã nhập. Sau Lưu nháp mở chi tiết; Gửi duyệt là thao tác riêng tại chi tiết, hiển thị Chờ duyệt cùng tiến độ từ API. Các nút của task chỉnh sửa/phiên bản/phê duyệt chỉ xuất hiện khi phần tương ứng được triển khai và có quyền.
+
 ## Brand & Style
 
 Hệ thống tập trung vào việc quản trị chứng từ thanh toán, biểu phí cước tàu, công nợ lưu bãi (demurrage/detention) và giải ngân đối tác cảng biển. Thiết kế hướng tới sự chính xác, minh bạch, giảm thiểu căng thẳng thị giác khi đối soát bảng biểu lớn trong môi trường văn phòng giao nhận vận tải.

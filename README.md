@@ -19,6 +19,10 @@ Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Yêu cầu và điều kiện nghiệm thu nằm trong đề bài và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 
+## Ngữ cảnh triển khai Bảng giá
+
+TASK-31 (#93): đọc [thiết kế và bản đồ code](docs/design/task-31-pricelists.md), UC-29/UC-03/UC-04 được dẫn trong đó và [ma trận kiểm thử](docs/testing/task-31/README.md). API và màn hình Bảng giá đã được triển khai trên branch TASK-31; phạm vi nghiệm thu và bằng chứng kiểm thử được ghi tại các tài liệu trên.
+
 ## Cài đặt lần đầu
 
 Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên).

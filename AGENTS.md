@@ -11,12 +11,13 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 - **Phạm vi**: trước khi thêm tính năng hay chi tiết ngoài issue đang làm, đọc [docs/deferred.md](docs/deferred.md). Việc nằm ở đó là cố ý hoãn; ghi thêm vào đó thay vì làm luôn.
 - **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message chỉ mô tả thay đổi, không có dòng đồng tác giả AI hay "Generated with".
 - **Tài liệu liên quan**: khi issue dẫn tới một use case hoặc thiết kế trong `docs/`, đọc phần được dẫn trước khi triển khai. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
+- **Bảng giá**: khi làm TASK-31/#93, tạo bảng giá, gửi duyệt bảng giá hoặc tích hợp bảng giá vào UC-04, đọc [thiết kế TASK-31](docs/design/task-31-pricelists.md). Tài liệu chỉ ra code có sẵn, phần cần xây dựng, câu hỏi còn mở và [ma trận kiểm thử](docs/testing/task-31/README.md).
 
 ## Khi nhận một task
 
-Áp dụng khi người dùng giao một issue `[TASK-xx]` (số `#n` hoặc link). Làm lần lượt; mỗi bước xong khi đạt điều kiện ghi ở cuối bước.
+Áp dụng khi người dùng yêu cầu triển khai một issue `[TASK-xx]` (số `#n` hoặc link). Yêu cầu chỉ cập nhật context/tài liệu kết thúc ở việc cập nhật và kiểm tra tài liệu; không tự chuyển thành triển khai code, đổi board hay đóng issue. Làm lần lượt; mỗi bước xong khi đạt điều kiện ghi ở cuối bước.
 
-1. **Đọc issue**: `gh issue view <n> --json title,body,parent,blockedBy`. Ghi nhận mục Công việc, Nghiệm thu, dòng `Parent: PB-xx` hoặc các PB trong dòng `Liên kết`, cùng tài liệu được issue dẫn tới. Mở các issue `[US] PB-xx` liên quan: điều kiện nghiệm thu của PB là mức tối thiểu, nghiệm thu của task bổ sung thêm. _Xong khi_ liệt kê được mọi ô nghiệm thu phải đạt.
+1. **Đọc issue**: mở issue bằng công cụ GitHub đang có; nếu người dùng yêu cầu GitHub trên web, dùng trình duyệt đã đăng nhập. Ghi nhận mục Công việc, Nghiệm thu, dòng `Parent: PB-xx` hoặc các PB trong dòng `Liên kết`, cùng tài liệu được issue dẫn tới. Mở các issue `[US] PB-xx` liên quan: điều kiện nghiệm thu của PB là mức tối thiểu, nghiệm thu của task bổ sung thêm. _Xong khi_ liệt kê được mọi ô nghiệm thu phải đạt.
 2. **Kiểm tra phụ thuộc**: nếu `blockedBy` còn issue đang mở thì dừng, báo người dùng issue nào đang chặn và ai đảm nhận nó. Task bị chặn chờ task chặn xong, không làm thay phần của task chặn. _Xong khi_ không còn issue chặn nào mở.
 3. **Nạp context**: đọc các thuật ngữ liên quan trong `CONTEXT.md`, các ADR chạm tới phần sắp làm, `docs/deferred.md` để biết ranh giới phạm vi, và các tài liệu nghiệp vụ/thiết kế được issue dẫn tới. _Xong khi_ biết tên đúng cho mọi khái niệm sẽ đặt tên trong code.
 4. **Bắt đầu task**: nhắc người dùng tự assign issue và kéo thẻ sang `In Progress` trên board. Tạo branch từ `main` mới nhất: `Task-<mã-task>-<mô-tả-tiếng-anh>` (mã task lấy trong tiêu đề issue, ví dụ `Task-06-add-create-customer-form`). _Xong khi_ đang đứng ở branch mới tách từ `origin/main` mới nhất.
