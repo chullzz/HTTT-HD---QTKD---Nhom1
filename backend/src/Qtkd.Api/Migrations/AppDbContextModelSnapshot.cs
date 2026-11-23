@@ -197,6 +197,13 @@ namespace Qtkd.Api.Migrations
                     b.HasData(
                         new
                         {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000002"),
+                            DocumentType = "PriceList",
+                            IsActive = true,
+                            Name = "Quy trình phê duyệt Bảng giá"
+                        },
+                        new
+                        {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001"),
                             DocumentType = "Contract",
                             IsActive = true,
@@ -247,6 +254,14 @@ namespace Qtkd.Api.Migrations
                         });
 
                     b.HasData(
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000021"),
+                            ApproverRoleCode = "GIAM_DOC",
+                            Name = "Ban Giám đốc",
+                            OrderNo = 1,
+                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000002")
+                        },
                         new
                         {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000011"),
@@ -1544,6 +1559,16 @@ namespace Qtkd.Api.Migrations
                             NumberPrefix = "HD",
                             RequiresEsign = false,
                             Status = "Active"
+                        },
+                        new
+                        {
+                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000002"),
+                            Code = "PriceList",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Bảng giá",
+                            NumberPrefix = "BG",
+                            RequiresEsign = false,
+                            Status = "Active"
                         });
                 });
 
@@ -1574,6 +1599,15 @@ namespace Qtkd.Api.Migrations
                     b.Property<Guid?>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
+
+                    b.Property<Guid?>("CreateKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("create_key");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("create_request_hash");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1647,9 +1681,6 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("ContractId")
                         .HasDatabaseName("ix_price_lists_contract_id");
 
-                    b.HasIndex("CreatedBy")
-                        .HasDatabaseName("ix_price_lists_created_by");
-
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_price_lists_customer_id");
 
@@ -1661,6 +1692,11 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("ServiceGroupId")
                         .HasDatabaseName("ix_price_lists_service_group_id");
+
+                    b.HasIndex("CreatedBy", "CreateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_lists_created_by_create_key")
+                        .HasFilter("create_key IS NOT NULL");
 
                     b.ToTable("price_lists", null, t =>
                         {
