@@ -8,6 +8,7 @@ using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 using Scalar.AspNetCore;
 
 // Nạp backend/.env (nếu có) thành biến môi trường. Biến môi trường thật đã đặt sẵn (CI) được giữ nguyên.
@@ -22,7 +23,8 @@ builder.Services.AddOpenApi();
 // Bảng và cột đặt tên snake_case (users, department_id) để viết SQL không cần dấu nháy kép.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default"))
-        .UseSnakeCaseNamingConvention());
+        .UseSnakeCaseNamingConvention()
+        .AddInterceptors(services.GetRequiredService<AuditLogInterceptor>()));
 
 // Mặc định mọi endpoint đều yêu cầu đăng nhập; endpoint công khai phải ghi rõ [AllowAnonymous].
 builder.Services.AddAuthorizationBuilder()
@@ -35,6 +37,7 @@ builder.Services.AddCustomersModule();
 builder.Services.AddAttachmentsModule();
 builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
+builder.Services.AddSystemModule();
 
 var app = builder.Build();
 

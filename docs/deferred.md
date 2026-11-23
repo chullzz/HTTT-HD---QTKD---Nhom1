@@ -30,7 +30,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 ## Khách hàng: ngoài TASK-37
 
 - **Thông tin Khách hàng tại thời điểm lập Hồ sơ:** TASK-37 giữ cách đọc thông tin Khách hàng hiện tại trên Hợp đồng đã có. Khi sửa tên hoặc Mã số thuế, các màn hình Hợp đồng cũng hiển thị thông tin mới; Nhật ký thao tác giữ giá trị cũ/mới để truy vết. Lưu riêng thông tin tại thời điểm lập từng loại Hồ sơ, bao gồm xử lý dữ liệu cũ, sẽ làm ở task riêng (chốt ngày 22/11/2026).
-- **Hợp nhất nhật ký:** TASK-37 ghi chỉnh sửa và chuyển trạng thái vào `system_audit_logs`; giữ nguyên nhật ký tạo trong `customer_audit_logs`. Hợp nhất hai bảng thuộc TASK-40.
+- **Hợp nhất nhật ký:** TASK-37 ghi chỉnh sửa và chuyển trạng thái vào `system_audit_logs`; giữ nguyên nhật ký tạo trong `customer_audit_logs`. TASK-40 xây dựng cơ chế tự động ghi nhật ký chung qua `AuditLogInterceptor` và bảo vệ bất biến (chống sửa xóa) ở cả EF Core và PostgreSQL Trigger; giữ tương thích bảng `customer_audit_logs` để các nghiệp vụ đọc thông tin người tạo Khách hàng không bị ảnh hưởng.
 
 ## Phê duyệt: hoãn sang Sprint 2+
 
