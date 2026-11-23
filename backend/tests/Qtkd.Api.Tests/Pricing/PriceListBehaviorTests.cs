@@ -144,6 +144,23 @@ public partial class PriceListTests
     }
 
     [Fact]
+    public async Task Service_group_scope_is_visible_to_owner_and_director()
+    {
+        var (customer, services) = await Fixture();
+        using var owner = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var created = await Create(owner, customer, services, groupId: CatalogSeed.Groups[0].Id);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var detail = await created.Content.ReadFromJsonAsync<PriceListDetail>();
+        Assert.Equal(CatalogSeed.Groups[0].Name, detail!.ServiceGroupName);
+        using var submitted = await owner.PostAsync($"/api/v1/pricelists/{detail.Id}/submit", null);
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        var pending = await submitted.Content.ReadFromJsonAsync<PriceListDetail>();
+        using var director = api.CreateClientAs(IdentitySeed.Users.DucHung.Id);
+        var document = await director.GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{pending!.ApprovalInstanceId}");
+        Assert.Contains(document!.Fields, field => field.Label == "Nhóm dịch vụ" && field.Value == CatalogSeed.Groups[0].Name);
+    }
+
+    [Fact]
     public async Task Legacy_timestamp_and_open_end_still_overlap_on_the_same_business_day()
     {
         var (customer, services) = await Fixture();

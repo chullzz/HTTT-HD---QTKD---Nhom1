@@ -18,6 +18,7 @@ public partial class PriceListTests(RealContractApiFactory api)
     [Theory]
     [InlineData("100")]
     [InlineData("12.34")]
+    [InlineData("9999999999999999.99")]
     public async Task Create_multiple_lines_read_detail_and_replay_same_request_without_duplicates(string price)
     {
         var (customerId, services) = await Fixture();
@@ -30,7 +31,7 @@ public partial class PriceListTests(RealContractApiFactory api)
         Assert.Equal(1, detail.GetProperty("versionNumber").GetInt32());
         Assert.Equal(2, detail.GetProperty("lines").GetArrayLength());
         Assert.All(detail.GetProperty("lines").EnumerateArray(), line => Assert.Equal("Container", line.GetProperty("unit").GetString()));
-        Assert.All(detail.GetProperty("lines").EnumerateArray(), line => Assert.Equal(decimal.Parse(price, CultureInfo.InvariantCulture), line.GetProperty("unitPrice").GetDecimal()));
+        Assert.All(detail.GetProperty("lines").EnumerateArray(), line => Assert.Equal(decimal.Parse(price, CultureInfo.InvariantCulture), decimal.Parse(line.GetProperty("unitPrice").GetString()!, CultureInfo.InvariantCulture)));
         var id = detail.GetProperty("id").GetGuid();
         using var retry = await Create(client, customerId, services, key, price: price);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
@@ -77,7 +78,7 @@ public partial class PriceListTests(RealContractApiFactory api)
     }
 
     private static Task<HttpResponseMessage> Create(HttpClient client, Guid customer, Guid[] services, Guid? key = null,
-        string price = "100", string start = "2027-01-01", string end = "2027-01-31")
+        string price = "100", string start = "2027-01-01", string end = "2027-01-31", Guid? groupId = null)
     {
         var form = new MultipartFormDataContent
         {
@@ -85,6 +86,7 @@ public partial class PriceListTests(RealContractApiFactory api)
             { new StringContent(start), "StartDate" },
             { new StringContent(end), "EndDate" },
         };
+        if (groupId.HasValue) form.Add(new StringContent(groupId.Value.ToString()), "ServiceGroupId");
         for (var i = 0; i < services.Length; i++)
         {
             form.Add(new StringContent(services[i].ToString()), $"Lines[{i}].ServiceId");
