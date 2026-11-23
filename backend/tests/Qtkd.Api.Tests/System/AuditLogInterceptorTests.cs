@@ -354,7 +354,7 @@ public class AuditLogInterceptorTests(ApiFactory api)
         var input = new
         {
             name = $"Khách hàng Test Audit {Guid.NewGuid():N}"[..25],
-            taxCode = $"{Random.Shared.Next(100000000, 999999999)}",
+            taxCode = Random.Shared.NextInt64(1000000000L, 9999999999L).ToString(),
             address = "Địa chỉ thử nghiệm",
             representative = "Nguyễn Văn Đại Diện",
             contactPerson = "Trần Thị Liên Hệ",
