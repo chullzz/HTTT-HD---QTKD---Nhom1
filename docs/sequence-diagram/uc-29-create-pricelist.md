@@ -1,77 +1,52 @@
-# [UC-29] Tạo bảng giá (Sequence Diagram)
+# [UC-29] Tạo Bảng giá (Sequence Diagram)
 
-- **Actor**: Nhân viên Kinh doanh (`SalesStaff`)
-- **Mục tiêu**: Tạo bảng giá dịch vụ mới cho khách hàng hoặc hợp đồng ở trạng thái Nháp (`Draft`), phiên bản 1 (`Version = 1`), với mã bảng giá duy nhất và phạm vi áp dụng rõ ràng.
-- **Ràng buộc nghiệp vụ & kỹ thuật chính**:
-  - `PRC-01`: Bắt buộc có phạm vi áp dụng rõ ràng (gắn với Khách hàng đang hoạt động hoặc Hợp đồng đã duyệt/có hiệu lực).
-  - `PRC-02`: Thời gian hiệu lực hợp lệ, ngày bắt đầu phải trước hoặc trùng ngày kết thúc (`EffectiveStartDate <= EffectiveEndDate`).
-  - Dòng giá: Dịch vụ đang hoạt động trong danh mục (UC-10), đơn giá lớn hơn 0, không trùng dịch vụ trong cùng một bảng giá.
-  - `PRC-03`: Không trùng/chồng lấn thời gian hiệu lực với bảng giá đã duyệt (`Approved`) hoặc đang áp dụng (`Active`) cho cùng đối tượng và loại dịch vụ.
-  - Chống gửi trùng / double submit bằng `Idempotency-Key` (mục 5.5).
-  - Ghi nhật ký thao tác (`AuditLog`).
+Actor: Nhân viên Kinh doanh. Kết quả: Bảng giá Nháp, `VersionNumber = 1`, mã `BG-YYYY-NNNN`, Dòng giá và Nhật ký thao tác cùng giao dịch.
+
+Cập nhật ngữ cảnh TASK-31 ngày 23/11/2026: [thiết kế và câu hỏi mở](../design/task-31-pricelists.md), [UC-29](../suc/suc17-32.md), [ma trận test](../testing/task-31/README.md). Sơ đồ đối chiếu API đã triển khai. Lookup cho Kinh doanh dùng `GET /api/v1/pricelists/lookups`; không gọi GET quản lý danh mục bị giới hạn Quản trị.
+
+Ràng buộc: PRC-01 phạm vi/đối tượng hợp lệ; PRC-02 ngày hợp lệ; ít nhất một Dòng giá, Dịch vụ Active, đơn giá > 0, không lặp Dịch vụ; UC-29 bước 5 kiểm trùng với Approved/Active. Phạm vi Khách hàng + Hợp đồng tùy chọn, khoảng ngày đóng, quyền Owner/Trưởng phòng và Idempotency-Key được mô tả trong thiết kế TASK-31.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor NVKD as Nhân viên Kinh doanh
-    participant UI as Giao diện Web (Frontend)
-    participant API as Backend API
-    participant DB as Cơ sở dữ liệu (PostgreSQL)
-
-    NVKD->>UI: 1. Chọn Quản lý bảng giá → Tạo bảng giá
-    UI->>API: GET /api/v1/customers?status=Active & GET /api/v1/contracts?status=Approved,Active & GET /api/v1/services?status=Active
-    API->>DB: Truy vấn KH đang hoạt động, HĐ đã duyệt/hiệu lực và danh mục dịch vụ
-    DB-->>API: Trả về danh sách đối tượng và dịch vụ khả dụng
-    API-->>UI: 200 OK (Dữ liệu danh mục khả dụng)
-    UI-->>NVKD: 2. Hiển thị Form tạo bảng giá (Phạm vi, Thời hạn, Dòng giá, Tệp đính kèm)
-
-    NVKD->>UI: 3. Chọn phạm vi, nhập ngày hiệu lực, thêm các dòng giá và nhấn Lưu nháp
-    
-    UI->>UI: Kiểm tra dữ liệu sơ bộ tại client (Client-side validation)
-    alt Dữ liệu client không hợp lệ (Trống trường bắt buộc, ngày sai, đơn giá không hợp lệ)
-        UI-->>NVKD: Đánh dấu các trường lỗi, giữ nguyên dữ liệu đã nhập
-    else Dữ liệu hợp lệ tại client
-        UI->>API: POST /api/v1/pricelists (Payload + Idempotency-Key)
-        
-        API->>API: Kiểm tra Idempotency-Key (Chống double submit)
-        alt Yêu cầu đã được xử lý trước đó (Trùng Idempotency-Key)
-            API-->>UI: 200 OK (Trả về dữ liệu Bảng giá đã tạo trước đó)
-            UI-->>NVKD: Hiển thị chi tiết bảng giá đã tạo
-        else Yêu cầu mới
-            API->>DB: Kiểm tra trạng thái đối tượng áp dụng (Customer / Contract)
-            DB-->>API: Trả về trạng thái của đối tượng áp dụng
-            
-            alt Khách hàng đang Tạm ngưng (Suspended) hoặc Hợp đồng chưa duyệt
-                API-->>UI: 400 Bad Request (Đối tượng áp dụng không hợp lệ theo PRC-01)
-                UI-->>NVKD: Báo lỗi: Khách hàng đang tạm ngưng hoặc Hợp đồng chưa được duyệt
-            else Đối tượng áp dụng hợp lệ
-                API->>API: Kiểm tra điều kiện dữ liệu (PRC-01, PRC-02, Đơn giá dương, Không trùng dịch vụ)
-                alt Dữ liệu không hợp lệ (Ngày bắt đầu lớn hơn ngày kết thúc hoặc trùng dịch vụ)
-                    API-->>UI: 400 Bad Request (Chi tiết các trường vi phạm)
-                    UI-->>NVKD: Hiển thị thông báo lỗi chi tiết, yêu cầu điều chỉnh
-                else Dữ liệu hợp lệ cơ bản
-                    API->>DB: Kiểm tra chồng lấn thời gian hiệu lực với bảng giá đã duyệt khác (PRC-03)
-                    DB-->>API: Danh sách bảng giá trùng (nếu có)
-                    
-                    alt Bị trùng thời gian hiệu lực với bảng giá khác (Vi phạm PRC-03)
-                        API-->>UI: 409 Conflict (Bảng giá bị trùng thời gian hiệu lực kèm Mã và Thời hạn trùng)
-                        UI-->>NVKD: Hiển thị cảnh báo trùng hiệu lực, gợi ý điều chỉnh ngày hoặc tạo phiên bản mới (UC-31)
-                    else Không trùng thời gian hiệu lực (Hợp lệ)
-                        API->>API: Sinh Mã bảng giá tự động (BG-YYYY-NNNN)
-                        
-                        rect rgb(240, 248, 255)
-                            Note over API,DB: Transaction: Tạo Bảng giá Nháp + Dòng giá + Ghi Audit Log
-                            API->>DB: INSERT INTO PriceLists (Code, Status='Draft', Version=1, ScopeType, TargetId, ...)
-                            API->>DB: INSERT INTO PriceListItems (PriceListId, ServiceId, Unit, UnitPrice, ...)
-                            API->>DB: INSERT INTO AuditLogs (UserId, Action='CreatePriceList', Status='Draft', ...)
-                            DB-->>API: Giao dịch thành công (Commit)
-                        end
-                        
-                        API-->>UI: 201 Created (Thông tin Bảng giá Nháp phiên bản 1 vừa tạo)
-                        UI-->>NVKD: 7. Thông báo tạo thành công, hiển thị chi tiết bảng giá kèm nút Chỉnh sửa và Gửi trình duyệt
-                    end
+    actor Owner as Nhân viên Kinh doanh
+    participant UI as Form Bảng giá
+    participant API as API Bảng giá
+    participant DB as PostgreSQL
+    Owner->>UI: Chọn Tạo bảng giá
+    UI->>API: Đọc phạm vi và Dịch vụ được phép chọn
+    API->>DB: Lọc theo quyền và trạng thái nghiệp vụ
+    DB-->>API: Khách hàng/Hợp đồng/Dịch vụ khả dụng
+    API-->>UI: Dữ liệu lookup, đơn vị theo Dịch vụ
+    Owner->>UI: Nhập phạm vi, ngày, nhiều Dòng giá; Lưu nháp
+    UI->>UI: Kiểm tra sơ bộ, khóa nút trong lúc gửi
+    UI->>API: POST /api/v1/pricelists + Idempotency-Key
+    API->>API: Xác thực người gọi và quyền tạo
+    alt Retry của lần tạo đã thành công
+        API-->>UI: 200, trả đúng Bảng giá đã tạo (khóa trùng khác nội dung: 409)
+    else Lần tạo mới
+        API->>DB: Đọc lại phạm vi, quan hệ, trạng thái, Đơn vị tính
+        API->>API: Kiểm PRC-01/02, dòng giá dương, Dịch vụ không lặp
+        alt Dữ liệu không hợp lệ
+            API-->>UI: 400, lỗi theo trường/dòng; không ghi dữ liệu
+        else Dữ liệu hợp lệ
+            API->>DB: Tìm Approved/Active cùng phạm vi và Dịch vụ giao kỳ
+            alt Có xung đột
+                API-->>UI: 409, mã/phạm vi/kỳ bị trùng trong quyền xem
+            else Không trùng
+                rect rgb(240,248,255)
+                    Note over API,DB: Giao dịch tạo nguyên tử; sinh mã xử lý va chạm unique
+                    API->>DB: Lưu price_lists (Draft, VersionNumber=1)
+                    API->>DB: Lưu price_list_lines (Unit từ danh mục)
+                    API->>DB: Lưu Nhật ký tạo thành công
+                    API->>DB: Commit hoặc rollback toàn bộ khi lỗi
                 end
+                API-->>UI: 201, chi tiết Bảng giá vừa tạo
             end
         end
     end
+    UI-->>Owner: Thành công mở chi tiết; lỗi giữ form và chỉ rõ trường
+    Note over UI,API: Gửi duyệt là thao tác riêng ở chi tiết (UC-03), không tự gửi khi Lưu nháp
 ```
+
+Tên trong schema: `PriceListLine`, `EffectiveFrom/EffectiveTo`, `VersionNumber`, `PreviousVersionId`; `Version` là concurrency token. Sơ đồ không tạo các cột `ScopeType`, `TargetId`, `ParentPriceListId` hay bảng `PriceListItems` mới. Chi tiết biên kỳ và dữ liệu ngày kết thúc null ở thiết kế TASK-31.
