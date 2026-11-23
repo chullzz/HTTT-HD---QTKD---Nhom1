@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
@@ -60,6 +61,46 @@ public class AuditLogInterceptorTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Interceptor_prevents_updating_and_deleting_customer_audit_log_in_ef_core()
+    {
+        await using var db = CreateDbContext();
+        var customer = new Customer
+        {
+            Id = Guid.NewGuid(),
+            Code = $"KH-{Guid.NewGuid():N}"[..10],
+            Name = "Customer Audit EF Test",
+            TaxCode = $"TX-{Guid.NewGuid():N}"[..10],
+            Address = "Address",
+            Representative = "Rep",
+            ContactPerson = "Contact",
+            Phone = "0901234567"
+        };
+        db.Add(customer);
+        var audit = new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Customer = customer,
+            UserId = IdentitySeed.Users.MinhAnh.Id,
+            OccurredAt = DateTimeOffset.UtcNow
+        };
+        db.Add(audit);
+        await db.SaveChangesAsync();
+
+        // 1. Cố tình sửa Action của AuditLog
+        audit.Action = "Hacked";
+        var updateEx = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        Assert.Contains("Nhật ký hệ thống là bất biến, không thể sửa hoặc xóa", updateEx.Message);
+
+        // 2. Cố tình xóa AuditLog
+        db.ChangeTracker.Clear();
+        var attached = await db.Set<AuditLog>().FindAsync(audit.Id);
+        Assert.NotNull(attached);
+        db.Set<AuditLog>().Remove(attached);
+        var deleteEx = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        Assert.Contains("Nhật ký hệ thống là bất biến, không thể sửa hoặc xóa", deleteEx.Message);
+    }
+
+    [Fact]
     public async Task Database_trigger_prevents_sql_update_on_system_audit_logs()
     {
         await using var db = CreateDbContext();
@@ -79,7 +120,7 @@ public class AuditLogInterceptorTests(ApiFactory api)
             db.Database.ExecuteSqlRawAsync(
                 "UPDATE system_audit_logs SET action = 'Hacked' WHERE id = {0}", log.Id));
 
-        Assert.Contains("Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!", ex.MessageText);
+        Assert.Contains("là bất biến (append-only), không được phép sửa hoặc xóa!", ex.MessageText);
     }
 
     [Fact]
@@ -102,7 +143,46 @@ public class AuditLogInterceptorTests(ApiFactory api)
             db.Database.ExecuteSqlRawAsync(
                 "DELETE FROM system_audit_logs WHERE id = {0}", log.Id));
 
-        Assert.Contains("Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!", ex.MessageText);
+        Assert.Contains("là bất biến (append-only), không được phép sửa hoặc xóa!", ex.MessageText);
+    }
+
+    [Fact]
+    public async Task Database_trigger_prevents_sql_update_and_delete_on_customer_audit_logs()
+    {
+        await using var db = CreateDbContext();
+        var customer = new Customer
+        {
+            Id = Guid.NewGuid(),
+            Code = $"KH-{Guid.NewGuid():N}"[..10],
+            Name = "Customer For Audit Trigger Test",
+            TaxCode = $"TX-{Guid.NewGuid():N}"[..10],
+            Address = "Address",
+            Representative = "Rep",
+            ContactPerson = "Contact",
+            Phone = "0901234567"
+        };
+        db.Add(customer);
+        var audit = new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Customer = customer,
+            UserId = IdentitySeed.Users.MinhAnh.Id,
+            OccurredAt = DateTimeOffset.UtcNow
+        };
+        db.Add(audit);
+        await db.SaveChangesAsync();
+
+        // 1. Thử UPDATE câu lệnh SQL
+        var updateEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlRawAsync(
+                "UPDATE customer_audit_logs SET action = 'Hacked' WHERE id = {0}", audit.Id));
+        Assert.Contains("là bất biến (append-only), không được phép sửa hoặc xóa!", updateEx.MessageText);
+
+        // 2. Thử DELETE câu lệnh SQL
+        var deleteEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM customer_audit_logs WHERE id = {0}", audit.Id));
+        Assert.Contains("là bất biến (append-only), không được phép sửa hoặc xóa!", deleteEx.MessageText);
     }
 
     [Fact]

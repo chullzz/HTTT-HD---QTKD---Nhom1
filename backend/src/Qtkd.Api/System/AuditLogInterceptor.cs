@@ -43,8 +43,16 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
 
     private void ProcessAudit(DbContext context)
     {
-        // 1. Kiểm tra bất biến: Cấm sửa hoặc xóa SystemAuditLog (Defense-in-Depth Layer 2)
+        // 1. Kiểm tra bất biến: Cấm sửa hoặc xóa trên mọi bảng nhật ký (SystemAuditLog & customer_audit_logs)
         foreach (var entry in context.ChangeTracker.Entries<SystemAuditLog>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new InvalidOperationException("Nhật ký hệ thống là bất biến, không thể sửa hoặc xóa.");
+            }
+        }
+
+        foreach (var entry in context.ChangeTracker.Entries<Customers.AuditLog>())
         {
             if (entry.State is EntityState.Modified or EntityState.Deleted)
             {
