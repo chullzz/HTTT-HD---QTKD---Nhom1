@@ -109,6 +109,14 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - Frontend khóa nút "Gửi duyệt" ngay sau lần bấm đầu tiên. Backend vẫn chặn gửi trùng (ADR 0005).
 - Đăng nhập giả của Sprint 1 (ô "Đang đóng vai", header `X-Dev-User`) **đã được thay bằng đăng nhập thật ở TASK-24 (PB-07)**. Code nghiệp vụ vẫn lấy người dùng hiện tại qua `ICurrentUser` (`backend/src/Qtkd.Api/Shared/CurrentUser.cs`). Bộ tài khoản mẫu trong `IdentitySeed` được giữ cho dev (mật khẩu chung `Admin@123`).
 
+## Quản lý người dùng (TASK-25): hoãn
+
+- **Sinh mật khẩu tạm và gửi email cho tài khoản mới** (UC-08 bước 7, A7): TASK-25 tạo tài khoản ở trạng thái Đang hoạt động với `must_change_password = true` nhưng chưa sinh mật khẩu tạm, nên tài khoản mới chưa đăng nhập được (TASK-24 chưa chặn API khi cờ này bật). Sinh mật khẩu tạm và gửi email làm cùng Outbox/Notification; nếu gửi lỗi thì dùng Đặt lại mật khẩu (UC-23).
+- **Giao lại Hồ sơ khi đổi Vai trò / Phòng ban** (UC-08 A3.1): API trả về thông tin người dùng sau khi lưu nhưng chưa liệt kê Hồ sơ đang giữ và chưa có bước xác nhận `confirmAffectedDocuments`; việc giao lại thuộc UC-22 A2.
+- **Danh sách Người dùng phân trang**: API trả toàn bộ kết quả theo bộ lọc Phòng ban / từ khóa / trạng thái; dữ liệu demo chỉ vài chục người dùng nên chưa cần phân trang.
+- **Khóa tài khoản** (UC-22, PB-24) và **Đặt lại mật khẩu** (UC-23, PB-25) là task khác; màn hình Người dùng chỉ hiện trạng thái, không có nút Khóa.
+- **Ẩn mục menu và nút thao tác theo Quyền** (TASK-27): trang `/nguoi-dung` luôn hiện trên sidebar; người không có Quyền `User.Manage` vào được trang nhưng API trả 403 và trang báo lỗi.
+
 ## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
 
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
