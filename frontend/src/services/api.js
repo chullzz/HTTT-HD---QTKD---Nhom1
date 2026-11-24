@@ -262,7 +262,7 @@ export async function apiDownload(path, fileName) {
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new ApiError(response.status, payload?.detail ?? `GET ${path} thất bại (${response.status})`, payload);
+    throw new ApiError(response.status, payload?.detail ?? payload?.title ?? `GET ${path} thất bại (${response.status})`, payload);
   }
 
   const url = URL.createObjectURL(await response.blob());

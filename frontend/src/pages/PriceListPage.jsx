@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Plus, Trash2, Send, ArrowLeft, Copy } from 'lucide-react';
+import { Plus, Trash2, Send, ArrowLeft, Copy, FileDown } from 'lucide-react';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
@@ -490,6 +490,12 @@ function PriceListWorkspace({ id, creating }) {
             <Link className="text-sm text-sky-700 underline py-2 mr-auto" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>
               Xem tiến độ duyệt
             </Link>
+          )}
+          {/* Xuất PDF Bảng giá đang áp dụng để gửi khách hàng (PB-50, UC-49) */}
+          {detail.status === 'Active' && (
+            <Button icon={FileDown} disabled={busy} onClick={() => apiDownload(`/api/v1/pricelists/${id}/export-pdf`, `BangGia_${detail.code}_v${detail.versionNumber}.pdf`).catch(report)}>
+              Xuất PDF
+            </Button>
           )}
           {/* Nút Tạo phiên bản mới khi bảng giá Đã duyệt hoặc Đang áp dụng (PB-33, UC-31) */}
           {(detail.status === 'Approved' || detail.status === 'Active') && (
