@@ -167,17 +167,26 @@ public class AuthController(
         };
         db.Add(session);
 
-        db.Add(new SystemAuditLog
+        // Ghi log kiểm toán khi Quản trị hệ thống (Admin) đăng nhập
+        var isAdmin = string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase)
+            || user.Role?.Code == RoleCodes.QuanTri
+            || (user.Role?.Permissions != null && user.Role.Permissions.Contains(Permissions.AuditLogView));
+
+        if (isAdmin)
         {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Action = "LoginSuccess",
-            EntityType = "User",
-            EntityId = user.Id,
-            EntityCode = user.Username,
-            Note = "Đăng nhập thành công",
-            IpAddress = clientIp
-        });
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Action = "AdminLogin",
+                EntityType = "User",
+                EntityId = user.Id,
+                EntityCode = user.Username,
+                Note = $"Quản trị viên đăng nhập thành công vào hệ thống ({user.FullName})",
+                IpAddress = clientIp,
+                CreatedAt = now
+            });
+        }
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -299,22 +308,7 @@ public class AuthController(
             if (session is not null)
             {
                 session.IsRevoked = true;
-                currentUserId ??= session.UserId;
             }
-        }
-
-        if (currentUserId.HasValue)
-        {
-            db.Add(new SystemAuditLog
-            {
-                Id = Guid.NewGuid(),
-                UserId = currentUserId.Value,
-                Action = "Logout",
-                EntityType = "User",
-                EntityId = currentUserId.Value,
-                Note = "Đăng xuất thành công",
-                IpAddress = clientIp
-            });
         }
 
         await db.SaveChangesAsync(cancellationToken);

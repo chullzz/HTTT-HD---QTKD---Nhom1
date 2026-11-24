@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -11,6 +11,7 @@ import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ApprovalReviewPage from './pages/ApprovalReviewPage';
 import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
 import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
+import SystemAuditLogPage from './pages/SystemAuditLogPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -67,6 +68,7 @@ export const routes = [
   { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, element: <ApprovalDetailPage /> },
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
+  { path: '/nhat-ky-he-thong', label: 'Nhật ký hệ thống', section: 'Quản trị hệ thống', icon: History, element: <SystemAuditLogPage /> },
 
   // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, element: <ServiceRegistrationListPage /> },
