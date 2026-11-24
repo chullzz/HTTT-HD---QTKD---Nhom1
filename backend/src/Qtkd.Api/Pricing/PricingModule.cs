@@ -6,6 +6,8 @@ public static class PricingModule
 {
     public static IServiceCollection AddPricingModule(this IServiceCollection services)
     {
+        // Đồ án sinh viên đủ điều kiện QuestPDF Community license.
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         services.AddScoped<CatalogOperations>();
         services.AddScoped<PriceListOperations>();
         services.AddScoped<IDocumentApprovalHandler, PriceListApprovalHandler>();
