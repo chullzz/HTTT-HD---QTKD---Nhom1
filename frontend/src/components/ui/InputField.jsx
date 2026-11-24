@@ -17,6 +17,7 @@ export default function InputField({
   onIconClick,
   iconLabel,
   tabular = false,
+  maxLength,
   className = '',
   children
 }) {
@@ -44,6 +45,7 @@ export default function InputField({
           aria-invalid={!!error}
           aria-describedby={error || helperText ? `${inputId}-help` : undefined}
           placeholder={placeholder}
+          maxLength={maxLength}
           className={`w-full h-10 px-3 ${Icon ? 'pr-10' : ''} rounded border text-sm text-[#0F172A] outline-none transition-all ${
             tabular ? 'tabular-nums' : ''
           } ${

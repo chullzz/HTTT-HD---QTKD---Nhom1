@@ -20,18 +20,18 @@ const FIELD_GROUPS = [
     subtitle: 'Thông tin nhận diện doanh nghiệp đăng ký sử dụng dịch vụ.',
     fields: [
       { name: 'taxCode', label: 'Mã số thuế', required: true, helperText: '10 chữ số hoặc 10 số-3 số cho đơn vị phụ thuộc.' },
-      { name: 'companyName', label: 'Tên doanh nghiệp', required: true, wide: true },
-      { name: 'address', label: 'Địa chỉ', required: true, wide: true },
-      { name: 'representative', label: 'Người đại diện', required: true }
+      { name: 'companyName', label: 'Tên doanh nghiệp', required: true, wide: true, maxLength: 255 },
+      { name: 'address', label: 'Địa chỉ', required: true, wide: true, maxLength: 500 },
+      { name: 'representative', label: 'Người đại diện', required: true, maxLength: 150 }
     ]
   },
   {
     title: 'Thông tin liên hệ',
     subtitle: 'Nhân viên Kinh doanh sẽ liên hệ theo thông tin này.',
     fields: [
-      { name: 'contactName', label: 'Người liên hệ', required: true },
+      { name: 'contactName', label: 'Người liên hệ', required: true, maxLength: 150 },
       { name: 'contactPhone', label: 'Số điện thoại', type: 'tel', required: true },
-      { name: 'contactEmail', label: 'Email', type: 'email', required: true, wide: true }
+      { name: 'contactEmail', label: 'Email', type: 'email', required: true, wide: true, maxLength: 255 }
     ]
   }
 ];
@@ -128,7 +128,7 @@ export default function ServiceRegistrationPage() {
             </Card>
           ))}
           <Card title="Nhu cầu dịch vụ" subtitle="Dịch vụ cần sử dụng, khối lượng và thời gian dự kiến.">
-            <TextareaField name="serviceNeeds" label="Nhu cầu dịch vụ" required rows={5}
+            <TextareaField name="serviceNeeds" label="Nhu cầu dịch vụ" required rows={5} maxLength={2000}
               value={formData.serviceNeeds} error={errors.serviceNeeds} disabled={submitting}
               onChange={(event) => changeField('serviceNeeds', event.target.value)} />
           </Card>

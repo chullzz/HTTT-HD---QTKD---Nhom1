@@ -113,6 +113,52 @@ public class ServiceRegistrationTests(ApiFactory api)
         await AssertRejected(input, field);
     }
 
+    [Theory]
+    [InlineData("companyName", CustomerInputRules.CompanyNameMaxLength)]
+    [InlineData("address", CustomerInputRules.AddressMaxLength)]
+    [InlineData("representative", CustomerInputRules.RepresentativeMaxLength)]
+    [InlineData("contactName", CustomerInputRules.ContactNameMaxLength)]
+    [InlineData("contactPhone", CustomerInputRules.PhoneMaxLength)]
+    [InlineData("contactEmail", CustomerInputRules.EmailMaxLength)]
+    [InlineData("serviceNeeds", CustomerInputRules.ServiceNeedsMaxLength)]
+    public async Task Too_long_field_is_reported_without_saving(string field, int maxLength)
+    {
+        var input = ValidInput();
+        input[field] = OfLength(field, maxLength + 1);
+        await AssertRejected(input, field);
+    }
+
+    [Fact]
+    public async Task Fields_at_maximum_length_are_accepted()
+    {
+        var input = ValidInput();
+        input["companyName"] = OfLength("companyName", CustomerInputRules.CompanyNameMaxLength);
+        input["address"] = OfLength("address", CustomerInputRules.AddressMaxLength);
+        input["representative"] = OfLength("representative", CustomerInputRules.RepresentativeMaxLength);
+        input["contactName"] = OfLength("contactName", CustomerInputRules.ContactNameMaxLength);
+        input["contactPhone"] = OfLength("contactPhone", CustomerInputRules.PhoneMaxLength);
+        input["contactEmail"] = OfLength("contactEmail", CustomerInputRules.EmailMaxLength);
+        input["serviceNeeds"] = OfLength("serviceNeeds", CustomerInputRules.ServiceNeedsMaxLength);
+
+        var receipt = await Submit(input);
+
+        using var scope = api.Services.CreateScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<CustomerRequest>()
+            .SingleAsync(r => r.Id == receipt.GetProperty("id").GetGuid());
+        Assert.Equal(input["companyName"], saved.CompanyName);
+        Assert.Equal(input["contactPhone"], saved.ContactPhone);
+        Assert.Equal(input["contactEmail"], saved.ContactEmail);
+        Assert.Equal(input["serviceNeeds"], saved.Content);
+    }
+
+    /// <summary>Giá trị đúng định dạng của trường, dài đúng <paramref name="length"/> ký tự.</summary>
+    private static string OfLength(string field, int length) => field switch
+    {
+        "contactPhone" => "0" + new string('9', length - 1),
+        "contactEmail" => new string('a', length - "@bienxanh.vn".Length) + "@bienxanh.vn",
+        _ => new string('A', length),
+    };
+
     private async Task AssertRejected(Dictionary<string, string?> input, string field)
     {
         using var anonymous = api.CreateClient();

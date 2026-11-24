@@ -41,6 +41,14 @@ public class SubmitServiceRegistration(AppDbContext db)
         Require("contactPhone", phone, "Vui lòng nhập số điện thoại liên hệ.");
         Require("contactEmail", email, "Vui lòng nhập email liên hệ.");
         Require("serviceNeeds", serviceNeeds, "Vui lòng nhập nhu cầu dịch vụ.");
+        // Trang công khai: chặn chuỗi quá dài trước khi lưu.
+        Limit("companyName", companyName, CustomerInputRules.CompanyNameMaxLength, "Tên doanh nghiệp");
+        Limit("address", address, CustomerInputRules.AddressMaxLength, "Địa chỉ");
+        Limit("representative", representative, CustomerInputRules.RepresentativeMaxLength, "Người đại diện");
+        Limit("contactName", contactName, CustomerInputRules.ContactNameMaxLength, "Người liên hệ");
+        Limit("contactPhone", phone, CustomerInputRules.PhoneMaxLength, "Số điện thoại");
+        Limit("contactEmail", email, CustomerInputRules.EmailMaxLength, "Email");
+        Limit("serviceNeeds", serviceNeeds, CustomerInputRules.ServiceNeedsMaxLength, "Nhu cầu dịch vụ");
         if (!errors.ContainsKey("taxCode") && !CustomerInputRules.IsValidTaxCode(taxCode))
             errors["taxCode"] = [CustomerInputRules.TaxCodeMessage];
         if (!errors.ContainsKey("contactPhone") && !CustomerInputRules.IsValidPhone(phone))
@@ -117,6 +125,12 @@ public class SubmitServiceRegistration(AppDbContext db)
         {
             if (string.IsNullOrWhiteSpace(value))
                 errors[field] = [message];
+        }
+
+        void Limit(string field, string? value, int maxLength, string label)
+        {
+            if (!errors.ContainsKey(field) && value is not null && value.Length > maxLength)
+                errors[field] = [CustomerInputRules.TooLongMessage(label, maxLength)];
         }
     }
 }

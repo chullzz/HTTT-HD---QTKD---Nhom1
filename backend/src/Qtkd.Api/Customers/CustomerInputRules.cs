@@ -13,6 +13,18 @@ public static class CustomerInputRules
     public const string PhoneMessage = "Số điện thoại chỉ gồm chữ số, có thể có tiền tố +, khoảng trắng hoặc dấu gạch nối.";
     public const string EmailMessage = "Email không đúng định dạng.";
 
+    // Độ dài tối đa của từng trường, tính sau khi chuẩn hóa. Tên doanh nghiệp, người liên hệ, email
+    // cùng giới hạn với bảng customer_accounts. Hiện chỉ áp dụng cho trang đăng ký công khai (UC-51).
+    public const int CompanyNameMaxLength = 255;
+    public const int AddressMaxLength = 500;
+    public const int RepresentativeMaxLength = 150;
+    public const int ContactNameMaxLength = 150;
+    public const int PhoneMaxLength = 20;
+    public const int EmailMaxLength = 255;
+    public const int ServiceNeedsMaxLength = 2000;
+
+    public static string TooLongMessage(string label, int maxLength) => $"{label} tối đa {maxLength} ký tự.";
+
     public static CreateCustomerInput Normalize(CreateCustomerInput input) => input with
     {
         Name = input.Name?.Trim(),
