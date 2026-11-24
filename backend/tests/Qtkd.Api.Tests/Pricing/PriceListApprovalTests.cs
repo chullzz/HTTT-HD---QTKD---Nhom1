@@ -104,6 +104,8 @@ public partial class PriceListVersionTests
         Assert.Contains(firstCode, (await conflict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
 
         // Engine đã lưu Bước duyệt trước khi handler ném lỗi; transaction phải rollback toàn bộ.
+        // Bảng giá đã duyệt trước đó không bị lượt duyệt thất bại làm đổi trạng thái.
+        Assert.Equal("Approved", await Status(first));
         Assert.Equal("PendingApproval", await Status(second));
         await AssertRunning(secondRound);
         using (var scope = api.Services.CreateScope())
@@ -112,6 +114,45 @@ public partial class PriceListVersionTests
         // Không bị treo: Ban Giám đốc vẫn Yêu cầu sửa được.
         Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, secondRound, "RequestRevision", "Đổi ngày bắt đầu sau 31/01/2027")).StatusCode);
         Assert.Equal("RevisionRequested", await Status(second));
+        Assert.Equal("Approved", await Status(first));
+    }
+
+    [Fact]
+    public async Task Activation_job_activates_only_due_version_and_supersedes_only_its_previous_version()
+    {
+        using var sales = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var director = api.CreateClientAs(IdentitySeed.Users.DucHung.Id);
+        var (v1, v2) = await ActiveVersionWithPendingChild(sales);
+        var v2Round = (await sales.GetFromJsonAsync<PriceListDetail>($"/api/v1/pricelists/{v2}"))!.ApprovalInstanceId!.Value;
+        Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, v2Round, "Approve", null)).StatusCode);
+
+        // Bảng giá khác đang áp dụng (không có bản kế tiếp) và bảng giá đã duyệt nhưng chưa tới ngày.
+        var (otherCustomer, otherServices) = await Fixture();
+        var otherActive = await CreatedId(await Create(sales, otherCustomer, otherServices, start: "2027-01-01", end: "2027-08-31"));
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<PriceList>().Where(p => p.Id == otherActive).ExecuteUpdateAsync(p => p.SetProperty(x => x.Status, "Active"));
+        var notYetDue = await CreatedId(await Create(sales, otherCustomer, otherServices, start: "2027-09-01", end: "2027-12-31"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, await Submit(sales, notYetDue), "Approve", null)).StatusCode);
+
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<PriceListOperations>().ActivateDuePriceListsAsync(DateTimeOffset.Parse("2027-06-01T00:00:00Z"), default);
+
+        Assert.Equal("Active", await Status(v2));
+        Assert.Equal("Superseded", await Status(v1));
+        Assert.Equal("Active", await Status(otherActive));
+        Assert.Equal("Approved", await Status(notYetDue));
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var ids = new[] { v1, v2, otherActive, notYetDue };
+            var changes = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
+                .Where(a => ids.Contains(a.EntityId) && (a.Action == "ActivatePriceList" || a.Action == "SupersedePriceList"))
+                .Select(a => new { a.EntityId, a.Action })
+                .ToListAsync();
+            Assert.Equal(2, changes.Count);
+            Assert.Contains(changes, c => c.EntityId == v2 && c.Action == "ActivatePriceList");
+            Assert.Contains(changes, c => c.EntityId == v1 && c.Action == "SupersedePriceList");
+        }
     }
 
     private async Task<(Guid V1, Guid V2)> ActiveVersionWithPendingChild(HttpClient sales)
