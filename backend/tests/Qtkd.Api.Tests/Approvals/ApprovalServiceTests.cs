@@ -163,7 +163,7 @@ public class ApprovalServiceTests
         var exception = await Assert.ThrowsAsync<ApprovalValidationException>(() =>
             SubmitAsync("ContractWithoutApprovers", Guid.NewGuid(), IdentitySeed.Users.MinhAnh.Id));
 
-        Assert.Contains("không còn Người duyệt nào", exception.Message);
+        Assert.Contains("không còn Người duyệt hợp lệ", exception.Message);
     }
 
     [Fact]

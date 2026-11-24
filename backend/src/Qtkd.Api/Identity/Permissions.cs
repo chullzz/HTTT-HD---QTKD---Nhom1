@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Qtkd.Api.Identity;
 
 /// <summary>
@@ -14,6 +16,8 @@ public static class Permissions
 
     // Phân hệ Hợp đồng (Contract)
     public const string ContractView = "Contract.View";
+    public const string ContractList = "Contract.List";
+    public const string ContractViewAll = "Contract.ViewAll";
     public const string ContractCreate = "Contract.Create";
     public const string ContractUpdate = "Contract.Update";
     public const string ContractSubmit = "Contract.Submit";
@@ -60,10 +64,10 @@ public static class Permissions
     public const string AuditLogView = "AuditLog.View";
     public const string SystemManage = "System.Manage";
 
-    public static readonly string[] All =
+    public static IReadOnlyList<string> All { get; } = Array.AsReadOnly<string>(
     [
         CustomerView, CustomerCreate, CustomerUpdate, CustomerSuspend,
-        ContractView, ContractCreate, ContractUpdate, ContractSubmit, ContractCancel,
+        ContractView, ContractList, ContractViewAll, ContractCreate, ContractUpdate, ContractSubmit, ContractCancel,
         AmendmentView, AmendmentCreate, AmendmentUpdate, AmendmentSubmit,
         PriceListView, PriceListCreate, PriceListUpdate, PriceListSubmit, PriceListApprove,
         VolumeView, VolumeImport, VolumeReconcile,
@@ -71,5 +75,25 @@ public static class Permissions
         ApprovalView, ApprovalReview, ApprovalApprove,
         ServiceCatalogView, ServiceCatalogManage,
         UserView, UserManage, RoleView, RoleManage, AuditLogView, SystemManage
-    ];
+    ]);
+
+    public static string[] Read(string? permissions)
+    {
+        if (string.IsNullOrEmpty(permissions))
+        {
+            return [];
+        }
+
+        try
+        {
+            return (JsonSerializer.Deserialize<string[]>(permissions) ?? [])
+                .Where(code => All.Contains(code))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 }

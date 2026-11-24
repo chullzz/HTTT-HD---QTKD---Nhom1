@@ -23,21 +23,14 @@ public class ContractsController(
 
     private const long MaxRequestBytes = (AttachmentRules.MaxFilesPerUpload * AttachmentRules.MaxFileSizeBytes) + (1024 * 1024);
 
-    private static readonly string NhanVienKinhDoanh = IdentitySeed.Roles.NhanVienKinhDoanh.Code;
-
-    private static readonly string TruongPhongKinhDoanh = IdentitySeed.Roles.TruongPhongKinhDoanh.Code;
-
     /// <summary>Danh sách Hợp đồng: nhân viên chỉ thấy Hồ sơ mình phụ trách, Trưởng phòng thấy tất cả.</summary>
     [HttpGet]
+    [RequirePermission(Permissions.ContractList)]
+    [RequirePermission(Permissions.ContractView)]
     public async Task<ActionResult<List<ContractListItem>>> List(CancellationToken cancellationToken)
     {
-        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
-        {
-            return Forbid();
-        }
-
         var contracts = db.Set<Contract>().AsNoTracking().Where(contract => !contract.IsAddendum);
-        if (currentUser.RoleCode == NhanVienKinhDoanh)
+        if (!currentUser.HasPermission(Permissions.ContractViewAll))
         {
             contracts = contracts.Where(contract => contract.CreatedBy == currentUser.Id);
         }
@@ -61,18 +54,14 @@ public class ContractsController(
     }
 
     /// <summary>
-    /// Tạo Hợp đồng ở trạng thái Nháp (PB-02). Chỉ nhân viên và trưởng phòng Kinh doanh được tạo.
+    /// Tạo Hợp đồng ở trạng thái Nháp (PB-02). Yêu cầu Quyền tạo Hợp đồng.
     /// Lỗi nhập liệu trả 400 kèm thông báo theo từng ô (khóa là tên trường dạng camelCase).
     /// </summary>
     [HttpPost]
+    [RequirePermission(Permissions.ContractCreate)]
     [RequestSizeLimit(MaxRequestBytes)]
     public async Task<ActionResult<ContractDetail>> Create([FromForm] CreateContractRequest request, CancellationToken cancellationToken)
     {
-        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
-        {
-            return Forbid();
-        }
-
         var errors = new Dictionary<string, string[]>();
         var content = ValidateContent(request, errors);
         var customer = await FindCustomerAsync(request.CustomerId, errors, cancellationToken);
@@ -126,10 +115,11 @@ public class ContractsController(
 
     /// <summary>Chi tiết Hợp đồng. Nhân viên Kinh doanh chỉ xem được hợp đồng mình phụ trách (docs/deferred.md).</summary>
     [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.ContractView)]
     public async Task<ActionResult<ContractDetail>> Get(Guid id, CancellationToken cancellationToken)
     {
         var detail = await LoadDetailAsync(id, cancellationToken);
-        if (detail is null || (currentUser.RoleCode == NhanVienKinhDoanh && detail.Owner.Id != currentUser.Id))
+        if (detail is null || (!currentUser.HasPermission(Permissions.ContractViewAll) && detail.Owner.Id != currentUser.Id))
         {
             return NotFound();
         }
@@ -143,14 +133,10 @@ public class ContractsController(
     /// Chống sửa đè: <c>version</c> client gửi phải bằng <c>Version</c> hiện tại, lệch thì 409.
     /// </summary>
     [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.ContractUpdate)]
     [RequestSizeLimit(MaxRequestBytes)]
     public async Task<ActionResult<ContractDetail>> Update(Guid id, [FromForm] UpdateContractRequest request, CancellationToken cancellationToken)
     {
-        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
-        {
-            return Forbid();
-        }
-
         var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (contract is null)
         {
@@ -239,13 +225,9 @@ public class ContractsController(
     /// và tích hợp với khung phê duyệt dùng chung (ADR 0005, ADR 0006).
     /// </summary>
     [HttpPost("{id:guid}/submit")]
+    [RequirePermission(Permissions.ContractSubmit)]
     public async Task<ActionResult<ContractDetail>> Submit(Guid id, CancellationToken cancellationToken)
     {
-        if (currentUser.RoleCode != NhanVienKinhDoanh && currentUser.RoleCode != TruongPhongKinhDoanh)
-        {
-            return Forbid();
-        }
-
         var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (contract is null)
         {

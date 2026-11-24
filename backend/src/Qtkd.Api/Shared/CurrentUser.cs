@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Qtkd.Api.Identity;
 
 namespace Qtkd.Api.Shared;
 
@@ -15,6 +16,10 @@ public interface ICurrentUser
     string DepartmentCode { get; }
 
     string RoleCode { get; }
+
+    IReadOnlyList<string> PermissionCodes { get; }
+
+    bool HasPermission(string code) => PermissionCodes.Contains(code);
 }
 
 /// <summary>Tên các claim mà token đăng nhập phải điền.</summary>
@@ -26,6 +31,7 @@ public static class AppClaimTypes
     public const string RoleCode = ClaimTypes.Role;
     public const string UserType = "userType";
     public const string Username = "username";
+    public const string Permissions = "permissions";
 }
 
 public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
@@ -42,6 +48,9 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public string DepartmentCode => Get(AppClaimTypes.DepartmentCode);
 
     public string RoleCode => Get(AppClaimTypes.RoleCode, "role");
+
+    public IReadOnlyList<string> PermissionCodes { get; } = Permissions.Read(
+        accessor.HttpContext?.User.FindFirstValue(AppClaimTypes.Permissions));
 
     private string Get(string claimType, string? fallbackType = null) =>
         Principal.FindFirstValue(claimType)

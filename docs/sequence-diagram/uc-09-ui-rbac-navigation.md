@@ -29,7 +29,7 @@ sequenceDiagram
     Router->>API: GET /api/me (kèm Bearer Access Token)
     activate API
     API->>DB: Truy vấn danh tính theo chủ thể trong Token<br/>(users JOIN departments JOIN roles, hoặc customer_accounts)
-    DB-->>API: Thông tin danh tính, Phòng ban, Vai trò, permissions[], mustChangePassword
+    DB-->>API: Thông tin danh tính, Phòng ban, Vai trò
     alt Token không hợp lệ hoặc phiên đã bị thu hồi
         API-->>Router: 401 Unauthorized
         Router-->>User: Xóa phiên tại trình duyệt, chuyển hướng về trang Đăng nhập (/dang-nhap)
@@ -155,5 +155,6 @@ sequenceDiagram
 - **Đáp ứng PB-09 & TASK-27**:
   - Giao diện kiểm tra quyền ở 3 tầng: (1) **Thanh điều hướng (`Sidebar`)** ẩn hoàn toàn mục menu không có quyền; (2) **Bộ định tuyến (`Route Guard`)** chặn truy cập khi người dùng nhập trực tiếp đường dẫn URL; (3) **Nút thao tác trong trang** ẩn/khóa các hành động Tạo, Sửa, Gửi duyệt, Phê duyệt, Quản trị nếu thiếu mã Quyền tương ứng.
   - Kiểm tra trên giao diện chỉ nhằm đảm bảo trải nghiệm "không thấy"; mọi request gửi về máy chủ đều được `RBAC Guard` kiểm tra lại độc lập để đảm bảo "không dùng được" (xem [uc-09-role-permissions.md](uc-09-role-permissions.md)).
+- **Quyền của phiên**: TASK-26 trả `{id, fullName, email, departmentName, roleCode, roleName, permissions[]}` từ `GET /api/me` cho Người dùng nội bộ. Mã Quyền lấy từ access token đã xác thực. Gọi lại sau khi làm mới token để cập nhật Quyền trên giao diện.
 - **6 Phòng ban và Vai trò**: Phòng ban (`KINH_DOANH`, `KHAI_THAC`, `KE_TOAN`, `PHAP_CHE`, `BAN_GIAM_DOC`, `QUAN_TRI`) là đơn vị tổ chức hiển thị nhóm chức năng; quyền truy cập chức năng do gói Quyền trong **Vai trò** (`Role`) quyết định.
 - **Quyền phê duyệt theo ngữ cảnh (APR-01)**: Có quyền `Approval.View` / `Approval.Review` / `Approval.Approve` giúp Người dùng thấy menu "Hồ sơ chờ duyệt", nhưng quyền bấm Đồng ý / Yêu cầu sửa / Từ chối trên một Hồ sơ cụ thể vẫn phụ thuộc việc người đó có nằm trong danh sách **Người duyệt đã chốt** (`ApprovalStepApprover`) của Bước duyệt hiện tại hay không.

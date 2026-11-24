@@ -187,7 +187,8 @@ public class AuthController(
             user.Email,
             user.Department?.Name ?? string.Empty,
             user.Role?.Code ?? string.Empty,
-            user.Role?.Name ?? string.Empty
+            user.Role?.Name ?? string.Empty,
+            Permissions.Read(user.Role?.Permissions)
         );
 
         return Ok(new LoginResponse(
@@ -218,7 +219,8 @@ public class AuthController(
             .SingleOrDefaultAsync(s => s.RefreshTokenHash == refreshHash, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
-        if (session is null || session.IsRevoked || session.ExpiresAt <= now)
+        if (session is null || session.IsRevoked || session.ExpiresAt <= now
+            || session.UserType != UserTypes.InternalUser || session.UserId is null)
         {
             return Unauthorized(new ProblemDetails
             {

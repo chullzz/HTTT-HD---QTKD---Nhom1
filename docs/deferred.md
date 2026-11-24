@@ -43,7 +43,7 @@ Các đề xuất sửa ERD dưới đây **chưa áp dụng**, chờ người �
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): TASK-10 chỉ hiện lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
 - **Đồng ý không bắt buộc nhận xét** (chốt ngày 14/11/2026, thay thế yêu cầu "nhập nhận xét khi Đồng ý" trong bản UC-05 cũ; UC-05 trong `docs/suc/suc01-16.md` đã cập nhật theo): bấm Đồng ý chỉ mở popup xác nhận, không có ô nhận xét. Yêu cầu sửa và Từ chối bắt buộc lý do, chỉ cần không rỗng (bỏ ngưỡng 10 ký tự của bản mô phỏng TASK-05). Áp dụng cho mọi Bước duyệt.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Sprint 1 kiểm tra cứng theo CTR-02.
-- Bảng `ROLE_PERMISSION`, màn hình cấu hình và cơ chế quản lý quyền theo chức năng (PB-09). TASK-06 vẫn áp dụng phạm vi người dùng đã chốt: Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem Khách hàng dùng chung; chưa xây dựng cơ chế phân quyền cấu hình.
+- Quyền theo chức năng (PB-09) hoãn từ Sprint 1 sang TASK-26. Danh sách mã Quyền được lưu trong `roles.permissions` theo thiết kế TASK-16 và dữ liệu mẫu TASK-23.
 
 ## Hợp đồng: hoãn sang sprint sau
 
@@ -107,6 +107,11 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
 - Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
 - Các nút Đồng ý / Yêu cầu sửa / Từ chối thuộc TASK-10 và TASK-11; API chi tiết đã trả `isActionable` để hai task này dùng. Trang `/phe-duyet-ho-so` (mô phỏng của TASK-05) vẫn dùng dữ liệu giả cho tới khi hai task đó nối backend.
+
+## Vai trò và phân quyền (TASK-26)
+
+- **Xóa Vai trò** (UC-09 A3.2): để sang issue riêng. TASK-26 xử lý tạo và sửa Vai trò, bao gồm bảo vệ người quản trị cuối cùng (UC-09 A6.2).
+- **Ma trận Quyền, ẩn menu và nút thao tác** thuộc TASK-27. Backend TASK-26 cung cấp Quyền của Phiên đăng nhập qua `GET /api/me` và kiểm tra Quyền khi gọi API.
 
 ## Đăng nhập (TASK-24): hoãn
 

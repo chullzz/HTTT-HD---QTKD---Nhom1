@@ -988,7 +988,7 @@ namespace Qtkd.Api.Migrations
                             Code = "NV_KINH_DOANH",
                             Description = "Quản lý khách hàng, lập hồ sơ hợp đồng và bảng giá",
                             Name = "Nhân viên Kinh doanh",
-                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"ServiceCatalog.View\"]"
+                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.List\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\"]"
                         },
                         new
                         {
@@ -996,7 +996,7 @@ namespace Qtkd.Api.Migrations
                             Code = "TP_KINH_DOANH",
                             Description = "Quản lý toàn bộ khách hàng, hợp đồng, bảng giá và giám sát tiến độ kinh doanh",
                             Name = "Trưởng phòng Kinh doanh",
-                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"ServiceCatalog.View\"]"
+                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.List\",\"Contract.ViewAll\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\"]"
                         },
                         new
                         {
@@ -1004,7 +1004,7 @@ namespace Qtkd.Api.Migrations
                             Code = "NV_PHAP_CHE",
                             Description = "Kiểm tra tính pháp lý, rà soát điều khoản hợp đồng và tham gia bước thẩm định",
                             Name = "Nhân viên Pháp chế",
-                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\",\"Customer.View\"]"
+                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\"]"
                         },
                         new
                         {
@@ -1012,7 +1012,7 @@ namespace Qtkd.Api.Migrations
                             Code = "TP_PHAP_CHE",
                             Description = "Quản lý và giám sát thẩm định pháp lý hợp đồng",
                             Name = "Trưởng phòng Pháp chế",
-                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\",\"Customer.View\"]"
+                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Amendment.View\",\"Approval.View\",\"Approval.Review\"]"
                         },
                         new
                         {
@@ -1020,7 +1020,7 @@ namespace Qtkd.Api.Migrations
                             Code = "GIAM_DOC",
                             Description = "Phê duyệt các hồ sơ hợp đồng, bảng giá và các quyết định kinh doanh trọng yếu",
                             Name = "Giám đốc",
-                            Permissions = "[\"Contract.View\",\"Amendment.View\",\"PriceList.View\",\"PriceList.Approve\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"Customer.View\",\"Settlement.View\",\"Volume.View\"]"
+                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Amendment.View\",\"PriceList.View\",\"PriceList.Approve\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"Settlement.View\",\"Volume.View\"]"
                         },
                         new
                         {
@@ -1028,7 +1028,7 @@ namespace Qtkd.Api.Migrations
                             Code = "QUAN_TRI",
                             Description = "Toàn quyền quản trị người dùng, vai trò, phân quyền và cấu hình hệ thống",
                             Name = "Quản trị hệ thống",
-                            Permissions = "[\"Customer.View\",\"Customer.Create\",\"Customer.Update\",\"Customer.Suspend\",\"Contract.View\",\"Contract.Create\",\"Contract.Update\",\"Contract.Submit\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"PriceList.Approve\",\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"ServiceCatalog.View\",\"ServiceCatalog.Manage\",\"User.View\",\"User.Manage\",\"Role.View\",\"Role.Manage\",\"AuditLog.View\",\"System.Manage\"]"
+                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"PriceList.Approve\",\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"ServiceCatalog.View\",\"ServiceCatalog.Manage\",\"User.View\",\"User.Manage\",\"Role.View\",\"Role.Manage\",\"AuditLog.View\",\"System.Manage\"]"
                         },
                         new
                         {
@@ -1036,7 +1036,7 @@ namespace Qtkd.Api.Migrations
                             Code = "NV_KHAI_THAC",
                             Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
                             Name = "Nhân viên Khai thác",
-                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Contract.View\",\"ServiceCatalog.View\"]"
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {
@@ -1044,7 +1044,7 @@ namespace Qtkd.Api.Migrations
                             Code = "TP_KHAI_THAC",
                             Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
                             Name = "Trưởng phòng Khai thác",
-                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Contract.View\",\"ServiceCatalog.View\"]"
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {
@@ -1052,7 +1052,7 @@ namespace Qtkd.Api.Migrations
                             Code = "NV_KE_TOAN",
                             Description = "Lập bảng thanh toán dựa trên biểu giá và sản lượng, theo dõi thanh toán",
                             Name = "Nhân viên Kế toán",
-                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Volume.View\",\"PriceList.View\",\"Contract.View\"]"
+                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Volume.View\",\"PriceList.View\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {
@@ -1060,7 +1060,7 @@ namespace Qtkd.Api.Migrations
                             Code = "TP_KE_TOAN",
                             Description = "Quản lý bảng thanh toán, phân công người phụ trách và khóa/mở khóa kỳ thanh toán",
                             Name = "Trưởng phòng Kế toán",
-                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Volume.View\",\"PriceList.View\",\"Contract.View\"]"
+                            Permissions = "[\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Volume.View\",\"PriceList.View\",\"Contract.View\",\"Contract.ViewAll\"]"
                         });
                 });
 

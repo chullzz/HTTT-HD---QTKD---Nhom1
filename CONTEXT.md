@@ -21,6 +21,14 @@ _Avoid_: Chức vụ, nhóm quyền
 Một chức năng cụ thể được phép dùng (ví dụ tạo hợp đồng, gửi duyệt); danh sách Quyền cố định, Vai trò chọn từ danh sách đó.
 _Avoid_: Role (khi ý là quyền)
 
+Quyền của Người dùng được xác định tại lần đăng nhập hoặc làm mới Phiên đăng nhập. Trong Phê duyệt, Quyền cho phép vào chức năng, còn danh sách Người duyệt đã chốt xác định ai có thể xử lý từng Hồ sơ. Khi gỡ Quyền, phải xác nhận các Hồ sơ đang chờ duyệt bị ảnh hưởng. Nếu Hồ sơ sẽ mất Người duyệt hợp lệ cuối cùng, phải xử lý Hồ sơ trước khi gỡ Quyền.
+
+**Quyền xem toàn bộ Hợp đồng** (`Contract.ViewAll`):
+Cho phép người có Quyền xem Hợp đồng mở cả Hợp đồng do Người phụ trách khác lập.
+
+**Quyền xem danh sách Hợp đồng** (`Contract.List`):
+Cho phép người có Quyền xem Hợp đồng mở danh sách Hợp đồng trong phạm vi đã được cấp.
+
 ## Khách hàng
 
 **Khách hàng** (`Customer`):

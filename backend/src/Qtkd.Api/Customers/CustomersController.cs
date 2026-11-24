@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Qtkd.Api.Shared;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Customers;
 
@@ -16,11 +15,11 @@ public record CustomerDetails(Guid Id, string Code, string Name, string TaxCode,
     string Status, DateTimeOffset CreatedAt, CustomerCreator CreatedBy, int Version, string? SuspensionReason, List<CustomerContractSummary> Contracts);
 
 [ApiController]
-[Authorize(Roles = RoleCodes.KinhDoanh)]
 [Route("api/v1/customers")]
 public class CustomersController(AppDbContext db, CreateCustomer createCustomer, CustomerOperations operations, ILogger<CustomersController> logger) : ControllerBase
 {
     [HttpPost]
+    [RequirePermission(Permissions.CustomerCreate)]
     public async Task<ActionResult<CustomerDetails>> Create(CreateCustomerInput input, CancellationToken cancellationToken)
     {
         try
@@ -42,6 +41,7 @@ public class CustomersController(AppDbContext db, CreateCustomer createCustomer,
 
     /// <summary>Danh sách Khách hàng, lọc theo trạng thái (<c>?status=Active</c>); dùng cho ô chọn khi lập Hợp đồng.</summary>
     [HttpGet]
+    [RequirePermission(Permissions.CustomerView)]
     public async Task<ActionResult<List<CustomerSummary>>> List(
         [FromQuery] CustomerStatus? status,
         CancellationToken cancellationToken)
@@ -58,6 +58,7 @@ public class CustomersController(AppDbContext db, CreateCustomer createCustomer,
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.CustomerView)]
     public async Task<ActionResult<CustomerDetails>> GetById(Guid id, CancellationToken cancellationToken)
     {
         var customer = await Read(id, cancellationToken);
@@ -67,14 +68,17 @@ public class CustomersController(AppDbContext db, CreateCustomer createCustomer,
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.CustomerUpdate)]
     public async Task<ActionResult<CustomerDetails>> Update(Guid id, UpdateCustomerInput input, CancellationToken ct) =>
         await MutationResponse(id, await operations.Update(id, input, ct), ct);
 
     [HttpPost("{id:guid}/suspend")]
+    [RequirePermission(Permissions.CustomerSuspend)]
     public async Task<ActionResult<CustomerDetails>> Suspend(Guid id, ChangeCustomerStatusInput input, CancellationToken ct) =>
         await MutationResponse(id, await operations.ChangeStatus(id, input, CustomerStatus.Suspended, ct), ct);
 
     [HttpPost("{id:guid}/reactivate")]
+    [RequirePermission(Permissions.CustomerSuspend)]
     public async Task<ActionResult<CustomerDetails>> Reactivate(Guid id, ChangeCustomerStatusInput input, CancellationToken ct) =>
         await MutationResponse(id, await operations.ChangeStatus(id, input, CustomerStatus.Active, ct), ct);
 

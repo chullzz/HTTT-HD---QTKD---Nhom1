@@ -1,25 +1,28 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Pricing;
 
 [ApiController]
-[Authorize(Roles = "QUAN_TRI")]
 [Route("api/v1")]
 public class CatalogsController(AppDbContext db, CatalogOperations catalog) : ControllerBase
 {
     [HttpGet("service-groups")]
+    [RequirePermission(Permissions.ServiceCatalogView)]
     public async Task<IActionResult> Groups(CancellationToken ct) => Ok(await db.Set<ServiceGroup>().AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct));
 
     [HttpGet("units-of-measure")]
+    [RequirePermission(Permissions.ServiceCatalogView)]
     public async Task<IActionResult> Units(CancellationToken ct) => Ok(await catalog.Units.OrderBy(x => x.Name).ToListAsync(ct));
 
     [HttpPost("units-of-measure")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> CreateUnit(UnitInput input, CancellationToken ct) => SaveUnit(null, input, ct);
 
     [HttpPut("units-of-measure/{id:guid}")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> UpdateUnit(Guid id, UnitInput input, CancellationToken ct) => SaveUnit(id, input, ct);
 
     private Task<IActionResult> SaveUnit(Guid? id, UnitInput input, CancellationToken ct) => catalog.Mutate(async () =>
@@ -40,12 +43,15 @@ public class CatalogsController(AppDbContext db, CatalogOperations catalog) : Co
     }, ct);
 
     [HttpGet("tax-rates")]
+    [RequirePermission(Permissions.ServiceCatalogView)]
     public async Task<IActionResult> Taxes(CancellationToken ct) => Ok(await db.Set<TaxRate>().AsNoTracking().OrderBy(x => x.Rate).ThenBy(x => x.Name).ToListAsync(ct));
 
     [HttpPost("tax-rates")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> CreateTax(TaxInput input, CancellationToken ct) => SaveTax(null, input, ct);
 
     [HttpPut("tax-rates/{id:guid}")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> UpdateTax(Guid id, TaxInput input, CancellationToken ct) => SaveTax(id, input, ct);
 
     private Task<IActionResult> SaveTax(Guid? id, TaxInput input, CancellationToken ct) => catalog.Mutate(async () =>

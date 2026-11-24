@@ -69,7 +69,8 @@ public sealed class ContractApprovalDocumentReader(AppDbContext db) : IApprovalD
 
     /// <summary>Cùng quy tắc với xem chi tiết Hợp đồng: Nhân viên Kinh doanh chỉ xem Hợp đồng mình phụ trách (docs/deferred.md).</summary>
     public bool CanView(ApprovalDocumentContent document, ICurrentUser user) =>
-        user.RoleCode != IdentitySeed.Roles.NhanVienKinhDoanh.Code || document.OwnerId == user.Id;
+        user.HasPermission(Permissions.ContractView)
+        && (user.HasPermission(Permissions.ContractViewAll) || document.OwnerId == user.Id);
 
     // Ngày hiệu lực lưu là 00:00 UTC của ngày người dùng chọn (ContractsController.ToUtcMidnight).
     private static string FormatDate(DateTimeOffset? date) =>

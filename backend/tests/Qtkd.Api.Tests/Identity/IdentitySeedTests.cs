@@ -81,10 +81,12 @@ public class IdentitySeedTests
             }
         }
 
-        // Vai trò Quản trị hệ thống phải có toàn bộ quyền
         var adminRole = roles.Single(r => r.Code == "QUAN_TRI");
         var adminPerms = JsonSerializer.Deserialize<string[]>(adminRole.Permissions!);
-        Assert.Equal(Permissions.All.Order(), adminPerms!.Order());
+        Assert.Contains(Permissions.RoleView, adminPerms!);
+        Assert.Contains(Permissions.RoleManage, adminPerms!);
+        Assert.Contains(Permissions.UserManage, adminPerms!);
+        Assert.DoesNotContain(Permissions.CustomerView, adminPerms!);
     }
 
     [Fact]
