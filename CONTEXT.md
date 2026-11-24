@@ -56,6 +56,10 @@ _Avoid_: Block, khóa khách hàng
 Chuyển Khách hàng Tạm ngưng về Đang hoạt động, giữ nguyên mã và hồ sơ cũ, không tạo Khách hàng mới. Cả tạm ngưng lẫn kích hoạt lại đều bắt buộc lý do (UC-21).
 _Avoid_: Mở khóa khách hàng, tạo lại khách hàng
 
+**Yêu cầu đăng ký sử dụng dịch vụ** (`CustomerRequest`, `RequestType = ServiceRegistration`):
+Thông tin doanh nghiệp, Mã số thuế, Người đại diện, Thông tin liên hệ và nhu cầu dịch vụ mà khách hàng gửi trực tuyến, không cần tài khoản (UC-51). Hệ thống cấp **Mã yêu cầu** `YC-YYYY-NNNN`, trạng thái ban đầu Chờ tiếp nhận (`Submitted`) và báo cho nhân viên Kinh doanh. Yêu cầu chưa phải Khách hàng: nhân viên Kinh doanh liên hệ rồi tạo Khách hàng qua UC-01.
+_Avoid_: Phiếu đăng ký (giấy tờ ngoài hệ thống), đơn đăng ký, Khách hàng (khi chưa tạo qua UC-01)
+
 ## Nhật ký
 
 **Nhật ký thao tác** (`AuditLog`):

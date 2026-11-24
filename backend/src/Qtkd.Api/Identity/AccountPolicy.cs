@@ -13,6 +13,9 @@ public static class AccountPolicy
 /// <summary>Trạng thái tài khoản dùng trong code (cột <c>users.status</c>).</summary>
 public static class UserStatuses
 {
+    /// <summary>Đang hoạt động: giá trị mặc định của cột <c>users.status</c>.</summary>
+    public const string Active = "Active";
+
     /// <summary>Bị Quản trị hệ thống khóa (UC-22): không đăng nhập được cho tới khi được mở khóa.</summary>
     public const string Locked = "Locked";
 }

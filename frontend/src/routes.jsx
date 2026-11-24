@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -9,6 +9,8 @@ import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ApprovalReviewPage from './pages/ApprovalReviewPage';
+import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
+import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -65,6 +67,23 @@ export const routes = [
   { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, element: <ApprovalDetailPage /> },
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
+
+  // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
+  { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, element: <ServiceRegistrationListPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;
+
+// Trang công khai: không cần đăng nhập, không nằm trong khung ứng dụng nội bộ (sidebar, header).
+// UC-51: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ khi chưa có tài khoản. Chuyển sang Cổng khách hàng
+// khi TASK-24.1 có giao diện riêng.
+export const publicRoutes = [
+  {
+    path: '/dang-ky-dich-vu',
+    element: (
+      <main className="min-h-screen bg-[#F8FAFC] px-4 py-8">
+        <div className="mx-auto max-w-4xl"><ServiceRegistrationPage /></div>
+      </main>
+    ),
+  },
+];

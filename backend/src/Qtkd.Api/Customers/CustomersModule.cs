@@ -6,6 +6,7 @@ public static class CustomersModule
     {
         services.AddScoped<CreateCustomer>();
         services.AddScoped<CustomerOperations>();
+        services.AddScoped<SubmitServiceRegistration>();
         return services;
     }
 }

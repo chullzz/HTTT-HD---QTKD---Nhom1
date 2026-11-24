@@ -2053,6 +2053,10 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
                     b.Property<Guid?>("AssignedTo")
                         .HasColumnType("uuid")
                         .HasColumnName("assigned_to");
@@ -2108,6 +2112,10 @@ namespace Qtkd.Api.Migrations
                     b.Property<string>("RelatedEntityType")
                         .HasColumnType("text")
                         .HasColumnName("related_entity_type");
+
+                    b.Property<string>("Representative")
+                        .HasColumnType("text")
+                        .HasColumnName("representative");
 
                     b.Property<string>("RequestCode")
                         .IsRequired()

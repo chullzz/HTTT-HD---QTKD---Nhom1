@@ -36,7 +36,7 @@ public static class IdentitySeed
         public static readonly Role NhanVienKinhDoanh = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000001"),
-            Code = "NV_KINH_DOANH",
+            Code = RoleCodes.NhanVienKinhDoanh,
             Name = "Nhân viên Kinh doanh",
             Description = "Quản lý khách hàng, lập hồ sơ hợp đồng và bảng giá",
             Permissions = SerializePermissions(
@@ -51,7 +51,7 @@ public static class IdentitySeed
         public static readonly Role TruongPhongKinhDoanh = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000002"),
-            Code = "TP_KINH_DOANH",
+            Code = RoleCodes.TruongPhongKinhDoanh,
             Name = "Trưởng phòng Kinh doanh",
             Description = "Quản lý toàn bộ khách hàng, hợp đồng, bảng giá và giám sát tiến độ kinh doanh",
             Permissions = SerializePermissions(
@@ -67,7 +67,7 @@ public static class IdentitySeed
         public static readonly Role NhanVienPhapChe = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000003"),
-            Code = "NV_PHAP_CHE",
+            Code = RoleCodes.NhanVienPhapChe,
             Name = "Nhân viên Pháp chế",
             Description = "Kiểm tra tính pháp lý, rà soát điều khoản hợp đồng và tham gia bước thẩm định",
             Permissions = SerializePermissions(
@@ -80,7 +80,7 @@ public static class IdentitySeed
         public static readonly Role TruongPhongPhapChe = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000010"),
-            Code = "TP_PHAP_CHE",
+            Code = RoleCodes.TruongPhongPhapChe,
             Name = "Trưởng phòng Pháp chế",
             Description = "Quản lý và giám sát thẩm định pháp lý hợp đồng",
             Permissions = SerializePermissions(
@@ -94,7 +94,7 @@ public static class IdentitySeed
         public static readonly Role GiamDoc = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000004"),
-            Code = "GIAM_DOC",
+            Code = RoleCodes.GiamDoc,
             Name = "Giám đốc",
             Description = "Phê duyệt các hồ sơ hợp đồng, bảng giá và các quyết định kinh doanh trọng yếu",
             Permissions = SerializePermissions(
@@ -109,7 +109,7 @@ public static class IdentitySeed
         public static readonly Role QuanTriHeThong = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000005"),
-            Code = "QUAN_TRI",
+            Code = RoleCodes.QuanTri,
             Name = "Quản trị hệ thống",
             Description = "Toàn quyền quản trị người dùng, vai trò, phân quyền và cấu hình hệ thống",
             Permissions = SerializePermissions(Permissions.All)
@@ -119,7 +119,7 @@ public static class IdentitySeed
         public static readonly Role NhanVienKhaiThac = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000006"),
-            Code = "NV_KHAI_THAC",
+            Code = RoleCodes.NhanVienKhaiThac,
             Name = "Nhân viên Khai thác",
             Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
             Permissions = SerializePermissions(
@@ -131,7 +131,7 @@ public static class IdentitySeed
         public static readonly Role TruongPhongKhaiThac = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
-            Code = "TP_KHAI_THAC",
+            Code = RoleCodes.TruongPhongKhaiThac,
             Name = "Trưởng phòng Khai thác",
             Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
             Permissions = SerializePermissions(
@@ -144,7 +144,7 @@ public static class IdentitySeed
         public static readonly Role NhanVienKeToan = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000008"),
-            Code = "NV_KE_TOAN",
+            Code = RoleCodes.NhanVienKeToan,
             Name = "Nhân viên Kế toán",
             Description = "Lập bảng thanh toán dựa trên biểu giá và sản lượng, theo dõi thanh toán",
             Permissions = SerializePermissions(
@@ -156,7 +156,7 @@ public static class IdentitySeed
         public static readonly Role TruongPhongKeToan = new()
         {
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000009"),
-            Code = "TP_KE_TOAN",
+            Code = RoleCodes.TruongPhongKeToan,
             Name = "Trưởng phòng Kế toán",
             Description = "Quản lý bảng thanh toán, phân công người phụ trách và khóa/mở khóa kỳ thanh toán",
             Permissions = SerializePermissions(

@@ -11,6 +11,7 @@ export default function TextareaField({
   onChange,
   name,
   rows = 4,
+  maxLength,
   disabled = false,
   className = ''
 }) {
@@ -29,6 +30,7 @@ export default function TextareaField({
         onChange={onChange}
         disabled={disabled}
         placeholder={placeholder}
+        maxLength={maxLength}
         className={`w-full p-3 rounded border text-sm text-[#0F172A] outline-none resize-none leading-relaxed transition-all ${
           disabled ? 'bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed' : 'bg-white'
         } ${

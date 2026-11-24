@@ -58,7 +58,8 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   const location = useLocation();
   const navigate = useNavigate();
   const customerId = searchParams.get('id');
-  const [formData, setFormData] = useState({ ...EMPTY_FORM });
+  // Mở từ Yêu cầu đăng ký sử dụng dịch vụ (UC-51) thì điền sẵn thông tin khách hàng đã khai.
+  const [formData, setFormData] = useState(() => ({ ...EMPTY_FORM, ...location.state?.prefill }));
   const [saved, setSaved] = useState(null);
   const [createdId, setCreatedId] = useState(null);
   const [errors, setErrors] = useState({});
