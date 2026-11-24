@@ -350,6 +350,39 @@ public class AuthIntegrationTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
     }
 
+    [Fact]
+    public async Task Admin_login_records_audit_log_while_normal_user_login_does_not()
+    {
+        var client = api.CreateClient();
+
+        // 1. User thường đăng nhập (minhanh)
+        var normalLoginResponse = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(
+            UsernameOrEmail: "minhanh@abc.local",
+            Password: IdentitySeed.DefaultPassword));
+        Assert.Equal(HttpStatusCode.OK, normalLoginResponse.StatusCode);
+
+        // 2. Quản trị viên đăng nhập (admin)
+        var adminLoginResponse = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(
+            UsernameOrEmail: "admin",
+            Password: IdentitySeed.DefaultPassword));
+        Assert.Equal(HttpStatusCode.OK, adminLoginResponse.StatusCode);
+
+        // 3. Kiểm tra nhật ký kiểm toán trong cơ sở dữ liệu
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var adminUser = await db.Set<User>().SingleAsync(u => u.Username == "admin");
+        var normalUser = await db.Set<User>().SingleAsync(u => u.Email == "minhanh@abc.local");
+
+        var hasAdminLoginLog = await db.Set<SystemAuditLog>()
+            .AnyAsync(l => l.UserId == adminUser.Id && l.Action == "AdminLogin");
+        Assert.True(hasAdminLoginLog);
+
+        var hasNormalLoginLog = await db.Set<SystemAuditLog>()
+            .AnyAsync(l => l.UserId == normalUser.Id && (l.Action == "AdminLogin" || l.Action == "LoginSuccess"));
+        Assert.False(hasNormalLoginLog);
+    }
+
     private async Task<LoginResponse> LoginAsync(string username)
     {
         var response = await api.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(

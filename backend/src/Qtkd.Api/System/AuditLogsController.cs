@@ -83,6 +83,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
 {
     private static readonly string[] DefaultActions =
     [
+        "AdminLogin",
         "CreateCustomer", "UpdateCustomer", "SuspendCustomer", "ReactivateCustomer", "SubmitServiceRegistration",
         "SubmitContract", "CancelContract",
         "SubmitPriceList", "ApprovePriceList", "RejectPriceList",

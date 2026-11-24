@@ -167,6 +167,27 @@ public class AuthController(
         };
         db.Add(session);
 
+        // Ghi log kiểm toán khi Quản trị hệ thống (Admin) đăng nhập
+        var isAdmin = string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase)
+            || user.Role?.Code == RoleCodes.QuanTri
+            || (user.Role?.Permissions != null && user.Role.Permissions.Contains(Permissions.AuditLogView));
+
+        if (isAdmin)
+        {
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Action = "AdminLogin",
+                EntityType = "User",
+                EntityId = user.Id,
+                EntityCode = user.Username,
+                Note = $"Quản trị viên đăng nhập thành công vào hệ thống ({user.FullName})",
+                IpAddress = clientIp,
+                CreatedAt = now
+            });
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         var userSummary = new UserSummary(

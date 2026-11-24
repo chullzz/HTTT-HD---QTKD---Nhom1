@@ -70,7 +70,8 @@ const ACTION_LABELS = {
   UpdateDocumentType: 'Cập nhật loại hồ sơ',
   DeleteDocumentType: 'Xóa loại hồ sơ',
 
-  // An ninh
+  // An ninh & Xác thực
+  AdminLogin: 'Quản trị viên đăng nhập',
   LoginFailed: 'Đăng nhập thất bại',
   AccountTemporarilyLocked: 'Tạm khóa tài khoản (sai 5 lần)'
 };
