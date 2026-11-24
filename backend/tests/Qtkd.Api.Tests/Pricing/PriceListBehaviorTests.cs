@@ -106,8 +106,8 @@ public partial class PriceListTests
         var content = await director.GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{item.InstanceId}");
         Assert.Single(content!.CurrentRound.Steps);
         Assert.Contains(content.Fields, f => f.Value.Contains("Container") && f.Value.Contains("Điều kiện áp dụng dòng giá"));
-        Assert.False(content.IsActionable);
-        Assert.Equal(HttpStatusCode.BadRequest, (await director.PostAsJsonAsync($"/api/v1/approvals/{item.InstanceId}/decision", new ApprovalDecisionRequest("Approve", null))).StatusCode);
+        // Quyết định của Ban Giám đốc (TASK-34) được kiểm thử ở PriceListApprovalTests.
+        Assert.True(content.IsActionable);
         using var legal = api.CreateClientAs(IdentitySeed.Users.QuocMinh.Id);
         Assert.DoesNotContain((await legal.GetFromJsonAsync<List<PendingApprovalItem>>("/api/v1/approvals/pending"))!, p => p.DocumentId == id);
         Assert.Equal(HttpStatusCode.Forbidden, (await legal.GetAsync($"/api/v1/approvals/{item.InstanceId}")).StatusCode);

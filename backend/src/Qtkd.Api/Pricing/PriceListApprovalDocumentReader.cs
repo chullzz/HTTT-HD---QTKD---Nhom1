@@ -11,7 +11,6 @@ public sealed class PriceListApprovalDocumentReader(AppDbContext db, PriceListOp
 {
     public string DocumentType => ApprovalSeed.PriceListDocumentType;
     public string DocumentTypeName => "Bảng giá";
-    public bool SupportsDecisions => false; // TASK-34 enables decisions after its business rules are implemented.
 
     public async Task<IReadOnlyDictionary<Guid, ApprovalDocumentSummary>> GetSummariesAsync(IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken) =>
         await (from p in db.Set<PriceList>().AsNoTracking()

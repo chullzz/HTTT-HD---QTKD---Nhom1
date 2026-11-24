@@ -10,6 +10,7 @@ public static class PricingModule
         services.AddScoped<PriceListOperations>();
         services.AddScoped<IDocumentApprovalHandler, PriceListApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, PriceListApprovalDocumentReader>();
+        services.AddHostedService<PriceListActivationJob>();
         return services;
     }
 }

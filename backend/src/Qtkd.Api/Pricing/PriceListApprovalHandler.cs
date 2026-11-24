@@ -45,9 +45,36 @@ public sealed class PriceListApprovalHandler(AppDbContext db, PriceListOperation
         price.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // TASK-34 adds validation/activation rules before allowing decisions on PriceList.
-    public Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken) => DecisionNotAvailable();
-    public Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken) => DecisionNotAvailable();
-    public Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken) => DecisionNotAvailable();
-    private static Task DecisionNotAvailable() => throw new ApprovalValidationException("Chức năng xử lý Bảng giá được triển khai tại TASK-34; Hồ sơ vẫn Chờ duyệt.");
+    // Duyệt chỉ đặt Approved; PriceListActivationJob chuyển sang Active khi tới ngày bắt đầu.
+    public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        // PRC-03: khóa chung với tạo Bảng giá để hai lần duyệt chồng kỳ không cùng lọt qua bước kiểm tra.
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(310031)", cancellationToken);
+        var price = await FindAsync(documentId, cancellationToken);
+        var excludes = new List<Guid> { price.Id };
+        if (price.PreviousVersionId.HasValue) excludes.Add(price.PreviousVersionId.Value);
+        var conflicts = await operations.ConflictsAsync(await operations.SubmissionInputAsync(price, cancellationToken), excludes, cancellationToken);
+        if (conflicts.Count > 0)
+            throw new ApprovalConflictException($"Trùng thời gian hiệu lực với bảng giá {string.Join(", ", conflicts.Select(c => c.Code))} vừa được duyệt. "
+                + "Hãy chọn Yêu cầu sửa để Nhân viên kinh doanh cập nhật lại ngày hiệu lực.");
+        SetStatus(price, "Approved");
+    }
+
+    public async Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatus(await FindAsync(documentId, cancellationToken), "RevisionRequested");
+
+    // Không chạm bản trước (PreviousVersionId): bảng giá đang áp dụng giữ nguyên.
+    public async Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatus(await FindAsync(documentId, cancellationToken), "Rejected");
+
+    private async Task<PriceList> FindAsync(Guid documentId, CancellationToken cancellationToken)
+        => await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == documentId, cancellationToken)
+            ?? throw new ApprovalNotFoundException("Không tìm thấy Bảng giá.");
+
+    private static void SetStatus(PriceList price, string status)
+    {
+        price.Status = status;
+        price.Version++;
+        price.UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }

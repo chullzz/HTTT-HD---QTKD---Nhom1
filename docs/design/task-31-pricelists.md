@@ -36,7 +36,7 @@ Các quy ước sau được lựa chọn khi triển khai theo yêu cầu ngư�
 | `Pricing/PriceListApprovalDocumentReader.cs` | Nội dung inbox/chi tiết đầy đủ phạm vi, kỳ, giá, đơn vị, ghi chú dòng và tệp |
 | `Pricing/PricingModule.cs` | Đăng ký operations, handler và reader trong module |
 | `Pricing/DocumentTypeSeed.cs`, `Approvals/ApprovalSeed.cs`, `ApprovalModelConfiguration.cs` | Loại hồ sơ PriceList, quy trình hoạt động một bước BGĐ; không đổi quy trình Hợp đồng |
-| `Approvals/IApprovalDocumentReader.cs`, `ApprovalQueryService.cs` | Capability `SupportsDecisions` mặc định true cho loại cũ; PriceList false cho tới TASK-34, vẫn đọc được tiến độ/inbox |
+| `Approvals/IApprovalDocumentReader.cs`, `ApprovalQueryService.cs` | Capability `SupportsDecisions` mặc định true cho loại cũ; PriceList dùng mặc định true từ TASK-34 |
 | `Attachments/AttachmentStorage.cs` | Xóa tệp ghi dở khi copy/hash thất bại, không xóa tệp có trước nếu CreateNew thất bại |
 | `frontend/src/pages/PriceListPage.jsx`, `routes.jsx` | Danh sách, form, chi tiết và xác nhận gửi; dùng helper JWT và UI chung |
 
@@ -64,6 +64,6 @@ Routes: `/bang-gia`, `/bang-gia/tao-moi`, `/bang-gia/:priceListId`. Form nhiều
 ## Ranh giới còn lại
 
 - ADR 0004/engine chặn gửi lại Hồ sơ Rejected, nhưng UC-30/PRC-06 cho sửa Bảng giá gửi lại: cần quyết định trước TASK-32/34, không đổi ngầm Hợp đồng.
-- Approved -> Active, thay thế/hết hạn và tái kiểm trùng lúc duyệt thuộc TASK-34. Callback quyết định Bảng giá chủ động trả lỗi và rollback cho tới lúc đó; `SupportsDecisions=false` ẩn nút trên UI. Handler không tự mở transaction lồng hoặc commit.
+- Approved -> Active, thay thế và tái kiểm trùng lúc duyệt: đã làm ở TASK-34 (callback quyết định trong `PriceListApprovalHandler`, `PriceListActivationJob`, bỏ `SupportsDecisions=false`). Hết hạn (`Expired`) vẫn hoãn, xem [deferred](../deferred.md). Handler không tự mở transaction lồng hoặc commit.
 - Chưa có outbox/worker gửi thông báo; BGĐ nhận Hồ sơ qua inbox sau commit. Tối đa 200 Dòng giá, 10 tệp, 10 MB/tệp theo giới hạn đã triển khai.
 - Bằng chứng và mapping test nằm tại [kiểm thử TASK-31](../testing/task-31/README.md). Chỉ cập nhật số test sau khi chạy thật; trạng thái công việc vẫn theo issue/board.
