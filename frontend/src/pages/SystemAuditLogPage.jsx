@@ -137,6 +137,14 @@ function formatDateTime(isoString) {
   }
 }
 
+function formatChangeValue(val) {
+  if (val === undefined) return '—';
+  if (val === null) return 'null';
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  return JSON.stringify(val);
+}
+
 function parseChanges(changesJson) {
   if (!changesJson) return null;
   try {
@@ -148,14 +156,14 @@ function parseChanges(changesJson) {
       if (val && typeof val === 'object' && ('old' in val || 'new' in val)) {
         return {
           field: key,
-          oldValue: val.old !== undefined ? JSON.stringify(val.old) : '—',
-          newValue: val.new !== undefined ? JSON.stringify(val.new) : '—'
+          oldValue: formatChangeValue(val.old),
+          newValue: formatChangeValue(val.new)
         };
       }
       return {
         field: key,
         oldValue: '—',
-        newValue: JSON.stringify(val)
+        newValue: formatChangeValue(val)
       };
     });
     return entries;
