@@ -20,7 +20,6 @@ public class SubmitServiceRegistration(AppDbContext db)
 {
     public const string RequestType = "ServiceRegistration";
     public const string SubmittedStatus = "Submitted";
-    public static readonly string[] SalesRoleCodes = ["NV_KINH_DOANH", "TP_KINH_DOANH"];
 
     public async Task<SubmitServiceRegistrationResult> Execute(ServiceRegistrationInput input, CancellationToken cancellationToken)
     {
@@ -77,7 +76,7 @@ public class SubmitServiceRegistration(AppDbContext db)
         db.Add(request);
 
         var salesUserIds = await db.Set<User>()
-            .Where(u => SalesRoleCodes.Contains(u.Role.Code) && u.Status == "Active")
+            .Where(u => RoleCodes.KinhDoanhRoles.Contains(u.Role.Code) && u.Status == UserStatuses.Active)
             .Select(u => u.Id)
             .ToListAsync(cancellationToken);
         foreach (var userId in salesUserIds)

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -18,7 +19,7 @@ public record ServiceRegistrationDetails(Guid Id, string RequestCode, string? Co
 /// nhân viên Kinh doanh xem danh sách và chi tiết để liên hệ, rồi tạo Khách hàng qua UC-01.
 /// </summary>
 [ApiController]
-[Authorize(Roles = "NV_KINH_DOANH,TP_KINH_DOANH")]
+[Authorize(Roles = RoleCodes.KinhDoanh)]
 [Route("api/v1/service-registrations")]
 public class ServiceRegistrationsController(
     AppDbContext db, SubmitServiceRegistration submit, ILogger<ServiceRegistrationsController> logger) : ControllerBase

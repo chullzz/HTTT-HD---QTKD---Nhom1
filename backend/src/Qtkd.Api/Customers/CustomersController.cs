@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Contracts;
+using Qtkd.Api.Identity;
 
 namespace Qtkd.Api.Customers;
 
@@ -15,7 +16,7 @@ public record CustomerDetails(Guid Id, string Code, string Name, string TaxCode,
     string Status, DateTimeOffset CreatedAt, CustomerCreator CreatedBy, int Version, string? SuspensionReason, List<CustomerContractSummary> Contracts);
 
 [ApiController]
-[Authorize(Roles = "NV_KINH_DOANH,TP_KINH_DOANH")]
+[Authorize(Roles = RoleCodes.KinhDoanh)]
 [Route("api/v1/customers")]
 public class CustomersController(AppDbContext db, CreateCustomer createCustomer, CustomerOperations operations, ILogger<CustomersController> logger) : ControllerBase
 {
