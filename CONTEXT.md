@@ -228,6 +228,9 @@ Ngày bắt đầu và ngày kết thúc áp dụng theo PRC-02. Schema dùng `D
 **Phạm vi áp dụng bảng giá**:
 Đối tượng và Dịch vụ mà Bảng giá áp dụng theo PRC-01. Schema có `CustomerId`, `ContractId`, `ServiceGroupId`; các Dịch vụ nằm trong Dòng giá. TASK-31 bắt buộc Khách hàng, tùy chọn thêm Hợp đồng cùng Khách hàng và Nhóm giới hạn Dịch vụ. Kiểm trùng Approved/Active theo cùng Khách hàng và Dịch vụ, kể cả khác Hợp đồng; hai khoảng ngày có chung ngày là trùng, theo PB-31/UC-29. Xem [thiết kế TASK-31](docs/design/task-31-pricelists.md).
 
+**Xuất bảng giá** (`GET /api/v1/pricelists/{id}/export-pdf`):
+Tải tệp PDF của Bảng giá Đang áp dụng và chưa qua ngày kết thúc, ghi Mã bảng giá, Phiên bản bảng giá và Thời gian áp dụng để gửi Khách hàng (PB-50, TASK-35). Chỉ Người phụ trách và Trưởng phòng Kinh doanh xuất được; mỗi lần xuất ghi nhật ký `ExportPriceListPdf`. Khác Gửi bảng giá cho Khách hàng qua Cổng khách hàng (UC-49), việc này chưa làm.
+
 **Người phụ trách bảng giá** (`PriceList.CreatedBy`):
 Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp không tự sinh Lượt duyệt; Gửi duyệt dùng module Phê duyệt chung (ADR 0005, 0006).
 
