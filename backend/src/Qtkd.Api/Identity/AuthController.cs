@@ -287,22 +287,7 @@ public class AuthController(
             if (session is not null)
             {
                 session.IsRevoked = true;
-                currentUserId ??= session.UserId;
             }
-        }
-
-        if (currentUserId.HasValue)
-        {
-            db.Add(new SystemAuditLog
-            {
-                Id = Guid.NewGuid(),
-                UserId = currentUserId.Value,
-                Action = "Logout",
-                EntityType = "User",
-                EntityId = currentUserId.Value,
-                Note = "Đăng xuất thành công",
-                IpAddress = clientIp
-            });
         }
 
         await db.SaveChangesAsync(cancellationToken);

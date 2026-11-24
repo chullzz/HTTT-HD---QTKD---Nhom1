@@ -98,7 +98,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
 
     private static readonly HashSet<string> ExcludedActions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CreateUserSession", "LoginSuccess"
+        "CreateUserSession", "LoginSuccess", "Logout"
     };
 
     private static readonly HashSet<string> ExcludedEntityTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -118,7 +118,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
         }
 
         var baseQuery = db.Set<SystemAuditLog>().AsNoTracking()
-            .Where(l => l.Action != "CreateUserSession" && l.Action != "LoginSuccess" && l.EntityType != "UserSession");
+            .Where(l => l.Action != "CreateUserSession" && l.Action != "LoginSuccess" && l.Action != "Logout" && l.EntityType != "UserSession");
 
         if (query.UserId.HasValue)
         {
