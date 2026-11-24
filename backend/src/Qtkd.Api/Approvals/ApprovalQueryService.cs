@@ -154,9 +154,9 @@ public sealed class ApprovalQueryService(
         var document = await reader.GetContentAsync(instance.DocumentId, cancellationToken)
             ?? throw new ApprovalNotFoundException("Không tìm thấy Hồ sơ của Lượt duyệt.");
 
-        var isParticipant = instance.SubmittedByUserId == currentUser.Id
-            || instance.Steps.Any(s => s.Approvers.Any(a => a.UserId == currentUser.Id));
-        if (!isParticipant && !reader.CanView(document, currentUser))
+        var canViewAsApprover = currentUser.HasPermission(Permissions.ApprovalView)
+            && instance.Steps.Any(s => s.Approvers.Any(a => a.UserId == currentUser.Id));
+        if (!canViewAsApprover && !reader.CanView(document, currentUser))
         {
             throw new ApprovalForbiddenException("Bạn không có quyền xem Hồ sơ này.");
         }
@@ -165,7 +165,9 @@ public sealed class ApprovalQueryService(
     }
 
     private bool IsCurrentApprover(ApprovalInstance instance) =>
-        instance.Status == ApprovalInstanceStatus.Running
+        currentUser.HasPermission(Permissions.ApprovalView)
+        && currentUser.HasPermission(Permissions.ApprovalReview)
+        && instance.Status == ApprovalInstanceStatus.Running
         && instance.Steps.Any(s => s.Status == ApprovalStepStatus.InProgress && s.Approvers.Any(a => a.UserId == currentUser.Id));
 
     /// <summary>Lý do người xem chỉ được đọc (UC-04 A5, A6; APR-02).</summary>
@@ -174,6 +176,12 @@ public sealed class ApprovalQueryService(
         if (instance.Status != ApprovalInstanceStatus.Running)
         {
             return "Lượt duyệt đã kết thúc, Hồ sơ không còn chờ xử lý.";
+        }
+
+        if (instance.Steps.Any(s => s.Status == ApprovalStepStatus.InProgress
+            && s.Approvers.Any(a => a.UserId == currentUser.Id)))
+        {
+            return "Bạn không có Quyền xử lý Hồ sơ này.";
         }
 
         return instance.Steps.Any(s => s.Status == ApprovalStepStatus.Completed && s.Approvers.Any(a => a.UserId == currentUser.Id))

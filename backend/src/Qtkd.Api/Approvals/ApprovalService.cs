@@ -10,7 +10,8 @@ namespace Qtkd.Api.Approvals;
 /// Engine phê duyệt dùng chung (ADR 0005, ADR 0006). Quy trình và các Bước duyệt đọc từ dữ liệu;
 /// Loại hồ sơ cắm vào qua <see cref="IDocumentApprovalHandler"/>.
 /// </summary>
-public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprovalHandler> handlers) : IApprovalService
+public sealed class ApprovalService(
+    AppDbContext db, IEnumerable<IDocumentApprovalHandler> handlers, RolePermissionAccess rolePermissions) : IApprovalService
 {
     public async Task<ApprovalInstance> SubmitAsync(string documentType, Guid documentId, Guid submittedByUserId, CancellationToken cancellationToken = default)
     {
@@ -70,10 +71,10 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
             });
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var firstInstanceStep = instance.Steps.Single(s => s.OrderNo == firstWorkflowStep.OrderNo);
         await SnapshotApproversAsync(firstInstanceStep, firstWorkflowStep, submittedByUserId, cancellationToken);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         db.Set<ApprovalInstance>().Add(instance);
         try
@@ -263,20 +264,23 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
         Guid submittedByUserId,
         CancellationToken cancellationToken)
     {
-        var approverIds = await ResolveApproverIdsAsync(workflowStep, submittedByUserId, cancellationToken);
-        if (approverIds.Count == 0)
+        // Keep the role grants stable until the new step and its approvers are saved.
+        await rolePermissions.LockForApprovalAsync(cancellationToken);
+        var approvers = await ResolveApproversAsync(workflowStep, submittedByUserId, cancellationToken);
+        if (!approvers.Any(user => !UserStatuses.IsLocked(user.Status)
+            && ApprovalPermissionImpact.CanDecide(user.Permissions ?? [])))
         {
             throw new ApprovalValidationException(
-                $"Bước duyệt '{workflowStep.Name}' không còn Người duyệt nào sau khi loại người Gửi duyệt.");
+                $"Bước duyệt '{workflowStep.Name}' không còn Người duyệt hợp lệ.");
         }
 
-        foreach (var approverId in approverIds)
+        foreach (var candidate in approvers)
         {
             var approver = new ApprovalStepApprover
             {
                 Id = Guid.NewGuid(),
                 ApprovalInstanceStepId = instanceStep.Id,
-                UserId = approverId,
+                UserId = candidate.Id,
             };
             instanceStep.Approvers.Add(approver);
 
@@ -285,27 +289,31 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
         }
     }
 
-    private async Task<List<Guid>> ResolveApproverIdsAsync(WorkflowStep workflowStep, Guid submittedByUserId, CancellationToken cancellationToken)
+    private async Task<List<ApproverCandidate>> ResolveApproversAsync(WorkflowStep workflowStep, Guid submittedByUserId, CancellationToken cancellationToken)
     {
         // Đọc Người dùng / Vai trò của module Identity là đọc dữ liệu, không ghi trực tiếp bảng của module
         // khác (hiến chương, nguyên tắc IV).
-        IQueryable<Guid> query;
+        IQueryable<User> query;
         if (workflowStep.ApproverUserId is { } approverUserId)
         {
-            query = db.Set<User>().Where(u => u.Id == approverUserId).Select(u => u.Id);
+            query = db.Set<User>().Where(u => u.Id == approverUserId);
         }
         else if (!string.IsNullOrWhiteSpace(workflowStep.ApproverRoleCode))
         {
-            query = db.Set<User>().Where(u => u.Role.Code == workflowStep.ApproverRoleCode).Select(u => u.Id);
+            query = db.Set<User>().Where(u => u.Role.Code == workflowStep.ApproverRoleCode);
         }
         else
         {
             throw new ApprovalValidationException($"Bước duyệt '{workflowStep.Name}' chưa chỉ định Người duyệt.");
         }
 
-        var candidateIds = await query.Distinct().ToListAsync(cancellationToken);
-        return candidateIds.Where(id => id != submittedByUserId).ToList();
+        return await query.AsNoTracking()
+            .Where(user => user.Id != submittedByUserId)
+            .Select(user => new ApproverCandidate(user.Id, user.Status, user.Role.Permissions))
+            .ToListAsync(cancellationToken);
     }
+
+    private sealed record ApproverCandidate(Guid Id, string? Status, string[]? Permissions);
 
     private Task<ApprovalInstance?> FindRunningInstanceTrackedAsync(string documentType, Guid documentId, CancellationToken cancellationToken) =>
         db.Set<ApprovalInstance>()

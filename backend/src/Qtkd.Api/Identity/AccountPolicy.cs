@@ -18,6 +18,12 @@ public static class UserStatuses
 
     /// <summary>Bị Quản trị hệ thống khóa (UC-22): không đăng nhập được cho tới khi được mở khóa.</summary>
     public const string Locked = "Locked";
+
+    public static bool IsLocked(string? status) =>
+        string.Equals(status, Locked, StringComparison.OrdinalIgnoreCase);
+
+    public static IQueryable<User> WithoutLockedAccounts(this IQueryable<User> users) =>
+        users.Where(user => user.Status == null || user.Status.ToLower() != Locked.ToLowerInvariant());
 }
 
 /// <summary>Loại tài khoản trong Phiên đăng nhập (<c>user_sessions.user_type</c>).</summary>

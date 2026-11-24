@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -17,8 +18,19 @@ public static class IdentityModule
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<RolePermissionAccess>();
+        services.AddScoped<RoleManagement>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
+
+        var authorization = services.AddAuthorizationBuilder();
+        foreach (var code in Permissions.All)
+        {
+            authorization.AddPolicy(code, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireClaim(AppClaimTypes.UserType, UserTypes.InternalUser)
+                .RequireAssertion(context => PermissionClaim.Read(context.User).Contains(code)));
+        }
 
         var jwtOptions = new JwtOptions();
         configuration.GetSection(JwtOptions.SectionName).Bind(jwtOptions);
@@ -88,6 +100,13 @@ public static class IdentityModule
     /// </summary>
     private static async Task ValidateSessionAsync(TokenValidatedContext context)
     {
+        if (context.Principal?.FindFirst(AppClaimTypes.UserType)?.Value != UserTypes.InternalUser
+            || !context.Principal.HasClaim(claim => claim.Type == AppClaimTypes.Permissions))
+        {
+            context.Fail("Phiên đăng nhập cần được làm mới.");
+            return;
+        }
+
         var authorization = context.Request.Headers.Authorization.ToString();
         var rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             ? authorization["Bearer ".Length..].Trim()
@@ -104,7 +123,8 @@ public static class IdentityModule
             .AsNoTracking()
             .SingleOrDefaultAsync(s => s.AccessTokenHash == tokenHash, cancellationToken);
 
-        if (session is null || session.IsRevoked || session.ExpiresAt <= now || session.UserId is null)
+        if (session is null || session.IsRevoked || session.ExpiresAt <= now
+            || session.UserType != UserTypes.InternalUser || session.UserId is null)
         {
             context.Fail("Phiên đăng nhập không còn hiệu lực.");
             return;
@@ -117,7 +137,7 @@ public static class IdentityModule
             .SingleOrDefaultAsync(cancellationToken);
 
         if (user is null
-            || string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase)
+            || UserStatuses.IsLocked(user.Status)
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản không khả dụng.");

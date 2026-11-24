@@ -10,6 +10,7 @@ public static class ApprovalsModule
     {
         services.AddScoped<IApprovalService, ApprovalService>();
         services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
+        services.AddScoped<ApprovalPermissionImpact>();
         return services;
     }
 }

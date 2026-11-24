@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Qtkd.Api.Identity;
 
 namespace Qtkd.Api.Tests.Identity;
@@ -68,9 +67,7 @@ public class IdentitySeedTests
         foreach (var role in roles)
         {
             Assert.False(string.IsNullOrWhiteSpace(role.Description));
-            Assert.NotNull(role.Permissions);
-
-            var permissions = JsonSerializer.Deserialize<string[]>(role.Permissions);
+            var permissions = role.Permissions;
             Assert.NotNull(permissions);
             Assert.NotEmpty(permissions);
 
@@ -81,10 +78,12 @@ public class IdentitySeedTests
             }
         }
 
-        // Vai trò Quản trị hệ thống phải có toàn bộ quyền
         var adminRole = roles.Single(r => r.Code == "QUAN_TRI");
-        var adminPerms = JsonSerializer.Deserialize<string[]>(adminRole.Permissions!);
-        Assert.Equal(Permissions.All.Order(), adminPerms!.Order());
+        var adminPerms = adminRole.Permissions;
+        Assert.Contains(Permissions.RoleView, adminPerms!);
+        Assert.Contains(Permissions.RoleManage, adminPerms!);
+        Assert.Contains(Permissions.UserManage, adminPerms!);
+        Assert.DoesNotContain(Permissions.CustomerView, adminPerms!);
     }
 
     [Fact]

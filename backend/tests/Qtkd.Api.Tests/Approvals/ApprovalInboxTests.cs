@@ -60,7 +60,7 @@ public class ApprovalInboxTests(RealContractApiFactory api) : IAsyncLifetime
         var item = Assert.Single(await PendingAsync(QuocMinh), i => i.InstanceId == instance.Id);
         Assert.Contains(await PendingAsync(ThiTrang), i => i.InstanceId == instance.Id);
         Assert.DoesNotContain(await PendingAsync(DucHung), i => i.InstanceId == instance.Id);
-        Assert.DoesNotContain(await PendingAsync(MinhAnh), i => i.InstanceId == instance.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(MinhAnh).GetAsync("/api/v1/approvals/pending")).StatusCode);
 
         Assert.Equal(contract.Code, item.DocumentCode);
         Assert.Equal(contract.Name, item.DocumentName);
@@ -213,7 +213,21 @@ public class ApprovalInboxTests(RealContractApiFactory api) : IAsyncLifetime
     [Fact]
     public async Task Pending_is_empty_for_a_user_with_nothing_to_process()
     {
-        var response = await Client(VanBinh).GetAsync("/api/v1/approvals/pending");
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var role = IdentitySeed.Roles.TruongPhongPhapChe;
+        var reader = new User
+        {
+            Id = Guid.NewGuid(),
+            FullName = "Người dùng không có Hồ sơ chờ duyệt",
+            Email = $"{Guid.NewGuid():N}@test.local",
+            DepartmentId = IdentitySeed.Departments.PhapChe.Id,
+            RoleId = role.Id
+        };
+        db.Add(reader);
+        await db.SaveChangesAsync();
+
+        var response = await Client(reader.Id).GetAsync("/api/v1/approvals/pending");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty((await response.Content.ReadFromJsonAsync<PendingApprovalItem[]>())!);

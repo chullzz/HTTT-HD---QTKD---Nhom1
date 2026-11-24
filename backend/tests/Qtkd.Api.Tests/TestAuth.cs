@@ -43,7 +43,8 @@ public static class TestAuth
                 new Claim(AppClaimTypes.DepartmentCode, departmentCode),
                 new Claim(AppClaimTypes.RoleCode, roleCode),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-                new Claim(AppClaimTypes.UserType, UserTypes.InternalUser)
+                new Claim(AppClaimTypes.UserType, UserTypes.InternalUser),
+                new Claim(AppClaimTypes.Permissions, "[]")
             ]),
             Issuer = Options.Issuer,
             Audience = Options.Audience,
@@ -64,33 +65,26 @@ public static class TestAuth
     public static HttpClient CreateClientAs(this WebApplicationFactory<Program> factory, Guid userId)
     {
         var client = factory.CreateClient();
-        var user = IdentitySeed.Users.All.FirstOrDefault(u => u.Id == userId);
-        var deptCode = user is null
-            ? "KINH_DOANH"
-            : IdentitySeed.Departments.All.FirstOrDefault(d => d.Id == user.DepartmentId)?.Code ?? "KINH_DOANH";
-        var roleCode = user is null
-            ? "NV_KINH_DOANH"
-            : IdentitySeed.Roles.All.FirstOrDefault(r => r.Id == user.RoleId)?.Code ?? "NV_KINH_DOANH";
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tokenService = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        var user = db.Set<User>().Include(user => user.Department).Include(user => user.Role).SingleOrDefault(user => user.Id == userId);
+        var token = user is null
+            ? CreateToken(userId, "Test User", "KINH_DOANH", "NV_KINH_DOANH")
+            : tokenService.GenerateAccessToken(user).Token;
 
-        var token = CreateToken(userId, user?.FullName ?? "Test User", deptCode, roleCode);
-
-        using (var scope = factory.Services.CreateScope())
+        if (user is not null)
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var tokenService = scope.ServiceProvider.GetRequiredService<ITokenService>();
-            if (db.Set<User>().Any(u => u.Id == userId))
+            db.Add(new UserSession
             {
-                db.Add(new UserSession
-                {
-                    Id = Guid.NewGuid(),
-                    UserType = UserTypes.InternalUser,
-                    UserId = userId,
-                    AccessTokenHash = tokenService.HashToken(token),
-                    RefreshTokenHash = tokenService.HashToken(Guid.NewGuid().ToString()),
-                    ExpiresAt = DateTimeOffset.UtcNow.AddHours(2)
-                });
-                db.SaveChanges();
-            }
+                Id = Guid.NewGuid(),
+                UserType = UserTypes.InternalUser,
+                UserId = userId,
+                AccessTokenHash = tokenService.HashToken(token),
+                RefreshTokenHash = tokenService.HashToken(Guid.NewGuid().ToString()),
+                ExpiresAt = DateTimeOffset.UtcNow.AddHours(2)
+            });
+            db.SaveChanges();
         }
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

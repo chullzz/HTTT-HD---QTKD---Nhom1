@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Approvals;
@@ -17,6 +18,8 @@ public class ApprovalsController(IApprovalQueryService queries, IApprovalService
     /// 409: bước đã được xử lý hoặc Lượt duyệt đã kết thúc (APR-02).
     /// </summary>
     [HttpPost("{instanceId:guid}/decision")]
+    [RequirePermission(Permissions.ApprovalView)]
+    [RequirePermission(Permissions.ApprovalReview)]
     public async Task<IActionResult> Decide(Guid instanceId, ApprovalDecisionRequest request, CancellationToken cancellationToken)
     {
         try
@@ -59,6 +62,7 @@ public class ApprovalsController(IApprovalQueryService queries, IApprovalService
 
     /// <summary>Danh sách Hồ sơ đang chờ người đăng nhập xử lý; không có Hồ sơ nào thì trả danh sách rỗng.</summary>
     [HttpGet("pending")]
+    [RequirePermission(Permissions.ApprovalView)]
     public async Task<ActionResult<IReadOnlyList<PendingApprovalItem>>> GetPending(CancellationToken cancellationToken) =>
         Ok(await queries.GetPendingAsync(cancellationToken));
 

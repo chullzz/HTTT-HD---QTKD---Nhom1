@@ -64,6 +64,8 @@ sequenceDiagram
 
 ## 2. Sửa hoặc xóa Vai trò (A3.1, A3.2, A6.2)
 
+TASK-26 triển khai luồng sửa. Luồng xóa là phạm vi của issue riêng theo [docs/deferred.md](../deferred.md).
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -84,13 +86,15 @@ sequenceDiagram
         UI-->>QTHT: Cảnh báo kèm danh sách hồ sơ,<br/>Quản trị hệ thống xác nhận hoặc giao lại hồ sơ trước
     end
     QTHT->>UI: Xác nhận lưu
-    UI->>API: PUT /api/v1/roles/{id}<br/>{name, description, permissionCodes[], confirmAffectedDocuments}
+    UI->>API: PUT /api/v1/roles/{id}<br/>{name, description, permissionCodes[], confirmedApprovalInstanceIds[]}
     activate API
     API->>DB: Kiểm tra lại hồ sơ đang chờ của Người dùng thuộc Vai trò<br/>và số người quản trị còn lại
     DB-->>API: Danh sách hồ sơ bị ảnh hưởng, số người quản trị
     alt Có hồ sơ phát sinh chưa xác nhận (A3.1)
         API-->>UI: 409 Conflict (affectedDocuments, yêu cầu xác nhận)
         UI-->>QTHT: Hiển thị danh sách hồ sơ mới, yêu cầu xác nhận lại
+    else Hồ sơ sẽ mất Người duyệt hợp lệ cuối cùng
+        API-->>UI: 409 Conflict (affectedDocuments, cần xử lý hồ sơ trước)
     else Là thay đổi làm mất quyền quản trị cuối cùng (A6.2)
         API-->>UI: 409 Conflict ("Không được gỡ quyền quản trị cuối cùng")
         UI-->>QTHT: Báo lỗi, giữ form
@@ -100,7 +104,7 @@ sequenceDiagram
     else Hợp lệ
         rect rgb(240, 248, 255)
             Note over API,DB: Transaction: cập nhật Vai trò + Nhật ký thao tác (trước/sau)
-            API->>DB: UPDATE roles SET Name, Description, Permissions, UpdatedAt
+            API->>DB: UPDATE roles SET Name, Description, Permissions
             API->>DB: INSERT INTO system_audit_logs<br/>(Action='UpdateRole', EntityType='Role', ChangesJson={Before, After})
             DB-->>API: Commit
         end

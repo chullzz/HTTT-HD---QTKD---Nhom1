@@ -34,7 +34,8 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             new(AppClaimTypes.RoleCode, user.Role?.Code ?? string.Empty),
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new(AppClaimTypes.UserType, UserTypes.InternalUser)
+            new(AppClaimTypes.UserType, UserTypes.InternalUser),
+            PermissionClaim.Create(user.Role?.Permissions ?? [])
         };
 
         if (!string.IsNullOrWhiteSpace(user.Username))

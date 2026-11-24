@@ -1,16 +1,16 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Pricing;
 
 [ApiController]
-[Authorize(Roles = "QUAN_TRI")]
 [Route("api/v1/services")]
 public class ServicesController(AppDbContext db, CatalogOperations catalog) : ControllerBase
 {
     [HttpGet]
+    [RequirePermission(Permissions.ServiceCatalogView)]
     public async Task<IActionResult> List(string? q, Guid? group, string? status, CancellationToken ct)
     {
         if (status is not null && status != "Active" && status != "Inactive")
@@ -27,13 +27,16 @@ public class ServicesController(AppDbContext db, CatalogOperations catalog) : Co
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.ServiceCatalogView)]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) =>
         await catalog.Services.SingleOrDefaultAsync(s => s.Id == id, ct) is { } row ? Ok(row) : NotFound();
 
     [HttpPost]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> Create(ServiceInput input, CancellationToken ct) => Save(null, input, ct);
 
     [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> Update(Guid id, ServiceInput input, CancellationToken ct) => Save(id, input, ct);
 
     private Task<IActionResult> Save(Guid? id, ServiceInput input, CancellationToken ct) => catalog.Mutate(async () =>
@@ -73,6 +76,7 @@ public class ServicesController(AppDbContext db, CatalogOperations catalog) : Co
     }, ct);
 
     [HttpPost("{id:guid}/deactivate")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> Deactivate(Guid id, CancellationToken ct) => catalog.Mutate(async () =>
     {
         var service = await db.Set<Service>().SingleOrDefaultAsync(s => s.Id == id, ct);
@@ -85,6 +89,7 @@ public class ServicesController(AppDbContext db, CatalogOperations catalog) : Co
     }, ct);
 
     [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.ServiceCatalogManage)]
     public Task<IActionResult> Delete(Guid id, CancellationToken ct) => catalog.Mutate(async () =>
     {
         var service = await db.Set<Service>().SingleOrDefaultAsync(s => s.Id == id, ct);

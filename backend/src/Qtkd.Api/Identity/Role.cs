@@ -2,7 +2,7 @@ namespace Qtkd.Api.Identity;
 
 /// <summary>
 /// Vai trò: gói quyền đầy đủ gán cho Người dùng (xem CONTEXT.md).
-/// Danh sách quyền của vai trò (bảng role_permission) làm ở Sprint 2.
+/// Danh sách mã Quyền của Vai trò được lưu trong cột JSONB permissions.
 /// </summary>
 public class Role
 {
@@ -15,7 +15,7 @@ public class Role
 
     public string? Description { get; set; }
 
-    public string? Permissions { get; set; }
+    public string[]? Permissions { get; set; }
 
     public DateTimeOffset? CreatedAt { get; set; }
 }

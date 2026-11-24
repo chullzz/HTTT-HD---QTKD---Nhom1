@@ -61,7 +61,7 @@ public class AuthController(
         }
 
         // Kiểm tra tài khoản bị quản trị viên khóa qua UC-22 (Status = Locked)
-        if (string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase))
+        if (UserStatuses.IsLocked(user.Status))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
             {
@@ -187,7 +187,8 @@ public class AuthController(
             user.Email,
             user.Department?.Name ?? string.Empty,
             user.Role?.Code ?? string.Empty,
-            user.Role?.Name ?? string.Empty
+            user.Role?.Name ?? string.Empty,
+            user.Role?.Permissions ?? []
         );
 
         return Ok(new LoginResponse(
@@ -218,7 +219,8 @@ public class AuthController(
             .SingleOrDefaultAsync(s => s.RefreshTokenHash == refreshHash, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
-        if (session is null || session.IsRevoked || session.ExpiresAt <= now)
+        if (session is null || session.IsRevoked || session.ExpiresAt <= now
+            || session.UserType != UserTypes.InternalUser || session.UserId is null)
         {
             return Unauthorized(new ProblemDetails
             {
@@ -233,7 +235,7 @@ public class AuthController(
             .Include(u => u.Role)
             .SingleOrDefaultAsync(u => u.Id == session.UserId, cancellationToken);
 
-        if (user is null || string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase)
+        if (user is null || UserStatuses.IsLocked(user.Status)
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             session.IsRevoked = true;
