@@ -49,15 +49,24 @@ public sealed class DiskAttachmentStorage(string rootPath) : IAttachmentStorage
         var fullPath = Path.Combine(rootPath, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
-        await using (var target = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write))
-        await using (var source = file.OpenReadStream())
+        var created = false;
+        try
         {
-            await source.CopyToAsync(target, cancellationToken);
+            await using (var target = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write))
+            {
+                created = true;
+                await using var source = file.OpenReadStream();
+                await source.CopyToAsync(target, cancellationToken);
+            }
+            await using var saved = File.OpenRead(fullPath);
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, cancellationToken));
+            return new StoredFile(relativePath.Replace('\\', '/'), hash, saved.Length);
         }
-
-        await using var saved = File.OpenRead(fullPath);
-        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, cancellationToken));
-        return new StoredFile(relativePath.Replace('\\', '/'), hash, saved.Length);
+        catch
+        {
+            if (created) File.Delete(fullPath);
+            throw;
+        }
     }
 
     public void Delete(string storagePath)

@@ -201,11 +201,23 @@ _Avoid_: Báo giá (khi ý là hồ sơ bảng giá), biểu giá
 **Mã bảng giá** (`PriceList.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `BG-YYYY-NNNN`; người dùng không nhập tay.
 
-**Phiên bản bảng giá** (`PriceList.Version`):
-Số thứ tự phiên bản của bảng giá, bắt đầu từ 1 và tự động tăng thêm 1 khi tạo phiên bản mới từ bảng giá đang áp dụng (PB-33). Phiên bản mới liên kết với bảng giá gốc qua `ParentPriceListId`.
+**Phiên bản bảng giá** (`PriceList.VersionNumber`):
+Số thứ tự phiên bản nghiệp vụ, bắt đầu từ 1. Khi tạo phiên bản mới (PB-33), liên kết với phiên bản trước bằng `PriceList.PreviousVersionId`. Đây là tên thuộc tính trong schema hiện tại; không dùng `Version` hay `ParentPriceListId` cho nghĩa này.
 
-**Dòng giá** (`PriceListItem`):
-Quy định đơn giá của một dịch vụ cụ thể trong bảng giá kèm đơn vị tính.
+**Phiên bản bản ghi bảng giá** (`PriceList.Version`):
+Cột chống sửa đè (EF Core concurrency token), khác với Phiên bản bảng giá. Không dùng cột này để hiển thị số phiên bản nghiệp vụ.
+
+**Dòng giá** (`PriceListLine`):
+Quy định đơn giá của một Dịch vụ trong Bảng giá: `ServiceId`, Đơn vị tính lưu tại dòng (`Unit`), `UnitPrice` và ghi chú. Đơn vị tính lấy theo Dịch vụ từ danh mục, không nhận đơn vị tùy ý từ client. UC-29 yêu cầu đơn giá lớn hơn 0 và không lặp Dịch vụ trong một Bảng giá; constraint hiện tại chỉ chặn giá âm nên API vẫn phải kiểm tra giá bằng 0.
+
+**Thời gian hiệu lực bảng giá** (`PriceList.EffectiveFrom`, `PriceList.EffectiveTo`):
+Ngày bắt đầu và ngày kết thúc áp dụng theo PRC-02. Schema dùng `DateTimeOffset`; Bảng giá mới lưu 00:00 UTC của ngày chọn và bắt buộc hai ngày. `EffectiveTo` null trên dữ liệu cũ được xem là không giới hạn khi kiểm trùng. Xem [thiết kế TASK-31](docs/design/task-31-pricelists.md).
+
+**Phạm vi áp dụng bảng giá**:
+Đối tượng và Dịch vụ mà Bảng giá áp dụng theo PRC-01. Schema có `CustomerId`, `ContractId`, `ServiceGroupId`; các Dịch vụ nằm trong Dòng giá. TASK-31 bắt buộc Khách hàng, tùy chọn thêm Hợp đồng cùng Khách hàng và Nhóm giới hạn Dịch vụ. Kiểm trùng Approved/Active theo cùng Khách hàng và Dịch vụ, kể cả khác Hợp đồng; hai khoảng ngày có chung ngày là trùng, theo PB-31/UC-29. Xem [thiết kế TASK-31](docs/design/task-31-pricelists.md).
+
+**Người phụ trách bảng giá** (`PriceList.CreatedBy`):
+Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp không tự sinh Lượt duyệt; Gửi duyệt dùng module Phê duyệt chung (ADR 0005, 0006).
 
 ### Trạng thái bảng giá
 
@@ -214,7 +226,9 @@ Quy định đơn giá của một dịch vụ cụ thể trong bảng giá kèm
 **Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về kèm góp ý; Người phụ trách được sửa và gửi lại.
 **Từ chối** (`Rejected`): bị người duyệt từ chối kèm lý do; được sửa và gửi lại (PRC-06). Bảng giá gốc đang áp dụng không bị ảnh hưởng (PB-34).
 **Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực.
-**Đang áp dụng** (`Active`): đã duyệt và đến ngày hiệu lực (`EffectiveStartDate <= CURRENT_DATE`); được dùng để tính cước và lập bảng thanh toán.
+**Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. Cách so sánh ngày và tác vụ chuyển hiệu lực thuộc thiết kế TASK-34, không được coi là đã có trong TASK-31.
 **Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
-**Hết hiệu lực** (`Expired`): quá ngày kết thúc áp dụng (`EffectiveEndDate < CURRENT_DATE`).
+**Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`).
+
+Các trạng thái trên mô tả vòng đời nghiệp vụ; TASK-31 chỉ xây dựng Tạo Nháp và Gửi duyệt sang Chờ duyệt. Quy tắc cho sửa/gửi lại Bảng giá Từ chối trong UC-30/PRC-06 đang khác ADR 0004 và engine chung; cần chốt trước TASK-32/34, xem [câu hỏi mở](docs/deferred.md#bảng-giá-ranh-giới-task-31-và-câu-hỏi-mở).
 

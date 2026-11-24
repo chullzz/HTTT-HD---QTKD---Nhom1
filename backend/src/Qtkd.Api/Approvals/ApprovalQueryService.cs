@@ -108,7 +108,7 @@ public sealed class ApprovalQueryService(
             .ToList();
 
         var current = rounds.Single(r => r.Id == instanceId);
-        var isActionable = IsCurrentApprover(current);
+        var isActionable = reader.SupportsDecisions && IsCurrentApprover(current);
 
         return new ApprovalInstanceDetail(
             current.Id,
@@ -121,7 +121,7 @@ public sealed class ApprovalQueryService(
             ToRound(current, names),
             rounds.Where(r => r.Id != instanceId).Select(r => ToRound(r, names)).ToList(),
             isActionable,
-            isActionable ? null : DescribeReadOnlyReason(current));
+            isActionable ? null : !reader.SupportsDecisions ? "Hồ sơ này hiện chỉ hỗ trợ xem và theo dõi tiến độ." : DescribeReadOnlyReason(current));
     }
 
     public async Task<ApprovalAttachmentFile> OpenAttachmentAsync(Guid instanceId, Guid attachmentId, CancellationToken cancellationToken)

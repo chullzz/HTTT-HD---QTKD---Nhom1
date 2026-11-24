@@ -33,6 +33,9 @@ public interface IApprovalDocumentReader
     /// <summary>Tên Loại hồ sơ hiển thị cho người dùng.</summary>
     string DocumentTypeName { get; }
 
+    /// <summary>Loại hồ sơ đã hỗ trợ quyết định duyệt; các loại đang tích hợp chỉ đọc tiến độ.</summary>
+    bool SupportsDecisions => true;
+
     Task<IReadOnlyDictionary<Guid, ApprovalDocumentSummary>> GetSummariesAsync(IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken);
 
     Task<ApprovalDocumentContent?> GetContentAsync(Guid documentId, CancellationToken cancellationToken);
