@@ -73,12 +73,17 @@ Bối cảnh/code đối chiếu và phương án chưa chốt nằm ở [thiế
 
 ## Yêu cầu đăng ký sử dụng dịch vụ (TASK-38): chưa làm
 
+Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-22) mô tả thiết kế đầy đủ. Code TASK-38 khác sơ đồ ở các mục dưới đây, và lưu thêm `address`, `representative` vào `customer_requests` (bước 6b của sơ đồ chưa liệt kê hai cột này).
+
 - **Outbox và worker gửi thông báo** (UC-51 bước 6c): TASK-38 ghi thẳng `notifications` cho từng nhân viên Kinh doanh đang hoạt động trong cùng transaction; chưa có `outbox_events` và worker, theo mục "Outbox, Notification" ở trên. Chưa có màn hình đọc thông báo.
 - **Idempotency-Key khi gửi yêu cầu** (UC-51 bước 4): TASK-38 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API tạo hai Yêu cầu khác mã.
 - **Chuyển trạng thái yêu cầu sau khi tiếp nhận** (đã liên hệ, đã tạo Khách hàng, từ chối) và gắn `customer_id` khi tạo Khách hàng từ yêu cầu: PB-52 chưa yêu cầu; yêu cầu giữ trạng thái Chờ tiếp nhận.
 - **Điền sẵn thông tin khi Khách hàng đang đăng nhập Cổng khách hàng** (sơ đồ UC-51): chờ tài khoản khách hàng (TASK-24.1, #106).
 - **Đưa trang `/dang-ky-dich-vu` sang giao diện khách hàng**: UC-51 có actor là Khách hàng, nhưng chưa có khung giao diện riêng cho khách hàng. TASK-38 đặt trang thành route công khai (`publicRoutes` trong `frontend/src/routes.jsx`), không cần đăng nhập, không nằm trong khung ứng dụng nội bộ và không có trên sidebar nhân viên. Khi Cổng khách hàng (TASK-24.1, #106) có giao diện, chuyển trang sang đó; API `POST /api/v1/service-registrations` giữ nguyên.
-- **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có.
+- **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có. Đã có giới hạn độ dài từng trường (`CustomerInputRules.*MaxLength`, kiểm ở API và `maxLength` trên form); cột trong database vẫn là `text`.
+- **Email xác nhận cho Khách hàng** (UC-51 hậu điều kiện "Khách hàng nhận thông báo gửi yêu cầu thành công"): hiện Khách hàng nhận thông báo tiếp nhận kèm Mã yêu cầu ngay trên màn hình sau khi gửi. Gửi email cần Outbox/worker và dịch vụ email, làm cùng mục Outbox ở trên.
+- **Giới hạn độ dài trường khi tạo/sửa Khách hàng** (UC-01, UC-11): TASK-38 chỉ giới hạn trang đăng ký công khai. `CustomerInputRules.Validate` chưa kiểm độ dài; dùng lại các hằng số `*MaxLength` khi bổ sung.
+- **Mã Vai trò viết cứng ngoài module Khách hàng**: TASK-38 thêm `Identity/RoleCodes.cs` (seed, `[Authorize(Roles = RoleCodes.KinhDoanh)]`, truy vấn theo vai trò) và chỉ áp dụng trong module Khách hàng. Còn viết cứng hoặc đọc từ seed ở `ContractsController`, `ContractApprovalDocumentReader`, `CatalogsController`, `ServicesController` và frontend (`approvalStore.js`, `ApprovalReviewPage.jsx`); chuyển sang `RoleCodes` khi sửa các module đó.
 
 ## Kế toán: hoãn
 
