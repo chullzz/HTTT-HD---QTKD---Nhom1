@@ -188,7 +188,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             db.ChangeTracker.Clear();
             var committed = await db.Set<ApprovalInstance>().AnyAsync(i => i.DocumentType == ApprovalSeed.PriceListDocumentType
                 && i.DocumentId == id && i.Status == ApprovalInstanceStatus.Running && i.SubmittedByUserId == user.Id, ct);
-            if (!committed) return BadRequest(new { title = ex.Message });
+            if (!committed) return ex is ApprovalConflictException ? Conflict(new { title = ex.Message }) : BadRequest(new { title = ex.Message });
         }
         return Ok(await operations.DetailAsync(id, ct));
     }

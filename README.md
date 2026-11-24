@@ -21,7 +21,7 @@ Yêu cầu và điều kiện nghiệm thu nằm trong đề bài và GitHub Iss
 
 ## Ngữ cảnh triển khai Bảng giá
 
-TASK-31 (#93): đọc [thiết kế và bản đồ code](docs/design/task-31-pricelists.md), UC-29/UC-03/UC-04 được dẫn trong đó và [ma trận kiểm thử](docs/testing/task-31/README.md). API và màn hình Bảng giá đã được triển khai trên branch TASK-31; phạm vi nghiệm thu và bằng chứng kiểm thử được ghi tại các tài liệu trên.
+TASK-31 (#93): đọc [thiết kế và bản đồ code](docs/design/task-31-pricelists.md), UC-29/UC-03/UC-04 được dẫn trong đó và [ma trận kiểm thử](docs/testing/task-31/README.md). API và màn hình Bảng giá tạo và gửi duyệt đã có trong code; phạm vi nghiệm thu và bằng chứng kiểm thử được ghi tại các tài liệu trên.
 
 ## Cài đặt lần đầu
 

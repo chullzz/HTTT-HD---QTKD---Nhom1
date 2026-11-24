@@ -132,7 +132,7 @@ function PriceListWorkspace({ id, creating }) {
             <td className="p-3 pt-5">{lookup.services.find(s => s.id === line.serviceId)?.unit ?? '—'}</td>
             <td className="p-2"><InputField label={`Đơn giá dòng ${i + 1}`} className="text-right" tabular disabled={busy} value={line.unitPrice} onChange={e => changeLine(i, 'unitPrice', e.target.value)} error={fieldError(`lines[${i}].unitPrice`)} /></td>
             <td className="p-2"><InputField label={`Ghi chú dòng ${i + 1}`} disabled={busy} value={line.note} onChange={e => changeLine(i, 'note', e.target.value)} error={fieldError(`lines[${i}].note`)} /></td>
-            <td className="p-2 pt-7"><Button variant="destructive" icon={Trash2} disabled={busy} aria-label={`Xóa dòng ${i + 1}`} onClick={() => change('lines', form.lines.filter((_, n) => n !== i))} /></td>
+            <td className="p-2 pt-7"><Button variant="destructive" icon={Trash2} disabled={busy} aria-label={`Xóa dòng ${i + 1}`} onClick={() => { setErrors(e => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('lines[')))); change('lines', form.lines.filter((_, n) => n !== i)); }} /></td>
           </tr>)}
         </tbody></table></div>
       </div>

@@ -66,6 +66,10 @@ Bối cảnh/code đối chiếu và phương án chưa chốt nằm ở [thiế
 - **Chỉnh sửa Bảng giá Nháp/Từ chối:** TASK-32 #94. **Tạo phiên bản mới:** TASK-33 #95. TASK-31 bảo toàn `VersionNumber`/`PreviousVersionId` hiện có, không tự xây hai chức năng này.
 - **Quyết định phê duyệt, Approved -> Active, Superseded/Expired và tái kiểm trùng khi duyệt:** TASK-34 #96. TASK-31 chuẩn bị handler/reader và seed quy trình dùng chung, kiểm thử nhận Hồ sơ qua inbox; không coi việc nhận Hồ sơ là đã hoàn tất phê duyệt/kích hoạt.
 - **Gửi lại sau Từ chối:** UC-30/PRC-06 và CONTEXT Bảng giá cho phép sửa gửi lại, nhưng ADR 0004 và `ApprovalService.HasRejectedInstanceAsync` kết thúc cùng Hồ sơ vĩnh viễn. Cần quyết định/ADR thống nhất trước TASK-32/34; không sửa quy tắc Hợp đồng hoặc engine chung ngầm trong TASK-31.
+- **Chặn quyết định Bảng giá mới có ở bước cuối (`DecisionNotAvailable`):** `SupportsDecisions=false` chỉ ẩn nút, nên với quy trình nhiều bước (UC-32 A4.1) gọi thẳng API approve vẫn hoàn thành được bước giữa. Hiện quy trình chỉ 1 bước nên chưa lỗi. TASK-34 xử lý khi mở quyết định (kiểm `reader.SupportsDecisions` trong `ApprovalService.ActAsync`).
+- **`Down` của migration `AddPriceListSubmission`** xóa seed Loại hồ sơ/Quy trình đang được `price_lists` và `approval_instances` tham chiếu, nên rollback lỗi khi đã có dữ liệu.
+- **Giao diện:** định dạng ngày `dd/MM/yyyy` ở banner trùng kỳ và reader Ban Giám đốc (API đang trả `yyyy-MM-dd`); cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ; ô đơn giá nhận `.` làm dấu thập phân trong khi hiển thị dùng `.` làm dấu nghìn.
+- **Mã `BG-{năm}`** lấy năm theo UTC; chốt năm theo múi giờ nghiệp vụ khi có quy ước mã chung.
 - **Outbox/Notification:** tiếp tục theo mục phê duyệt ở trên; sơ đồ gửi Bảng giá chỉ ra phần thông báo về sau. Nghiệm thu #93 là BGĐ nhận thấy Hồ sơ trong inbox dùng chung, không phụ thuộc một service thông báo đã chạy.
 
 ## Kế toán: hoãn
