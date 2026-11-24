@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Plus, Trash2, Send, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, Send, ArrowLeft, Copy } from 'lucide-react';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
@@ -15,7 +15,9 @@ const statusNames = { Draft: 'Nháp', PendingApproval: 'Chờ duyệt', Approved
 const newLine = () => ({ key: crypto.randomUUID(), serviceId: '', unitPrice: '', note: '' });
 const badgeClass = status => status === 'PendingApproval' ? 'bg-amber-50 text-amber-800'
   : ['Approved', 'Active'].includes(status) ? 'bg-green-50 text-green-800'
-  : status === 'Rejected' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-600';
+  : status === 'Rejected' ? 'bg-rose-50 text-rose-800'
+  : status === 'Superseded' ? 'bg-slate-200 text-slate-700 font-medium'
+  : 'bg-slate-100 text-slate-600';
 
 export default function PriceListPage() {
   const { priceListId } = useParams();
@@ -35,9 +37,14 @@ function PriceListWorkspace({ id, creating }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const replay = useRef(null);
+  const versionReplay = useRef(null);
   const [confirm, setConfirm] = useState(false);
   const [files, setFiles] = useState([]);
   const [form, setForm] = useState({ customerId: '', contractId: '', serviceGroupId: '', startDate: '', endDate: '', note: '', lines: [newLine()] });
+  const [versioning, setVersioning] = useState(false);
+  const [versionContext, setVersionContext] = useState(null);
+  const [versionFiles, setVersionFiles] = useState([]);
+  const [versionForm, setVersionForm] = useState({ startDate: '', endDate: '', note: '', addendumId: '', lines: [] });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,8 +62,94 @@ function PriceListWorkspace({ id, creating }) {
 
   const change = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
   const changeLine = (index, field, value) => setForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
+  const changeVersionForm = (field, value) => setVersionForm(previous => ({ ...previous, [field]: value }));
+  const changeVersionLine = (index, field, value) => setVersionForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
   const fieldError = name => errors[name]?.join(' ');
   const report = err => { setError({ message: err.message, conflicts: err.payload?.conflicts }); setErrors(err.payload?.errors ?? {}); };
+
+  async function startCreateVersion() {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setErrors({}); setError(null);
+    try {
+      const ctx = await apiFetch(`/api/v1/pricelists/${id}/new-version-context`);
+      setVersionContext(ctx);
+      setVersionForm({
+        startDate: '',
+        endDate: isoToDmy(detail.endDate) || '',
+        note: '',
+        addendumId: '',
+        lines: (detail.lines || []).map(l => ({
+          key: crypto.randomUUID(),
+          serviceId: l.serviceId,
+          oldUnitPrice: l.unitPrice,
+          unitPrice: l.unitPrice,
+          note: l.note || '',
+        })),
+      });
+      setVersionFiles([]);
+      setVersioning(true);
+    } catch (err) {
+      if (err.status === 409 && err.payload?.draftChildId) {
+        if (window.confirm('Bảng giá này đã có phiên bản mới đang chờ xử lý. Mở phiên bản đó để tiếp tục?')) {
+          navigate(`/bang-gia/${err.payload.draftChildId}`);
+          return;
+        }
+      }
+      report(err);
+    } finally {
+      busyRef.current = false; setBusy(false);
+    }
+  }
+
+  async function saveVersion(event) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    const local = {};
+    const startDate = dmyToIso(versionForm.startDate);
+    const endDate = dmyToIso(versionForm.endDate);
+    if (!startDate) local.startDate = ['Hãy nhập ngày bắt đầu hợp lệ (DD/MM/YYYY).'];
+    if (!endDate) local.endDate = ['Hãy nhập ngày kết thúc hợp lệ (DD/MM/YYYY).'];
+    if (startDate && endDate && startDate > endDate) local.startDate = ['Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.'];
+    if (startDate && detail?.startDate && startDate <= detail.startDate) {
+      local.startDate = [`PRC-02: Ngày bắt đầu của phiên bản mới (${versionForm.startDate}) phải sau ngày bắt đầu của phiên bản hiện hành (${isoToDmy(detail.startDate)}).`];
+    }
+    if (!versionForm.lines.length) local.lines = ['Hãy thêm ít nhất một Dòng giá.'];
+    const seen = new Set();
+    versionForm.lines.forEach((line, i) => {
+      if (!line.serviceId || seen.has(line.serviceId)) local[`lines[${i}].serviceId`] = ['Chọn Dịch vụ chưa có trong Bảng giá.'];
+      seen.add(line.serviceId);
+      if (!/^\d+(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 2 chữ số thập phân.'];
+    });
+    setErrors(local); setError(null);
+    if (Object.keys(local).length) return;
+
+    const payload = new FormData();
+    payload.append('startDate', startDate);
+    payload.append('endDate', endDate);
+    if (versionForm.note) payload.append('note', versionForm.note);
+    if (versionForm.addendumId) payload.append('addendumId', versionForm.addendumId);
+    versionForm.lines.forEach((line, i) => {
+      for (const field of ['serviceId', 'unitPrice', 'note']) if (line[field]) payload.append(`Lines[${i}].${field}`, line[field]);
+    });
+    versionFiles.forEach(file => payload.append('Files', file));
+
+    const signature = JSON.stringify([versionForm, versionFiles.map(f => [f.name, f.size, f.lastModified])]);
+    if (versionReplay.current?.signature !== signature) versionReplay.current = { signature, key: crypto.randomUUID() };
+    busyRef.current = true; setBusy(true);
+    try {
+      const saved = await apiFetch(`/api/v1/pricelists/${id}/versions`, {
+        method: 'POST',
+        body: payload,
+        headers: { 'Idempotency-Key': versionReplay.current.key },
+      });
+      setVersioning(false);
+      navigate(`/bang-gia/${saved.id}`);
+    } catch (err) {
+      report(err);
+    } finally {
+      busyRef.current = false; setBusy(false);
+    }
+  }
 
   async function save(event) {
     event.preventDefault();
@@ -104,17 +197,31 @@ function PriceListWorkspace({ id, creating }) {
   function errorBanner() {
     return <>{error && <AlertBanner type="error" title={error.message}>
       {error.conflicts?.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {c.effectiveFrom.slice(0, 10)} – {c.effectiveTo?.slice(0, 10) ?? 'Không giới hạn'}</p>)}
-    </AlertBanner>}{!creating && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
+    </AlertBanner>}{!creating && !versioning && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
   }
 
   if (loading) return <p role="status" className="p-6">Đang tải Bảng giá…</p>;
   return <div className="space-y-6 text-[#0F172A]">
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold">{creating ? 'Tạo bảng giá' : detail ? `Bảng giá ${detail.code}` : 'Bảng giá'}</h1><p className="text-sm text-[#475569] mt-1">Đơn giá dịch vụ theo Khách hàng và thời gian hiệu lực</p></div>
-      {creating || id ? <Button variant="secondary" icon={ArrowLeft} disabled={busy} onClick={() => { if (!creating || window.confirm('Bỏ dữ liệu đang nhập và về danh sách?')) navigate('/bang-gia'); }}>Danh sách bảng giá</Button>
+      <div>
+        <h1 className="text-2xl font-semibold">
+          {creating ? 'Tạo bảng giá' : versioning ? `Tạo phiên bản mới · Phiên bản ${versionContext?.nextVersionNumber ?? ((detail?.versionNumber || 1) + 1)}` : detail ? `Bảng giá ${detail.code}` : 'Bảng giá'}
+        </h1>
+        <p className="text-sm text-[#475569] mt-1">
+          {versioning ? `Kế thừa phạm vi từ ${detail?.code} (v${detail?.versionNumber}), điều chỉnh đơn giá và bảo toàn lịch sử bảng giá cũ` : 'Đơn giá dịch vụ theo Khách hàng và thời gian hiệu lực'}
+        </p>
+      </div>
+      {creating || id ? <Button variant="secondary" icon={ArrowLeft} disabled={busy} onClick={() => {
+        if (versioning) { setVersioning(false); setErrors({}); setError(null); return; }
+        if (!creating || window.confirm('Bỏ dữ liệu đang nhập và về danh sách?')) navigate('/bang-gia');
+      }}>
+        {versioning ? 'Hủy tạo phiên bản' : 'Danh sách bảng giá'}
+      </Button>
         : !error && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
     </div>
     {errorBanner()}
+
+    {/* Form tạo mới Bảng giá (phiên bản 1) */}
     {creating && lookup && <form onSubmit={save} noValidate className="space-y-6">
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 grid md:grid-cols-2 gap-4">
         <label className="text-sm">Khách hàng *<select aria-label="Khách hàng" aria-invalid={!!errors.customerId} className={`${inputClass} mt-2`} value={form.customerId} onChange={e => setForm(p => ({ ...p, customerId: e.target.value, contractId: '' }))}><option value="">Chọn Khách hàng đang hoạt động</option>{lookup.customers.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select><span className="text-red-700">{fieldError('customerId')}</span></label>
@@ -142,18 +249,297 @@ function PriceListWorkspace({ id, creating }) {
       </fieldset>
       <div className="flex justify-end"><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</Button></div>
     </form>}
-    {detail && <>
-      <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"><div className="flex justify-between gap-4"><h2 className="font-semibold">Thông tin bảng giá · Phiên bản {detail.versionNumber}</h2><span className={`text-sm rounded px-3 py-1 ${badgeClass(detail.status)}`}>{statusNames[detail.status] ?? detail.status}</span></div>
-        <dl className="grid md:grid-cols-2 gap-4 text-sm"><div><dt className="text-slate-600">Khách hàng</dt><dd>{detail.customerName}</dd></div><div><dt className="text-slate-600">Hợp đồng</dt><dd>{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</dd></div><div><dt className="text-slate-600">Nhóm dịch vụ</dt><dd>{detail.serviceGroupName ?? 'Tất cả nhóm'}</dd></div><div><dt className="text-slate-600">Thời gian hiệu lực</dt><dd>{isoToDmy(detail.startDate)} – {isoToDmy(detail.endDate)}</dd></div><div><dt className="text-slate-600">Ghi chú</dt><dd>{detail.note || '—'}</dd></div></dl>
-        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-3">Dịch vụ</th><th className="p-3">Đơn vị tính</th><th className="p-3 text-right">Đơn giá</th><th className="p-3">Ghi chú</th></tr></thead><tbody>{detail.lines.map(l => <tr key={l.serviceId} className="border-t"><td className="p-3">{l.serviceCode} · {l.serviceName}</td><td className="p-3">{l.unit}</td><td className="p-3 text-right tabular-nums">{formatPrice(l.unitPrice)}</td><td className="p-3">{l.note || '—'}</td></tr>)}</tbody></table></div>
-        {detail.attachments.map(a => <button key={a.id} className="block text-sm text-sky-700 underline" onClick={() => apiDownload(`/api/v1/pricelists/${id}/attachments/${a.id}`, a.fileName).catch(report)}>{a.fileName}</button>)}
-        <div className="flex flex-wrap justify-end gap-3">{detail.approvalInstanceId && <Link className="text-sm text-sky-700 underline py-2" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>Xem tiến độ duyệt</Link>}{detail.status === 'Draft' && detail.ownerId === getCurrentUser()?.id && <Button icon={Send} disabled={busy || !lookup?.workflow?.steps?.length} onClick={() => setConfirm(true)}>Gửi duyệt</Button>}</div>
-        {detail.status === 'Draft' && !lookup?.workflow?.steps?.length && <AlertBanner type="warning" message="Chưa cấu hình quy trình Bảng giá đang hoạt động. Liên hệ Quản trị hệ thống." />}
+
+    {/* Form tạo phiên bản mới từ bảng giá Approved/Active (TASK-33) */}
+    {versioning && detail && lookup && <form onSubmit={saveVersion} noValidate className="space-y-6">
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm space-y-1">
+        <p className="font-semibold text-slate-800">Kế thừa từ bảng giá gốc: {detail.code} · Phiên bản {detail.versionNumber} ({statusNames[detail.status] ?? detail.status})</p>
+        <p className="text-slate-600">Khách hàng: <strong>{detail.customerName}</strong> · Hợp đồng: <strong>{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</strong> · Nhóm dịch vụ: <strong>{detail.serviceGroupName ?? 'Tất cả nhóm'}</strong></p>
+        <p className="text-slate-600">Thời gian hiệu lực hiện hành: <strong>{isoToDmy(detail.startDate)} – {isoToDmy(detail.endDate)}</strong></p>
       </div>
+
+      <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 grid md:grid-cols-2 gap-4">
+        {versionContext?.availableAddenda?.length > 0 && (
+          <label className="text-sm md:col-span-2">
+            Phụ lục hợp đồng thay đổi đơn giá (tùy chọn - UC-28)
+            <select
+              aria-label="Phụ lục hợp đồng"
+              className={`${inputClass} mt-2`}
+              value={versionForm.addendumId}
+              onChange={e => {
+                const addId = e.target.value;
+                changeVersionForm('addendumId', addId);
+                const chosen = versionContext.availableAddenda.find(a => a.id === addId);
+                if (chosen?.effectiveDate) changeVersionForm('startDate', isoToDmy(chosen.effectiveDate));
+              }}
+            >
+              <option value="">Không gắn phụ lục</option>
+              {versionContext.availableAddenda.map(a => (
+                <option key={a.id} value={a.id}>{a.code} · {a.name} {a.effectiveDate ? `(Hiệu lực: ${isoToDmy(a.effectiveDate)})` : ''}</option>
+              ))}
+            </select>
+            <span className="text-red-700">{fieldError('addendumId')}</span>
+          </label>
+        )}
+        <DateField
+          label={`Ngày bắt đầu hiệu lực * (sau ${isoToDmy(detail.startDate)})`}
+          required
+          value={versionForm.startDate}
+          onChange={value => changeVersionForm('startDate', value)}
+          error={fieldError('startDate')}
+        />
+        <DateField
+          label="Ngày kết thúc hiệu lực *"
+          required
+          value={versionForm.endDate}
+          onChange={value => changeVersionForm('endDate', value)}
+          error={fieldError('endDate')}
+        />
+      </fieldset>
+
+      <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="flex justify-between items-center">
+          <div>
+            <h2 className="font-semibold">Dòng giá phiên bản mới</h2>
+            <p className="text-xs text-slate-500 mt-1">Đơn giá cũ được giữ làm tham chiếu; chỉnh sửa đơn giá mới theo nhu cầu hoặc phụ lục</p>
+          </div>
+          <Button variant="secondary" icon={Plus} disabled={busy || versionForm.lines.length >= 200} onClick={() => changeVersionForm('lines', [...versionForm.lines, newLine()])}>
+            Thêm dòng
+          </Button>
+        </div>
+        {errors.lines && <p className="text-sm text-red-700">{fieldError('lines')}</p>}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[780px]">
+            <thead className="bg-slate-50 text-left">
+              <tr>
+                <th className="p-3">Dịch vụ *</th>
+                <th className="p-3">ĐVT</th>
+                <th className="p-3 text-right">Đơn giá cũ</th>
+                <th className="p-3 text-right">Đơn giá mới *</th>
+                <th className="p-3">Ghi chú</th>
+                <th className="p-3">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {versionForm.lines.map((line, i) => {
+                const service = lookup.services.find(s => s.id === line.serviceId);
+                const isChanged = line.oldUnitPrice && line.oldUnitPrice !== line.unitPrice;
+                return (
+                  <tr key={line.key} className="border-t border-slate-200 align-top">
+                    <td className="p-2">
+                      <select
+                        aria-label={`Dịch vụ dòng ${i + 1}`}
+                        aria-invalid={!!errors[`lines[${i}].serviceId`]}
+                        disabled={busy}
+                        className={inputClass}
+                        value={line.serviceId}
+                        onChange={e => changeVersionLine(i, 'serviceId', e.target.value)}
+                      >
+                        <option value="">Chọn dịch vụ</option>
+                        {lookup.services
+                          .filter(s => !detail.serviceGroupId || s.serviceGroupId === detail.serviceGroupId || s.id === line.serviceId)
+                          .map(s => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
+                      </select>
+                      <p className="text-red-700 mt-1">{fieldError(`lines[${i}].serviceId`)}</p>
+                    </td>
+                    <td className="p-3 pt-5">{service?.unit ?? '—'}</td>
+                    <td className="p-3 pt-5 text-right tabular-nums text-slate-500 font-medium">
+                      {line.oldUnitPrice ? formatPrice(line.oldUnitPrice) : '—'}
+                    </td>
+                    <td className="p-2">
+                      <InputField
+                        label={`Đơn giá dòng ${i + 1}`}
+                        className={`text-right ${isChanged ? 'border-sky-500 ring-1 ring-sky-500 font-semibold' : ''}`}
+                        tabular
+                        disabled={busy}
+                        value={line.unitPrice}
+                        onChange={e => changeVersionLine(i, 'unitPrice', e.target.value)}
+                        error={fieldError(`lines[${i}].unitPrice`)}
+                      />
+                    </td>
+                    <td className="p-2">
+                      <InputField
+                        label={`Ghi chú dòng ${i + 1}`}
+                        disabled={busy}
+                        value={line.note}
+                        onChange={e => changeVersionLine(i, 'note', e.target.value)}
+                        error={fieldError(`lines[${i}].note`)}
+                      />
+                    </td>
+                    <td className="p-2 pt-7">
+                      <Button
+                        variant="destructive"
+                        icon={Trash2}
+                        disabled={busy}
+                        aria-label={`Xóa dòng ${i + 1}`}
+                        onClick={() => {
+                          setErrors(e => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('lines['))));
+                          changeVersionForm('lines', versionForm.lines.filter((_, n) => n !== i));
+                        }}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <InputField
+          label="Lý do thay đổi / Ghi chú phiên bản mới"
+          value={versionForm.note}
+          onChange={e => changeVersionForm('note', e.target.value)}
+          error={fieldError('note')}
+        />
+        <label className="block text-sm">
+          Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+            className="block mt-2 text-sm"
+            onChange={e => setVersionFiles(Array.from(e.target.files))}
+          />
+          <span className="text-red-700">{fieldError('files')}</span>
+        </label>
+      </fieldset>
+
+      <div className="flex justify-end gap-3">
+        <Button variant="secondary" disabled={busy} onClick={() => { setVersioning(false); setErrors({}); setError(null); }}>
+          Hủy
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Đang lưu…' : 'Lưu nháp phiên bản mới'}
+        </Button>
+      </div>
+    </form>}
+
+    {/* Chi tiết Bảng giá */}
+    {detail && !versioning && <>
+      {detail.previousVersionId && (
+        <div className="bg-sky-50 border border-sky-200 text-sky-900 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div>
+            <span className="font-semibold">Phiên bản {detail.versionNumber}</span> kế thừa từ bảng giá <strong>{detail.previousVersionCode || 'phiên bản trước'}</strong> (v{detail.previousVersionNumber ?? (detail.versionNumber - 1)}).
+            {detail.addendumCode && <span> Áp dụng theo Phụ lục <strong>{detail.addendumCode}</strong>.</span>}
+          </div>
+          <Link className="font-medium text-sky-700 underline hover:text-sky-900" to={`/bang-gia/${detail.previousVersionId}`}>
+            Xem bảng giá gốc (v{detail.previousVersionNumber ?? (detail.versionNumber - 1)})
+          </Link>
+        </div>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="flex justify-between gap-4">
+          <h2 className="font-semibold text-lg">Thông tin bảng giá · Phiên bản {detail.versionNumber}</h2>
+          <span className={`text-sm rounded px-3 py-1 ${badgeClass(detail.status)}`}>{statusNames[detail.status] ?? detail.status}</span>
+        </div>
+        <dl className="grid md:grid-cols-2 gap-4 text-sm">
+          <div><dt className="text-slate-600">Khách hàng</dt><dd className="font-medium">{detail.customerName}</dd></div>
+          <div><dt className="text-slate-600">Hợp đồng</dt><dd className="font-medium">{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</dd></div>
+          <div><dt className="text-slate-600">Nhóm dịch vụ</dt><dd className="font-medium">{detail.serviceGroupName ?? 'Tất cả nhóm'}</dd></div>
+          <div><dt className="text-slate-600">Thời gian hiệu lực</dt><dd className="font-medium">{isoToDmy(detail.startDate)} – {isoToDmy(detail.endDate)}</dd></div>
+          {detail.addendumCode && <div><dt className="text-slate-600">Phụ lục liên kết</dt><dd className="font-medium">{detail.addendumCode}</dd></div>}
+          <div><dt className="text-slate-600">Ghi chú</dt><dd>{detail.note || '—'}</dd></div>
+        </dl>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left">
+              <tr>
+                <th className="p-3">Dịch vụ</th>
+                <th className="p-3">Đơn vị tính</th>
+                {detail.previousVersionId && <th className="p-3 text-right">Đơn giá cũ (v{detail.previousVersionNumber ?? (detail.versionNumber - 1)})</th>}
+                <th className="p-3 text-right">Đơn giá</th>
+                <th className="p-3">Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.lines.map(l => {
+                const isChanged = l.previousUnitPrice && l.previousUnitPrice !== l.unitPrice;
+                return (
+                  <tr key={l.serviceId} className="border-t">
+                    <td className="p-3">{l.serviceCode} · {l.serviceName}</td>
+                    <td className="p-3">{l.unit}</td>
+                    {detail.previousVersionId && (
+                      <td className="p-3 text-right tabular-nums text-slate-500 font-mono">
+                        {l.previousUnitPrice ? formatPrice(l.previousUnitPrice) : '—'}
+                      </td>
+                    )}
+                    <td className="p-3 text-right tabular-nums font-mono font-medium">
+                      {formatPrice(l.unitPrice)}
+                      {isChanged && <span className="ml-2 text-xs text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">Đã đổi giá</span>}
+                    </td>
+                    <td className="p-3">{l.note || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {detail.attachments.map(a => (
+          <button key={a.id} className="block text-sm text-sky-700 underline" onClick={() => apiDownload(`/api/v1/pricelists/${id}/attachments/${a.id}`, a.fileName).catch(report)}>
+            {a.fileName}
+          </button>
+        ))}
+
+        <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-slate-100">
+          {detail.approvalInstanceId && (
+            <Link className="text-sm text-sky-700 underline py-2 mr-auto" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>
+              Xem tiến độ duyệt
+            </Link>
+          )}
+          {/* Nút Tạo phiên bản mới khi bảng giá Đã duyệt hoặc Đang áp dụng (PB-33, UC-31) */}
+          {(detail.status === 'Approved' || detail.status === 'Active') && (
+            <Button icon={Copy} disabled={busy} onClick={startCreateVersion}>
+              Tạo phiên bản mới
+            </Button>
+          )}
+          {detail.status === 'Draft' && detail.ownerId === getCurrentUser()?.id && (
+            <Button icon={Send} disabled={busy || !lookup?.workflow?.steps?.length} onClick={() => setConfirm(true)}>
+              Gửi duyệt
+            </Button>
+          )}
+        </div>
+        {detail.status === 'Draft' && !lookup?.workflow?.steps?.length && (
+          <AlertBanner type="warning" message="Chưa cấu hình quy trình Bảng giá đang hoạt động. Liên hệ Quản trị hệ thống." />
+        )}
+      </div>
+
       <Modal isOpen={confirm} onClose={() => { if (!busy) setConfirm(false); }} title="Gửi bảng giá đi duyệt" footer={<><Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Hủy</Button><Button disabled={busy} onClick={submit}>{busy ? 'Đang gửi…' : 'Xác nhận gửi'}</Button></>}>
-        <p className="text-sm">{detail.code} · {lookup?.workflow?.name}</p><ol className="list-decimal pl-5 mt-3 text-sm">{lookup?.workflow?.steps?.map((step, i) => <li key={i}>{step}</li>)}</ol><p className="text-sm mt-4 text-slate-600">Bảng giá sẽ chuyển sang Chờ duyệt và chỉ đọc trong thời gian xử lý.</p>
+        <p className="text-sm">{detail.code} · {lookup?.workflow?.name}</p>
+        <ol className="list-decimal pl-5 mt-3 text-sm">{lookup?.workflow?.steps?.map((step, i) => <li key={i}>{step}</li>)}</ol>
+        <p className="text-sm mt-4 text-slate-600">Bảng giá sẽ chuyển sang Chờ duyệt và chỉ đọc trong thời gian xử lý.</p>
       </Modal>
     </>}
-    {!creating && !id && !error && <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-4">Mã bảng giá</th><th className="p-4">Khách hàng</th><th className="p-4">Phiên bản</th><th className="p-4">Trạng thái</th></tr></thead><tbody>{rows.map(p => <tr key={p.id} className="border-t"><td className="p-4"><Link className="text-sky-700 underline" to={`/bang-gia/${p.id}`}>{p.code}</Link></td><td className="p-4">{p.customerName}</td><td className="p-4">{p.versionNumber}</td><td className="p-4">{statusNames[p.status] ?? p.status}</td></tr>)}</tbody></table>{!rows.length && <p className="p-6 text-sm text-slate-600">Chưa có Bảng giá. Chọn Tạo bảng giá để bắt đầu.</p>}</div>}
+
+    {/* Danh sách bảng giá */}
+    {!creating && !id && !error && <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-left">
+          <tr>
+            <th className="p-4">Mã bảng giá</th>
+            <th className="p-4">Khách hàng</th>
+            <th className="p-4">Phiên bản</th>
+            <th className="p-4">Thời gian hiệu lực</th>
+            <th className="p-4">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(p => (
+            <tr key={p.id} className="border-t">
+              <td className="p-4"><Link className="text-sky-700 underline font-medium" to={`/bang-gia/${p.id}`}>{p.code}</Link></td>
+              <td className="p-4">{p.customerName}</td>
+              <td className="p-4 font-mono font-medium">v{p.versionNumber}</td>
+              <td className="p-4 text-slate-600">{isoToDmy(p.effectiveFrom)} – {isoToDmy(p.effectiveTo)}</td>
+              <td className="p-4"><span className={`text-xs rounded px-2.5 py-1 ${badgeClass(p.status)}`}>{statusNames[p.status] ?? p.status}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && <p className="p-6 text-sm text-slate-600">Chưa có Bảng giá. Chọn Tạo bảng giá để bắt đầu.</p>}
+    </div>}
   </div>;
 }

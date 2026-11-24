@@ -28,11 +28,25 @@ public sealed class PriceListLineInput
     public string? Note { get; set; }
 }
 
-public record PriceListLineDetail(Guid ServiceId, string ServiceCode, string ServiceName, string Unit, string UnitPrice, string? Note);
+public sealed class CreatePriceListVersionRequest
+{
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public string? Note { get; set; }
+    public Guid? AddendumId { get; set; }
+    public List<PriceListLineInput> Lines { get; set; } = [];
+    public List<IFormFile> Files { get; set; } = [];
+}
+
+public record PriceListLineDetail(Guid ServiceId, string ServiceCode, string ServiceName, string Unit, string UnitPrice, string? Note, string? PreviousUnitPrice = null);
 public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? CustomerName, Guid? ContractId,
     string? ContractCode, Guid? ServiceGroupId, string? ServiceGroupName, string Status, int VersionNumber, int Version, string StartDate,
     string? EndDate, string? Note, Guid OwnerId, IReadOnlyList<PriceListLineDetail> Lines,
-    IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId);
+    IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId,
+    Guid? PreviousVersionId = null, string? PreviousVersionCode = null, int? PreviousVersionNumber = null,
+    Guid? AddendumId = null, string? AddendumCode = null);
+public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
+public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
 
 public static class PriceListAccess
@@ -85,18 +99,50 @@ public sealed class PriceListOperations(AppDbContext db)
         return errors;
     }
 
-    public async Task<List<PriceListConflict>> ConflictsAsync(CreatePriceListRequest request, Guid? excludeId, CancellationToken ct)
+    public async Task<Dictionary<string, string[]>> ValidateVersionAsync(PriceList parent, CreatePriceListVersionRequest request, CancellationToken ct)
     {
+        var baseRequest = new CreatePriceListRequest
+        {
+            CustomerId = parent.CustomerId,
+            ContractId = parent.ContractId,
+            ServiceGroupId = parent.ServiceGroupId,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
+            Note = request.Note,
+            Lines = request.Lines,
+        };
+        var errors = await ValidateAsync(baseRequest, ct);
+        if (request.StartDate is { } start && start <= DateOnly.FromDateTime(parent.EffectiveFrom.UtcDateTime))
+            errors["startDate"] = ["PRC-02: Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
+        if (request.AddendumId is { } addendumId)
+        {
+            var addendum = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == addendumId, ct);
+            if (addendum is null || !addendum.IsAddendum
+                || (addendum.CustomerId != parent.CustomerId && (parent.ContractId == null || addendum.ParentContractId != parent.ContractId))
+                || (addendum.Status != ContractStatus.Approved && addendum.Status != ContractStatus.Active))
+            {
+                errors["addendumId"] = ["Phụ lục hợp đồng không hợp lệ hoặc chưa được duyệt."];
+            }
+        }
+        return errors;
+    }
+
+    public async Task<List<PriceListConflict>> ConflictsAsync(CreatePriceListRequest request, IEnumerable<Guid>? excludeIds, CancellationToken ct)
+    {
+        var excludes = excludeIds?.ToList() ?? [];
         var services = request.Lines.Select(l => l.ServiceId).ToArray();
         var from = UtcDate(request.StartDate!.Value);
         var to = UtcDate(request.EndDate!.Value);
         // Cùng Khách hàng và Dịch vụ theo PB-31, kể cả giá gắn Hợp đồng khác. Null cũ là vô hạn.
-        return await db.Set<PriceList>().AsNoTracking().Where(p => p.Id != excludeId && p.CustomerId == request.CustomerId
+        return await db.Set<PriceList>().AsNoTracking().Where(p => !excludes.Contains(p.Id) && p.CustomerId == request.CustomerId
                 && (p.Status == "Approved" || p.Status == "Active") && p.EffectiveFrom.UtcDateTime.Date <= to.UtcDateTime.Date
                 && (p.EffectiveTo == null || p.EffectiveTo.Value.UtcDateTime.Date >= from.UtcDateTime.Date)
                 && db.Set<PriceListLine>().Any(l => l.PriceListId == p.Id && services.Contains(l.ServiceId)))
             .Select(p => new PriceListConflict(p.Id, p.Code, p.CustomerId, p.ContractId, p.EffectiveFrom, p.EffectiveTo)).ToListAsync(ct);
     }
+
+    public Task<List<PriceListConflict>> ConflictsAsync(CreatePriceListRequest request, Guid excludeId, CancellationToken ct)
+        => ConflictsAsync(request, [excludeId], ct);
 
     public async Task<CreatePriceListRequest> SubmissionInputAsync(PriceList priceList, CancellationToken ct)
     {
@@ -125,22 +171,130 @@ public sealed class PriceListOperations(AppDbContext db)
                          from customer in customers.DefaultIfEmpty()
                          join contract in db.Set<Contract>() on price.ContractId equals contract.Id into contracts
                          from contract in contracts.DefaultIfEmpty()
+                         join prev in db.Set<PriceList>() on price.PreviousVersionId equals prev.Id into prevs
+                         from prev in prevs.DefaultIfEmpty()
+                         join addendum in db.Set<Contract>() on price.AddendumId equals addendum.Id into addenda
+                         from addendum in addenda.DefaultIfEmpty()
                          where price.Id == id
-                         select new { Price = price, CustomerName = customer == null ? null : customer.Name, ContractCode = contract == null ? null : contract.Code })
+                         select new
+                         {
+                             Price = price,
+                             CustomerName = customer == null ? null : customer.Name,
+                             ContractCode = contract == null ? null : contract.Code,
+                             PreviousVersionCode = prev == null ? null : prev.Code,
+                             PreviousVersionNumber = prev == null ? (int?)null : prev.VersionNumber,
+                             AddendumCode = addendum == null ? null : addendum.Code,
+                         })
             .SingleOrDefaultAsync(ct);
         if (row is null) return null;
         var p = row.Price;
-        var lines = await (from line in db.Set<PriceListLine>().AsNoTracking()
-                           join service in db.Set<Service>() on line.ServiceId equals service.Id
-                           where line.PriceListId == id
-                           orderby service.Code
-                           select new PriceListLineDetail(service.Id, service.Code, service.Name, line.Unit, line.UnitPrice.ToString("0.00", CultureInfo.InvariantCulture), line.Note)).ToListAsync(ct);
+        Dictionary<Guid, decimal>? prevPrices = null;
+        if (p.PreviousVersionId is { } prevId)
+        {
+            prevPrices = await db.Set<PriceListLine>().AsNoTracking()
+                .Where(l => l.PriceListId == prevId)
+                .ToDictionaryAsync(l => l.ServiceId, l => l.UnitPrice, ct);
+        }
+        var rawLines = await (from line in db.Set<PriceListLine>().AsNoTracking()
+                              join service in db.Set<Service>() on line.ServiceId equals service.Id
+                              where line.PriceListId == id
+                              orderby service.Code
+                              select new
+                              {
+                                  line.ServiceId,
+                                  service.Code,
+                                  service.Name,
+                                  line.Unit,
+                                  line.UnitPrice,
+                                  line.Note,
+                              }).ToListAsync(ct);
+        var lines = rawLines.Select(line =>
+        {
+            string? prevPriceStr = null;
+            if (prevPrices is not null && prevPrices.TryGetValue(line.ServiceId, out var pp))
+                prevPriceStr = pp.ToString("0.00", CultureInfo.InvariantCulture);
+            return new PriceListLineDetail(
+                line.ServiceId,
+                line.Code,
+                line.Name,
+                line.Unit,
+                line.UnitPrice.ToString("0.00", CultureInfo.InvariantCulture),
+                line.Note,
+                prevPriceStr);
+        }).ToList();
         var groupName = await db.Set<ServiceGroup>().Where(g => g.Id == p.ServiceGroupId).Select(g => g.Name).SingleOrDefaultAsync(ct);
         var instance = await db.Set<ApprovalInstance>().Where(i => i.DocumentType == ApprovalSeed.PriceListDocumentType && i.DocumentId == id)
             .OrderByDescending(i => i.SubmittedAtUtc).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
         return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
             p.Status, p.VersionNumber, p.Version, Date(p.EffectiveFrom), p.EffectiveTo is { } end ? Date(end) : null,
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
-                .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance);
+                .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance,
+            p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode);
+    }
+
+    public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct)
+    {
+        var p = await db.Set<PriceList>().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (p is null) return false;
+        if (p.Status == "Approved" && p.EffectiveFrom <= asOf)
+        {
+            p.Status = "Active";
+            p.Version++;
+            p.UpdatedAt = asOf;
+            db.Add(new Qtkd.Api.System.SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = p.CreatedBy,
+                EntityType = "PriceList",
+                EntityId = p.Id,
+                EntityCode = p.Code,
+                Action = "ActivatePriceList",
+                StatusBefore = "Approved",
+                StatusAfter = "Active",
+                Note = $"Kích hoạt bảng giá {p.Code} v{p.VersionNumber}",
+            });
+
+            if (p.PreviousVersionId is { } prevId)
+            {
+                var prev = await db.Set<PriceList>().SingleOrDefaultAsync(x => x.Id == prevId, ct);
+                if (prev is not null && (prev.Status == "Active" || prev.Status == "Approved"))
+                {
+                    var oldStatus = prev.Status;
+                    prev.Status = "Superseded";
+                    prev.Version++;
+                    prev.UpdatedAt = asOf;
+                    db.Add(new Qtkd.Api.System.SystemAuditLog
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = p.CreatedBy,
+                        EntityType = "PriceList",
+                        EntityId = prev.Id,
+                        EntityCode = prev.Code,
+                        Action = "SupersedePriceList",
+                        StatusBefore = oldStatus,
+                        StatusAfter = "Superseded",
+                        Note = $"Bảng giá {prev.Code} v{prev.VersionNumber} bị thay thế bởi {p.Code} v{p.VersionNumber}",
+                    });
+                }
+            }
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        return false;
+    }
+
+    public async Task<int> ActivateDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct)
+    {
+        var dueIds = await db.Set<PriceList>()
+            .Where(p => p.Status == "Approved" && p.EffectiveFrom <= asOf)
+            .OrderBy(p => p.EffectiveFrom)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+        var count = 0;
+        foreach (var id in dueIds)
+        {
+            if (await ActivateVersionAsync(id, asOf, ct)) count++;
+        }
+        return count;
     }
 }
