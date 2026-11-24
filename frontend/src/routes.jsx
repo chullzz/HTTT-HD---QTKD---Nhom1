@@ -26,6 +26,8 @@ import { PERMISSIONS } from './services/permissions';
 //   icon     icon từ lucide-react
 //   element  component trang
 //   hidden   true nếu trang chỉ mở từ trang khác, không hiện trên sidebar
+//   requiredPermissions     mảng mã Quyền bắt buộc phải có đủ (AND) để thấy và truy cập trang
+//   anyRequiredPermissions  mảng mã Quyền chỉ cần có ít nhất một quyền (OR) để truy cập trang
 
 function CustomerRoute() {
   const navigate = useNavigate();
@@ -67,7 +69,7 @@ export const routes = [
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
-  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalDetailPage /> },
+  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView], element: <ApprovalDetailPage /> },
   { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, requiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ApprovalReview], element: <ApprovalReviewPage /> },
 
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
@@ -78,8 +80,6 @@ export const routes = [
   // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
 ];
-
-export const DEFAULT_PATH = routes[0].path;
 
 // Trang công khai: không cần đăng nhập, không nằm trong khung ứng dụng nội bộ (sidebar, header).
 // UC-51: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ khi chưa có tài khoản. Chuyển sang Cổng khách hàng

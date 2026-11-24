@@ -173,15 +173,32 @@ export function hasRequiredPermissions(userOrPermissions, requiredPermissions) {
   return required.every((code) => granted.includes(code));
 }
 
+export function hasAnyPermission(userOrPermissions, anyPermissions) {
+  if (!anyPermissions || anyPermissions.length === 0) return true;
+  const candidates = Array.isArray(anyPermissions) ? anyPermissions : [anyPermissions];
+  const granted = extractPermissionList(userOrPermissions);
+  return candidates.some((code) => granted.includes(code));
+}
+
+export function canAccessRoute(userOrPermissions, route) {
+  if (!route) return false;
+  return (
+    hasRequiredPermissions(userOrPermissions, route.requiredPermissions)
+    && hasAnyPermission(userOrPermissions, route.anyRequiredPermissions)
+  );
+}
+
 export function getVisibleRoutes(allRoutes, userOrPermissions) {
-  return allRoutes.filter((route) => !route.hidden && hasRequiredPermissions(userOrPermissions, route.requiredPermissions));
+  return allRoutes.filter((route) => !route.hidden && canAccessRoute(userOrPermissions, route));
 }
 
 export function getDefaultPathForUser(allRoutes, userOrPermissions) {
   const firstVisible = getVisibleRoutes(allRoutes, userOrPermissions)[0];
   if (firstVisible) return firstVisible.path;
-  const firstAllowed = allRoutes.find((route) => hasRequiredPermissions(userOrPermissions, route.requiredPermissions));
-  return firstAllowed?.path ?? allRoutes[0]?.path ?? '/login';
+  const firstAllowed = allRoutes.find(
+    (route) => !route.path.includes(':') && canAccessRoute(userOrPermissions, route),
+  );
+  return firstAllowed?.path ?? allRoutes.find((route) => !route.hidden && !route.path.includes(':'))?.path ?? '/login';
 }
 
 export function buildPermissionMatrix(availableCodes) {

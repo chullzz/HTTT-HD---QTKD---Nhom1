@@ -6,7 +6,7 @@ import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
-import { apiFetch, apiDownload, getCurrentUser } from '../services/api';
+import { apiFetch, apiDownload } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS } from '../services/permissions';
 import useDevUserId from '../hooks/useDevUserId';
@@ -30,7 +30,7 @@ export default function PriceListPage() {
 
 function PriceListWorkspace({ id, creating }) {
   const navigate = useNavigate();
-  const { can } = useAuthUser();
+  const { user, can } = useAuthUser();
   const canCreatePriceList = can(PERMISSIONS.PriceListCreate);
   const canSubmitPriceList = can(PERMISSIONS.PriceListSubmit);
   const [rows, setRows] = useState([]);
@@ -502,7 +502,7 @@ function PriceListWorkspace({ id, creating }) {
               Tạo phiên bản mới
             </Button>
           )}
-          {canSubmitPriceList && detail.status === 'Draft' && detail.ownerId === getCurrentUser()?.id && (
+          {canSubmitPriceList && detail.status === 'Draft' && detail.ownerId === user?.id && (
             <Button icon={Send} disabled={busy || !lookup?.workflow?.steps?.length} onClick={() => setConfirm(true)}>
               Gửi duyệt
             </Button>

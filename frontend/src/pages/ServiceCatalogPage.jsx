@@ -121,16 +121,16 @@ function CatalogWorkspace() {
         <label className="text-sm text-[#475569]">Trạng thái<select aria-label="Trạng thái" className={inputClass} value={status} onChange={e => setStatus(e.target.value)}><option value="">Tất cả trạng thái</option><option value="Active">Đang sử dụng</option><option value="Inactive">Ngừng sử dụng</option></select></label></>}
     </div>
     <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-x-auto"><table className="w-full text-sm text-left">
-      <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]"><tr>{(tab === 'services' ? ['Mã / Tên dịch vụ', 'Nhóm', 'Đơn vị tính', 'Thuế suất', 'Bắt buộc thanh toán', 'Trạng thái', 'Thao tác'] : tab === 'tax-rates' ? ['Tên thuế suất', 'Tỷ lệ', 'Mô tả', 'Thao tác'] : ['Tên đơn vị tính', 'Mô tả', 'Thao tác']).map(label => <th className="px-4 py-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
+      <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]"><tr>{[...(tab === 'services' ? ['Mã / Tên dịch vụ', 'Nhóm', 'Đơn vị tính', 'Thuế suất', 'Bắt buộc thanh toán', 'Trạng thái'] : tab === 'tax-rates' ? ['Tên thuế suất', 'Tỷ lệ', 'Mô tả'] : ['Tên đơn vị tính', 'Mô tả']), ...(canManageCatalog ? ['Thao tác'] : [])].map(label => <th className="px-4 py-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
       <tbody className="divide-y divide-[#E2E8F0]">
-        {(loading || rows.length === 0) && <tr><td colSpan={7} className="p-8 text-center text-[#475569]">{loading ? 'Đang tải danh mục…' : error ? 'Chưa tải được dữ liệu.' : 'Không có dữ liệu phù hợp.'}</td></tr>}
+        {(loading || rows.length === 0) && <tr><td colSpan={canManageCatalog ? 7 : 6} className="p-8 text-center text-[#475569]">{loading ? 'Đang tải danh mục…' : error ? 'Chưa tải được dữ liệu.' : 'Không có dữ liệu phù hợp.'}</td></tr>}
         {!loading && rows.map(row => <tr key={row.id} className="hover:bg-[#F8FAFC]">
           <td className="px-4 py-3"><p className="font-semibold">{row.code ?? row.name}</p>{row.code && <p className="mt-1 text-[#475569]">{row.name}</p>}</td>
           {tab === 'services' ? <><td className="px-4 py-3">{row.groupName}</td><td className="px-4 py-3">{row.unit}</td><td className="px-4 py-3 tabular-nums">{percent(row.defaultTaxRate)}%</td><td className="px-4 py-3">{row.isMandatoryOnPayment ? 'Có' : 'Không'}</td><td className="px-4 py-3 whitespace-nowrap">{row.status === 'Active' ? 'Đang sử dụng' : 'Ngừng sử dụng'}</td></> : <>{tab === 'tax-rates' && <td className="px-4 py-3 tabular-nums">{percent(row.rate)}%</td>}<td className="px-4 py-3">{row.description || '—'}</td></>}
-          <td className="px-4 py-3">{canManageCatalog && <div className="flex justify-end gap-2 whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => open(row)} aria-label={`Sửa ${row.name}`}>Sửa</Button>
+          {canManageCatalog && <td className="px-4 py-3"><div className="flex justify-end gap-2 whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => open(row)} aria-label={`Sửa ${row.name}`}>Sửa</Button>
             {tab === 'services' && <>{row.status === 'Active' && <Button size="sm" variant="secondary" onClick={() => { setAction({ type: 'deactivate', row }); setFormError(''); }}>Ngừng sử dụng</Button>}
               <Button size="sm" variant="secondary" disabled={row.isInUse} title={row.isInUse ? 'Dịch vụ đã dùng chỉ được ngừng sử dụng.' : 'Xóa dịch vụ chưa dùng'} onClick={() => { setAction({ type: 'delete', row }); setFormError(''); }}>Xóa</Button></>}
-          </div>}</td>
+          </div></td>}
         </tr>)}
       </tbody>
     </table></div>

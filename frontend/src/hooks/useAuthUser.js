@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getCurrentUser } from '../services/api';
-import { hasPermission, hasRequiredPermissions } from '../services/permissions';
+import { hasAnyPermission, hasPermission, hasRequiredPermissions } from '../services/permissions';
 
 export default function useAuthUser() {
   const [user, setUser] = useState(getCurrentUser);
@@ -13,10 +13,15 @@ export default function useAuthUser() {
     return () => window.removeEventListener('auth-changed', handleAuthChange);
   }, []);
 
+  const can = useCallback((code) => hasPermission(user, code), [user]);
+  const canAll = useCallback((codes) => hasRequiredPermissions(user, codes), [user]);
+  const canAny = useCallback((codes) => hasAnyPermission(user, codes), [user]);
+
   return {
     user,
     permissions: user?.permissions ?? [],
-    can: (code) => hasPermission(user, code),
-    canAll: (codes) => hasRequiredPermissions(user, codes),
+    can,
+    canAll,
+    canAny,
   };
 }

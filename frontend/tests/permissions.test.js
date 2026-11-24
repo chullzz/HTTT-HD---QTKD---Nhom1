@@ -4,6 +4,7 @@ import {
   DEPARTMENT_GROUPS,
   PERMISSIONS,
   buildPermissionMatrix,
+  canAccessRoute,
   getDefaultPathForUser,
   getVisibleRoutes,
   groupRolesByDepartment,
@@ -15,7 +16,13 @@ const SAMPLE_ROUTES = [
   { path: '/khach-hang', hidden: false, requiredPermissions: [PERMISSIONS.CustomerView] },
   { path: '/hop-dong', hidden: false, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.ContractList] },
   { path: '/hop-dong/tao-moi', hidden: true, requiredPermissions: [PERMISSIONS.ContractCreate] },
+  { path: '/hop-dong/:contractId', hidden: true, requiredPermissions: [PERMISSIONS.ContractView] },
   { path: '/ho-so-cho-duyet', hidden: false, requiredPermissions: [PERMISSIONS.ApprovalView] },
+  {
+    path: '/ho-so-cho-duyet/:instanceId',
+    hidden: true,
+    anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView],
+  },
   { path: '/vai-tro-phan-quyen', hidden: false, requiredPermissions: [PERMISSIONS.RoleView] },
 ];
 
@@ -34,12 +41,24 @@ test('getVisibleRoutes hides unauthorized and hidden routes', () => {
   assert.deepEqual(visible.map((r) => r.path), ['/ho-so-cho-duyet']);
 });
 
-test('getDefaultPathForUser selects first allowed route for each role', () => {
+test('getDefaultPathForUser selects first allowed route and never returns parameterized paths', () => {
   const adminUser = { permissions: [PERMISSIONS.RoleView, PERMISSIONS.RoleManage] };
   assert.equal(getDefaultPathForUser(SAMPLE_ROUTES, adminUser), '/vai-tro-phan-quyen');
 
   const salesUser = { permissions: [PERMISSIONS.CustomerView] };
   assert.equal(getDefaultPathForUser(SAMPLE_ROUTES, salesUser), '/khach-hang');
+
+  // NV_KHAI_THAC chỉ có Contract.View (không có Contract.List) -> không được điều hướng tới '/hop-dong/:contractId'.
+  const opsUser = { permissions: [PERMISSIONS.ContractView] };
+  const opsDefault = getDefaultPathForUser(SAMPLE_ROUTES, opsUser);
+  assert.equal(opsDefault.includes(':'), false);
+});
+
+test('canAccessRoute supports anyRequiredPermissions for shared approval detail route', () => {
+  const approvalDetailRoute = SAMPLE_ROUTES.find((r) => r.path === '/ho-so-cho-duyet/:instanceId');
+  assert.equal(canAccessRoute({ permissions: [PERMISSIONS.PriceListView] }, approvalDetailRoute), true);
+  assert.equal(canAccessRoute({ permissions: [PERMISSIONS.ApprovalView] }, approvalDetailRoute), true);
+  assert.equal(canAccessRoute({ permissions: [PERMISSIONS.ServiceCatalogView] }, approvalDetailRoute), false);
 });
 
 test('groupRolesByDepartment covers all 6 departments and separates custom roles', () => {

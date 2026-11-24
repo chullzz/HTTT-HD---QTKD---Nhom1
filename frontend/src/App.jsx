@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { ShieldAlert } from 'lucide-react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
 import AppLayout from './components/layout/AppLayout';
 import Button from './components/ui/Button';
 import Card from './components/ui/Card';
@@ -8,7 +8,7 @@ import LoginPage from './pages/LoginPage';
 import useAuthUser from './hooks/useAuthUser';
 import { publicRoutes, routes } from './routes';
 import { isAuthenticated, refreshCurrentUser } from './services/api';
-import { getDefaultPathForUser, hasRequiredPermissions } from './services/permissions';
+import { canAccessRoute, getDefaultPathForUser } from './services/permissions';
 
 function ProtectedRoute({ children }) {
   const location = useLocation();
@@ -16,16 +16,33 @@ function ProtectedRoute({ children }) {
   const [syncing, setSyncing] = useState(
     () => isAuthenticated() && !Array.isArray(user?.permissions),
   );
+  const [syncError, setSyncError] = useState(null);
+
+  const syncSession = useCallback(async () => {
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      await refreshCurrentUser();
+    } catch (err) {
+      setSyncError(err?.message || 'Không thể tải thông tin phân quyền phiên làm việc.');
+    } finally {
+      setSyncing(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated() || Array.isArray(user?.permissions)) {
       setSyncing(false);
+      setSyncError(null);
       return;
     }
     let active = true;
     setSyncing(true);
+    setSyncError(null);
     refreshCurrentUser()
-      .catch(() => {})
+      .catch((err) => {
+        if (active) setSyncError(err?.message || 'Không thể tải thông tin phân quyền phiên làm việc.');
+      })
       .finally(() => { if (active) setSyncing(false); });
     return () => { active = false; };
   }, [user]);
@@ -40,14 +57,40 @@ function ProtectedRoute({ children }) {
       </div>
     );
   }
+  if (syncError && !Array.isArray(user?.permissions)) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <Card className="max-w-md w-full">
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded bg-[#FFF1F2] border border-[#FECDD3] flex items-center justify-center text-[#BE123C] shrink-0">
+                <ShieldAlert size={20} />
+              </div>
+              <div>
+                <h2 className="text-base font-heading font-semibold text-[#0F172A]">
+                  Không thể tải quyền của phiên làm việc
+                </h2>
+                <p className="mt-1 text-sm text-[#475569]">{syncError}</p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button variant="secondary" icon={RefreshCw} onClick={syncSession}>
+                Thử lại
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
   return children;
 }
 
-function PermissionRoute({ requiredPermissions, children }) {
+function PermissionRoute({ route, children }) {
   const { user } = useAuthUser();
   const navigate = useNavigate();
 
-  if (!hasRequiredPermissions(user, requiredPermissions)) {
+  if (!canAccessRoute(user, route)) {
     const fallbackPath = getDefaultPathForUser(routes, user);
     return (
       <Card className="max-w-xl mx-auto mt-8">
@@ -101,7 +144,7 @@ export default function App() {
               key={route.path}
               path={route.path}
               element={
-                <PermissionRoute requiredPermissions={route.requiredPermissions}>
+                <PermissionRoute route={route}>
                   {route.element}
                 </PermissionRoute>
               }
