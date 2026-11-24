@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History, KeyRound } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -12,6 +12,8 @@ import ApprovalReviewPage from './pages/ApprovalReviewPage';
 import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
 import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
 import SystemAuditLogPage from './pages/SystemAuditLogPage';
+import RolePermissionsPage from './pages/RolePermissionsPage';
+import { PERMISSIONS } from './services/permissions';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -54,24 +56,27 @@ function ContractRoute() {
 
 export const routes = [
   // Khối Kinh doanh (PB-01, PB-02, PB-03)
-  { path: '/khach-hang', label: 'Khách hàng', section: 'Kinh doanh', icon: Building2, element: <CustomerRoute /> },
-  { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, element: <ContractListPage /> },
-  { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
-  { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, element: <ContractRoute /> },
+  { path: '/khach-hang', label: 'Khách hàng', section: 'Kinh doanh', icon: Building2, requiredPermissions: [PERMISSIONS.CustomerView], element: <CustomerRoute /> },
+  { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.ContractList], element: <ContractListPage /> },
+  { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractCreate], element: <ContractRoute /> },
+  { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView], element: <ContractRoute /> },
 
-  { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, element: <PriceListPage /> },
-  { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, element: <PriceListPage /> },
-  { path: '/bang-gia/:priceListId', label: 'Chi tiết bảng giá', section: 'Kinh doanh', hidden: true, element: <PriceListPage /> },
+  { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
+  { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },
+  { path: '/bang-gia/:priceListId', label: 'Chi tiết bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
-  { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, element: <ApprovalInboxPage /> },
-  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, element: <ApprovalDetailPage /> },
-  { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, element: <ApprovalReviewPage /> },
-  { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, element: <ServiceCatalogPage /> },
-  { path: '/nhat-ky-he-thong', label: 'Nhật ký hệ thống', section: 'Quản trị hệ thống', icon: History, element: <SystemAuditLogPage /> },
+  { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
+  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalDetailPage /> },
+  { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, requiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ApprovalReview], element: <ApprovalReviewPage /> },
+
+  // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
+  { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
+  { path: '/vai-tro-phan-quyen', label: 'Vai trò và phân quyền', section: 'Quản trị hệ thống', icon: KeyRound, requiredPermissions: [PERMISSIONS.RoleView], element: <RolePermissionsPage /> },
+  { path: '/nhat-ky-he-thong', label: 'Nhật ký hệ thống', section: 'Quản trị hệ thống', icon: History, requiredPermissions: [PERMISSIONS.AuditLogView], element: <SystemAuditLogPage /> },
 
   // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
-  { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, element: <ServiceRegistrationListPage /> },
+  { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
 ];
 
 export const DEFAULT_PATH = routes[0].path;

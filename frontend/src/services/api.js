@@ -169,10 +169,22 @@ async function tryRefreshToken() {
     }
 
     const data = await response.json();
+    let refreshedUser = getCurrentUser();
+    try {
+      const meResponse = await fetch('/api/me', {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${data.accessToken}` },
+      });
+      if (meResponse.ok) {
+        refreshedUser = await meResponse.json();
+      }
+    } catch {
+      // Giữ thông tin người dùng hiện tại nếu /api/me tạm thời không phản hồi
+    }
+
     setAuthSession({
       accessToken: data.accessToken,
       refreshToken: data.refreshToken,
-      user: getCurrentUser(),
+      user: refreshedUser,
     });
 
     return data.accessToken;
@@ -180,6 +192,16 @@ async function tryRefreshToken() {
     clearAuthSession();
     return null;
   }
+}
+
+export async function refreshCurrentUser() {
+  const token = getAccessToken();
+  if (!token) return null;
+  const user = await apiFetch('/api/me');
+  if (user) {
+    setAuthSession({ user });
+  }
+  return user;
 }
 
 export async function apiFetch(path, options = {}) {

@@ -4,7 +4,9 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
+import { PERMISSIONS } from '../services/permissions';
 
 const tabs = [ ['services', 'Dịch vụ'], ['units-of-measure', 'Đơn vị tính'], ['tax-rates', 'Thuế suất'] ];
 const inputClass = 'mt-1 w-full h-10 px-3 rounded border border-[#CBD5E1] bg-white text-[#0F172A] disabled:bg-[#F1F5F9] disabled:text-[#475569] focus:outline-[#0284C7]';
@@ -17,6 +19,8 @@ export default function ServiceCatalogPage() {
 }
 
 function CatalogWorkspace() {
+  const { can } = useAuthUser();
+  const canManageCatalog = can(PERMISSIONS.ServiceCatalogManage);
   const [tab, setTab] = useState('services');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +108,7 @@ function CatalogWorkspace() {
   return <div className="space-y-6 text-[#0F172A]">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-heading font-bold">Danh mục dịch vụ</h1><p className="mt-1 text-sm text-[#475569]">Quản lý dịch vụ, đơn vị tính và thuế suất dùng chung.</p></div>
-      <div className="flex gap-3"><Button variant="secondary" icon={RefreshCw} disabled={loading || busy} onClick={() => load()}>Làm mới</Button><Button icon={Plus} disabled={!data || loading || busy} onClick={() => open()}>Thêm {title.toLocaleLowerCase('vi-VN')}</Button></div>
+      <div className="flex gap-3"><Button variant="secondary" icon={RefreshCw} disabled={loading || busy} onClick={() => load()}>Làm mới</Button>{canManageCatalog && <Button icon={Plus} disabled={!data || loading || busy} onClick={() => open()}>Thêm {title.toLocaleLowerCase('vi-VN')}</Button>}</div>
     </div>
     <div className="flex gap-2 border-b border-[#E2E8F0]" role="tablist" aria-label="Danh mục">
       {tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={`px-4 py-3 text-sm font-semibold border-b-2 ${tab === key ? 'border-[#0F766E] text-[#0F766E]' : 'border-transparent text-[#475569]'}`} onClick={() => { setTab(key); setQ(''); setNotice(''); }}>{label}</button>)}
@@ -123,10 +127,10 @@ function CatalogWorkspace() {
         {!loading && rows.map(row => <tr key={row.id} className="hover:bg-[#F8FAFC]">
           <td className="px-4 py-3"><p className="font-semibold">{row.code ?? row.name}</p>{row.code && <p className="mt-1 text-[#475569]">{row.name}</p>}</td>
           {tab === 'services' ? <><td className="px-4 py-3">{row.groupName}</td><td className="px-4 py-3">{row.unit}</td><td className="px-4 py-3 tabular-nums">{percent(row.defaultTaxRate)}%</td><td className="px-4 py-3">{row.isMandatoryOnPayment ? 'Có' : 'Không'}</td><td className="px-4 py-3 whitespace-nowrap">{row.status === 'Active' ? 'Đang sử dụng' : 'Ngừng sử dụng'}</td></> : <>{tab === 'tax-rates' && <td className="px-4 py-3 tabular-nums">{percent(row.rate)}%</td>}<td className="px-4 py-3">{row.description || '—'}</td></>}
-          <td className="px-4 py-3"><div className="flex justify-end gap-2 whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => open(row)} aria-label={`Sửa ${row.name}`}>Sửa</Button>
+          <td className="px-4 py-3">{canManageCatalog && <div className="flex justify-end gap-2 whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => open(row)} aria-label={`Sửa ${row.name}`}>Sửa</Button>
             {tab === 'services' && <>{row.status === 'Active' && <Button size="sm" variant="secondary" onClick={() => { setAction({ type: 'deactivate', row }); setFormError(''); }}>Ngừng sử dụng</Button>}
               <Button size="sm" variant="secondary" disabled={row.isInUse} title={row.isInUse ? 'Dịch vụ đã dùng chỉ được ngừng sử dụng.' : 'Xóa dịch vụ chưa dùng'} onClick={() => { setAction({ type: 'delete', row }); setFormError(''); }}>Xóa</Button></>}
-          </div></td>
+          </div>}</td>
         </tr>)}
       </tbody>
     </table></div>
