@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History, KeyRound } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History, KeyRound, Users } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -13,6 +13,7 @@ import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
 import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
 import SystemAuditLogPage from './pages/SystemAuditLogPage';
 import RolePermissionsPage from './pages/RolePermissionsPage';
+import UserManagementPage from './pages/UserManagementPage';
 import { PERMISSIONS } from './services/permissions';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -74,6 +75,7 @@ export const routes = [
 
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
+  { path: '/nguoi-dung', label: 'Người dùng', section: 'Quản trị hệ thống', icon: Users, requiredPermissions: [PERMISSIONS.UserView], element: <UserManagementPage /> },
   { path: '/vai-tro-phan-quyen', label: 'Vai trò và phân quyền', section: 'Quản trị hệ thống', icon: KeyRound, requiredPermissions: [PERMISSIONS.RoleView], element: <RolePermissionsPage /> },
   { path: '/nhat-ky-he-thong', label: 'Nhật ký hệ thống', section: 'Quản trị hệ thống', icon: History, requiredPermissions: [PERMISSIONS.AuditLogView], element: <SystemAuditLogPage /> },
 

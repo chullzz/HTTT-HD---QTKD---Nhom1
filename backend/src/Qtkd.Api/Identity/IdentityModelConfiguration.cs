@@ -49,6 +49,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Status).HasMaxLength(20).HasDefaultValue("Active");
         builder.Property(u => u.JobTitle).HasMaxLength(50);
         builder.HasIndex(u => u.Email).IsUnique();
+        // UC-08: Tên đăng nhập không trùng. Tài khoản chưa có Tên đăng nhập (NULL) không bị chỉ mục duy nhất chặn
+        // vì PostgreSQL cho phép nhiều giá trị NULL trên cột unique.
+        builder.HasIndex(u => u.Username).IsUnique();
         builder.HasOne(u => u.Department).WithMany().HasForeignKey(u => u.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(u => u.Role).WithMany().HasForeignKey(u => u.RoleId).OnDelete(DeleteBehavior.Restrict);
         builder.HasData(IdentitySeed.Users.All);
