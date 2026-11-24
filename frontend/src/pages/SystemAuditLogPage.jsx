@@ -9,6 +9,115 @@ import { apiFetch, getDevUserId } from '../services/api';
 
 const ENDPOINT = '/api/v1/audit-logs';
 
+const ACTION_LABELS = {
+  // Khách hàng
+  CreateCustomer: 'Tạo khách hàng mới',
+  UpdateCustomer: 'Chỉnh sửa khách hàng',
+  SuspendCustomer: 'Tạm ngưng khách hàng',
+  ReactivateCustomer: 'Kích hoạt lại khách hàng',
+  ChangeCustomerStatus: 'Đổi trạng thái khách hàng',
+  DeleteCustomer: 'Xóa khách hàng',
+  SubmitServiceRegistration: 'Gửi yêu cầu đăng ký dịch vụ',
+  ApproveCustomerRequest: 'Duyệt yêu cầu đăng ký',
+  RejectCustomerRequest: 'Từ chối yêu cầu đăng ký',
+
+  // Hợp đồng
+  CreateContract: 'Lập hợp đồng mới',
+  UpdateContract: 'Chỉnh sửa hợp đồng',
+  SubmitContract: 'Trình duyệt hợp đồng',
+  ReviewContract: 'Thẩm định hợp đồng',
+  ApproveContract: 'Phê duyệt hợp đồng',
+  RejectContract: 'Từ chối hợp đồng',
+  CancelContract: 'Hủy hợp đồng',
+  ChangeContractStatus: 'Đổi trạng thái hợp đồng',
+  DeleteContract: 'Xóa hợp đồng',
+
+  // Bảng giá
+  CreatePriceList: 'Lập bảng giá mới',
+  UpdatePriceList: 'Chỉnh sửa bảng giá',
+  SubmitPriceList: 'Trình duyệt bảng giá',
+  ApprovePriceList: 'Phê duyệt bảng giá',
+  RejectPriceList: 'Từ chối bảng giá',
+  ChangePriceListStatus: 'Đổi trạng thái bảng giá',
+  DeletePriceList: 'Xóa bảng giá',
+
+  // Phê duyệt
+  SubmitApproval: 'Gửi phê duyệt hồ sơ',
+  ReviewApproval: 'Thẩm định hồ sơ',
+  Approve: 'Phê duyệt',
+  Reject: 'Từ chối',
+  RequestRevision: 'Yêu cầu sửa đổi',
+  ApproveDocument: 'Phê duyệt hồ sơ',
+  RejectDocument: 'Từ chối hồ sơ',
+
+  // Người dùng & Phân quyền
+  CreateUser: 'Tạo tài khoản người dùng',
+  UpdateUser: 'Cập nhật tài khoản',
+  LockUser: 'Khóa tài khoản',
+  UnlockUser: 'Mở khóa tài khoản',
+  CreateRole: 'Tạo vai trò mới',
+  UpdateRole: 'Phân quyền vai trò',
+  DeleteRole: 'Xóa vai trò',
+
+  // Danh mục dịch vụ
+  CreateService: 'Thêm dịch vụ mới',
+  UpdateService: 'Cập nhật dịch vụ',
+  DeleteService: 'Xóa dịch vụ',
+  CreateTaxRate: 'Thêm thuế suất mới',
+  UpdateTaxRate: 'Cập nhật thuế suất',
+  DeleteTaxRate: 'Xóa thuế suất',
+  CreateDocumentType: 'Thêm loại hồ sơ',
+  UpdateDocumentType: 'Cập nhật loại hồ sơ',
+  DeleteDocumentType: 'Xóa loại hồ sơ',
+
+  // An ninh
+  LoginFailed: 'Đăng nhập thất bại',
+  AccountTemporarilyLocked: 'Tạm khóa tài khoản (sai 5 lần)'
+};
+
+const ENTITY_TYPE_LABELS = {
+  Customer: 'Khách hàng',
+  Contract: 'Hợp đồng',
+  PriceList: 'Bảng giá',
+  User: 'Tài khoản',
+  Role: 'Vai trò & Quyền',
+  CustomerRequest: 'Yêu cầu đăng ký',
+  ApprovalInstance: 'Lượt duyệt',
+  Service: 'Dịch vụ',
+  TaxRate: 'Thuế suất',
+  DocumentType: 'Loại hồ sơ'
+};
+
+function formatEntityType(entityType) {
+  if (!entityType) return '—';
+  return ENTITY_TYPE_LABELS[entityType] || entityType;
+}
+
+function formatAction(action) {
+  if (!action) return '—';
+  if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+
+  // Dự phòng thông minh cho các action dạng chuẩn chưa khai báo tường minh
+  if (action.startsWith('Create')) {
+    const rawEntity = action.slice(6);
+    return `Tạo mới ${formatEntityType(rawEntity)}`;
+  }
+  if (action.startsWith('Update')) {
+    const rawEntity = action.slice(6);
+    return `Cập nhật ${formatEntityType(rawEntity)}`;
+  }
+  if (action.startsWith('Delete')) {
+    const rawEntity = action.slice(6);
+    return `Xóa ${formatEntityType(rawEntity)}`;
+  }
+  if (action.startsWith('Change') && action.endsWith('Status')) {
+    const rawEntity = action.slice(6, -6);
+    return `Đổi trạng thái ${formatEntityType(rawEntity)}`;
+  }
+
+  return action;
+}
+
 function formatDateTime(isoString) {
   if (!isoString) return '—';
   try {
@@ -261,7 +370,7 @@ export default function SystemAuditLogPage() {
                 <option value="">Tất cả loại đối tượng</option>
                 {metadata.entityTypes.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {formatEntityType(t)}
                   </option>
                 ))}
               </select>
@@ -280,7 +389,7 @@ export default function SystemAuditLogPage() {
                 <option value="">Tất cả hành động</option>
                 {metadata.actions.map((a) => (
                   <option key={a} value={a}>
-                    {a}
+                    {formatAction(a)}
                   </option>
                 ))}
               </select>
@@ -406,12 +515,15 @@ export default function SystemAuditLogPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4]">
+                      <div className="font-medium text-xs text-[#0F766E]">
+                        {formatAction(log.action)}
+                      </div>
+                      <div className="text-[11px] font-mono text-[#94A3B8]">
                         {log.action}
-                      </span>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-[#0F172A]">{log.entityType}</div>
+                      <div className="font-medium text-[#0F172A]">{formatEntityType(log.entityType)}</div>
                       {log.entityCode && (
                         <span className="inline-block mt-0.5 font-mono text-xs px-1.5 py-0.5 bg-[#F1F5F9] text-[#334155] rounded border border-[#E2E8F0]">
                           {log.entityCode}
@@ -535,9 +647,10 @@ export default function SystemAuditLogPage() {
 
               <div>
                 <span className="block text-xs font-semibold text-[#64748B] uppercase">Hành động & Đối tượng</span>
-                <div className="font-semibold text-[#0F766E] mt-0.5">{selectedLog.action}</div>
-                <div className="text-xs text-[#475569]">
-                  Thực thể: <span className="font-medium">{selectedLog.entityType}</span>
+                <div className="font-semibold text-[#0F766E] mt-0.5">{formatAction(selectedLog.action)}</div>
+                <div className="text-[11px] font-mono text-[#94A3B8]">Mã: {selectedLog.action}</div>
+                <div className="text-xs text-[#475569] mt-1">
+                  Thực thể: <span className="font-medium">{formatEntityType(selectedLog.entityType)}</span>
                   {selectedLog.entityCode && <span> ({selectedLog.entityCode})</span>}
                 </div>
                 <div className="text-[11px] font-mono text-[#94A3B8]">Entity ID: {selectedLog.entityId}</div>
