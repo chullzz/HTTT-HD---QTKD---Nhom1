@@ -148,10 +148,10 @@ public class AuditLogSearchTests(ApiFactory api)
         Assert.Equal(targetLog.Id, foundByCode.Id);
         Assert.Equal(uniqueCode, foundByCode.EntityCode);
 
-        // 5. Lọc theo khoảng thời gian
+        // 5. Lọc theo khoảng thời gian kết hợp action
         var fromStr = Uri.EscapeDataString(baseTime.AddHours(-2).ToString("O"));
         var toStr = Uri.EscapeDataString(baseTime.ToString("O"));
-        var resTime = await admin.GetFromJsonAsync<PagedResult<AuditLogListItem>>($"{BaseUrl}?fromDate={fromStr}&toDate={toStr}");
+        var resTime = await admin.GetFromJsonAsync<PagedResult<AuditLogListItem>>($"{BaseUrl}?fromDate={fromStr}&toDate={toStr}&action=TestTargetAction");
         Assert.NotNull(resTime);
         Assert.Contains(resTime.Items, i => i.Id == targetLog.Id);
         Assert.DoesNotContain(resTime.Items, i => i.Id == otherLog.Id);
