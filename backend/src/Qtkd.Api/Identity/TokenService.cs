@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Qtkd.Api.Shared;
@@ -36,7 +35,7 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(AppClaimTypes.UserType, UserTypes.InternalUser),
-            new(AppClaimTypes.Permissions, JsonSerializer.Serialize(Permissions.Read(user.Role?.Permissions)))
+            PermissionClaim.Create(user.Role?.Permissions ?? [])
         };
 
         if (!string.IsNullOrWhiteSpace(user.Username))

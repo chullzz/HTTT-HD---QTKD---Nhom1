@@ -10,7 +10,8 @@ namespace Qtkd.Api.Approvals;
 /// Engine phê duyệt dùng chung (ADR 0005, ADR 0006). Quy trình và các Bước duyệt đọc từ dữ liệu;
 /// Loại hồ sơ cắm vào qua <see cref="IDocumentApprovalHandler"/>.
 /// </summary>
-public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprovalHandler> handlers) : IApprovalService
+public sealed class ApprovalService(
+    AppDbContext db, IEnumerable<IDocumentApprovalHandler> handlers, RolePermissionAccess rolePermissions) : IApprovalService
 {
     public async Task<ApprovalInstance> SubmitAsync(string documentType, Guid documentId, Guid submittedByUserId, CancellationToken cancellationToken = default)
     {
@@ -264,10 +265,10 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
         CancellationToken cancellationToken)
     {
         // Keep the role grants stable until the new step and its approvers are saved.
-        await db.Database.ExecuteSqlRawAsync("LOCK TABLE roles IN SHARE MODE", cancellationToken);
+        await rolePermissions.LockForApprovalAsync(cancellationToken);
         var approvers = await ResolveApproversAsync(workflowStep, submittedByUserId, cancellationToken);
-        if (!approvers.Any(user => !string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase)
-            && ApprovalPermissionImpact.CanDecide(Permissions.Read(user.Permissions))))
+        if (!approvers.Any(user => !UserStatuses.IsLocked(user.Status)
+            && ApprovalPermissionImpact.CanDecide(user.Permissions ?? [])))
         {
             throw new ApprovalValidationException(
                 $"Bước duyệt '{workflowStep.Name}' không còn Người duyệt hợp lệ.");
@@ -312,7 +313,7 @@ public sealed class ApprovalService(AppDbContext db, IEnumerable<IDocumentApprov
             .ToListAsync(cancellationToken);
     }
 
-    private sealed record ApproverCandidate(Guid Id, string? Status, string? Permissions);
+    private sealed record ApproverCandidate(Guid Id, string? Status, string[]? Permissions);
 
     private Task<ApprovalInstance?> FindRunningInstanceTrackedAsync(string documentType, Guid documentId, CancellationToken cancellationToken) =>
         db.Set<ApprovalInstance>()

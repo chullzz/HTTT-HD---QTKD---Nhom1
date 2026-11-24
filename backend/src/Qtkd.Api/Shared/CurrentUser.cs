@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Qtkd.Api.Identity;
 
 namespace Qtkd.Api.Shared;
 
@@ -49,8 +48,7 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
 
     public string RoleCode => Get(AppClaimTypes.RoleCode, "role");
 
-    public IReadOnlyList<string> PermissionCodes { get; } = Permissions.Read(
-        accessor.HttpContext?.User.FindFirstValue(AppClaimTypes.Permissions));
+    public IReadOnlyList<string> PermissionCodes => PermissionClaim.Read(Principal);
 
     private string Get(string claimType, string? fallbackType = null) =>
         Principal.FindFirstValue(claimType)

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Tests.Identity;
 
@@ -35,5 +38,22 @@ public class CurrentUserTests(ApiFactory api)
         Assert.Equal("Phạm Quốc Minh", me.FullName);
         Assert.Equal("Pháp chế", me.DepartmentName);
         Assert.Equal("NV_PHAP_CHE", me.RoleCode);
+    }
+}
+
+public class HttpCurrentUserTests
+{
+    [Fact]
+    public void Permissions_are_read_from_the_authenticated_principal()
+    {
+        var context = new DefaultHttpContext();
+        var accessor = new HttpContextAccessor { HttpContext = context };
+        var currentUser = new HttpCurrentUser(accessor);
+
+        var claim = new Claim(AppClaimTypes.Permissions, """["Contract.View"]""");
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([claim], "Test"));
+
+        Assert.Equal([Permissions.ContractView], currentUser.PermissionCodes);
+        accessor.HttpContext = null;
     }
 }

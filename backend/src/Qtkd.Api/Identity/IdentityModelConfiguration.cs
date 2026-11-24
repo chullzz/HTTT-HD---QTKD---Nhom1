@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -22,7 +24,15 @@ public class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.ToTable("roles");
         builder.Property(r => r.Code).HasMaxLength(50);
         builder.Property(r => r.Name).HasMaxLength(200);
-        builder.Property(r => r.Permissions).HasColumnType("jsonb");
+        builder.Property(r => r.Permissions)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                codes => JsonSerializer.Serialize(codes, (JsonSerializerOptions?)null),
+                json => Permissions.ReadStoredCodes(json),
+                new ValueComparer<string[]?>(
+                    (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+                    codes => codes == null ? 0 : codes.Aggregate(0, (hash, code) => HashCode.Combine(hash, code)),
+                    codes => codes == null ? null : codes.ToArray()));
         builder.HasIndex(r => r.Code).IsUnique();
         builder.HasData(IdentitySeed.Roles.All);
     }

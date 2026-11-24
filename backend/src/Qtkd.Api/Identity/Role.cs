@@ -15,7 +15,7 @@ public class Role
 
     public string? Description { get; set; }
 
-    public string? Permissions { get; set; }
+    public string[]? Permissions { get; set; }
 
     public DateTimeOffset? CreatedAt { get; set; }
 }

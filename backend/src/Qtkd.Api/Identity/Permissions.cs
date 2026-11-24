@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Identity;
 
@@ -77,23 +77,6 @@ public static class Permissions
         UserView, UserManage, RoleView, RoleManage, AuditLogView, SystemManage
     ]);
 
-    public static string[] Read(string? permissions)
-    {
-        if (string.IsNullOrEmpty(permissions))
-        {
-            return [];
-        }
-
-        try
-        {
-            return (JsonSerializer.Deserialize<string[]>(permissions) ?? [])
-                .Where(code => All.Contains(code))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
+    internal static string[] ReadStoredCodes(string json) =>
+        PermissionClaim.ReadCodes(json).Where(All.Contains).Distinct(StringComparer.Ordinal).ToArray();
 }

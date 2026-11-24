@@ -1,15 +1,7 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Qtkd.Api.Approvals;
-using Qtkd.Api.Shared;
-using Qtkd.Api.System;
 
 namespace Qtkd.Api.Identity;
-
-public record RoleDetails(Guid Id, string Code, string Name, string? Description, int UserCount, string[] PermissionCodes);
 
 public record CreateRoleRequest(string? Code, string? Name, string? Description, string[]? PermissionCodes);
 
@@ -18,8 +10,7 @@ public record UpdateRoleRequest(
 
 [ApiController]
 [Route("api/v1/roles")]
-public partial class RolesController(
-    AppDbContext db, ICurrentUser currentUser, ApprovalPermissionImpact approvalImpact) : ControllerBase
+public partial class RolesController(RoleManagement roles) : ControllerBase
 {
     [GeneratedRegex("^[A-Z][A-Z0-9_]{0,49}$")]
     private static partial Regex RoleCodePattern();
@@ -30,25 +21,15 @@ public partial class RolesController(
 
     [HttpGet]
     [RequirePermission(Permissions.RoleView)]
-    public async Task<IReadOnlyList<RoleDetails>> List([FromQuery] string? q, CancellationToken ct)
-    {
-        var roles = db.Set<Role>().AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(q))
-        {
-            var query = q.Trim().ToLowerInvariant();
-            roles = roles.Where(role => role.Code.ToLower().Contains(query) || role.Name.ToLower().Contains(query));
-        }
-
-        var rows = await ReadRoles(roles.OrderBy(role => role.Code)).ToListAsync(ct);
-        return rows.Select(row => ToDetails(row.Role, row.UserCount)).ToList();
-    }
+    public Task<IReadOnlyList<RoleDetails>> List([FromQuery] string? q, CancellationToken ct) =>
+        roles.ListAsync(q, ct);
 
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.RoleView)]
     public async Task<ActionResult<RoleDetails>> Get(Guid id, CancellationToken ct)
     {
-        var row = await ReadRoles(db.Set<Role>().AsNoTracking().Where(role => role.Id == id)).SingleOrDefaultAsync(ct);
-        return row is null ? NotFound() : ToDetails(row.Role, row.UserCount);
+        var role = await roles.GetAsync(id, ct);
+        return role is null ? NotFound() : role;
     }
 
     [HttpPost]
@@ -67,30 +48,16 @@ public partial class RolesController(
             return ValidationProblem(ModelState);
         }
 
-        var role = new Role
-        {
-            Id = Guid.NewGuid(),
-            Code = code!,
-            Name = request.Name!.Trim(),
-            Description = NormalizeDescription(request.Description),
-            Permissions = JsonSerializer.Serialize(request.PermissionCodes!.Distinct(StringComparer.Ordinal)),
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-        var after = ToDetails(role, 0);
-        db.Add(role);
-        AddAudit("CreateRole", null, after);
-
+        var values = BuildRoleValues(request.Name!, request.Description, request.PermissionCodes!);
         try
         {
-            await db.SaveChangesAsync(ct);
+            var role = await roles.CreateAsync(code!, values, ct);
+            return CreatedAtAction(nameof(Get), new { id = role.Id }, role);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
-        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_roles_code" })
+        catch (RoleConflictException ex)
         {
-            return Problem("Mã Vai trò đã tồn tại.", statusCode: StatusCodes.Status409Conflict);
+            return Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
-
-        return CreatedAtAction(nameof(Get), new { id = role.Id }, after);
     }
 
     [HttpPut("{id:guid}")]
@@ -103,56 +70,26 @@ public partial class RolesController(
             return ValidationProblem(ModelState);
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Serialize changes that could remove the final administrator or approver.
-        await db.Database.ExecuteSqlRawAsync("LOCK TABLE roles IN SHARE ROW EXCLUSIVE MODE", ct);
-
-        var role = await db.Set<Role>().SingleOrDefaultAsync(role => role.Id == id, ct);
-        if (role is null)
+        var values = BuildRoleValues(request.Name!, request.Description, request.PermissionCodes!);
+        try
         {
-            return NotFound();
+            var role = await roles.UpdateAsync(id, values, request.ConfirmedApprovalInstanceIds ?? [], ct);
+            return role is null ? NotFound() : role;
         }
-
-        var userCount = await db.Set<User>().CountAsync(user => user.RoleId == id, ct);
-        var before = ToDetails(role, userCount);
-        var next = request.PermissionCodes!.Distinct(StringComparer.Ordinal).ToArray();
-
-        if (IsAdmin(before.PermissionCodes) && !IsAdmin(next) && !await HasOtherAdmin(id, ct))
+        catch (RoleConflictException ex) when (ex.AffectedDocuments is not null)
         {
-            return Problem("Không được gỡ Quyền của người quản trị cuối cùng.", statusCode: StatusCodes.Status409Conflict);
-        }
-
-        if (ApprovalPermissionImpact.CanDecide(before.PermissionCodes) && !ApprovalPermissionImpact.CanDecide(next))
-        {
-            var affected = await approvalImpact.FindAsync(id, ct);
-            var blocked = affected.Any(document => !document.HasOtherApprover);
-            var confirmed = request.ConfirmedApprovalInstanceIds ?? [];
-            if (blocked || affected.Any(document => !confirmed.Contains(document.ApprovalInstanceId)))
+            return Conflict(new ProblemDetails
             {
-                return Conflict(new ProblemDetails
-                {
-                    Status = StatusCodes.Status409Conflict,
-                    Title = blocked
-                        ? "Không thể gỡ Quyền của Người duyệt hợp lệ cuối cùng."
-                        : "Cần xác nhận các Hồ sơ đang chờ duyệt bị ảnh hưởng.",
-                    Extensions = { ["affectedDocuments"] = affected }
-                });
-            }
+                Status = StatusCodes.Status409Conflict,
+                Title = ex.Message,
+                Extensions = { ["affectedDocuments"] = ex.AffectedDocuments }
+            });
         }
-
-        role.Name = request.Name!.Trim();
-        role.Description = NormalizeDescription(request.Description);
-        role.Permissions = JsonSerializer.Serialize(next);
-        var after = ToDetails(role, userCount);
-        AddAudit("UpdateRole", before, after);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-
-        return after;
+        catch (RoleConflictException ex)
+        {
+            return Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
     }
-
-    private IQueryable<RoleRow> ReadRoles(IQueryable<Role> roles) =>
-        roles.Select(role => new RoleRow(role, db.Set<User>().Count(user => user.RoleId == role.Id)));
 
     private void ValidateRole(string? name, string[]? permissionCodes)
     {
@@ -167,36 +104,7 @@ public partial class RolesController(
         }
     }
 
-    private async Task<bool> HasOtherAdmin(Guid roleId, CancellationToken ct)
-    {
-        var otherRoles = await db.Set<User>().AsNoTracking()
-            .Where(user => user.RoleId != roleId && (user.Status == null || user.Status.ToLower() != UserStatuses.Locked.ToLowerInvariant()))
-            .Select(user => user.Role.Permissions)
-            .Distinct()
-            .ToListAsync(ct);
-        return otherRoles.Any(permissions => IsAdmin(Permissions.Read(permissions)));
-    }
-
-    private static bool IsAdmin(string[] permissions) =>
-        permissions.Contains(Permissions.RoleView) && permissions.Contains(Permissions.RoleManage);
-
-    private void AddAudit(string action, RoleDetails? before, RoleDetails after) =>
-        db.Add(new SystemAuditLog
-        {
-            Id = Guid.NewGuid(),
-            UserId = currentUser.Id,
-            Action = action,
-            EntityType = nameof(Role),
-            EntityId = after.Id,
-            EntityCode = after.Code,
-            ChangesJson = JsonSerializer.Serialize(new { Before = before, After = after })
-        });
-
-    private static string? NormalizeDescription(string? description) =>
-        string.IsNullOrWhiteSpace(description) ? null : description.Trim();
-
-    private static RoleDetails ToDetails(Role role, int userCount) =>
-        new(role.Id, role.Code, role.Name, role.Description, userCount, Permissions.Read(role.Permissions));
-
-    private sealed record RoleRow(Role Role, int UserCount);
+    private static RoleValues BuildRoleValues(string name, string? description, string[] permissionCodes) =>
+        new(name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            permissionCodes.Distinct(StringComparer.Ordinal).ToArray());
 }

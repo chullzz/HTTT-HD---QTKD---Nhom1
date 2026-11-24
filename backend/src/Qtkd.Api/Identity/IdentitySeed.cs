@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Qtkd.Api.Identity;
 
 /// <summary>
@@ -39,12 +37,13 @@ public static class IdentitySeed
             Code = RoleCodes.NhanVienKinhDoanh,
             Name = "Nhân viên Kinh doanh",
             Description = "Quản lý khách hàng, lập hồ sơ hợp đồng và bảng giá",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.CustomerView, Permissions.CustomerCreate, Permissions.CustomerUpdate, Permissions.CustomerSuspend,
                 Permissions.ContractView, Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit,
                 Permissions.AmendmentView, Permissions.AmendmentCreate, Permissions.AmendmentUpdate, Permissions.AmendmentSubmit,
                 Permissions.PriceListView, Permissions.PriceListCreate, Permissions.PriceListUpdate, Permissions.PriceListSubmit
-            )
+            ]
         };
 
         public static readonly Role TruongPhongKinhDoanh = new()
@@ -53,12 +52,13 @@ public static class IdentitySeed
             Code = RoleCodes.TruongPhongKinhDoanh,
             Name = "Trưởng phòng Kinh doanh",
             Description = "Quản lý toàn bộ khách hàng, hợp đồng, bảng giá và giám sát tiến độ kinh doanh",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.CustomerView, Permissions.CustomerCreate, Permissions.CustomerUpdate, Permissions.CustomerSuspend,
                 Permissions.ContractView, Permissions.ContractList, Permissions.ContractViewAll, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit, Permissions.ContractCancel,
                 Permissions.AmendmentView, Permissions.AmendmentCreate, Permissions.AmendmentUpdate, Permissions.AmendmentSubmit,
                 Permissions.PriceListView, Permissions.PriceListCreate, Permissions.PriceListUpdate, Permissions.PriceListSubmit
-            )
+            ]
         };
 
         // 2. Pháp chế
@@ -68,10 +68,11 @@ public static class IdentitySeed
             Code = RoleCodes.NhanVienPhapChe,
             Name = "Nhân viên Pháp chế",
             Description = "Kiểm tra tính pháp lý, rà soát điều khoản hợp đồng và tham gia bước thẩm định",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.ContractView, Permissions.ContractViewAll, Permissions.AmendmentView,
                 Permissions.ApprovalView, Permissions.ApprovalReview
-            )
+            ]
         };
 
         public static readonly Role TruongPhongPhapChe = new()
@@ -80,10 +81,11 @@ public static class IdentitySeed
             Code = RoleCodes.TruongPhongPhapChe,
             Name = "Trưởng phòng Pháp chế",
             Description = "Quản lý và giám sát thẩm định pháp lý hợp đồng",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.ContractView, Permissions.ContractViewAll, Permissions.AmendmentView,
                 Permissions.ApprovalView, Permissions.ApprovalReview
-            )
+            ]
         };
 
         // 3. Ban Giám đốc
@@ -93,12 +95,13 @@ public static class IdentitySeed
             Code = RoleCodes.GiamDoc,
             Name = "Giám đốc",
             Description = "Phê duyệt các hồ sơ hợp đồng, bảng giá và các quyết định kinh doanh trọng yếu",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.ContractView, Permissions.ContractViewAll, Permissions.AmendmentView,
                 Permissions.PriceListView, Permissions.PriceListApprove,
                 Permissions.ApprovalView, Permissions.ApprovalReview, Permissions.ApprovalApprove,
                 Permissions.SettlementView, Permissions.VolumeView
-            )
+            ]
         };
 
         // 4. Quản trị hệ thống
@@ -108,11 +111,11 @@ public static class IdentitySeed
             Code = RoleCodes.QuanTri,
             Name = "Quản trị hệ thống",
             Description = "Toàn quyền quản trị người dùng, vai trò, phân quyền và cấu hình hệ thống",
-            Permissions = SerializePermissions(Permissions.All.Except(
+            Permissions = Permissions.All.Except(
             [
                 Permissions.CustomerView, Permissions.CustomerCreate, Permissions.CustomerUpdate, Permissions.CustomerSuspend,
                 Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit
-            ]).ToArray())
+            ]).ToArray()
         };
 
         // 5. Khai thác
@@ -122,10 +125,11 @@ public static class IdentitySeed
             Code = RoleCodes.NhanVienKhaiThac,
             Name = "Nhân viên Khai thác",
             Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.VolumeView, Permissions.VolumeImport,
                 Permissions.ContractView, Permissions.ContractViewAll
-            )
+            ]
         };
 
         public static readonly Role TruongPhongKhaiThac = new()
@@ -134,10 +138,11 @@ public static class IdentitySeed
             Code = RoleCodes.TruongPhongKhaiThac,
             Name = "Trưởng phòng Khai thác",
             Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile,
                 Permissions.ContractView, Permissions.ContractViewAll
-            )
+            ]
         };
 
         // 6. Kế toán
@@ -147,10 +152,11 @@ public static class IdentitySeed
             Code = RoleCodes.NhanVienKeToan,
             Name = "Nhân viên Kế toán",
             Description = "Lập bảng thanh toán dựa trên biểu giá và sản lượng, theo dõi thanh toán",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.SettlementView, Permissions.SettlementCreate,
                 Permissions.VolumeView, Permissions.PriceListView, Permissions.ContractView, Permissions.ContractViewAll
-            )
+            ]
         };
 
         public static readonly Role TruongPhongKeToan = new()
@@ -159,10 +165,11 @@ public static class IdentitySeed
             Code = RoleCodes.TruongPhongKeToan,
             Name = "Trưởng phòng Kế toán",
             Description = "Quản lý bảng thanh toán, phân công người phụ trách và khóa/mở khóa kỳ thanh toán",
-            Permissions = SerializePermissions(
+            Permissions =
+            [
                 Permissions.SettlementView, Permissions.SettlementCreate, Permissions.SettlementLock, Permissions.SettlementUnlock,
                 Permissions.VolumeView, Permissions.PriceListView, Permissions.ContractView, Permissions.ContractViewAll
-            )
+            ]
         };
 
         public static readonly Role[] All =
@@ -178,9 +185,6 @@ public static class IdentitySeed
             NhanVienKeToan,
             TruongPhongKeToan
         ];
-
-        private static string SerializePermissions(params string[] permissions) =>
-            JsonSerializer.Serialize(permissions);
     }
 
     public static class Users

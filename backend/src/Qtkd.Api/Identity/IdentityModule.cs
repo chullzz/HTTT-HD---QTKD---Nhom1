@@ -18,6 +18,8 @@ public static class IdentityModule
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<RolePermissionAccess>();
+        services.AddScoped<RoleManagement>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
 
@@ -27,8 +29,7 @@ public static class IdentityModule
             authorization.AddPolicy(code, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserType, UserTypes.InternalUser)
-                .RequireAssertion(context => Permissions.Read(
-                    context.User.FindFirst(AppClaimTypes.Permissions)?.Value).Contains(code)));
+                .RequireAssertion(context => PermissionClaim.Read(context.User).Contains(code)));
         }
 
         var jwtOptions = new JwtOptions();
@@ -136,7 +137,7 @@ public static class IdentityModule
             .SingleOrDefaultAsync(cancellationToken);
 
         if (user is null
-            || string.Equals(user.Status, UserStatuses.Locked, StringComparison.OrdinalIgnoreCase)
+            || UserStatuses.IsLocked(user.Status)
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản không khả dụng.");

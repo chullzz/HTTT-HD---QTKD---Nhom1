@@ -16,11 +16,10 @@ public sealed class ApprovalPermissionImpact(AppDbContext db)
     {
         var candidates = await (
             from approver in db.Set<ApprovalStepApprover>().AsNoTracking()
-            join user in db.Set<User>() on approver.UserId equals user.Id
+            join user in db.Set<User>().WithoutLockedAccounts() on approver.UserId equals user.Id
             let step = approver.ApprovalInstanceStep
             where step.Status == ApprovalStepStatus.InProgress
                 && step.ApprovalInstance.Status == ApprovalInstanceStatus.Running
-                && (user.Status == null || user.Status.ToLower() != UserStatuses.Locked.ToLowerInvariant())
             select new
             {
                 step.ApprovalInstanceId,
@@ -36,7 +35,7 @@ public sealed class ApprovalPermissionImpact(AppDbContext db)
             .Where(group => group.Any(candidate => candidate.RoleId == roleId))
             .Select(group => new AffectedApprovalDocument(
                 group.Key.ApprovalInstanceId, group.Key.DocumentType, group.Key.DocumentId, group.Key.StepName,
-                group.Any(candidate => candidate.RoleId != roleId && CanDecide(Permissions.Read(candidate.Permissions)))))
+                group.Any(candidate => candidate.RoleId != roleId && CanDecide(candidate.Permissions ?? []))))
             .OrderBy(document => document.ApprovalInstanceId)
             .ToArray();
     }
