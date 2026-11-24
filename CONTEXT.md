@@ -237,8 +237,8 @@ Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp k
 **Chờ duyệt** (`PendingApproval`): đã gửi duyệt, đang có một Lượt duyệt chạy; bị khóa không được chỉnh sửa trực tiếp.
 **Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về kèm góp ý; Người phụ trách được sửa và gửi lại.
 **Từ chối** (`Rejected`): bị người duyệt từ chối kèm lý do; được sửa và gửi lại (PRC-06). Bảng giá gốc đang áp dụng không bị ảnh hưởng (PB-34).
-**Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực.
-**Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. Cách so sánh ngày và tác vụ chuyển hiệu lực thuộc thiết kế TASK-34, không được coi là đã có trong TASK-31.
+**Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực. Phê duyệt luôn dừng ở trạng thái này, kể cả khi ngày bắt đầu đã tới.
+**Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. **Kích hoạt hiệu lực** do tác vụ nền `PriceListActivationJob` chạy lúc khởi động rồi mỗi giờ: Bảng giá Đã duyệt có `EffectiveFrom` ≤ thời điểm hiện tại (UTC) chuyển sang Đang áp dụng (TASK-34).
 **Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
 **Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`).
 
