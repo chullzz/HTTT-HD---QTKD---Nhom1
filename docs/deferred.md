@@ -83,7 +83,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có. Đã có giới hạn độ dài từng trường (`CustomerInputRules.*MaxLength`, kiểm ở API và `maxLength` trên form); cột trong database vẫn là `text`.
 - **Email xác nhận cho Khách hàng** (UC-51 hậu điều kiện "Khách hàng nhận thông báo gửi yêu cầu thành công"): hiện Khách hàng nhận thông báo tiếp nhận kèm Mã yêu cầu ngay trên màn hình sau khi gửi. Gửi email cần Outbox/worker và dịch vụ email, làm cùng mục Outbox ở trên.
 - **Giới hạn độ dài trường khi tạo/sửa Khách hàng** (UC-01, UC-11): TASK-38 chỉ giới hạn trang đăng ký công khai. `CustomerInputRules.Validate` chưa kiểm độ dài; dùng lại các hằng số `*MaxLength` khi bổ sung.
-- **Mã Vai trò viết cứng ngoài module Khách hàng**: TASK-38 thêm `Identity/RoleCodes.cs` (seed, `[Authorize(Roles = RoleCodes.KinhDoanh)]`, truy vấn theo vai trò) và chỉ áp dụng trong module Khách hàng. Còn viết cứng hoặc đọc từ seed ở `ContractsController`, `ContractApprovalDocumentReader`, `CatalogsController`, `ServicesController` và frontend (`approvalStore.js`, `ApprovalReviewPage.jsx`); chuyển sang `RoleCodes` khi sửa các module đó.
+- **Mã Vai trò viết cứng ngoài module Khách hàng**: TASK-38 thêm `Identity/RoleCodes.cs` (seed, `[Authorize(Roles = RoleCodes.KinhDoanh)]`, truy vấn theo vai trò) và chỉ áp dụng trong module Khách hàng. Còn viết cứng hoặc đọc từ seed ở `ContractsController`, `ContractApprovalDocumentReader`, `CatalogsController`, `ServicesController`, `PriceListOperations`/`PriceListsController` (TASK-31) và frontend (`approvalStore.js`, `ApprovalReviewPage.jsx`); chuyển sang `RoleCodes` khi sửa các module đó.
 
 ## Kế toán: hoãn
 
