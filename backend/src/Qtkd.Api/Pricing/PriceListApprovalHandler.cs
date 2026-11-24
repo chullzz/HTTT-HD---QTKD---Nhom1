@@ -14,8 +14,10 @@ public sealed class PriceListApprovalHandler(AppDbContext db, PriceListOperation
         var price = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == documentId, cancellationToken);
         if (price is null || price.CreatedBy != submittedByUserId || price.Status != "Draft") return false;
         var request = await operations.SubmissionInputAsync(price, cancellationToken);
+        var excludes = new List<Guid> { price.Id };
+        if (price.PreviousVersionId.HasValue) excludes.Add(price.PreviousVersionId.Value);
         return (await operations.ValidateAsync(request, cancellationToken)).Count == 0
-            && (await operations.ConflictsAsync(request, price.Id, cancellationToken)).Count == 0;
+            && (await operations.ConflictsAsync(request, excludes, cancellationToken)).Count == 0;
     }
 
     public async Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)

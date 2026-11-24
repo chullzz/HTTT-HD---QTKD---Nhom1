@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -162,6 +163,225 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         }
     }
 
+    [HttpGet("{id:guid}/new-version-context")]
+    public async Task<IActionResult> NewVersionContext(Guid id, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user)) return Forbid();
+        var p = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
+        if (p.Status != "Approved" && p.Status != "Active")
+            return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
+        var draftChild = await db.Set<PriceList>().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+        if (draftChild is not null)
+            return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
+
+        var parentDetail = await operations.DetailAsync(id, ct);
+        var addenda = await db.Set<Contract>().AsNoTracking()
+            .Where(c => c.IsAddendum && (c.CustomerId == p.CustomerId || (p.ContractId != null && c.ParentContractId == p.ContractId))
+                && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active))
+            .OrderBy(c => c.Code)
+            .Select(c => new AvailableAddendumDto(c.Id, c.Code, c.Name, c.EffectiveDate != null ? PriceListOperations.Date(c.EffectiveDate.Value) : null))
+            .ToListAsync(ct);
+
+        return Ok(new PriceListVersionContextDto(parentDetail!, p.VersionNumber + 1, addenda));
+    }
+
+    [HttpPost("{id:guid}/versions")]
+    [RequestSizeLimit(105906176)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 105906176, ValueCountLimit = 1500)]
+    public async Task<IActionResult> CreateVersion(Guid id, [FromForm] CreatePriceListVersionRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user)) return Forbid();
+        var parent = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (parent is null || !PriceListAccess.CanRead(parent.CreatedBy, user)) return NotFound();
+
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return BadRequest(new { title = "Idempotency-Key phải là UUID, giữ nguyên khóa khi thử lưu lại." });
+
+        var files = request.Files;
+        if (files.Count > AttachmentRules.MaxFilesPerUpload || files.Any(f => f.Length == 0 || f.Length > AttachmentRules.MaxFileSizeBytes
+            || !AttachmentRules.AllowedExtensions.Contains(Path.GetExtension(AttachmentRules.SafeFileName(f.FileName)).ToLowerInvariant())))
+            return BadRequest(new { errors = new { files = new[] { "Tối đa 10 tệp, mỗi tệp 1 byte đến 10 MB, đúng định dạng cho phép." } } });
+
+        var fileHashes = new List<object>();
+        foreach (var file in files)
+        {
+            await using var input = file.OpenReadStream();
+            fileHashes.Add(new { Name = AttachmentRules.SafeFileName(file.FileName), file.ContentType, Hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) });
+        }
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            parentId = id,
+            request.StartDate,
+            request.EndDate,
+            request.Note,
+            request.AddendumId,
+            request.Lines,
+            Files = fileHashes,
+        }))));
+
+        var existingQuick = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.CreatedBy == user.Id && p.CreateKey == key, ct);
+        if (existingQuick is not null)
+            return existingQuick.CreateRequestHash == hash ? Ok(await operations.DetailAsync(existingQuick.Id, ct))
+                : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
+
+        if (parent.Status != "Approved" && parent.Status != "Active")
+            return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
+
+        var draftChild = await db.Set<PriceList>().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+        if (draftChild is not null)
+            return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
+
+        var now = DateTimeOffset.UtcNow;
+        var saved = new List<StoredAttachment>();
+        var committed = false;
+        try
+        {
+            foreach (var file in files)
+            {
+                var fileId = Guid.NewGuid();
+                var stored = await storage.SaveAsync(fileId, file, ct);
+                saved.Add(new(fileId, AttachmentRules.SafeFileName(file.FileName), file.ContentType, stored.SizeBytes,
+                    stored.ChecksumSha256, stored.StoragePath, user.Id, now));
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(300030)", ct);
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(310031)", ct);
+
+            var existing = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.CreatedBy == user.Id && p.CreateKey == key, ct);
+            if (existing is not null)
+                return existing.CreateRequestHash == hash ? Ok(await operations.DetailAsync(existing.Id, ct))
+                    : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
+
+            var currentParent = await db.Set<PriceList>().SingleAsync(p => p.Id == id, ct);
+            if (currentParent.Status != "Approved" && currentParent.Status != "Active")
+                return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
+            var childCheck = await db.Set<PriceList>().AsNoTracking()
+                .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+            if (childCheck is not null)
+                return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = childCheck.Id });
+
+            var errors = await operations.ValidateVersionAsync(currentParent, request, ct);
+            if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+            var checkRequest = new CreatePriceListRequest
+            {
+                CustomerId = currentParent.CustomerId,
+                ContractId = currentParent.ContractId,
+                ServiceGroupId = currentParent.ServiceGroupId,
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                Lines = request.Lines,
+            };
+            var conflicts = await operations.ConflictsAsync(checkRequest, new[] { currentParent.Id }, ct);
+            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+
+            var prefix = $"BG-{now.Year}-";
+            var codes = await db.Set<PriceList>().Where(p => p.Code.StartsWith(prefix)).Select(p => p.Code).ToListAsync(ct);
+            var next = codes.Select(c => int.TryParse(c[prefix.Length..], out var number) ? number : 0).DefaultIfEmpty().Max() + 1;
+            var p = new PriceList
+            {
+                Id = Guid.NewGuid(),
+                Code = prefix + next.ToString("D4"),
+                CustomerId = currentParent.CustomerId,
+                ContractId = currentParent.ContractId,
+                ServiceGroupId = currentParent.ServiceGroupId,
+                DocumentTypeId = currentParent.DocumentTypeId,
+                VersionNumber = currentParent.VersionNumber + 1,
+                PreviousVersionId = currentParent.Id,
+                AddendumId = request.AddendumId,
+                EffectiveFrom = PriceListOperations.UtcDate(request.StartDate!.Value),
+                EffectiveTo = PriceListOperations.UtcDate(request.EndDate!.Value),
+                Status = "Draft",
+                Note = request.Note?.Trim(),
+                CreatedBy = user.Id,
+                CreatedAt = now,
+                CreateKey = key,
+                CreateRequestHash = hash,
+            };
+            p.Attachments = StoredAttachments.ToJson(saved);
+            db.Add(p);
+
+            foreach (var line in request.Lines)
+            {
+                var unit = await (from service in db.Set<Service>()
+                                  join u in db.Set<UnitOfMeasure>() on service.UnitOfMeasureId equals u.Id
+                                  where service.Id == line.ServiceId
+                                  select u.Name).SingleAsync(ct);
+                db.Add(new PriceListLine
+                {
+                    Id = Guid.NewGuid(),
+                    PriceListId = p.Id,
+                    ServiceId = line.ServiceId,
+                    Unit = unit,
+                    UnitPrice = PriceListOperations.ParsePrice(line.UnitPrice)!.Value,
+                    Note = line.Note?.Trim(),
+                });
+            }
+
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                EntityType = "PriceList",
+                EntityId = p.Id,
+                EntityCode = p.Code,
+                Action = "CreatePriceListVersion",
+                StatusAfter = "Draft",
+                Note = $"Tạo phiên bản {p.VersionNumber} từ bảng giá {currentParent.Code} v{currentParent.VersionNumber}",
+            });
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            committed = true;
+            return CreatedAtAction(nameof(Get), new { id = p.Id }, await operations.DetailAsync(p.Id, ct));
+        }
+        finally
+        {
+            if (!committed) foreach (var file in saved) storage.Delete(file.StoragePath);
+        }
+    }
+
+    [HttpPost("{id:guid}/activate")]
+    public async Task<IActionResult> Activate(Guid id, [FromQuery] string? asOf, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
+        var p = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
+        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
+        if (!string.IsNullOrWhiteSpace(asOf))
+        {
+            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                effectiveTime = parsed;
+            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
+                effectiveTime = plusParsed;
+        }
+        if (p.Status != "Approved") return Conflict(new { title = "Chỉ Bảng giá Đã duyệt mới có thể kích hoạt." });
+        if (p.EffectiveFrom > effectiveTime) return Conflict(new { title = "Chưa đến thời điểm hiệu lực của Bảng giá." });
+        await operations.ActivateVersionAsync(id, effectiveTime, ct);
+        return Ok(await operations.DetailAsync(id, ct));
+    }
+
+    [HttpPost("activate-due")]
+    public async Task<IActionResult> ActivateDue([FromQuery] string? asOf, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
+        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
+        if (!string.IsNullOrWhiteSpace(asOf))
+        {
+            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                effectiveTime = parsed;
+            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
+                effectiveTime = plusParsed;
+        }
+        var activatedCount = await operations.ActivateDuePriceListsAsync(effectiveTime, ct);
+        return Ok(new { activatedCount });
+    }
+
     [HttpPost("{id:guid}/submit")]
     public async Task<IActionResult> Submit(Guid id, CancellationToken ct)
     {
@@ -177,7 +397,9 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             var input = await operations.SubmissionInputAsync(p, ct);
             var errors = await operations.ValidateAsync(input, ct);
             if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
-            var conflicts = await operations.ConflictsAsync(input, id, ct);
+            var excludes = new List<Guid> { id };
+            if (p.PreviousVersionId.HasValue) excludes.Add(p.PreviousVersionId.Value);
+            var conflicts = await operations.ConflictsAsync(input, excludes, ct);
             if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
         }
         try { await approvals.SubmitAsync(ApprovalSeed.PriceListDocumentType, id, user.Id, ct); }
