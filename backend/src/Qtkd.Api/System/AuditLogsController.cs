@@ -83,18 +83,28 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
 {
     private static readonly string[] DefaultActions =
     [
-        "CreateCustomer", "UpdateCustomer", "SuspendCustomer", "ReactivateCustomer",
-        "CreateContract", "UpdateContract", "SubmitContract", "ReviewContract", "ApproveContract", "RejectContract", "CancelContract",
-        "CreatePriceList", "UpdatePriceList", "SubmitPriceList", "ApprovePriceList", "RejectPriceList",
-        "CreateUser", "UpdateUser", "LockUser", "UnlockUser",
-        "CreateRole", "UpdateRole",
-        "SubmitServiceRegistration"
+        "CreateCustomer", "UpdateCustomer", "SuspendCustomer", "ReactivateCustomer", "SubmitServiceRegistration",
+        "SubmitContract", "CancelContract",
+        "SubmitPriceList", "ApprovePriceList", "RejectPriceList",
+        "SubmitApproval", "ReviewApproval", "Approve", "Reject", "RequestRevision",
+        "CreateUser", "LockUser", "UnlockUser", "UpdateRole",
+        "AccountTemporarilyLocked", "LoginFailed"
     ];
 
     private static readonly string[] DefaultEntityTypes =
     [
         "Customer", "Contract", "PriceList", "User", "Role", "CustomerRequest", "ApprovalInstance"
     ];
+
+    private static readonly HashSet<string> ExcludedActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CreateUserSession", "LoginSuccess"
+    };
+
+    private static readonly HashSet<string> ExcludedEntityTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "UserSession", "OutboxEvent", "ApprovalStepApprover", "WorkflowDefinition", "WorkflowStep"
+    };
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<AuditLogListItem>>> List(
@@ -107,7 +117,8 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var baseQuery = db.Set<SystemAuditLog>().AsNoTracking();
+        var baseQuery = db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.Action != "CreateUserSession" && l.Action != "LoginSuccess" && l.EntityType != "UserSession");
 
         if (query.UserId.HasValue)
         {
@@ -263,14 +274,18 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var actions = DefaultActions.Union(dbActions).OrderBy(a => a).ToList();
+        var actions = DefaultActions.Union(dbActions)
+            .Where(a => !ExcludedActions.Contains(a))
+            .OrderBy(a => a).ToList();
 
         var dbEntityTypes = await db.Set<SystemAuditLog>().AsNoTracking()
             .Select(l => l.EntityType)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var entityTypes = DefaultEntityTypes.Union(dbEntityTypes).OrderBy(e => e).ToList();
+        var entityTypes = DefaultEntityTypes.Union(dbEntityTypes)
+            .Where(e => !ExcludedEntityTypes.Contains(e))
+            .OrderBy(e => e).ToList();
 
         var users = await db.Set<User>().AsNoTracking()
             .Include(u => u.Department)

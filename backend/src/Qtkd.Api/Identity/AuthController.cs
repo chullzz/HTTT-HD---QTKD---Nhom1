@@ -167,18 +167,6 @@ public class AuthController(
         };
         db.Add(session);
 
-        db.Add(new SystemAuditLog
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Action = "LoginSuccess",
-            EntityType = "User",
-            EntityId = user.Id,
-            EntityCode = user.Username,
-            Note = "Đăng nhập thành công",
-            IpAddress = clientIp
-        });
-
         await db.SaveChangesAsync(cancellationToken);
 
         var userSummary = new UserSummary(

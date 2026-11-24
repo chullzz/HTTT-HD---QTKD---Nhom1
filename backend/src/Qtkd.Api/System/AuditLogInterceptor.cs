@@ -104,13 +104,24 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
         foreach (var entry in changedEntries)
         {
             // Bỏ qua các thực thể hạ tầng và chính nhật ký
-            if (entry.Entity is SystemAuditLog || entry.Entity is OutboxEvent)
+            if (entry.Entity is SystemAuditLog || entry.Entity is OutboxEvent || entry.Entity is UserSession || entry.Entity is Approvals.ApprovalStepApprover)
             {
                 continue;
             }
 
             // Bỏ qua AuditLog cũ của Customer
             if (entry.Entity is Customers.AuditLog)
+            {
+                continue;
+            }
+
+            // Bỏ qua bản nháp Hợp đồng và Bảng giá đang trong giai đoạn soạn thảo nội bộ
+            if (entry.Entity is Contracts.Contract contract && entry.State == EntityState.Added && contract.Status == Contracts.ContractStatus.Draft)
+            {
+                continue;
+            }
+
+            if (entry.Entity is Pricing.PriceList priceList && entry.State == EntityState.Added && priceList.Status == "Draft")
             {
                 continue;
             }
@@ -221,6 +232,14 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
 
                 if (beforeDict.Count > 0)
                 {
+                    // Bỏ qua việc chỉnh sửa bản nháp bình thường khi chưa chuyển trạng thái
+                    if ((entry.Entity is Contracts.Contract || entry.Entity is Pricing.PriceList)
+                        && string.Equals(statusBefore, "Draft", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(statusAfter, "Draft", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     changesJson = JsonSerializer.Serialize(new
                     {
                         before = beforeDict,
