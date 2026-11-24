@@ -1695,8 +1695,7 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("CreatedBy", "CreateKey")
                         .IsUnique()
-                        .HasDatabaseName("ix_price_lists_created_by_create_key")
-                        .HasFilter("create_key IS NOT NULL");
+                        .HasDatabaseName("ix_price_lists_created_by_create_key");
 
                     b.ToTable("price_lists", null, t =>
                         {

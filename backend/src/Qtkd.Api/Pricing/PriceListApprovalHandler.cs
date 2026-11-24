@@ -20,7 +20,13 @@ public sealed class PriceListApprovalHandler(AppDbContext db, PriceListOperation
 
     public async Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
     {
+        // Cùng transaction với Lượt duyệt: khóa danh mục rồi kiểm lại, để Dịch vụ vừa bị ngừng không lọt sang Chờ duyệt.
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(300030)", cancellationToken);
         var price = await db.Set<PriceList>().SingleAsync(p => p.Id == documentId, cancellationToken);
+        var errors = await operations.ValidateAsync(await operations.SubmissionInputAsync(price, cancellationToken), cancellationToken);
+        if (errors.Count > 0)
+            throw new ApprovalValidationException("Danh mục đã thay đổi, Bảng giá không còn đủ điều kiện gửi duyệt: "
+                + string.Join(" ", errors.Values.SelectMany(v => v)));
         db.Add(new SystemAuditLog
         {
             Id = Guid.NewGuid(),

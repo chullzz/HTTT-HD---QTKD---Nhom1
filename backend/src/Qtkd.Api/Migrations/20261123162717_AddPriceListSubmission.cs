@@ -47,8 +47,7 @@ namespace Qtkd.Api.Migrations
                 name: "ix_price_lists_created_by_create_key",
                 table: "price_lists",
                 columns: new[] { "created_by", "create_key" },
-                unique: true,
-                filter: "create_key IS NOT NULL");
+                unique: true);
         }
 
         /// <inheritdoc />

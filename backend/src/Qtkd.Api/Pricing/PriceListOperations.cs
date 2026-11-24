@@ -98,17 +98,25 @@ public sealed class PriceListOperations(AppDbContext db)
             .Select(p => new PriceListConflict(p.Id, p.Code, p.CustomerId, p.ContractId, p.EffectiveFrom, p.EffectiveTo)).ToListAsync(ct);
     }
 
-    public async Task<CreatePriceListRequest> SubmissionInputAsync(PriceList priceList, CancellationToken ct) => new()
+    public async Task<CreatePriceListRequest> SubmissionInputAsync(PriceList priceList, CancellationToken ct)
     {
-        CustomerId = priceList.CustomerId,
-        ContractId = priceList.ContractId,
-        ServiceGroupId = priceList.ServiceGroupId,
-        StartDate = DateOnly.FromDateTime(priceList.EffectiveFrom.UtcDateTime),
-        EndDate = priceList.EffectiveTo is { } end ? DateOnly.FromDateTime(end.UtcDateTime) : null,
-        Note = priceList.Note,
-        Lines = await db.Set<PriceListLine>().Where(l => l.PriceListId == priceList.Id)
-            .Select(l => new PriceListLineInput { ServiceId = l.ServiceId, UnitPrice = l.UnitPrice.ToString(CultureInfo.InvariantCulture), Note = l.Note }).ToListAsync(ct),
-    };
+        // Cùng thứ tự theo mã dịch vụ với DetailAsync để lines[i] trong lỗi khớp dòng trên màn hình.
+        var rows = await (from l in db.Set<PriceListLine>().AsNoTracking()
+                          join s in db.Set<Service>() on l.ServiceId equals s.Id
+                          where l.PriceListId == priceList.Id
+                          orderby s.Code
+                          select new { l.ServiceId, l.UnitPrice, l.Note }).ToListAsync(ct);
+        return new()
+        {
+            CustomerId = priceList.CustomerId,
+            ContractId = priceList.ContractId,
+            ServiceGroupId = priceList.ServiceGroupId,
+            StartDate = DateOnly.FromDateTime(priceList.EffectiveFrom.UtcDateTime),
+            EndDate = priceList.EffectiveTo is { } end ? DateOnly.FromDateTime(end.UtcDateTime) : null,
+            Note = priceList.Note,
+            Lines = rows.Select(r => new PriceListLineInput { ServiceId = r.ServiceId, UnitPrice = r.UnitPrice.ToString(CultureInfo.InvariantCulture), Note = r.Note }).ToList(),
+        };
+    }
 
     public async Task<PriceListDetail?> DetailAsync(Guid id, CancellationToken ct)
     {

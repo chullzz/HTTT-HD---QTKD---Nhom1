@@ -139,7 +139,7 @@ public partial class PriceListTests
         using var created = await Create(owner, customer, services);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/pricelists/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync($"/api/v1/pricelists/{id}/submit", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"/api/v1/pricelists/{id}/submit", null)).StatusCode);
         Assert.DoesNotContain((await other.GetFromJsonAsync<List<PriceListDetail>>("/api/v1/pricelists"))!, p => p.Id == id);
     }
 

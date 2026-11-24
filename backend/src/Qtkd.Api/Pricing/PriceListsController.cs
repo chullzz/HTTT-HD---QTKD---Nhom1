@@ -91,10 +91,19 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             request.Lines,
             Files = fileHashes,
         }))));
+        var now = DateTimeOffset.UtcNow;
         var saved = new List<StoredAttachment>();
         var committed = false;
         try
         {
+            // Ghi tệp trước khi lấy khóa danh mục để upload lớn không chặn thao tác sửa danh mục dịch vụ.
+            foreach (var file in files)
+            {
+                var fileId = Guid.NewGuid();
+                var stored = await storage.SaveAsync(fileId, file, ct);
+                saved.Add(new(fileId, AttachmentRules.SafeFileName(file.FileName), file.ContentType, stored.SizeBytes,
+                    stored.ChecksumSha256, stored.StoragePath, user.Id, now));
+            }
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             // Coordinate with catalog edits before checking service usage and taking unit snapshots.
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(300030)", ct);
@@ -111,7 +120,6 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
             var conflicts = await operations.ConflictsAsync(request, null, ct);
             if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
-            var now = DateTimeOffset.UtcNow;
             var prefix = $"BG-{now.Year}-";
             var codes = await db.Set<PriceList>().Where(p => p.Code.StartsWith(prefix)).Select(p => p.Code).ToListAsync(ct);
             var next = codes.Select(c => int.TryParse(c[prefix.Length..], out var number) ? number : 0).DefaultIfEmpty().Max() + 1;
@@ -131,13 +139,6 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                 CreateKey = key,
                 CreateRequestHash = hash,
             };
-            foreach (var file in files)
-            {
-                var fileId = Guid.NewGuid();
-                var stored = await storage.SaveAsync(fileId, file, ct);
-                saved.Add(new(fileId, AttachmentRules.SafeFileName(file.FileName), file.ContentType, stored.SizeBytes,
-                    stored.ChecksumSha256, stored.StoragePath, user.Id, now));
-            }
             p.Attachments = StoredAttachments.ToJson(saved);
             db.Add(p);
             foreach (var line in request.Lines)
@@ -154,10 +155,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             committed = true;
             return CreatedAtAction(nameof(Get), new { id = p.Id }, await operations.DetailAsync(p.Id, ct));
         }
-        catch
+        finally
         {
+            // Mọi lối thoát chưa commit (lỗi, validate thất bại, replay) đều dọn tệp đã ghi.
             if (!committed) foreach (var file in saved) storage.Delete(file.StoragePath);
-            throw;
         }
     }
 
@@ -166,7 +167,8 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     {
         if (!PriceListAccess.IsSales(user)) return Forbid();
         var p = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == id, ct);
-        if (p is null) return NotFound();
+        // Không để người không có quyền đọc dò id: cùng 404 với GET; chỉ người xem được nhưng không phải chủ mới nhận 403.
+        if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
         if (p.CreatedBy != user.Id) return Forbid();
         var running = await db.Set<ApprovalInstance>().AnyAsync(i => i.DocumentType == ApprovalSeed.PriceListDocumentType && i.DocumentId == id && i.Status == ApprovalInstanceStatus.Running, ct);
         if (!running)
