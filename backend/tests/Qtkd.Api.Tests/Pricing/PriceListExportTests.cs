@@ -25,7 +25,8 @@ public partial class PriceListVersionTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal($"BangGia_{code}_v1.pdf", response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
-        Assert.StartsWith("%PDF", await response.Content.ReadAsStringAsync());
+        var pdfBytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(pdfBytes.AsSpan().StartsWith("%PDF"u8));
         using var scope = api.Services.CreateScope();
         Assert.True(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
             .AnyAsync(a => a.EntityId == id && a.Action == "ExportPriceListPdf" && a.UserId == IdentitySeed.Users.MinhAnh.Id));
