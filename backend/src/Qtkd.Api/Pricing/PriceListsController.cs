@@ -120,7 +120,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                 errors["contractId"] = [ContractOutsideScopeMessage];
             if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
             var conflicts = await operations.ConflictsAsync(request, null, ct);
-            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực với bảng giá đã duyệt.", conflicts });
             var prefix = $"BG-{now.Year}-";
             var codes = await db.Set<PriceList>().Where(p => p.Code.StartsWith(prefix)).Select(p => p.Code).ToListAsync(ct);
             var next = codes.Select(c => int.TryParse(c[prefix.Length..], out var number) ? number : 0).DefaultIfEmpty().Max() + 1;
@@ -177,12 +177,12 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             case "PendingApproval":
                 return StatusCode(StatusCodes.Status403Forbidden, new { title = "Bảng giá đang trong quy trình phê duyệt, không được sửa." });
             case "Approved" or "Active":
-                return BadRequest(new { title = "Bảng giá đã duyệt không được sửa trực tiếp. Hãy tạo phiên bản mới (UC-31)." });
+                return BadRequest(new { title = "Bảng giá đã duyệt không được sửa trực tiếp. Hãy tạo phiên bản mới." });
             case not ("Draft" or "RevisionRequested" or "Rejected"):
                 return BadRequest(new { title = "Bảng giá đã kết thúc vòng đời, chỉ được xem." });
         }
         if (await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct))
-            return BadRequest(new { title = "PRC-05: Bảng giá đã dùng để lập Bảng thanh toán, không được sửa. Hãy tạo phiên bản mới (UC-31)." });
+            return BadRequest(new { title = "Bảng giá đã được dùng để lập Bảng thanh toán nên không sửa được. Hãy tạo phiên bản mới." });
         if (request.Version != p.Version) return Conflict(new { title = StaleMessage });
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -223,7 +223,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         var excludes = new List<Guid> { id };
         if (p.PreviousVersionId.HasValue) excludes.Add(p.PreviousVersionId.Value);
         var conflicts = await operations.ConflictsAsync(input, excludes, ct);
-        if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+        if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực với bảng giá đã duyệt.", conflicts });
 
         var before = await operations.SubmissionInputAsync(p, ct);
         db.RemoveRange(await db.Set<PriceListLine>().Where(l => l.PriceListId == id).ToListAsync(ct));
@@ -377,7 +377,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                 Lines = request.Lines,
             };
             var conflicts = await operations.ConflictsAsync(checkRequest, new[] { currentParent.Id }, ct);
-            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực với bảng giá đã duyệt.", conflicts });
 
             var prefix = $"BG-{now.Year}-";
             var codes = await db.Set<PriceList>().Where(p => p.Code.StartsWith(prefix)).Select(p => p.Code).ToListAsync(ct);
@@ -499,7 +499,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             var excludes = new List<Guid> { id };
             if (p.PreviousVersionId.HasValue) excludes.Add(p.PreviousVersionId.Value);
             var conflicts = await operations.ConflictsAsync(input, excludes, ct);
-            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+            if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực với bảng giá đã duyệt.", conflicts });
         }
         try { await approvals.SubmitAsync(ApprovalSeed.PriceListDocumentType, id, user.Id, ct); }
         catch (ApprovalForbiddenException) { return Forbid(); }

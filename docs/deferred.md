@@ -73,6 +73,7 @@ Bối cảnh/code đối chiếu và phương án chưa chốt nằm ở [thiế
 - **`Down` của migration `AddPriceListSubmission`** xóa seed Loại hồ sơ/Quy trình đang được `price_lists` và `approval_instances` tham chiếu, nên rollback lỗi khi đã có dữ liệu.
 - **Giao diện:** định dạng ngày `dd/MM/yyyy` ở banner trùng kỳ và reader Ban Giám đốc (API đang trả `yyyy-MM-dd`); cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ; ô đơn giá nhận `.` làm dấu thập phân trong khi hiển thị dùng `.` làm dấu nghìn.
 - **Mã `BG-{năm}`** lấy năm theo UTC; chốt năm theo múi giờ nghiệp vụ khi có quy ước mã chung.
+- **Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `ReasonModal`, `SubmitApprovalModal`, `ApprovalDetailPage`, `ApprovalReviewPage`, `SystemAuditLogPage`, `approvalStore.js`; người phụ trách bỏ khi sửa các file đó.
 - **Outbox/Notification:** tiếp tục theo mục phê duyệt ở trên; sơ đồ gửi Bảng giá chỉ ra phần thông báo về sau. Nghiệm thu #93 là BGĐ nhận thấy Hồ sơ trong inbox dùng chung, không phụ thuộc một service thông báo đã chạy.
 
 ## Yêu cầu đăng ký sử dụng dịch vụ (TASK-38): chưa làm

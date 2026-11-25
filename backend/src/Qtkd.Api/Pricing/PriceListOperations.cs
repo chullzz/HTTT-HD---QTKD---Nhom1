@@ -82,15 +82,15 @@ public sealed class PriceListOperations(AppDbContext db)
     {
         var errors = new Dictionary<string, string[]>();
         if (request.CustomerId is null || !await db.Set<Customer>().AnyAsync(c => c.Id == request.CustomerId && c.Status == CustomerStatus.Active, ct))
-            errors["customerId"] = ["PRC-01: Hãy chọn Khách hàng đang hoạt động."];
+            errors["customerId"] = ["Hãy chọn Khách hàng đang hoạt động."];
         if (request.ContractId is { } contractId && !await db.Set<Contract>().AnyAsync(c => c.Id == contractId
             && !c.IsAddendum && c.CustomerId == request.CustomerId && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active), ct))
-            errors["contractId"] = ["PRC-01: Hợp đồng phải thuộc Khách hàng đã chọn và đã duyệt hoặc có hiệu lực."];
+            errors["contractId"] = ["Hợp đồng phải thuộc Khách hàng đã chọn và đã duyệt hoặc có hiệu lực."];
         if (request.ServiceGroupId is { } group && !await db.Set<ServiceGroup>().AnyAsync(g => g.Id == group, ct))
             errors["serviceGroupId"] = ["Nhóm dịch vụ không tồn tại."];
-        if (request.StartDate is null) errors["startDate"] = ["PRC-02: Hãy nhập ngày bắt đầu hiệu lực."];
-        if (request.EndDate is null) errors["endDate"] = ["PRC-02: Hãy nhập ngày kết thúc hiệu lực."];
-        if (request.StartDate > request.EndDate) errors["startDate"] = ["PRC-02: Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
+        if (request.StartDate is null) errors["startDate"] = ["Hãy nhập ngày bắt đầu hiệu lực."];
+        if (request.EndDate is null) errors["endDate"] = ["Hãy nhập ngày kết thúc hiệu lực."];
+        if (request.StartDate > request.EndDate) errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
         if (request.Note?.Length > 2000) errors["note"] = ["Ghi chú tối đa 2000 ký tự."];
         if (request.Lines.Count is < 1 or > 200) errors["lines"] = ["Bảng giá phải có từ 1 đến 200 Dòng giá."];
         var ids = request.Lines.Select(l => l.ServiceId).ToArray();
@@ -126,7 +126,7 @@ public sealed class PriceListOperations(AppDbContext db)
         };
         var errors = await ValidateAsync(baseRequest, ct);
         if (request.StartDate is { } start && start <= DateOnly.FromDateTime(parent.EffectiveFrom.UtcDateTime))
-            errors["startDate"] = ["PRC-02: Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
+            errors["startDate"] = ["Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
         if (request.AddendumId is { } addendumId)
         {
             var addendum = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == addendumId, ct);

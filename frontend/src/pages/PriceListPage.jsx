@@ -133,7 +133,7 @@ function PriceListWorkspace({ id, creating }) {
     if (!endDate) local.endDate = ['Hãy nhập ngày kết thúc hợp lệ (DD/MM/YYYY).'];
     if (startDate && endDate && startDate > endDate) local.startDate = ['Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.'];
     if (startDate && detail?.startDate && startDate <= detail.startDate) {
-      local.startDate = [`PRC-02: Ngày bắt đầu của phiên bản mới (${versionForm.startDate}) phải sau ngày bắt đầu của phiên bản hiện hành (${isoToDmy(detail.startDate)}).`];
+      local.startDate = [`Ngày bắt đầu của phiên bản mới (${versionForm.startDate}) phải sau ngày bắt đầu của phiên bản hiện hành (${isoToDmy(detail.startDate)}).`];
     }
     if (!versionForm.lines.length) local.lines = ['Hãy thêm ít nhất một Dòng giá.'];
     const seen = new Set();
@@ -314,7 +314,7 @@ function PriceListWorkspace({ id, creating }) {
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 grid md:grid-cols-2 gap-4">
         {versionContext?.availableAddenda?.length > 0 && (
           <label className="text-sm md:col-span-2">
-            Phụ lục hợp đồng thay đổi đơn giá (tùy chọn - UC-28)
+            Phụ lục hợp đồng thay đổi đơn giá (tùy chọn)
             <select
               aria-label="Phụ lục hợp đồng"
               className={`${inputClass} mt-2`}

@@ -142,7 +142,7 @@ public partial class PriceListVersionTests
         using var response = await Update(sales, id, (await Detail(sales, id)).Version, customer, services, "999.00", "2027-10-01", "2027-10-31");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("PRC-05", await response.Content.ReadAsStringAsync());
+        Assert.Contains("Bảng thanh toán", await response.Content.ReadAsStringAsync());
         await AssertUnchanged(sales, id, "Draft");
     }
 
