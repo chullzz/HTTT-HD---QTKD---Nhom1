@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Plus, Trash2, Send, ArrowLeft, Copy, FileDown } from 'lucide-react';
+import { Plus, Trash2, Send, ArrowLeft, Copy, Pencil, FileDown } from 'lucide-react';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
@@ -14,6 +14,7 @@ import { formatPrice } from '../services/priceFormatting';
 
 const inputClass = 'w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white focus:outline-[#0284C7] disabled:bg-slate-100';
 const statusNames = { Draft: 'Nháp', PendingApproval: 'Chờ duyệt', Approved: 'Đã duyệt', Active: 'Đang áp dụng', Rejected: 'Từ chối', RevisionRequested: 'Yêu cầu sửa', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' };
+const EDITABLE_STATUSES = ['Draft', 'RevisionRequested', 'Rejected'];
 const newLine = () => ({ key: crypto.randomUUID(), serviceId: '', unitPrice: '', note: '' });
 const badgeClass = status => status === 'PendingApproval' ? 'bg-amber-50 text-amber-800'
   : ['Approved', 'Active'].includes(status) ? 'bg-green-50 text-green-800'
@@ -33,6 +34,7 @@ function PriceListWorkspace({ id, creating }) {
   const { user, can } = useAuthUser();
   const canCreatePriceList = can(PERMISSIONS.PriceListCreate);
   const canSubmitPriceList = can(PERMISSIONS.PriceListSubmit);
+  const canUpdatePriceList = can(PERMISSIONS.PriceListUpdate);
   const [rows, setRows] = useState([]);
   const [detail, setDetail] = useState(null);
   const [lookup, setLookup] = useState(null);
@@ -47,6 +49,7 @@ function PriceListWorkspace({ id, creating }) {
   const [files, setFiles] = useState([]);
   const [form, setForm] = useState({ customerId: '', contractId: '', serviceGroupId: '', startDate: '', endDate: '', note: '', lines: [newLine()] });
   const [versioning, setVersioning] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [versionContext, setVersionContext] = useState(null);
   const [versionFiles, setVersionFiles] = useState([]);
   const [versionForm, setVersionForm] = useState({ startDate: '', endDate: '', note: '', addendumId: '', lines: [] });
@@ -69,8 +72,22 @@ function PriceListWorkspace({ id, creating }) {
   const changeLine = (index, field, value) => setForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
   const changeVersionForm = (field, value) => setVersionForm(previous => ({ ...previous, [field]: value }));
   const changeVersionLine = (index, field, value) => setVersionForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
+  const inheritedScope = editing && !!detail?.previousVersionId;
   const fieldError = name => errors[name]?.join(' ');
   const report = err => { setError({ message: err.message, conflicts: err.payload?.conflicts }); setErrors(err.payload?.errors ?? {}); };
+
+  function startEdit() {
+    setForm({
+      customerId: detail.customerId ?? '',
+      contractId: detail.contractId ?? '',
+      serviceGroupId: detail.serviceGroupId ?? '',
+      startDate: isoToDmy(detail.startDate) || '',
+      endDate: isoToDmy(detail.endDate) || '',
+      note: detail.note ?? '',
+      lines: detail.lines.map(l => ({ key: crypto.randomUUID(), serviceId: l.serviceId, unitPrice: l.unitPrice, note: l.note ?? '' })),
+    });
+    setErrors({}); setError(null); setEditing(true);
+  }
 
   async function startCreateVersion() {
     if (busyRef.current) return;
@@ -175,6 +192,7 @@ function PriceListWorkspace({ id, creating }) {
     });
     setErrors(local); setError(null);
     if (Object.keys(local).length) return;
+    if (editing) return saveEdit(startDate, endDate);
     const payload = new FormData();
     for (const field of ['customerId', 'contractId', 'serviceGroupId', 'note']) if (form[field]) payload.append(field, form[field]);
     payload.append('startDate', startDate);
@@ -191,6 +209,31 @@ function PriceListWorkspace({ id, creating }) {
     finally { busyRef.current = false; setBusy(false); }
   }
 
+  async function saveEdit(startDate, endDate) {
+    busyRef.current = true; setBusy(true);
+    try {
+      const body = JSON.stringify({
+        version: detail.version,
+        customerId: form.customerId || null,
+        contractId: form.contractId || null,
+        serviceGroupId: form.serviceGroupId || null,
+        startDate,
+        endDate,
+        note: form.note || null,
+        lines: form.lines.map(l => ({ serviceId: l.serviceId, unitPrice: l.unitPrice, note: l.note || null })),
+      });
+      setDetail(await apiFetch(`/api/v1/pricelists/${id}`, { method: 'PUT', body }));
+      setEditing(false);
+    } catch (err) {
+      report(err);
+      // A6: người khác đã cập nhật Bảng giá, tải lại dữ liệu mới nhất.
+      if (err.status === 409 && !err.payload?.conflicts) {
+        setEditing(false);
+        apiFetch(`/api/v1/pricelists/${id}`).then(setDetail).catch(report);
+      }
+    } finally { busyRef.current = false; setBusy(false); }
+  }
+
   async function submit() {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setErrors({}); setError(null);
@@ -202,7 +245,7 @@ function PriceListWorkspace({ id, creating }) {
   function errorBanner() {
     return <>{error && <AlertBanner type="error" title={error.message}>
       {error.conflicts?.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {c.effectiveFrom.slice(0, 10)} – {c.effectiveTo?.slice(0, 10) ?? 'Không giới hạn'}</p>)}
-    </AlertBanner>}{!creating && !versioning && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
+    </AlertBanner>}{!creating && !versioning && !editing && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
   }
 
   if (loading) return <p role="status" className="p-6">Đang tải Bảng giá…</p>;
@@ -210,30 +253,35 @@ function PriceListWorkspace({ id, creating }) {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="text-2xl font-semibold">
-          {creating ? 'Tạo bảng giá' : versioning ? `Tạo phiên bản mới · Phiên bản ${versionContext?.nextVersionNumber ?? ((detail?.versionNumber || 1) + 1)}` : detail ? `Bảng giá ${detail.code}` : 'Bảng giá'}
+          {creating ? 'Tạo bảng giá' : editing ? `Chỉnh sửa bảng giá ${detail.code}` : versioning ? `Tạo phiên bản mới · Phiên bản ${versionContext?.nextVersionNumber ?? ((detail?.versionNumber || 1) + 1)}` : detail ? `Bảng giá ${detail.code}` : 'Bảng giá'}
         </h1>
         <p className="text-sm text-[#475569] mt-1">
           {versioning ? `Kế thừa phạm vi từ ${detail?.code} (v${detail?.versionNumber}), điều chỉnh đơn giá và bảo toàn lịch sử bảng giá cũ` : 'Đơn giá dịch vụ theo Khách hàng và thời gian hiệu lực'}
         </p>
       </div>
       {creating || id ? <Button variant="secondary" icon={ArrowLeft} disabled={busy} onClick={() => {
-        if (versioning) { setVersioning(false); setErrors({}); setError(null); return; }
+        if (versioning || editing) { setVersioning(false); setEditing(false); setErrors({}); setError(null); return; }
         if (!creating || window.confirm('Bỏ dữ liệu đang nhập và về danh sách?')) navigate('/bang-gia');
       }}>
-        {versioning ? 'Hủy tạo phiên bản' : 'Danh sách bảng giá'}
+        {versioning ? 'Hủy tạo phiên bản' : editing ? 'Hủy chỉnh sửa' : 'Danh sách bảng giá'}
       </Button>
         : !error && canCreatePriceList && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
     </div>
     {errorBanner()}
 
-    {/* Form tạo mới Bảng giá (phiên bản 1) */}
-    {creating && lookup && <form onSubmit={save} noValidate className="space-y-6">
+    {/* Form tạo mới Bảng giá (phiên bản 1), dùng lại khi chỉnh sửa Bảng giá chưa duyệt (UC-30) */}
+    {(creating || editing) && lookup && <form onSubmit={save} noValidate className="space-y-6">
+      {editing && (detail.status === 'Rejected' || detail.status === 'RevisionRequested') && detail.approvalInstanceId && (
+        <AlertBanner type="warning" title={`Bảng giá ${statusNames[detail.status]}: xem lý do của người duyệt trước khi sửa.`}>
+          <Link className="text-sm underline" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>Xem tiến độ duyệt</Link>
+        </AlertBanner>
+      )}
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 grid md:grid-cols-2 gap-4">
-        <label className="text-sm">Khách hàng *<select aria-label="Khách hàng" aria-invalid={!!errors.customerId} className={`${inputClass} mt-2`} value={form.customerId} onChange={e => setForm(p => ({ ...p, customerId: e.target.value, contractId: '' }))}><option value="">Chọn Khách hàng đang hoạt động</option>{lookup.customers.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select><span className="text-red-700">{fieldError('customerId')}</span></label>
-        <label className="text-sm">Hợp đồng (tùy chọn)<select aria-label="Hợp đồng" className={`${inputClass} mt-2`} value={form.contractId} onChange={e => change('contractId', e.target.value)}><option value="">Áp dụng theo Khách hàng</option>{lookup.contracts.filter(c => c.customerId === form.customerId).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select><span className="text-red-700">{fieldError('contractId')}</span></label>
+        <label className="text-sm">Khách hàng *<select aria-label="Khách hàng" aria-invalid={!!errors.customerId} disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.customerId} onChange={e => setForm(p => ({ ...p, customerId: e.target.value, contractId: '' }))}><option value="">Chọn Khách hàng đang hoạt động</option>{lookup.customers.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select><span className="text-red-700">{fieldError('customerId')}</span></label>
+        <label className="text-sm">Hợp đồng (tùy chọn)<select aria-label="Hợp đồng" disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.contractId} onChange={e => change('contractId', e.target.value)}><option value="">Áp dụng theo Khách hàng</option>{lookup.contracts.filter(c => c.customerId === form.customerId).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select><span className="text-red-700">{fieldError('contractId')}</span></label>
         <DateField label="Ngày bắt đầu hiệu lực" required value={form.startDate} onChange={value => change('startDate', value)} error={fieldError('startDate')} />
         <DateField label="Ngày kết thúc hiệu lực" required value={form.endDate} onChange={value => change('endDate', value)} error={fieldError('endDate')} />
-        <label className="text-sm">Nhóm dịch vụ (tùy chọn)<select className={`${inputClass} mt-2`} value={form.serviceGroupId} onChange={e => change('serviceGroupId', e.target.value)}><option value="">Tất cả nhóm</option>{lookup.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select><span className="text-red-700">{fieldError('serviceGroupId')}</span></label>
+        <label className="text-sm">Nhóm dịch vụ (tùy chọn)<select disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.serviceGroupId} onChange={e => change('serviceGroupId', e.target.value)}><option value="">Tất cả nhóm</option>{lookup.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select><span className="text-red-700">{fieldError('serviceGroupId')}</span></label>
       </fieldset>
       <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
         <div className="flex justify-between items-center"><h2 className="font-semibold">Dòng giá</h2><Button variant="secondary" icon={Plus} disabled={busy || form.lines.length >= 200} onClick={() => change('lines', [...form.lines, newLine()])}>Thêm dòng</Button></div>
@@ -250,9 +298,9 @@ function PriceListWorkspace({ id, creating }) {
       </div>
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
         <InputField label="Ghi chú bảng giá" value={form.note} onChange={e => change('note', e.target.value)} error={fieldError('note')} />
-        <label className="block text-sm">Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)<input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" className="block mt-2 text-sm" onChange={e => setFiles(Array.from(e.target.files))} /><span className="text-red-700">{fieldError('files')}</span></label>
+        {!editing && <label className="block text-sm">Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)<input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" className="block mt-2 text-sm" onChange={e => setFiles(Array.from(e.target.files))} /><span className="text-red-700">{fieldError('files')}</span></label>}
       </fieldset>
-      <div className="flex justify-end"><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</Button></div>
+      <div className="flex justify-end"><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Lưu nháp'}</Button></div>
     </form>}
 
     {/* Form tạo phiên bản mới từ bảng giá Approved/Active (TASK-33) */}
@@ -422,7 +470,7 @@ function PriceListWorkspace({ id, creating }) {
     </form>}
 
     {/* Chi tiết Bảng giá */}
-    {detail && !versioning && <>
+    {detail && !versioning && !editing && <>
       {detail.previousVersionId && (
         <div className="bg-sky-50 border border-sky-200 text-sky-900 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
           <div>
@@ -506,6 +554,11 @@ function PriceListWorkspace({ id, creating }) {
           {canCreatePriceList && (detail.status === 'Approved' || detail.status === 'Active') && (
             <Button icon={Copy} disabled={busy} onClick={startCreateVersion}>
               Tạo phiên bản mới
+            </Button>
+          )}
+          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && (
+            <Button variant="secondary" icon={Pencil} disabled={busy || !lookup} onClick={startEdit}>
+              Chỉnh sửa
             </Button>
           )}
           {canSubmitPriceList && detail.status === 'Draft' && detail.ownerId === user?.id && (
