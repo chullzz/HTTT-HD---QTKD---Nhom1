@@ -164,7 +164,7 @@ Hành động hoàn thành Bước duyệt hiện tại; ở bước cuối thì
 Hành động kết thúc Lượt duyệt và trả Hồ sơ về Người phụ trách; bắt buộc lý do. Gửi lại tạo Lượt duyệt mới chạy từ bước đầu.
 
 **Từ chối** (`Reject`):
-Hành động kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do.
+Hành động kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do. Ngoại lệ: Bảng giá bị Từ chối được sửa và gửi duyệt lại, tạo Lượt duyệt mới từ bước đầu ([ADR 0009](docs/adr/0009-bang-gia-tu-choi-duoc-sua-va-gui-lai.md)).
 _Avoid_: Trả về (dùng Yêu cầu sửa)
 
 ## Danh mục dịch vụ
