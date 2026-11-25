@@ -203,6 +203,11 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         {
             // Phiên bản mới giữ phạm vi và phụ lục kế thừa từ bản trước (UC-31); chỉ sửa ngày, ghi chú và Dòng giá.
             var parent = await db.Set<PriceList>().AsNoTracking().SingleAsync(x => x.Id == parentId, ct);
+            // UC-31 A3: mỗi Bảng giá gốc chỉ có một phiên bản mới đang xử lý; bản gốc phải còn Đã duyệt/Đang áp dụng.
+            if (parent.Status is not ("Approved" or "Active"))
+                return Conflict(new { title = "Bảng giá gốc không còn Đã duyệt hoặc Đang áp dụng, không sửa được phiên bản này." });
+            if (await db.Set<PriceList>().AnyAsync(c => c.PreviousVersionId == parentId && c.Id != id && UnfinishedVersionStatuses.Contains(c.Status), ct))
+                return Conflict(new { title = "Bảng giá gốc đã có phiên bản mới khác đang xử lý." });
             (input.CustomerId, input.ContractId, input.ServiceGroupId) = (parent.CustomerId, parent.ContractId, parent.ServiceGroupId);
             errors = await operations.ValidateVersionAsync(parent, new CreatePriceListVersionRequest
             {
@@ -226,6 +231,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực với bảng giá đã duyệt.", conflicts });
 
         var before = await operations.SubmissionInputAsync(p, ct);
+        input.Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
         db.RemoveRange(await db.Set<PriceListLine>().Where(l => l.PriceListId == id).ToListAsync(ct));
         var serviceIds = input.Lines.Select(l => l.ServiceId).ToArray();
         var units = await (from service in db.Set<Service>()
@@ -240,7 +246,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         p.ServiceGroupId = input.ServiceGroupId;
         p.EffectiveFrom = PriceListOperations.UtcDate(input.StartDate!.Value);
         p.EffectiveTo = PriceListOperations.UtcDate(input.EndDate!.Value);
-        p.Note = input.Note?.Trim();
+        p.Note = input.Note;
         p.Status = "Draft";
         p.Version++;
         p.UpdatedAt = DateTimeOffset.UtcNow;
@@ -271,7 +277,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         if (p.Status != "Approved" && p.Status != "Active")
             return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
         var draftChild = await db.Set<PriceList>().AsNoTracking()
-            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
         if (draftChild is not null)
             return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
 
@@ -330,7 +336,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
 
         var draftChild = await db.Set<PriceList>().AsNoTracking()
-            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
         if (draftChild is not null)
             return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
 
@@ -360,7 +366,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             if (currentParent.Status != "Approved" && currentParent.Status != "Active")
                 return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
             var childCheck = await db.Set<PriceList>().AsNoTracking()
-                .FirstOrDefaultAsync(c => c.PreviousVersionId == id && (c.Status == "Draft" || c.Status == "PendingApproval"), ct);
+                .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
             if (childCheck is not null)
                 return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = childCheck.Id });
 
@@ -540,6 +546,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         return File(bytes, "application/pdf", PriceListPdf.FileName(p));
     }
 
+    private static readonly string[] UnfinishedVersionStatuses = ["Draft", "PendingApproval", "RevisionRequested"];
     private const string StaleMessage = "Bảng giá đã được cập nhật bởi người khác. Hãy tải lại dữ liệu mới nhất.";
     private const string ContractOutsideScopeMessage = "Không được lập Bảng giá cho Hợp đồng ngoài phạm vi phụ trách.";
 
