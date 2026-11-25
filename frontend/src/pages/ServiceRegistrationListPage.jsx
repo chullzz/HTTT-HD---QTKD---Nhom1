@@ -6,6 +6,8 @@ import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch, getDevUserId } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
+import { PERMISSIONS } from '../services/permissions';
 
 // UC-51 / PB-52: nhân viên Kinh doanh xem Yêu cầu đăng ký sử dụng dịch vụ, liên hệ khách hàng
 // rồi tạo hồ sơ Khách hàng (UC-01) với thông tin điền sẵn từ yêu cầu.
@@ -26,6 +28,8 @@ const DETAIL_FIELDS = [
 
 export default function ServiceRegistrationListPage() {
   const navigate = useNavigate();
+  const { can } = useAuthUser();
+  const canCreateCustomer = can(PERMISSIONS.CustomerCreate);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
@@ -136,9 +140,9 @@ export default function ServiceRegistrationListPage() {
                         onClick={() => navigate(`/khach-hang?id=${encodeURIComponent(selected.existingCustomer.id)}`)}>Mở hồ sơ khách hàng</Button>
                     </div>
                   </AlertBanner>
-                ) : (
+                ) : canCreateCustomer ? (
                   <Button icon={UserPlus} onClick={createCustomer}>Tạo hồ sơ khách hàng</Button>
-                )}
+                ) : null}
               </>
             )}
           </Card>

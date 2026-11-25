@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { Anchor, HelpCircle, LogOut } from 'lucide-react';
 import { routes } from '../../routes';
-import { getCurrentUser, logout } from '../../services/api';
+import useAuthUser from '../../hooks/useAuthUser';
+import { logout } from '../../services/api';
+import { getVisibleRoutes } from '../../services/permissions';
 
 function initials(fullName) {
   if (!fullName) return 'U';
@@ -10,20 +12,12 @@ function initials(fullName) {
   return (words.length > 1 ? words[words.length - 2][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
 }
 
-// Mục điều hướng lấy từ src/routes.jsx, nhóm theo `section`.
-const sections = [...new Set(routes.map((route) => route.section))];
-
 export default function Sidebar() {
-  const [currentUser, setCurrentUser] = useState(getCurrentUser);
+  const { user: currentUser } = useAuthUser();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const handleAuthChange = (e) => {
-      setCurrentUser(e.detail?.user ?? getCurrentUser());
-    };
-    window.addEventListener('auth-changed', handleAuthChange);
-    return () => window.removeEventListener('auth-changed', handleAuthChange);
-  }, []);
+  const visibleRoutes = getVisibleRoutes(routes, currentUser);
+  const sections = [...new Set(visibleRoutes.map((route) => route.section))];
 
   const handleLogout = async () => {
     if (window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?')) {
@@ -51,8 +45,8 @@ export default function Sidebar() {
         {sections.map((section) => (
           <div key={section} className="flex flex-col gap-1 mb-3">
             <p className="px-3 text-xs font-semibold text-[#64748B] mb-2 uppercase tracking-wider">{section}</p>
-            {routes
-              .filter((route) => route.section === section && !route.hidden)
+            {visibleRoutes
+              .filter((route) => route.section === section)
               .map(({ path, label, icon: Icon }) => (
                 <NavLink
                   key={path}

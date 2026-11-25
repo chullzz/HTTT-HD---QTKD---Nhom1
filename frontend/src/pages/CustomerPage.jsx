@@ -8,7 +8,9 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import Modal from '../components/ui/Modal';
 import CustomerList from './CustomerList';
+import useAuthUser from '../hooks/useAuthUser';
 import { apiFetch, getDevUserId } from '../services/api';
+import { PERMISSIONS } from '../services/permissions';
 
 const ENDPOINT = '/api/v1/customers';
 const EMPTY_FORM = {
@@ -54,6 +56,11 @@ function errorMessage(error, fallback) {
 }
 
 export default function CustomerPage({ onCreateContractForCustomer }) {
+  const { can } = useAuthUser();
+  const canCreateCustomer = can(PERMISSIONS.CustomerCreate);
+  const canUpdateCustomer = can(PERMISSIONS.CustomerUpdate);
+  const canSuspendCustomer = can(PERMISSIONS.CustomerSuspend);
+  const canCreateContract = can(PERMISSIONS.ContractCreate);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -291,7 +298,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
         </div>
         {viewing && !editing && <div className="flex flex-wrap gap-3">
           <Button variant="ghost" disabled={busy} onClick={startNew}>Danh sách khách hàng</Button>
-          <Button variant="secondary" icon={Plus} disabled={busy} onClick={startNew}>Tạo khách hàng mới</Button>
+          {canCreateCustomer && <Button variant="secondary" icon={Plus} disabled={busy} onClick={startNew}>Tạo khách hàng mới</Button>}
         </div>}
       </div>
 
@@ -330,7 +337,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       {!customerId && <CustomerList userId={devUserId} revision={listRevision} disabled={busy}
         onOpen={id => { setFormData({ ...EMPTY_FORM }); setSearchParams({ id }); }} />}
 
-      {(!customerId || viewing) && <div className="flex flex-col lg:flex-row gap-6 items-start">
+      {((!customerId && canCreateCustomer) || viewing) && <div className="flex flex-col lg:flex-row gap-6 items-start">
         <div className="flex-1 w-full space-y-6">
           {!viewing || editing ? (
             <form noValidate onSubmit={submit} className="space-y-6">
@@ -375,18 +382,20 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
                   <li key={c.id} className="py-3 flex justify-between gap-4"><span>{c.code} · {c.name}</span><span className="shrink-0 text-[#475569]">{contractStatus[c.status] ?? c.status}</span></li>
                 )}</ul> : <p className="text-sm text-[#64748B]">Chưa có hợp đồng.</p>}
               </Card>
-              <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap gap-3">
-                  <Button variant="secondary" icon={Pencil} disabled={busy} onClick={startEdit}>Chỉnh sửa</Button>
-                  <Button variant={status === 'Active' ? 'destructive' : 'secondary'} disabled={busy}
-                    onClick={() => openStatusAction(status === 'Active' ? 'suspend' : 'reactivate')}>
-                    {status === 'Active' ? 'Tạm ngưng' : 'Kích hoạt lại'}
-                  </Button>
+              {(canUpdateCustomer || canSuspendCustomer || canCreateContract) && (
+                <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap gap-3">
+                    {canUpdateCustomer && <Button variant="secondary" icon={Pencil} disabled={busy} onClick={startEdit}>Chỉnh sửa</Button>}
+                    {canSuspendCustomer && <Button variant={status === 'Active' ? 'destructive' : 'secondary'} disabled={busy}
+                      onClick={() => openStatusAction(status === 'Active' ? 'suspend' : 'reactivate')}>
+                      {status === 'Active' ? 'Tạm ngưng' : 'Kích hoạt lại'}
+                    </Button>}
+                  </div>
+                  {canCreateContract && <Button icon={Plus} disabled={busy || status === 'Suspended'} onClick={() => onCreateContractForCustomer?.({
+                    ...saved, statusText: statusLabel(saved.status)
+                  })}>Tạo hợp đồng</Button>}
                 </div>
-                <Button icon={Plus} disabled={busy || status === 'Suspended'} onClick={() => onCreateContractForCustomer?.({
-                  ...saved, statusText: statusLabel(saved.status)
-                })}>Tạo hợp đồng</Button>
-              </div>
+              )}
             </div>
           )}
         </div>

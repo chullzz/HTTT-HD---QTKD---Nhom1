@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { Anchor, Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { login, isAuthenticated } from '../services/api';
+import { routes } from '../routes';
+import { login, isAuthenticated, getCurrentUser } from '../services/api';
+import { getDefaultPathForUser } from '../services/permissions';
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', role: 'Quản trị hệ thống', name: 'Đỗ Hải Nam' },
@@ -20,10 +22,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Nếu đã đăng nhập, chuyển hướng ngay về trang chính
+  // Nếu đã đăng nhập, chuyển hướng ngay về trang chính theo Quyền
   React.useEffect(() => {
     if (isAuthenticated()) {
-      const target = location.state?.from || '/khach-hang';
+      const target = location.state?.from || getDefaultPathForUser(routes, getCurrentUser());
       navigate(target, { replace: true });
     }
   }, [navigate, location]);
@@ -39,8 +41,8 @@ export default function LoginPage() {
     setErrorMessage('');
 
     try {
-      await login(usernameOrEmail.trim(), password);
-      const target = location.state?.from || '/khach-hang';
+      const payload = await login(usernameOrEmail.trim(), password);
+      const target = location.state?.from || getDefaultPathForUser(routes, payload?.user);
       navigate(target, { replace: true });
     } catch (err) {
       setErrorMessage(err.message || 'Đăng nhập không thành công. Vui lòng thử lại.');

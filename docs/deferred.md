@@ -111,10 +111,11 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - Đánh dấu trường dữ liệu thay đổi so với lần trình trước (UC-05). Sprint 1 chỉ hiện lịch sử các lần duyệt.
 - Các nút Đồng ý / Yêu cầu sửa / Từ chối thuộc TASK-10 và TASK-11; API chi tiết đã trả `isActionable` để hai task này dùng. Trang `/phe-duyet-ho-so` (mô phỏng của TASK-05) vẫn dùng dữ liệu giả cho tới khi hai task đó nối backend.
 
-## Vai trò và phân quyền (TASK-26)
+## Vai trò và phân quyền (TASK-26, TASK-27)
 
 - **Xóa Vai trò** (UC-09 A3.2): để sang issue riêng. TASK-26 xử lý tạo và sửa Vai trò, bao gồm bảo vệ người quản trị cuối cùng (UC-09 A6.2).
-- **Ma trận Quyền, ẩn menu và nút thao tác** thuộc TASK-27. Backend TASK-26 cung cấp Quyền của Phiên đăng nhập qua `GET /api/me` và kiểm tra Quyền khi gọi API.
+- **Ma trận Quyền, ẩn menu và nút thao tác**: đã triển khai ở TASK-27 (màn hình `/vai-tro-phan-quyen` theo 6 Phòng ban, ẩn mục menu và nút thao tác không đủ Quyền, chặn truy cập trực tiếp qua URL). Backend TASK-26 cung cấp Quyền của Phiên đăng nhập qua `GET /api/me` và kiểm tra Quyền khi gọi API.
+- **Vai trò tùy chỉnh cho Bảng giá và Yêu cầu đăng ký dịch vụ**: UI ẩn/hiện menu theo mã Quyền (`PriceList.View`, `Customer.View`), nhưng backend `PriceListsController` (`PriceListAccess.IsSales`) và `ServiceRegistrationsController` (`[Authorize(Roles = RoleCodes.KinhDoanh)]`) vẫn kiểm tra cứng theo mã Vai trò (xem nợ kỹ thuật mục TASK-38 ở trên). Với 10 vai trò seed mặc định thì khớp; vai trò tùy chỉnh được cấp hai quyền này sẽ thấy menu nhưng gọi API vẫn nhận `403` cho tới khi backend chuyển sang `[RequirePermission]`.
 
 ## Đăng nhập (TASK-24): hoãn
 

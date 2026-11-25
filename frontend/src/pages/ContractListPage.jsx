@@ -6,11 +6,15 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import { CONTRACT_STATUS_LABELS, CONTRACT_STATUS_BADGES } from '../data/contractStatus';
 import { apiFetch } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
+import { PERMISSIONS } from '../services/permissions';
 
 export default function ContractListPage() {
   const navigate = useNavigate();
   const userId = useDevUserId();
+  const { can } = useAuthUser();
+  const canCreateContract = can(PERMISSIONS.ContractCreate);
   const [contracts, setContracts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -50,7 +54,7 @@ export default function ContractListPage() {
         </div>
         <div className="flex gap-3">
           <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={loading}>Làm mới</Button>
-          <Button icon={Plus} onClick={() => navigate('/hop-dong/tao-moi')}>Tạo hợp đồng</Button>
+          {canCreateContract && <Button icon={Plus} onClick={() => navigate('/hop-dong/tao-moi')}>Tạo hợp đồng</Button>}
         </div>
       </div>
 

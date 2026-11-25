@@ -152,7 +152,7 @@ export async function logout() {
   }
 }
 
-async function tryRefreshToken() {
+async function tryRefreshToken({ clearOnFailure = true } = {}) {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return null;
 
@@ -164,22 +164,49 @@ async function tryRefreshToken() {
     });
 
     if (!response.ok) {
-      clearAuthSession();
+      if (clearOnFailure) clearAuthSession();
       return null;
     }
 
     const data = await response.json();
+    let refreshedUser = getCurrentUser();
+    try {
+      const meResponse = await fetch('/api/me', {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${data.accessToken}` },
+      });
+      if (meResponse.ok) {
+        refreshedUser = await meResponse.json();
+      }
+    } catch {
+      // Giữ thông tin người dùng hiện tại nếu /api/me tạm thời không phản hồi
+    }
+
     setAuthSession({
       accessToken: data.accessToken,
       refreshToken: data.refreshToken,
-      user: getCurrentUser(),
+      user: refreshedUser,
     });
 
     return data.accessToken;
   } catch {
-    clearAuthSession();
+    if (clearOnFailure) clearAuthSession();
     return null;
   }
+}
+
+export async function refreshAuthSession() {
+  const newToken = await tryRefreshToken({ clearOnFailure: false });
+  return Boolean(newToken);
+}
+
+export async function refreshCurrentUser() {
+  const token = getAccessToken();
+  if (!token) return null;
+  const user = await apiFetch('/api/me');
+  if (user) {
+    setAuthSession({ user });
+  }
+  return user;
 }
 
 export async function apiFetch(path, options = {}) {

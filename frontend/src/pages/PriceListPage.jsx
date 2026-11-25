@@ -6,7 +6,9 @@ import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
-import { apiFetch, apiDownload, getCurrentUser } from '../services/api';
+import { apiFetch, apiDownload } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
+import { PERMISSIONS } from '../services/permissions';
 import useDevUserId from '../hooks/useDevUserId';
 import { formatPrice } from '../services/priceFormatting';
 
@@ -28,6 +30,9 @@ export default function PriceListPage() {
 
 function PriceListWorkspace({ id, creating }) {
   const navigate = useNavigate();
+  const { user, can } = useAuthUser();
+  const canCreatePriceList = can(PERMISSIONS.PriceListCreate);
+  const canSubmitPriceList = can(PERMISSIONS.PriceListSubmit);
   const [rows, setRows] = useState([]);
   const [detail, setDetail] = useState(null);
   const [lookup, setLookup] = useState(null);
@@ -217,7 +222,7 @@ function PriceListWorkspace({ id, creating }) {
       }}>
         {versioning ? 'Hủy tạo phiên bản' : 'Danh sách bảng giá'}
       </Button>
-        : !error && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
+        : !error && canCreatePriceList && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
     </div>
     {errorBanner()}
 
@@ -492,12 +497,12 @@ function PriceListWorkspace({ id, creating }) {
             </Link>
           )}
           {/* Nút Tạo phiên bản mới khi bảng giá Đã duyệt hoặc Đang áp dụng (PB-33, UC-31) */}
-          {(detail.status === 'Approved' || detail.status === 'Active') && (
+          {canCreatePriceList && (detail.status === 'Approved' || detail.status === 'Active') && (
             <Button icon={Copy} disabled={busy} onClick={startCreateVersion}>
               Tạo phiên bản mới
             </Button>
           )}
-          {detail.status === 'Draft' && detail.ownerId === getCurrentUser()?.id && (
+          {canSubmitPriceList && detail.status === 'Draft' && detail.ownerId === user?.id && (
             <Button icon={Send} disabled={busy || !lookup?.workflow?.steps?.length} onClick={() => setConfirm(true)}>
               Gửi duyệt
             </Button>

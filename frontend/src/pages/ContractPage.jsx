@@ -21,7 +21,9 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import { apiFetch, ApiError } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
+import { PERMISSIONS } from '../services/permissions';
 import { CONTRACT_STATUS_LABELS as STATUS_LABELS, CONTRACT_STATUS_BADGES as STATUS_BADGES } from '../data/contractStatus';
 
 // Quy định tệp đính kèm: giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
@@ -89,6 +91,10 @@ function checkFiles(files) {
 
 export default function ContractPage({ contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved }) {
   const userId = useDevUserId();
+  const { can } = useAuthUser();
+  const canViewCustomer = can(PERMISSIONS.CustomerView);
+  const canUpdateContract = can(PERMISSIONS.ContractUpdate);
+  const canSubmitContract = can(PERMISSIONS.ContractSubmit);
   // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
   const [contract, setContract] = useState(null);
   const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
@@ -797,13 +803,17 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                     <p className="text-xs text-[#64748B] mb-2">Khách hàng</p>
                     <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex items-center justify-between">
                       <div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenCustomerDetail && onOpenCustomerDetail(contract.customer)}
-                          className="text-sm font-semibold text-[#0284C7] hover:underline text-left block"
-                        >
-                          {contract.customer.name}
-                        </button>
+                        {canViewCustomer ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCustomerDetail && onOpenCustomerDetail(contract.customer)}
+                            className="text-sm font-semibold text-[#0284C7] hover:underline text-left block"
+                          >
+                            {contract.customer.name}
+                          </button>
+                        ) : (
+                          <p className="text-sm font-semibold text-[#0F172A]">{contract.customer.name}</p>
+                        )}
                         <p className="text-xs text-[#64748B] mt-1 tabular-nums">
                           {contract.customer.code} · MST {contract.customer.taxCode}
                         </p>
@@ -878,14 +888,14 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                  {/* PB-17: chỉ Người phụ trách sửa được, và chỉ ở Nháp hoặc Yêu cầu sửa. */}
-                  {contract.owner.id === userId && isEditableStatus(contract.status) && (
+                  {/* PB-17: chỉ Người phụ trách có quyền Contract.Update sửa được, và chỉ ở Nháp hoặc Yêu cầu sửa. */}
+                  {canUpdateContract && contract.owner.id === userId && isEditableStatus(contract.status) && (
                     <Button variant="secondary" icon={Edit3} onClick={startEdit}>
                       Chỉnh sửa
                     </Button>
                   )}
 
-                  {contract.owner.id === userId && <Button
+                  {canSubmitContract && contract.owner.id === userId && <Button
                     variant="primary"
                     icon={SendHorizontal}
                     onClick={() => {
