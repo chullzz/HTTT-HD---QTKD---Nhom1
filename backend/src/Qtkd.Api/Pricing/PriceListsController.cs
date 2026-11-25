@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Shared;
@@ -115,9 +116,8 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                 return existing.CreateRequestHash == hash ? Ok(await operations.DetailAsync(existing.Id, ct))
                     : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
             var errors = await operations.ValidateAsync(request, ct);
-            if (request.ContractId is { } contractId && user.RoleCode != Identity.IdentitySeed.Roles.TruongPhongKinhDoanh.Code
-                && !await db.Set<Contract>().AnyAsync(c => c.Id == contractId && c.CreatedBy == user.Id, ct))
-                errors["contractId"] = ["Không được lập Bảng giá cho Hợp đồng ngoài phạm vi phụ trách."];
+            if (await IsContractOutsideScopeAsync(request.ContractId, ct))
+                errors["contractId"] = [ContractOutsideScopeMessage];
             if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
             var conflicts = await operations.ConflictsAsync(request, null, ct);
             if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
@@ -161,6 +161,105 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             // Mọi lối thoát chưa commit (lỗi, validate thất bại, replay) đều dọn tệp đã ghi.
             if (!committed) foreach (var file in saved) storage.Delete(file.StoragePath);
         }
+    }
+
+    // UC-30: Người phụ trách sửa Bảng giá Nháp, Yêu cầu sửa hoặc Từ chối chưa dùng để lập Bảng thanh toán (PRC-05);
+    // lưu xong Bảng giá về Nháp để gửi duyệt lại (PRC-06, ADR 0009).
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePriceListRequest request, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user)) return Forbid();
+        var p = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
+        if (p.CreatedBy != user.Id) return Forbid();
+        switch (p.Status)
+        {
+            case "PendingApproval":
+                return StatusCode(StatusCodes.Status403Forbidden, new { title = "Bảng giá đang trong quy trình phê duyệt, không được sửa." });
+            case "Approved" or "Active":
+                return BadRequest(new { title = "Bảng giá đã duyệt không được sửa trực tiếp. Hãy tạo phiên bản mới (UC-31)." });
+            case not ("Draft" or "RevisionRequested" or "Rejected"):
+                return BadRequest(new { title = "Bảng giá đã kết thúc vòng đời, chỉ được xem." });
+        }
+        if (await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct))
+            return BadRequest(new { title = "PRC-05: Bảng giá đã dùng để lập Bảng thanh toán, không được sửa. Hãy tạo phiên bản mới (UC-31)." });
+        if (request.Version != p.Version) return Conflict(new { title = StaleMessage });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Cùng khóa danh mục với tạo Bảng giá: kiểm tra Dịch vụ và chụp Đơn vị tính không lệch với thao tác sửa danh mục.
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(300030)", ct);
+        var input = new CreatePriceListRequest
+        {
+            CustomerId = request.CustomerId,
+            ContractId = request.ContractId,
+            ServiceGroupId = request.ServiceGroupId,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
+            Note = request.Note,
+            Lines = request.Lines,
+        };
+        Dictionary<string, string[]> errors;
+        if (p.PreviousVersionId is { } parentId)
+        {
+            // Phiên bản mới giữ phạm vi và phụ lục kế thừa từ bản trước (UC-31); chỉ sửa ngày, ghi chú và Dòng giá.
+            var parent = await db.Set<PriceList>().AsNoTracking().SingleAsync(x => x.Id == parentId, ct);
+            (input.CustomerId, input.ContractId, input.ServiceGroupId) = (parent.CustomerId, parent.ContractId, parent.ServiceGroupId);
+            errors = await operations.ValidateVersionAsync(parent, new CreatePriceListVersionRequest
+            {
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                Note = request.Note,
+                AddendumId = p.AddendumId,
+                Lines = request.Lines,
+            }, ct);
+        }
+        else
+        {
+            errors = await operations.ValidateAsync(input, ct);
+            if (await IsContractOutsideScopeAsync(input.ContractId, ct))
+                errors["contractId"] = [ContractOutsideScopeMessage];
+        }
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+        var excludes = new List<Guid> { id };
+        if (p.PreviousVersionId.HasValue) excludes.Add(p.PreviousVersionId.Value);
+        var conflicts = await operations.ConflictsAsync(input, excludes, ct);
+        if (conflicts.Count > 0) return Conflict(new { title = "Trùng thời gian hiệu lực (PRC-03).", conflicts });
+
+        var before = await operations.SubmissionInputAsync(p, ct);
+        db.RemoveRange(await db.Set<PriceListLine>().Where(l => l.PriceListId == id).ToListAsync(ct));
+        var serviceIds = input.Lines.Select(l => l.ServiceId).ToArray();
+        var units = await (from service in db.Set<Service>()
+                           join u in db.Set<UnitOfMeasure>() on service.UnitOfMeasureId equals u.Id
+                           where serviceIds.Contains(service.Id)
+                           select new { service.Id, u.Name }).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        foreach (var line in input.Lines)
+            db.Add(new PriceListLine { Id = Guid.NewGuid(), PriceListId = id, ServiceId = line.ServiceId, Unit = units[line.ServiceId], UnitPrice = PriceListOperations.ParsePrice(line.UnitPrice)!.Value, Note = line.Note?.Trim() });
+        var statusBefore = p.Status;
+        p.CustomerId = input.CustomerId;
+        p.ContractId = input.ContractId;
+        p.ServiceGroupId = input.ServiceGroupId;
+        p.EffectiveFrom = PriceListOperations.UtcDate(input.StartDate!.Value);
+        p.EffectiveTo = PriceListOperations.UtcDate(input.EndDate!.Value);
+        p.Note = input.Note?.Trim();
+        p.Status = "Draft";
+        p.Version++;
+        p.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            EntityType = "PriceList",
+            EntityId = p.Id,
+            EntityCode = p.Code,
+            Action = "UpdatePriceList",
+            StatusBefore = statusBefore,
+            StatusAfter = "Draft",
+            ChangesJson = JsonSerializer.Serialize(new { before = AuditContent(before), after = AuditContent(input) }),
+        });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict(new { title = StaleMessage }); }
+        await transaction.CommitAsync(ct);
+        return Ok(await operations.DetailAsync(id, ct));
     }
 
     [HttpGet("{id:guid}/new-version-context")]
@@ -440,6 +539,25 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         await db.SaveChangesAsync(ct);
         return File(bytes, "application/pdf", PriceListPdf.FileName(p));
     }
+
+    private const string StaleMessage = "Bảng giá đã được cập nhật bởi người khác. Hãy tải lại dữ liệu mới nhất.";
+    private const string ContractOutsideScopeMessage = "Không được lập Bảng giá cho Hợp đồng ngoài phạm vi phụ trách.";
+
+    private async Task<bool> IsContractOutsideScopeAsync(Guid? contractId, CancellationToken ct)
+        => contractId is { } id && user.RoleCode != Identity.IdentitySeed.Roles.TruongPhongKinhDoanh.Code
+            && !await db.Set<Contract>().AnyAsync(c => c.Id == id && c.CreatedBy == user.Id, ct);
+
+    // Nội dung Bảng giá ghi vào nhật ký trước/sau khi sửa; đơn giá chuẩn hóa hai chữ số để so được với nhau.
+    private static object AuditContent(CreatePriceListRequest content) => new
+    {
+        content.CustomerId,
+        content.ContractId,
+        content.ServiceGroupId,
+        content.StartDate,
+        content.EndDate,
+        content.Note,
+        Lines = content.Lines.Select(l => new { l.ServiceId, UnitPrice = PriceListOperations.ParsePrice(l.UnitPrice)?.ToString("0.00", CultureInfo.InvariantCulture), l.Note }),
+    };
 
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> Download(Guid id, Guid attachmentId, CancellationToken ct)

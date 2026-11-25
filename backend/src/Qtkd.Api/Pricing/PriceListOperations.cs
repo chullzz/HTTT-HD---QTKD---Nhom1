@@ -28,6 +28,19 @@ public sealed class PriceListLineInput
     public string? Note { get; set; }
 }
 
+/// <summary>Sửa Bảng giá chưa duyệt (UC-30). <see cref="Version"/> là phiên bản bản ghi lúc mở form (optimistic locking, A6).</summary>
+public sealed class UpdatePriceListRequest
+{
+    public int Version { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? ContractId { get; set; }
+    public Guid? ServiceGroupId { get; set; }
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public string? Note { get; set; }
+    public List<PriceListLineInput> Lines { get; set; } = [];
+}
+
 public sealed class CreatePriceListVersionRequest
 {
     public DateOnly? StartDate { get; set; }
