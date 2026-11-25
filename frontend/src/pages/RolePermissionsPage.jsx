@@ -20,12 +20,19 @@ import PermissionModuleChecklist from '../components/roles/PermissionModuleCheck
 import RoleMatrixTable from '../components/roles/RoleMatrixTable';
 import { ApprovalImpactModal, CreateRoleModal } from '../components/roles/RoleModals';
 import useAuthUser from '../hooks/useAuthUser';
-import { apiFetch, refreshCurrentUser } from '../services/api';
+import { apiFetch, refreshAuthSession } from '../services/api';
 import {
   PERMISSIONS,
   buildPermissionMatrix,
   groupRolesByDepartment,
 } from '../services/permissions';
+import {
+  normalizeServerErrors,
+  toRoleDraft,
+  toggleCodeInList,
+  toggleGroupInList,
+  validateRoleFields,
+} from '../services/roleFormHelpers';
 
 const EMPTY_CREATE_FORM = {
   code: '',
@@ -33,57 +40,6 @@ const EMPTY_CREATE_FORM = {
   description: '',
   permissionCodes: [],
 };
-
-const ROLE_CODE_PATTERN = /^[A-Z0-9_]+$/;
-
-function toRoleDraft(role) {
-  return {
-    name: role.name ?? '',
-    description: role.description ?? '',
-    permissionCodes: [...(role.permissionCodes ?? [])],
-  };
-}
-
-function validateRoleFields(fields, { requireCode = false } = {}) {
-  const errors = {};
-  if (requireCode) {
-    const code = fields.code.trim().toUpperCase();
-    if (!code) errors.code = 'Vui lòng nhập mã vai trò.';
-    else if (!ROLE_CODE_PATTERN.test(code)) {
-      errors.code = 'Mã vai trò chỉ gồm chữ in hoa, số và dấu gạch dưới.';
-    }
-  }
-  if (!fields.name.trim()) errors.name = 'Vui lòng nhập tên vai trò.';
-  if (!fields.permissionCodes.length) {
-    errors.permissionCodes = 'Vai trò phải có ít nhất một quyền.';
-  }
-  return errors;
-}
-
-function normalizeServerErrors(payloadErrors) {
-  if (!payloadErrors || typeof payloadErrors !== 'object') return {};
-  const mapped = {};
-  for (const [key, value] of Object.entries(payloadErrors)) {
-    const field = key.charAt(0).toLowerCase() + key.slice(1);
-    mapped[field] = Array.isArray(value) ? value.join(' ') : String(value);
-  }
-  return mapped;
-}
-
-function toggleCodeInList(codes, code) {
-  return codes.includes(code)
-    ? codes.filter((item) => item !== code)
-    : [...codes, code];
-}
-
-function toggleGroupInList(codes, groupCodes) {
-  const allSelected = groupCodes.every((code) => codes.includes(code));
-  if (allSelected) {
-    const removeSet = new Set(groupCodes);
-    return codes.filter((code) => !removeSet.has(code));
-  }
-  return Array.from(new Set([...codes, ...groupCodes]));
-}
 
 export default function RolePermissionsPage() {
   const { user, can } = useAuthUser();
@@ -220,9 +176,15 @@ export default function RolePermissionsPage() {
       });
       setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setImpactConflict(null);
-      setNotice(`Đã lưu cấu hình phân quyền cho vai trò "${updated.name}".`);
       if (user?.roleCode === updated.code) {
-        await refreshCurrentUser().catch(() => {});
+        const refreshed = await refreshAuthSession();
+        setNotice(
+          refreshed
+            ? `Đã lưu và cập nhật ngay quyền cho phiên đăng nhập hiện tại của vai trò "${updated.name}".`
+            : `Đã lưu cấu hình phân quyền cho vai trò "${updated.name}". Vui lòng đăng nhập lại để áp dụng quyền mới.`,
+        );
+      } else {
+        setNotice(`Đã lưu cấu hình phân quyền cho vai trò "${updated.name}".`);
       }
     } catch (err) {
       if (err.status === 409 && Array.isArray(err.payload?.affectedDocuments)) {

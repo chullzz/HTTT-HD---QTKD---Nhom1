@@ -5,6 +5,7 @@ import Button from '../ui/Button';
 import InputField from '../ui/InputField';
 import Modal from '../ui/Modal';
 import PermissionModuleChecklist from './PermissionModuleChecklist';
+import { hasBlockingApprovalImpact } from '../../services/roleFormHelpers';
 
 export function CreateRoleModal({
   isOpen,
@@ -105,7 +106,7 @@ export function ApprovalImpactModal({
   saving,
 }) {
   const affectedDocuments = impactConflict?.affectedDocuments ?? [];
-  const hasBlockingDocuments = affectedDocuments.some((doc) => !doc.hasOtherApprover);
+  const hasBlockingDocuments = hasBlockingApprovalImpact(affectedDocuments);
 
   return (
     <Modal

@@ -152,7 +152,7 @@ export async function logout() {
   }
 }
 
-async function tryRefreshToken() {
+async function tryRefreshToken({ clearOnFailure = true } = {}) {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return null;
 
@@ -164,7 +164,7 @@ async function tryRefreshToken() {
     });
 
     if (!response.ok) {
-      clearAuthSession();
+      if (clearOnFailure) clearAuthSession();
       return null;
     }
 
@@ -189,9 +189,14 @@ async function tryRefreshToken() {
 
     return data.accessToken;
   } catch {
-    clearAuthSession();
+    if (clearOnFailure) clearAuthSession();
     return null;
   }
+}
+
+export async function refreshAuthSession() {
+  const newToken = await tryRefreshToken({ clearOnFailure: false });
+  return Boolean(newToken);
 }
 
 export async function refreshCurrentUser() {
