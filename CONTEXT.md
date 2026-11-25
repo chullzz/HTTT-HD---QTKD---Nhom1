@@ -7,7 +7,7 @@ Thuật ngữ tiếng Việt là chuẩn khi nói và viết tài liệu; tên t
 ## Người dùng và phân quyền
 
 **Người dùng** (`User`):
-Nhân viên nội bộ của Công ty ABC có tài khoản trong hệ thống; thuộc đúng một Phòng ban và có đúng một Vai trò. Khách hàng không phải Người dùng.
+Nhân viên nội bộ của Công ty ABC có tài khoản trong hệ thống; thuộc đúng một Phòng ban và có đúng một Vai trò. Khách hàng không phải Người dùng: người đại diện hoặc người liên hệ của Khách hàng đăng nhập Cổng khách hàng bằng **Tài khoản khách hàng**, một loại tài khoản riêng không có Phòng ban hay Vai trò.
 _Avoid_: Tài khoản (khi ý là con người), account, member
 
 **Phòng ban** (`Department`):
@@ -33,7 +33,7 @@ Cho phép người có Quyền xem Hợp đồng mở danh sách Hợp đồng t
 
 **Khách hàng** (`Customer`):
 Doanh nghiệp hoặc Đơn vị phụ thuộc của doanh nghiệp sử dụng dịch vụ của Công ty ABC, định danh duy nhất bằng mã số thuế đầy đủ; dữ liệu Khách hàng được phòng Kinh doanh quản lý chung. Nghiệp vụ "Đăng ký sử dụng dịch vụ" kết thúc trong hệ thống bằng việc tạo Khách hàng.
-_Avoid_: Client, đối tác, tài khoản, phiếu đăng ký (giấy tờ ngoài hệ thống)
+_Avoid_: Client, đối tác, phiếu đăng ký (giấy tờ ngoài hệ thống)
 
 **Đơn vị phụ thuộc**:
 Đơn vị thuộc một doanh nghiệp, chẳng hạn chi nhánh, có mã số thuế riêng. Đơn vị này được ghi nhận là một Khách hàng riêng theo mã số thuế đầy đủ, không gộp với doanh nghiệp mẹ.
@@ -67,6 +67,14 @@ _Avoid_: Mở khóa khách hàng, tạo lại khách hàng
 **Yêu cầu đăng ký sử dụng dịch vụ** (`CustomerRequest`, `RequestType = ServiceRegistration`):
 Thông tin doanh nghiệp, Mã số thuế, Người đại diện, Thông tin liên hệ và nhu cầu dịch vụ mà khách hàng gửi trực tuyến, không cần tài khoản (UC-51). Hệ thống cấp **Mã yêu cầu** `YC-YYYY-NNNN`, trạng thái ban đầu Chờ tiếp nhận (`Submitted`) và báo cho nhân viên Kinh doanh. Yêu cầu chưa phải Khách hàng: nhân viên Kinh doanh liên hệ rồi tạo Khách hàng qua UC-01.
 _Avoid_: Phiếu đăng ký (giấy tờ ngoài hệ thống), đơn đăng ký, Khách hàng (khi chưa tạo qua UC-01)
+
+**Tài khoản khách hàng** (`CustomerAccount`, bảng `customer_accounts`):
+Thông tin đăng nhập của người đại diện hoặc người liên hệ của một Khách hàng vào Cổng khách hàng: email, mật khẩu băm, thông tin doanh nghiệp khai lúc đăng ký và trạng thái Chờ xác thực (`PendingVerification`), Hoạt động (`Active`) hoặc Bị khóa (`Locked`). Mỗi Tài khoản khách hàng liên kết 1:1 với tối đa một Khách hàng theo Mã số thuế; tách hoàn toàn khỏi bảng `users` và không có Phòng ban, Vai trò hay Quyền nội bộ. Tài khoản chưa xác thực email chưa đăng nhập được (UC-07.1).
+_Avoid_: Người dùng, tài khoản nội bộ, tài khoản khách (khi ý là con người)
+
+**Cổng khách hàng**:
+Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0009](docs/adr/0009-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
+_Avoid_: Ứng dụng khách hàng, portal khách hàng (khi viết tài liệu tiếng Việt)
 
 ## Nhật ký
 
@@ -193,7 +201,10 @@ Thuế suất chưa được Dịch vụ nào sử dụng được sửa tỷ l�
 Thông tin đăng nhập của Người dùng: tên đăng nhập hoặc email, mật khẩu băm, trạng thái. Tài khoản của Khách hàng nằm ở bảng riêng `customer_accounts` (TASK-24.1), không dùng chung với `users`.
 
 **Phiên đăng nhập** (`UserSession`):
-Một lần đăng nhập thành công, gồm hash của access token (JWT, sống 60 phút) và refresh token (sống 7 ngày). Mọi request chỉ được chấp nhận khi phiên của access token còn hiệu lực; đăng xuất, làm mới token (xoay vòng) hoặc khóa tài khoản làm phiên cũ mất hiệu lực ngay, không đợi token hết hạn. Code nghiệp vụ không đọc token mà hỏi `ICurrentUser`.
+Một lần đăng nhập thành công, gồm hash của access token (JWT, sống 60 phút) và refresh token (sống 7 ngày). Mọi request chỉ được chấp nhận khi phiên của access token còn hiệu lực; đăng xuất, làm mới token (xoay vòng) hoặc khóa tài khoản làm phiên cũ mất hiệu lực ngay, không đợi token hết hạn. Code nghiệp vụ không đọc token mà hỏi `ICurrentUser` (nhân viên) hoặc `ICurrentCustomer` (Cổng khách hàng). Bảng dùng chung cho cả hai loại tài khoản, phân biệt bằng `UserType`: nhân viên có `UserId`, Tài khoản khách hàng có `CustomerAccountId` với `UserType = CustomerPortal`.
+
+**Phiên Cổng khách hàng**:
+Phiên của Tài khoản khách hàng dùng scheme xác thực `CustomerPortal` thay vì scheme mặc định của nhân viên, cùng khóa ký JWT nhưng kiểm tra `UserType`. Nhờ vậy token khách hàng bị từ chối ở API nội bộ và token nhân viên bị từ chối ở API Cổng khách hàng (UC-07.2).
 
 **Tạm khóa** (`LockedUntil`):
 Sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa đăng nhập 15 phút (UC-07.2 A3); API trả `423`. Tự hết hạn, không cần Quản trị hệ thống.

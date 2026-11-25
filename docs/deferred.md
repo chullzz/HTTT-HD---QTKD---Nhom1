@@ -85,8 +85,8 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - **Outbox và worker gửi thông báo** (UC-51 bước 6c): TASK-38 ghi thẳng `notifications` cho từng nhân viên Kinh doanh đang hoạt động trong cùng transaction; chưa có `outbox_events` và worker, theo mục "Outbox, Notification" ở trên. Chưa có màn hình đọc thông báo.
 - **Idempotency-Key khi gửi yêu cầu** (UC-51 bước 4): TASK-38 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API tạo hai Yêu cầu khác mã.
 - **Chuyển trạng thái yêu cầu sau khi tiếp nhận** (đã liên hệ, đã tạo Khách hàng, từ chối) và gắn `customer_id` khi tạo Khách hàng từ yêu cầu: PB-52 chưa yêu cầu; yêu cầu giữ trạng thái Chờ tiếp nhận.
-- **Điền sẵn thông tin khi Khách hàng đang đăng nhập Cổng khách hàng** (sơ đồ UC-51): chờ tài khoản khách hàng (TASK-24.1, #106).
-- **Đưa trang `/dang-ky-dich-vu` sang giao diện khách hàng**: UC-51 có actor là Khách hàng, nhưng chưa có khung giao diện riêng cho khách hàng. TASK-38 đặt trang thành route công khai (`publicRoutes` trong `frontend/src/routes.jsx`), không cần đăng nhập, không nằm trong khung ứng dụng nội bộ và không có trên sidebar nhân viên. Khi Cổng khách hàng (TASK-24.1, #106) có giao diện, chuyển trang sang đó; API `POST /api/v1/service-registrations` giữ nguyên.
+- **Điền sẵn thông tin khi Khách hàng đang đăng nhập Cổng khách hàng** (sơ đồ UC-51): TASK-24.1 đã có Cổng khách hàng nhưng trang đăng ký dịch vụ chưa đọc phiên khách hàng để điền sẵn.
+- **Đưa trang `/dang-ky-dich-vu` sang giao diện khách hàng**: UC-51 có actor là Khách hàng, nhưng chưa có khung giao diện riêng cho khách hàng. TASK-38 đặt trang thành route công khai (`publicRoutes` trong `frontend/src/routes.jsx`), không cần đăng nhập, không nằm trong khung ứng dụng nội bộ và không có trên sidebar nhân viên. TASK-24.1 đã đặt trang trong khung Cổng khách hàng (`CustomerPortalLayout`); trang vẫn là route công khai, API `POST /api/v1/service-registrations` giữ nguyên.
 - **Chống spam trang đăng ký công khai** (giới hạn tần suất, CAPTCHA): chưa có. Đã có giới hạn độ dài từng trường (`CustomerInputRules.*MaxLength`, kiểm ở API và `maxLength` trên form); cột trong database vẫn là `text`.
 - **Email xác nhận cho Khách hàng** (UC-51 hậu điều kiện "Khách hàng nhận thông báo gửi yêu cầu thành công"): hiện Khách hàng nhận thông báo tiếp nhận kèm Mã yêu cầu ngay trên màn hình sau khi gửi. Gửi email cần Outbox/worker và dịch vụ email, làm cùng mục Outbox ở trên.
 - **Giới hạn độ dài trường khi tạo/sửa Khách hàng** (UC-01, UC-11): TASK-38 chỉ giới hạn trang đăng ký công khai. `CustomerInputRules.Validate` chưa kiểm độ dài; dùng lại các hằng số `*MaxLength` khi bổ sung.
@@ -125,6 +125,9 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 
 - **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): TASK-24 chưa làm; phiên chỉ hết hạn theo access token 60 phút và refresh token 7 ngày. Làm khi có task giao diện phiên làm việc.
 - **Bắt buộc đổi mật khẩu khi dùng mật khẩu tạm** (UC-07.2 A5): đăng nhập trả cờ `MustChangePassword` nhưng backend chưa chặn các API khác. Làm cùng UC-24 (đổi mật khẩu) và UC-23 (đặt lại mật khẩu).
-- **Đăng nhập tài khoản khách hàng, xác thực email** (UC-07.1, UC-07.2 A4.2): thuộc TASK-24.1.
+- **Gửi email thật cho Tài khoản khách hàng** (UC-07.1 bước 6, A6): TASK-24.1 ghi log qua `LoggingActivationEmailSender` và trả đường dẫn kích hoạt về giao diện ở môi trường Development; chưa có SMTP/Outbox + worker, làm cùng mục "Outbox, Notification".
+- **Một Khách hàng có nhiều tài khoản**: TASK-24.1 giữ quan hệ 1:1 (`customer_accounts.customer_id` duy nhất); nhiều người liên hệ dùng chung một Tài khoản khách hàng.
+- **Quên mật khẩu và đổi mật khẩu Tài khoản khách hàng** (UC-23, UC-24): chưa làm; Cổng khách hàng hiện chưa có luồng đặt lại mật khẩu.
+- **Liên kết do nhân viên Kinh doanh xác nhận** (UC-07.1 A5.3): TASK-24.1 tự liên kết 1:1 theo Mã số thuế khi kích hoạt nếu Hồ sơ Khách hàng đã có và chưa gắn tài khoản khác; chưa có màn hình xác nhận liên kết cho nhân viên Kinh doanh.
 - **Bộ E2E Sprint 1 (`tests/e2e`)** còn dùng header `X-Dev-User` và ô "Đang đóng vai", cần chuyển sang đăng nhập bằng token khi chạy lại nghiệm thu.
 - **Lưu token ở `localStorage`**: chấp nhận cho giai đoạn phát triển; cân nhắc cookie HttpOnly khi triển khai thật.
