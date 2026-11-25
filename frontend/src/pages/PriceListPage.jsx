@@ -141,7 +141,7 @@ function PriceListWorkspace({ id, creating }) {
     versionForm.lines.forEach((line, i) => {
       if (!line.serviceId || seen.has(line.serviceId)) local[`lines[${i}].serviceId`] = ['Chọn Dịch vụ chưa có trong Bảng giá.'];
       seen.add(line.serviceId);
-      if (!/^\d+(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 2 chữ số thập phân.'];
+      if (!/^\d{1,16}(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
     });
     setErrors(local); setError(null);
     if (Object.keys(local).length) return;
@@ -189,7 +189,7 @@ function PriceListWorkspace({ id, creating }) {
     form.lines.forEach((line, i) => {
       if (!line.serviceId || seen.has(line.serviceId)) local[`lines[${i}].serviceId`] = ['Chọn Dịch vụ chưa có trong Bảng giá.'];
       seen.add(line.serviceId);
-      if (!/^\d+(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 2 chữ số thập phân.'];
+      if (!/^\d{1,16}(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
     });
     setErrors(local); setError(null);
     if (Object.keys(local).length) return;
@@ -475,6 +475,10 @@ function PriceListWorkspace({ id, creating }) {
 
     {/* Chi tiết Bảng giá */}
     {detail && !versioning && !editing && <>
+      {(detail.status === 'Rejected' || detail.status === 'RevisionRequested') && (
+        <AlertBanner type="warning" title={`Bảng giá ${statusNames[detail.status]}.`}
+          message={detail.lastDecisionReason ? `Lý do của người duyệt: ${detail.lastDecisionReason}` : undefined} />
+      )}
       {detail.previousVersionId && (
         <div className="bg-sky-50 border border-sky-200 text-sky-900 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
           <div>

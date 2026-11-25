@@ -48,7 +48,9 @@ export default function ReasonModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isRevision ? 'Yêu cầu sửa đổi hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng'}
+      title={resubmittable
+        ? (isRevision ? 'Yêu cầu sửa bảng giá' : 'Từ chối bảng giá')
+        : (isRevision ? 'Yêu cầu sửa đổi hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng')}
       subtitle={`Áp dụng cho hồ sơ: ${contractCode}`}
       maxWidth="max-w-lg"
       footer={
