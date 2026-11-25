@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -57,7 +58,8 @@ public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? Cu
     string? EndDate, string? Note, Guid OwnerId, IReadOnlyList<PriceListLineDetail> Lines,
     IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId,
     Guid? PreviousVersionId = null, string? PreviousVersionCode = null, int? PreviousVersionNumber = null,
-    Guid? AddendumId = null, string? AddendumCode = null);
+    Guid? AddendumId = null, string? AddendumCode = null,
+    string? LastDecisionReason = null, bool UsedByPaymentSheet = false);
 public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
 public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
@@ -238,11 +240,20 @@ public sealed class PriceListOperations(AppDbContext db)
         var groupName = await db.Set<ServiceGroup>().Where(g => g.Id == p.ServiceGroupId).Select(g => g.Name).SingleOrDefaultAsync(ct);
         var instance = await db.Set<ApprovalInstance>().Where(i => i.DocumentType == ApprovalSeed.PriceListDocumentType && i.DocumentId == id)
             .OrderByDescending(i => i.SubmittedAtUtc).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
+        // UC-30 bước 3: Bảng giá bị Từ chối hoặc trả về thì kèm lý do của người duyệt ở Lượt duyệt gần nhất.
+        var lastDecisionReason = p.Status is "Rejected" or "RevisionRequested" && instance is { } instanceId
+            ? await db.Set<ApprovalInstanceStep>().Where(s => s.ApprovalInstanceId == instanceId
+                    && (s.Action == ApprovalAction.Reject || s.Action == ApprovalAction.RequestRevision))
+                .Select(s => s.Reason).FirstOrDefaultAsync(ct)
+            : null;
+        // UC-30 bước 2, PRC-05: báo trước khi mở form sửa.
+        var usedByPaymentSheet = await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct);
         return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
             p.Status, p.VersionNumber, p.Version, Date(p.EffectiveFrom), p.EffectiveTo is { } end ? Date(end) : null,
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
                 .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance,
-            p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode);
+            p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode,
+            lastDecisionReason, usedByPaymentSheet);
     }
 
     public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct)

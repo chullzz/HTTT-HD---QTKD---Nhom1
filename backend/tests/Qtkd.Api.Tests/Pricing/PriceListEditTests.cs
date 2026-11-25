@@ -25,7 +25,7 @@ public partial class PriceListVersionTests
         var id = await CreatedId(await Create(sales, customer, services, start: "2027-04-01", end: "2027-04-30"));
         var version = (await Detail(sales, id)).Version;
 
-        using var response = await Update(sales, id, version, customer, [services[1]], "250.5", "2027-05-01", "2027-05-31", CatalogSeed.Groups[0].Id);
+        using var response = await Update(sales, id, version, customer, [services[1]], "250.5", "2027-05-01", "2027-05-31", CatalogSeed.Groups[0].Id, note: "  Ghi chú mới  ");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var updated = (await response.Content.ReadFromJsonAsync<PriceListDetail>())!;
@@ -33,6 +33,8 @@ public partial class PriceListVersionTests
         Assert.Equal(version + 1, updated.Version);
         Assert.Equal(("2027-05-01", "2027-05-31"), (updated.StartDate, updated.EndDate));
         Assert.Equal(CatalogSeed.Groups[0].Id, updated.ServiceGroupId);
+        Assert.Equal("Ghi chú mới", updated.Note);
+        Assert.False(updated.UsedByPaymentSheet);
         var line = Assert.Single(updated.Lines);
         Assert.Equal((services[1], "Container", "250.50"), (line.ServiceId, line.Unit, line.UnitPrice));
 
@@ -44,6 +46,7 @@ public partial class PriceListVersionTests
         Assert.Equal("2027-04-01", changes.GetProperty("before").GetProperty("StartDate").GetString());
         Assert.Equal(2, changes.GetProperty("before").GetProperty("Lines").GetArrayLength());
         Assert.Equal("250.50", changes.GetProperty("after").GetProperty("Lines")[0].GetProperty("UnitPrice").GetString());
+        Assert.Equal("Ghi chú mới", changes.GetProperty("after").GetProperty("Note").GetString());
     }
 
     [Theory]
@@ -58,6 +61,7 @@ public partial class PriceListVersionTests
         var firstRound = await Submit(sales, id);
         Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, firstRound, decision, "Đơn giá chưa hợp lý")).StatusCode);
         Assert.Equal(returnedStatus, await Status(id));
+        Assert.Equal("Đơn giá chưa hợp lý", (await Detail(sales, id)).LastDecisionReason);
 
         // Chưa sửa thì chưa gửi lại được: chỉ Bảng giá Nháp được gửi duyệt.
         using (var early = await sales.PostAsync($"/api/v1/pricelists/{id}/submit", null))
@@ -66,6 +70,7 @@ public partial class PriceListVersionTests
         using var edited = await Update(sales, id, (await Detail(sales, id)).Version, customer, services, "120.00", "2027-08-01", "2027-08-31");
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         Assert.Equal("Draft", await Status(id));
+        Assert.Null((await Detail(sales, id)).LastDecisionReason);
 
         var secondRound = await Submit(sales, id);
         Assert.NotEqual(firstRound, secondRound);
@@ -139,6 +144,7 @@ public partial class PriceListVersionTests
             await db.SaveChangesAsync();
         }
 
+        Assert.True((await Detail(sales, id)).UsedByPaymentSheet);
         using var response = await Update(sales, id, (await Detail(sales, id)).Version, customer, services, "999.00", "2027-10-01", "2027-10-31");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -212,6 +218,41 @@ public partial class PriceListVersionTests
     }
 
     [Fact]
+    public async Task Parent_price_list_keeps_only_one_unfinished_version()
+    {
+        var (customer, services) = await Fixture();
+        using var sales = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var director = api.CreateClientAs(IdentitySeed.Users.DucHung.Id);
+        var parent = await CreatedId(await Create(sales, customer, services, start: "2029-01-01", end: "2029-12-31"));
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<PriceList>().Where(p => p.Id == parent)
+                .ExecuteUpdateAsync(p => p.SetProperty(x => x.Status, "Active"));
+
+        // Phiên bản bị Yêu cầu sửa vẫn đang xử lý: chưa tạo được phiên bản khác.
+        using var first = await CreateVersion(sales, parent, services, price: "110.00", start: "2029-03-01", end: "2029-12-31");
+        var returned = (await first.Content.ReadFromJsonAsync<PriceListDetail>())!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, await Submit(sales, returned), "RequestRevision", "Sửa ngày")).StatusCode);
+        using (var blocked = await CreateVersion(sales, parent, services, price: "120.00", start: "2029-04-01", end: "2029-12-31"))
+            Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+
+        // Phiên bản bị Từ chối không chặn tạo phiên bản mới, nhưng sau đó không được sửa để chạy song song.
+        Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, await Submit(sales, await EditBack(sales, returned, customer, services)), "Reject", "Không đạt")).StatusCode);
+        using (var next = await CreateVersion(sales, parent, services, price: "130.00", start: "2029-05-01", end: "2029-12-31"))
+            Assert.Equal(HttpStatusCode.Created, next.StatusCode);
+        using var revived = await Update(sales, returned, (await Detail(sales, returned)).Version, customer, services, "140.00", "2029-06-01", "2029-12-31");
+
+        Assert.Equal(HttpStatusCode.Conflict, revived.StatusCode);
+        Assert.Equal("Rejected", await Status(returned));
+    }
+
+    private async Task<Guid> EditBack(HttpClient sales, Guid id, Guid customer, Guid[] services)
+    {
+        using var response = await Update(sales, id, (await Detail(sales, id)).Version, customer, services, "115.00", "2029-03-01", "2029-12-31");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return id;
+    }
+
+    [Fact]
     public async Task Only_the_owner_can_edit_a_price_list()
     {
         var (customer, services) = await Fixture();
@@ -232,7 +273,7 @@ public partial class PriceListVersionTests
         => (await client.GetFromJsonAsync<PriceListDetail>($"/api/v1/pricelists/{id}"))!;
 
     private static Task<HttpResponseMessage> Update(HttpClient client, Guid id, int version, Guid customer, Guid[] services,
-        string price, string start, string end, Guid? groupId = null)
+        string price, string start, string end, Guid? groupId = null, string? note = null)
         => client.PutAsJsonAsync($"/api/v1/pricelists/{id}", new
         {
             version,
@@ -240,6 +281,7 @@ public partial class PriceListVersionTests
             serviceGroupId = groupId,
             startDate = start,
             endDate = end,
+            note,
             lines = services.Select(s => new { serviceId = s, unitPrice = price }),
         });
 

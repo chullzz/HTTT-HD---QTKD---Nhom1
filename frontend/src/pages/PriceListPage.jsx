@@ -40,6 +40,7 @@ function PriceListWorkspace({ id, creating }) {
   const [lookup, setLookup] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -86,7 +87,7 @@ function PriceListWorkspace({ id, creating }) {
       note: detail.note ?? '',
       lines: detail.lines.map(l => ({ key: crypto.randomUUID(), serviceId: l.serviceId, unitPrice: l.unitPrice, note: l.note ?? '' })),
     });
-    setErrors({}); setError(null); setEditing(true);
+    setErrors({}); setError(null); setNotice(''); setEditing(true);
   }
 
   async function startCreateVersion() {
@@ -224,6 +225,7 @@ function PriceListWorkspace({ id, creating }) {
       });
       setDetail(await apiFetch(`/api/v1/pricelists/${id}`, { method: 'PUT', body }));
       setEditing(false);
+      setNotice('Đã lưu thay đổi. Bảng giá ở trạng thái Nháp, có thể Gửi duyệt.');
     } catch (err) {
       report(err);
       // A6: người khác đã cập nhật Bảng giá, tải lại dữ liệu mới nhất.
@@ -236,7 +238,7 @@ function PriceListWorkspace({ id, creating }) {
 
   async function submit() {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true); setErrors({}); setError(null);
+    busyRef.current = true; setBusy(true); setErrors({}); setError(null); setNotice('');
     try { setDetail(await apiFetch(`/api/v1/pricelists/${id}/submit`, { method: 'POST' })); setConfirm(false); }
     catch (err) { report(err); setConfirm(false); }
     finally { busyRef.current = false; setBusy(false); }
@@ -268,11 +270,13 @@ function PriceListWorkspace({ id, creating }) {
         : !error && canCreatePriceList && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
     </div>
     {errorBanner()}
+    {notice && <AlertBanner type="success" title={notice} />}
 
     {/* Form tạo mới Bảng giá (phiên bản 1), dùng lại khi chỉnh sửa Bảng giá chưa duyệt (UC-30) */}
     {(creating || editing) && lookup && <form onSubmit={save} noValidate className="space-y-6">
       {editing && (detail.status === 'Rejected' || detail.status === 'RevisionRequested') && detail.approvalInstanceId && (
-        <AlertBanner type="warning" title={`Bảng giá ${statusNames[detail.status]}: xem lý do của người duyệt trước khi sửa.`}>
+        <AlertBanner type="warning" title={`Bảng giá ${statusNames[detail.status]}. Hãy sửa theo góp ý của người duyệt.`}
+          message={detail.lastDecisionReason ? `Lý do: ${detail.lastDecisionReason}` : undefined}>
           <Link className="text-sm underline" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>Xem tiến độ duyệt</Link>
         </AlertBanner>
       )}
@@ -556,7 +560,10 @@ function PriceListWorkspace({ id, creating }) {
               Tạo phiên bản mới
             </Button>
           )}
-          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && (
+          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && detail.usedByPaymentSheet && (
+            <p className="text-sm text-slate-600 py-2">Bảng giá đã dùng để lập Bảng thanh toán nên không sửa được.</p>
+          )}
+          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && !detail.usedByPaymentSheet && (
             <Button variant="secondary" icon={Pencil} disabled={busy || !lookup} onClick={startEdit}>
               Chỉnh sửa
             </Button>
