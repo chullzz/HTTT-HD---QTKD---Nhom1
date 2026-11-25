@@ -245,5 +245,5 @@ Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp k
 **Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
 **Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`).
 
-Các trạng thái trên mô tả vòng đời nghiệp vụ; TASK-31 chỉ xây dựng Tạo Nháp và Gửi duyệt sang Chờ duyệt. Quy tắc cho sửa/gửi lại Bảng giá Từ chối trong UC-30/PRC-06 đang khác ADR 0004 và engine chung; cần chốt trước TASK-32/34, xem [câu hỏi mở](docs/deferred.md#bảng-giá-ranh-giới-task-31-và-câu-hỏi-mở).
+Các trạng thái trên mô tả vòng đời nghiệp vụ; TASK-31 chỉ xây dựng Tạo Nháp và Gửi duyệt sang Chờ duyệt. Sửa Bảng giá Nháp, Yêu cầu sửa hoặc Từ chối làm ở TASK-32 (UC-30); Bảng giá Từ chối được sửa và gửi duyệt lại theo [ADR 0009](docs/adr/0009-bang-gia-tu-choi-duoc-sua-va-gui-lai.md), khác Hợp đồng (ADR 0004).
 
