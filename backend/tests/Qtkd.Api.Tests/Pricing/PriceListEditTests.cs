@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -267,6 +268,45 @@ public partial class PriceListVersionTests
         using (var byColleague = await Update(colleague, id, version, customer, services, "999.00", "2028-06-01", "2028-06-30"))
             Assert.Equal(HttpStatusCode.NotFound, byColleague.StatusCode);
         await AssertUnchanged(owner, id, "Draft");
+    }
+
+    [Fact]
+    public async Task Sales_role_without_update_permission_cannot_edit()
+    {
+        var (customer, services) = await Fixture();
+        using var owner = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        var id = await CreatedId(await Create(owner, customer, services, start: "2029-08-01", end: "2029-08-31"));
+        using var revoked = ClientWithout(IdentitySeed.Users.MinhAnh.Id, Permissions.PriceListUpdate);
+
+        using var response = await Update(revoked, id, (await Detail(owner, id)).Version, customer, services, "999.00", "2029-08-01", "2029-08-31");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await AssertUnchanged(owner, id, "Draft");
+    }
+
+    // Phiên đăng nhập mang quyền của vai trò trừ một quyền, như khi Quản trị thu hồi quyền qua ma trận phân quyền;
+    // chỉ đổi trên token, không sửa vai trò dùng chung của các test khác.
+    private HttpClient ClientWithout(Guid userId, string permission)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        var user = db.Set<User>().AsNoTracking().Include(u => u.Department).Include(u => u.Role).Single(u => u.Id == userId);
+        user.Role.Permissions = user.Role.Permissions!.Where(p => p != permission).ToArray();
+        var token = tokens.GenerateAccessToken(user).Token;
+        db.Add(new UserSession
+        {
+            Id = Guid.NewGuid(),
+            UserType = UserTypes.InternalUser,
+            UserId = userId,
+            AccessTokenHash = tokens.HashToken(token),
+            RefreshTokenHash = tokens.HashToken(Guid.NewGuid().ToString()),
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(2),
+        });
+        db.SaveChanges();
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     private static async Task<PriceListDetail> Detail(HttpClient client, Guid id)

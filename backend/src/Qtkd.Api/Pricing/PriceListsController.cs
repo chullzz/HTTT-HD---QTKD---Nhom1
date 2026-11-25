@@ -9,6 +9,7 @@ using Qtkd.Api.Attachments;
 using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
+using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -166,6 +167,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     // UC-30: Người phụ trách sửa Bảng giá Nháp, Yêu cầu sửa hoặc Từ chối chưa dùng để lập Bảng thanh toán (PRC-05);
     // lưu xong Bảng giá về Nháp để gửi duyệt lại (PRC-06, ADR 0009).
     [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.PriceListUpdate)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePriceListRequest request, CancellationToken ct)
     {
         if (!PriceListAccess.IsSales(user)) return Forbid();
@@ -261,6 +263,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             StatusBefore = statusBefore,
             StatusAfter = "Draft",
             ChangesJson = JsonSerializer.Serialize(new { before = AuditContent(before), after = AuditContent(input) }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(new { title = StaleMessage }); }
