@@ -29,5 +29,9 @@ public static class UserStatuses
 /// <summary>Loại tài khoản trong Phiên đăng nhập (<c>user_sessions.user_type</c>).</summary>
 public static class UserTypes
 {
+    /// <summary>Tài khoản nội bộ của Người dùng (bảng <c>users</c>).</summary>
     public const string InternalUser = "InternalUser";
+
+    /// <summary>Tài khoản khách hàng của Cổng khách hàng (bảng <c>customer_accounts</c>).</summary>
+    public const string CustomerPortal = "CustomerPortal";
 }

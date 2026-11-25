@@ -5,6 +5,7 @@ using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
+using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
@@ -38,6 +39,7 @@ builder.Services.AddAttachmentsModule();
 builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
 builder.Services.AddSystemModule();
+builder.Services.AddCustomerPortalModule();
 
 var app = builder.Build();
 

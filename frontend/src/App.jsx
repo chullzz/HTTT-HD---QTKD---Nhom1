@@ -6,7 +6,7 @@ import Button from './components/ui/Button';
 import Card from './components/ui/Card';
 import LoginPage from './pages/LoginPage';
 import useAuthUser from './hooks/useAuthUser';
-import { publicRoutes, routes } from './routes';
+import { customerPortalRoutes, publicRoutes, routes } from './routes';
 import { isAuthenticated, refreshCurrentUser } from './services/api';
 import { canAccessRoute, getDefaultPathForUser } from './services/permissions';
 
@@ -130,6 +130,9 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         {publicRoutes.map((route) => (
+          <Route key={route.path} path={route.path} element={route.element} />
+        ))}
+        {customerPortalRoutes.map((route) => (
           <Route key={route.path} path={route.path} element={route.element} />
         ))}
         <Route

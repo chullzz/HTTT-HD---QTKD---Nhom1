@@ -1,0 +1,243 @@
+using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Identity;
+using Qtkd.Api.Shared;
+using Qtkd.Api.System;
+
+namespace Qtkd.Api.CustomerPortal;
+
+public record CustomerLoginResponse(
+    string AccessToken,
+    string RefreshToken,
+    int ExpiresIn,
+    CustomerAccountSummary Account);
+
+public record CustomerRefreshResponse(string AccessToken, string RefreshToken, int ExpiresIn);
+
+public record CustomerLoginResult(
+    CustomerLoginResponse? Response = null,
+    int StatusCode = 200,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+/// <summary>
+/// Đăng nhập, làm mới phiên và đăng xuất của Cổng khách hàng (UC-07.2 nhánh khách hàng, TASK-24.1).
+/// Tách khỏi đăng nhập nhân viên vì email có thể trùng giữa <c>users</c> và <c>customer_accounts</c>;
+/// Phiên đăng nhập vẫn dùng chung bảng <c>user_sessions</c> với <c>UserType = CustomerPortal</c>.
+/// </summary>
+public class CustomerPortalAuthService(
+    AppDbContext db,
+    IPasswordHasher passwordHasher,
+    ITokenService tokenService)
+{
+    public async Task<CustomerLoginResult> LoginAsync(
+        string? rawEmail,
+        string? password,
+        string? ipAddress,
+        CancellationToken cancellationToken)
+    {
+        var email = rawEmail?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            return new(
+                StatusCode: StatusCodes.Status400BadRequest,
+                ErrorCode: "customer_account.validation_failed",
+                ErrorMessage: "Vui lòng nhập email và mật khẩu.");
+        }
+
+        var account = await db.Set<CustomerAccount>()
+            .SingleOrDefaultAsync(a => a.Email == email, cancellationToken);
+
+        if (account is null)
+        {
+            AddAuditLog(null, "CustomerLoginFailed", "CustomerAccount", Guid.Empty, email,
+                "Đăng nhập Cổng khách hàng thất bại: email không tồn tại.", ipAddress);
+            await db.SaveChangesAsync(cancellationToken);
+            return InvalidCredentials();
+        }
+
+        if (CustomerAccountStatuses.IsLocked(account.Status))
+        {
+            return new(
+                StatusCode: StatusCodes.Status403Forbidden,
+                ErrorCode: "customer_account.locked",
+                ErrorMessage: "Tài khoản đã bị khóa. Vui lòng liên hệ Bộ phận Kinh doanh.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        if (account.LockedUntil.HasValue)
+        {
+            if (account.LockedUntil.Value > now)
+            {
+                return new(
+                    StatusCode: StatusCodes.Status423Locked,
+                    ErrorCode: "customer_account.temporarily_locked",
+                    ErrorMessage: $"Tài khoản đang bị tạm khóa đến {account.LockedUntil.Value.ToLocalTime():HH:mm:ss dd/MM/yyyy} " +
+                                  "do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau.");
+            }
+
+            account.LockedUntil = null;
+            account.FailedLoginCount = 0;
+        }
+
+        if (!passwordHasher.VerifyHashedPassword(account.PasswordHash, password))
+        {
+            account.FailedLoginCount++;
+            if (account.FailedLoginCount >= AccountPolicy.MaxFailedLogins)
+            {
+                account.LockedUntil = now.AddMinutes(AccountPolicy.TemporaryLockMinutes);
+                AddAuditLog(account.Id, "CustomerAccountTemporarilyLocked", "CustomerAccount", account.Id, account.Email,
+                    "Tài khoản khách hàng bị tạm khóa 15 phút do nhập sai mật khẩu 5 lần liên tiếp.", ipAddress);
+                await db.SaveChangesAsync(cancellationToken);
+
+                return new(
+                    StatusCode: StatusCodes.Status423Locked,
+                    ErrorCode: "customer_account.temporarily_locked",
+                    ErrorMessage: "Bạn đã nhập sai mật khẩu 5 lần liên tiếp. Tài khoản bị tạm khóa trong 15 phút.");
+            }
+
+            AddAuditLog(account.Id, "CustomerLoginFailed", "CustomerAccount", account.Id, account.Email,
+                $"Đăng nhập Cổng khách hàng thất bại: sai mật khẩu (lần {account.FailedLoginCount}/5).", ipAddress);
+            await db.SaveChangesAsync(cancellationToken);
+            return InvalidCredentials();
+        }
+
+        if (!string.Equals(account.Status, CustomerAccountStatuses.Active, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(
+                StatusCode: StatusCodes.Status403Forbidden,
+                ErrorCode: "customer_account.pending_verification",
+                ErrorMessage: "Tài khoản chưa xác thực email. Vui lòng mở đường dẫn trong email kích hoạt " +
+                              "hoặc bấm \"Gửi lại email kích hoạt\".");
+        }
+
+        account.FailedLoginCount = 0;
+        account.LockedUntil = null;
+        account.UpdatedAt = now;
+
+        var (accessToken, accessExpiresAt) = tokenService.GenerateCustomerAccessToken(account);
+        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+
+        db.Add(new UserSession
+        {
+            Id = Guid.NewGuid(),
+            UserType = UserTypes.CustomerPortal,
+            CustomerAccountId = account.Id,
+            AccessTokenHash = tokenService.HashToken(accessToken),
+            RefreshTokenHash = tokenService.HashToken(refreshToken),
+            IpAddress = ipAddress,
+            IsRevoked = false,
+            ExpiresAt = refreshExpiresAt,
+            CreatedAt = now
+        });
+
+        AddAuditLog(account.Id, "CustomerLogin", "CustomerAccount", account.Id, account.Email,
+            $"Tài khoản khách hàng đăng nhập Cổng khách hàng ({account.ContactName}).", ipAddress);
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new(new CustomerLoginResponse(
+            accessToken,
+            refreshToken,
+            (int)(accessExpiresAt - now).TotalSeconds,
+            await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken)));
+    }
+
+    public async Task<(CustomerRefreshResponse? Response, string? ErrorCode, string? ErrorMessage)> RefreshAsync(
+        string? refreshToken,
+        string? ipAddress,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            return (null, "customer_account.session_invalid", "Phiên làm việc không hợp lệ. Vui lòng đăng nhập lại.");
+        }
+
+        var refreshHash = tokenService.HashToken(refreshToken);
+        var session = await db.Set<UserSession>()
+            .SingleOrDefaultAsync(s => s.RefreshTokenHash == refreshHash, cancellationToken);
+
+        var now = DateTimeOffset.UtcNow;
+        if (session is null || session.IsRevoked || session.ExpiresAt <= now
+            || session.UserType != UserTypes.CustomerPortal || session.CustomerAccountId is null)
+        {
+            return (null, "customer_account.session_invalid", "Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.");
+        }
+
+        var account = await db.Set<CustomerAccount>()
+            .SingleOrDefaultAsync(a => a.Id == session.CustomerAccountId, cancellationToken);
+
+        if (account is null || CustomerAccountStatuses.IsLocked(account.Status)
+            || (account.LockedUntil.HasValue && account.LockedUntil.Value > now))
+        {
+            session.IsRevoked = true;
+            await db.SaveChangesAsync(cancellationToken);
+            return (null, "customer_account.not_available", "Tài khoản không khả dụng. Vui lòng liên hệ Bộ phận Kinh doanh.");
+        }
+
+        session.IsRevoked = true;
+
+        var (accessToken, accessExpiresAt) = tokenService.GenerateCustomerAccessToken(account);
+        var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+
+        db.Add(new UserSession
+        {
+            Id = Guid.NewGuid(),
+            UserType = UserTypes.CustomerPortal,
+            CustomerAccountId = account.Id,
+            AccessTokenHash = tokenService.HashToken(accessToken),
+            RefreshTokenHash = tokenService.HashToken(newRefreshToken),
+            IpAddress = ipAddress,
+            IsRevoked = false,
+            ExpiresAt = refreshExpiresAt,
+            CreatedAt = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return (new CustomerRefreshResponse(accessToken, newRefreshToken, (int)(accessExpiresAt - now).TotalSeconds), null, null);
+    }
+
+    public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return;
+
+        var refreshHash = tokenService.HashToken(refreshToken);
+        var session = await db.Set<UserSession>().SingleOrDefaultAsync(
+            s => s.RefreshTokenHash == refreshHash && s.UserType == UserTypes.CustomerPortal,
+            cancellationToken);
+
+        if (session is null)
+            return;
+
+        session.IsRevoked = true;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static CustomerLoginResult InvalidCredentials() => new(
+        StatusCode: StatusCodes.Status401Unauthorized,
+        ErrorCode: "customer_account.invalid_credentials",
+        ErrorMessage: "Email hoặc mật khẩu không đúng.");
+
+    private void AddAuditLog(
+        Guid? customerAccountId,
+        string action,
+        string entityType,
+        Guid entityId,
+        string entityCode,
+        string note,
+        string? ipAddress) =>
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            CustomerAccountId = customerAccountId,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId,
+            EntityCode = entityCode,
+            Note = note,
+            IpAddress = ipAddress,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+}

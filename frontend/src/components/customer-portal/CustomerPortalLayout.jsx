@@ -1,0 +1,85 @@
+import React from 'react';
+import { Link, useLocation } from 'react-router';
+import { Anchor, LogOut, UserRound } from 'lucide-react';
+import { clearCustomerSession, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
+
+/**
+ * Khung chung của Cổng khách hàng: tách khỏi khung ứng dụng nội bộ (sidebar nhân viên).
+ * Chỉ dùng cho khách hàng, không hiển thị Phòng ban/Vai trò.
+ */
+export default function CustomerPortalLayout({ title, subtitle, children }) {
+  const location = useLocation();
+  const account = getCustomerAccount();
+  const authenticated = isCustomerAuthenticated();
+
+  const logout = () => {
+    clearCustomerSession();
+    window.location.href = '/cong-khach-hang/dang-nhap';
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] font-sans">
+      <header className="bg-white border-b border-[#E2E8F0]">
+        <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between gap-4">
+          <Link to="/cong-khach-hang" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 bg-[#0F766E] rounded-lg flex items-center justify-center text-white">
+              <Anchor size={20} className="stroke-[2.2]" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-[#0F172A] font-heading leading-tight">ABC Logistics</p>
+              <p className="text-xs text-[#64748B] leading-tight">Cổng khách hàng</p>
+            </div>
+          </Link>
+
+          <nav className="flex items-center gap-2 text-sm">
+            {authenticated ? (
+              <>
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[#475569]">
+                  <UserRound size={15} />
+                  {account?.contactName ?? account?.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                >
+                  <LogOut size={15} />
+                  Đăng xuất
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/cong-khach-hang/dang-nhap"
+                  className={`px-3 py-2 rounded transition-colors ${
+                    location.pathname === '/cong-khach-hang/dang-nhap'
+                      ? 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9]'
+                  }`}
+                >
+                  Đăng nhập
+                </Link>
+                <Link
+                  to="/cong-khach-hang/dang-ky"
+                  className="px-3 py-2 rounded bg-[#0F766E] text-white font-semibold hover:bg-[#115E59] transition-colors"
+                >
+                  Đăng ký
+                </Link>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-8">
+        {(title || subtitle) && (
+          <div className="mb-6">
+            {title && <h1 className="text-xl font-heading font-bold text-[#0F172A]">{title}</h1>}
+            {subtitle && <p className="text-sm text-[#475569] mt-1">{subtitle}</p>}
+          </div>
+        )}
+        {children}
+      </main>
+    </div>
+  );
+}

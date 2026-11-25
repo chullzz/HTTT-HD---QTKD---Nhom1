@@ -81,18 +81,19 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
 
         if (httpContext?.User is { Identity.IsAuthenticated: true } principal)
         {
-            var idStr = principal.FindFirstValue(AppClaimTypes.UserId)
-                        ?? principal.FindFirstValue("sub")
-                        ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (Guid.TryParse(idStr, out var id))
+            // Tài khoản khách hàng dùng claim riêng, không có claim Người dùng nội bộ (TASK-24.1).
+            var accountIdValue = principal.FindFirstValue(AppClaimTypes.CustomerAccountId);
+            if (Guid.TryParse(accountIdValue, out var parsedAccountId))
             {
-                var userType = principal.FindFirstValue(AppClaimTypes.UserType);
-                if (string.Equals(userType, "Customer", StringComparison.OrdinalIgnoreCase))
-                {
-                    customerAccountId = id;
-                }
-                else
+                customerAccountId = parsedAccountId;
+            }
+            else
+            {
+                var idStr = principal.FindFirstValue(AppClaimTypes.UserId)
+                            ?? principal.FindFirstValue("sub")
+                            ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+                if (Guid.TryParse(idStr, out var id))
                 {
                     userId = id;
                 }
