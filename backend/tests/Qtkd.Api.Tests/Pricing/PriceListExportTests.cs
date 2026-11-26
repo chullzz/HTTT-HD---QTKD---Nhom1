@@ -42,8 +42,14 @@ public partial class PriceListVersionTests
         using var version = await CreateVersion(sales, v1, services, start: "2027-06-01", end: "2027-12-31");
         var v2 = (await version.Content.ReadFromJsonAsync<PriceListDetail>())!;
 
-        Assert.Equal("Phiên bản 2", PriceListPdf.VersionText(v2));
-        Assert.Equal("Thời gian áp dụng: 01/06/2027 – 31/12/2027", PriceListPdf.PeriodText(v2));
+        // Render PDF thật rồi trích text để chắc thông tin nằm trong file xuất ra
+        var pdf = PriceListPdf.Render(v2, DateTimeOffset.UtcNow);
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var pdfText = string.Join(" ", doc.GetPages().Select(p => string.Join(" ", p.GetWords().Select(w => w.Text))));
+        Assert.Contains("Phiên bản 2", pdfText);
+        Assert.Contains("01/06/2027", pdfText);
+        Assert.Contains("31/12/2027", pdfText);
+        Assert.Contains(v2.Code, pdfText);
         Assert.Equal($"BangGia_{v2.Code}_v2.pdf", PriceListPdf.FileName(v2));
     }
 
