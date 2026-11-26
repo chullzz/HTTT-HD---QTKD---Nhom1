@@ -12,7 +12,8 @@ namespace Qtkd.Api.Identity;
 public class AuthController(
     AppDbContext db,
     IPasswordHasher passwordHasher,
-    ITokenService tokenService) : ControllerBase
+    ITokenService tokenService,
+    ICurrentUser currentUser) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -195,7 +196,8 @@ public class AuthController(
             user.Department?.Name ?? string.Empty,
             user.Role?.Code ?? string.Empty,
             user.Role?.Name ?? string.Empty,
-            user.Role?.Permissions ?? []
+            user.Role?.Permissions ?? [],
+            user.MustChangePassword
         );
 
         return Ok(new LoginResponse(
@@ -205,6 +207,124 @@ public class AuthController(
             user.MustChangePassword,
             userSummary
         ));
+    }
+
+    /// <summary>
+    /// Đổi mật khẩu cá nhân (UC-24, PB-26). Bắt buộc đúng mật khẩu hiện tại; mật khẩu mới phải khác
+    /// mật khẩu cũ, đạt độ mạnh tối thiểu và khớp ô nhập lại. Các phiên đăng nhập khác bị thu hồi,
+    /// cờ bắt buộc đổi mật khẩu được bỏ, nhật ký không lưu mật khẩu.
+    /// </summary>
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+        {
+            errors["currentPassword"] = ["Vui lòng nhập mật khẩu hiện tại."];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            errors["newPassword"] = ["Vui lòng nhập mật khẩu mới."];
+        }
+        else if (!PasswordPolicy.IsValid(request.NewPassword))
+        {
+            errors["newPassword"] = [PasswordPolicy.Message];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ConfirmPassword))
+        {
+            errors["confirmPassword"] = ["Vui lòng nhập lại mật khẩu mới."];
+        }
+        else if (!string.IsNullOrEmpty(request.NewPassword)
+                 && !string.Equals(request.ConfirmPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            errors["confirmPassword"] = ["Mật khẩu nhập lại không khớp."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors)
+            {
+                Title = "Dữ liệu không hợp lệ"
+            });
+        }
+
+        var user = await db.Set<User>()
+            .SingleOrDefaultAsync(u => u.Id == currentUser.Id, cancellationToken);
+
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            return Unauthorized();
+        }
+
+        if (!passwordHasher.VerifyHashedPassword(user.PasswordHash, request.CurrentPassword!))
+        {
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["currentPassword"] = ["Mật khẩu hiện tại không đúng."]
+            })
+            {
+                Title = "Mật khẩu hiện tại không đúng"
+            });
+        }
+
+        if (passwordHasher.VerifyHashedPassword(user.PasswordHash, request.NewPassword!))
+        {
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["newPassword"] = ["Mật khẩu mới phải khác mật khẩu hiện tại."]
+            })
+            {
+                Title = "Mật khẩu mới không hợp lệ"
+            });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        user.PasswordHash = passwordHasher.HashPassword(request.NewPassword!);
+        user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.UpdatedAt = now;
+
+        // Giữ phiên hiện tại, thu hồi mọi phiên khác của cùng tài khoản (UC-24 hậu điều kiện).
+        var authorization = Request.Headers.Authorization.ToString();
+        var rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authorization["Bearer ".Length..].Trim()
+            : string.Empty;
+        var currentAccessTokenHash = tokenService.HashToken(rawToken);
+
+        var otherSessions = await db.Set<UserSession>()
+            .Where(session => session.UserId == user.Id
+                              && session.UserType == UserTypes.InternalUser
+                              && !session.IsRevoked
+                              && session.AccessTokenHash != currentAccessTokenHash)
+            .ToListAsync(cancellationToken);
+
+        foreach (var session in otherSessions)
+        {
+            session.IsRevoked = true;
+        }
+
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Action = "ChangePassword",
+            EntityType = "User",
+            EntityId = user.Id,
+            EntityCode = user.Username,
+            Note = "Người dùng tự đổi mật khẩu thành công.",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            CreatedAt = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new ChangePasswordResponse("Đổi mật khẩu thành công."));
     }
 
     [HttpPost("refresh-token")]

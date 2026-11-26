@@ -112,7 +112,7 @@ public static class IdentityModule
         var user = await db.Set<User>()
             .AsNoTracking()
             .Where(u => u.Id == session.UserId)
-            .Select(u => new { u.Status, u.LockedUntil })
+            .Select(u => new { u.Status, u.LockedUntil, u.MustChangePassword })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (user is null
@@ -120,6 +120,19 @@ public static class IdentityModule
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản không khả dụng.");
+            return;
+        }
+
+        // UC-24 A1: tài khoản đang dùng mật khẩu tạm chỉ được đổi mật khẩu, đăng xuất hoặc xem
+        // thông tin phiên; mọi chức năng khác bị chặn cho tới khi đổi mật khẩu xong.
+        if (user.MustChangePassword && !IsPasswordChangeRequest(context.Request.Path))
+        {
+            context.Fail("Bắt buộc đổi mật khẩu trước khi sử dụng chức năng khác.");
         }
     }
+
+    private static bool IsPasswordChangeRequest(PathString path) =>
+        path.StartsWithSegments("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/me", StringComparison.OrdinalIgnoreCase);
 }

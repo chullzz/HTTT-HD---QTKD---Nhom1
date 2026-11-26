@@ -14,6 +14,7 @@ import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
 import SystemAuditLogPage from './pages/SystemAuditLogPage';
 import RolePermissionsPage from './pages/RolePermissionsPage';
 import UserManagementPage from './pages/UserManagementPage';
+import ChangePasswordPage from './pages/ChangePasswordPage';
 import { PERMISSIONS } from './services/permissions';
 import CustomerPortalLayout from './components/customer-portal/CustomerPortalLayout';
 import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
@@ -86,6 +87,9 @@ export const routes = [
 
   // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
+
+  // Tài khoản cá nhân (PB-26, UC-24): mọi Người dùng đã đăng nhập đều đổi được mật khẩu của mình.
+  { path: '/doi-mat-khau', label: 'Đổi mật khẩu', section: 'Tài khoản', hidden: true, icon: KeyRound, element: <ChangePasswordPage /> },
 ];
 
 // Trang công khai và Cổng khách hàng (UC-51, TASK-24.1, PB-07): không nằm trong khung ứng dụng nội bộ.

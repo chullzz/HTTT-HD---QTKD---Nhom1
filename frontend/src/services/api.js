@@ -74,10 +74,17 @@ export async function login(usernameOrEmail, password) {
   setAuthSession({
     accessToken: payload.accessToken,
     refreshToken: payload.refreshToken,
-    user: payload.user,
+    user: { ...payload.user, mustChangePassword: payload.mustChangePassword },
   });
 
   return payload;
+}
+
+export async function changePassword(currentPassword, newPassword, confirmPassword) {
+  return apiFetch('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+  });
 }
 
 export async function logout() {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router';
-import { Anchor, HelpCircle, LogOut } from 'lucide-react';
+import { Anchor, HelpCircle, KeyRound, LogOut } from 'lucide-react';
 import { routes } from '../../routes';
 import useAuthUser from '../../hooks/useAuthUser';
 import { logout } from '../../services/api';
@@ -101,14 +101,24 @@ export default function Sidebar() {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Đăng xuất"
-                className="p-1.5 rounded-md text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors shrink-0"
-              >
-                <LogOut size={17} />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/doi-mat-khau')}
+                  title="Đổi mật khẩu"
+                  className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors"
+                >
+                  <KeyRound size={17} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Đăng xuất"
+                  className="p-1.5 rounded-md text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                >
+                  <LogOut size={17} />
+                </button>
+              </div>
             </div>
           ) : (
             <button
