@@ -131,7 +131,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 ## Đăng nhập (TASK-24): hoãn
 
 - **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): TASK-24 chưa làm; phiên chỉ hết hạn theo access token 60 phút và refresh token 7 ngày. Làm khi có task giao diện phiên làm việc.
-- **Bắt buộc đổi mật khẩu khi dùng mật khẩu tạm** (UC-07.2 A5): đăng nhập trả cờ `MustChangePassword` nhưng backend chưa chặn các API khác. Làm cùng UC-24 (đổi mật khẩu) và UC-23 (đặt lại mật khẩu).
+- **Đặt lại mật khẩu tạm** (UC-23): chưa có API/màn hình để Quản trị hệ thống cấp mật khẩu tạm; khi làm, dùng cờ `MustChangePassword` mà UC-24 đã chặn các API khác cho tới khi đổi xong.
 - **Gửi email thật cho Tài khoản khách hàng** (UC-07.1 bước 6, A6): TASK-24.1 ghi log qua `LoggingActivationEmailSender` và trả đường dẫn kích hoạt về giao diện ở môi trường Development; chưa có SMTP/Outbox + worker, làm cùng mục "Outbox, Notification".
 - **Một Khách hàng có nhiều tài khoản**: TASK-24.1 giữ quan hệ 1:1 (`customer_accounts.customer_id` duy nhất); nhiều người liên hệ dùng chung một Tài khoản khách hàng.
 - **Quên mật khẩu và đổi mật khẩu Tài khoản khách hàng** (UC-23, UC-24): chưa làm; Cổng khách hàng hiện chưa có luồng đặt lại mật khẩu.
