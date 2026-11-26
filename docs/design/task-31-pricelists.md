@@ -52,6 +52,7 @@ Tên schema chuẩn: `PriceList.VersionNumber` là phiên bản nghiệp vụ; `
 | `POST /api/v1/pricelists` | Multipart: CustomerId, ContractId/ServiceGroupId tùy chọn, StartDate/EndDate, Note, Lines[i].ServiceId/UnitPrice/Note, Files; header Idempotency-Key UUID. 201 khi tạo, 200 khi replay |
 | `POST /api/v1/pricelists/{id}/submit` | Engine `SubmitAsync("PriceList", id, currentUser.Id)`; 200 với chi tiết cả lần gửi lặp hợp lệ |
 | `GET /api/v1/pricelists/{id}/attachments/{attachmentId}` | Tải tệp đúng Hồ sơ, theo quyền xem Bảng giá |
+| `GET /api/v1/pricelists/{id}/export-pdf` | TASK-35: PDF (QuestPDF, `PriceListPdf`) của Bảng giá `Active` chưa qua `EffectiveTo`, tên `BangGia_{Code}_v{VersionNumber}.pdf`, ghi phiên bản, thời gian áp dụng, Khách hàng/Hợp đồng/Nhóm và Dòng giá; nhật ký `ExportPriceListPdf`. Sai trạng thái hoặc hết hạn 400, ngoài quyền xem 404, không phải Kinh doanh 403 |
 
 `GET /api/v1/approvals/pending` và `/{instanceId}` tiếp tục dùng API chung. Lookup Bảng giá không mở quyền quản lý danh mục: ServicesController/CatalogsController vẫn giới hạn Quản trị. Không thêm endpoint preview workflow riêng; dùng cấu hình trả từ lookups.
 

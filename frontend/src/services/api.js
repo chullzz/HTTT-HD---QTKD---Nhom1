@@ -282,14 +282,38 @@ export async function apiFetch(path, options = {}) {
 }
 
 export async function apiDownload(path, fileName) {
-  const token = getAccessToken();
-  const response = await fetch(path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const doFetch = (accessToken) =>
+    fetch(path, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+
+  let response = await doFetch(getAccessToken());
+
+  // Tự động gia hạn phiên nếu access token hết hạn (giống apiFetch)
+  if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+    // Dùng chung lượt refresh với apiFetch vì refresh token chỉ dùng được một lần
+    let newToken;
+    if (isRefreshing) {
+      newToken = await new Promise((resolve) => subscribeTokenRefresh(resolve));
+    } else {
+      isRefreshing = true;
+      newToken = await tryRefreshToken();
+      isRefreshing = false;
+      onRefreshed(newToken);
+    }
+    if (newToken) {
+      response = await doFetch(newToken);
+    } else {
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+      return;
+    }
+  }
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new ApiError(response.status, payload?.detail ?? `GET ${path} thất bại (${response.status})`, payload);
+    throw new ApiError(response.status, payload?.detail ?? payload?.title ?? `GET ${path} thất bại (${response.status})`, payload);
   }
 
   const url = URL.createObjectURL(await response.blob());
@@ -297,5 +321,6 @@ export async function apiDownload(path, fileName) {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  // Thu hồi Object URL trễ để trình duyệt kịp bắt đầu tải
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

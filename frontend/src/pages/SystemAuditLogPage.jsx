@@ -40,6 +40,7 @@ const ACTION_LABELS = {
   RejectPriceList: 'Từ chối bảng giá',
   ChangePriceListStatus: 'Đổi trạng thái bảng giá',
   DeletePriceList: 'Xóa bảng giá',
+  ExportPriceListPdf: 'Xuất PDF bảng giá',
 
   // Phê duyệt
   SubmitApproval: 'Gửi phê duyệt hồ sơ',

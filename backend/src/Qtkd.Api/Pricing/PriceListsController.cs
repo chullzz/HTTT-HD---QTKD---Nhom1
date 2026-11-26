@@ -415,6 +415,32 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         return Ok(await operations.DetailAsync(id, ct));
     }
 
+    [HttpGet("{id:guid}/export-pdf")]
+    public async Task<IActionResult> ExportPdf(Guid id, CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user)) return Forbid();
+        var p = await operations.DetailAsync(id, ct);
+        if (p is null || !PriceListAccess.CanRead(p.OwnerId, user)) return NotFound();
+        if (p.Status != "Active") return BadRequest(new { title = "Chỉ xuất được Bảng giá đang áp dụng." });
+        // Chưa có tác vụ chuyển Hết hiệu lực nên tự chặn Bảng giá đã qua ngày kết thúc (UC-49 A4).
+        if (p.EndDate is { } end && string.CompareOrdinal(end, PriceListOperations.Date(DateTimeOffset.UtcNow)) < 0)
+            return BadRequest(new { title = "Bảng giá đã hết hạn hoặc bị thay thế bởi phiên bản mới, hãy tải lại danh sách." });
+        var bytes = PriceListPdf.Render(p, DateTimeOffset.UtcNow);
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            EntityType = "PriceList",
+            EntityId = p.Id,
+            EntityCode = p.Code,
+            Action = "ExportPriceListPdf",
+            StatusAfter = p.Status,
+            Note = $"Xuất PDF {PriceListPdf.VersionText(p)}",
+        });
+        await db.SaveChangesAsync(ct);
+        return File(bytes, "application/pdf", PriceListPdf.FileName(p));
+    }
+
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> Download(Guid id, Guid attachmentId, CancellationToken ct)
     {
