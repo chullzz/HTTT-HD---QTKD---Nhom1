@@ -196,7 +196,7 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
   6. Chạy các check như CI.
   7. Mở PR Draft và nhắc bạn kéo thẻ sang In Review.
 - **Agent đọc code trực tiếp trong repo.** Các mẫu nên chỉ cho agent khi cần: module `backend/src/Qtkd.Api/Identity/` (entity, cấu hình bảng, controller, `IdentityModule.cs`), test `backend/tests/Qtkd.Api.Tests/`, và danh sách trang `frontend/src/routes.jsx`.
-- **Bạn vẫn là tác giả.** Đọc lại toàn bộ diff trước khi chuyển sang Ready for review. Commit và PR **không có** dòng đồng tác giả AI hay "Generated with...".
+- **Bạn vẫn là tác giả.** Đọc lại toàn bộ diff trước khi chuyển sang Ready for review.
 - **Việc phát sinh ngoài issue:** ghi vào `docs/deferred.md` hoặc đề xuất issue mới, không làm luôn trong PR đang làm.
 
 ### 3.4 Khi bị vướng

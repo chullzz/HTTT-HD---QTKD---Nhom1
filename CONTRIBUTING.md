@@ -158,8 +158,6 @@ git commit -m "Task-06 feat: add create customer form"
 - Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
 - Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
 - **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
-- **Không để lại dấu vết AI trong commit/PR**: dù dùng AI hỗ trợ viết code, commit message và PR description không được có trailer đồng tác giả kiểu `Co-Authored-By: Claude ...` hay footer "Generated with ..." - tác giả commit/PR luôn là người.
-
 ---
 
 ### Code và kiểm thử

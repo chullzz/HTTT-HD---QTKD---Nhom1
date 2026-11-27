@@ -54,4 +54,3 @@ Closes #
 - [ ] ADR mới (nếu có) lấy số kế tiếp trên `main` lúc rebase
 - [ ] Đã đối chiếu điều kiện nghiệm thu của User Story (`[US] PB-xx`)
 - [ ] Không commit file nhạy cảm (`.env`, mật khẩu, key, token) hay file build
-- [ ] Commit/PR không có trailer đồng tác giả AI

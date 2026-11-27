@@ -9,7 +9,7 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 - **Thuật ngữ**: trước khi đặt tên class, bảng, endpoint, nhãn giao diện hay viết tài liệu nghiệp vụ, đọc [CONTEXT.md](CONTEXT.md) và dùng đúng tên ở đó. Khái niệm mới thì bổ sung vào CONTEXT.md trong cùng PR.
 - **Quyết định đã chốt**: trước khi chọn hướng thiết kế hay kiến trúc, đọc [docs/adr/](docs/adr/). ADR là ràng buộc; muốn làm khác thì đề xuất một ADR mới.
 - **Phạm vi**: trước khi thêm tính năng hay chi tiết ngoài issue đang làm, đọc [docs/deferred.md](docs/deferred.md). Việc nằm ở đó là cố ý hoãn; ghi thêm vào đó thay vì làm luôn.
-- **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message chỉ mô tả thay đổi, không có dòng đồng tác giả AI hay "Generated with".
+- **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message mô tả thay đổi.
 - **Tài liệu liên quan**: khi issue dẫn tới một use case, sequence diagram, `docs/design/task-xx` hoặc `docs/testing/task-xx`, đọc phần được dẫn trước khi triển khai; thiết kế của task trước trong cùng module cũng là bản đồ code để dùng lại. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md) và CONTRIBUTING.md, mục "Duy trì tài liệu bối cảnh".
 
 ## Khi nhận một task
