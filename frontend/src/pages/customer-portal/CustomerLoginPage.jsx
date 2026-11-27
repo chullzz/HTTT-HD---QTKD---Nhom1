@@ -44,6 +44,7 @@ export default function CustomerLoginPage() {
 
   const resend = async () => {
     setResending(true);
+    setError(null);
     setNotice('');
     try {
       const result = await resendActivationEmail(email.trim());

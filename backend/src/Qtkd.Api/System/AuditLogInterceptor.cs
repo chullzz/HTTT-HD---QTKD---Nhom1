@@ -218,7 +218,14 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
                 {
                     if (prop.Metadata.IsPrimaryKey()) continue;
                     if (prop.Metadata.Name is "Version" or "UpdatedAt") continue;
-                    if (prop.Metadata.Name is "PasswordHash") continue;
+                    if (prop.Metadata.Name is "PasswordHash"
+                        or "ActivationTokenHash"
+                        or "ActivationExpiresAt"
+                        or "FailedLoginCount"
+                        or "LockedUntil")
+                    {
+                        continue;
+                    }
 
                     var orig = prop.OriginalValue;
                     var curr = prop.CurrentValue;

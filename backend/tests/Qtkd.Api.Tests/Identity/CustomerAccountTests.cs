@@ -341,6 +341,129 @@ public class CustomerAccountTests(ApiFactory api)
         Assert.Equal((HttpStatusCode)423, correct.StatusCode);
     }
 
+    [Fact]
+    public async Task Refresh_rotates_customer_session()
+    {
+        var client = api.CreateClient();
+        var (email, _) = await CreateActiveAccountAsync();
+        var login = await (await LoginAsync(client, email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        Assert.NotNull(login);
+
+        var refresh = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/refresh-token",
+            new CustomerRefreshRequest(login.RefreshToken));
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        var rotated = await refresh.Content.ReadFromJsonAsync<CustomerRefreshResponse>();
+        Assert.NotNull(rotated);
+        Assert.NotEqual(login.AccessToken, rotated.AccessToken);
+        Assert.NotEqual(login.RefreshToken, rotated.RefreshToken);
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await PortalClient(rotated.AccessToken).GetAsync("/api/v1/customer-portal/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await PortalClient(login.AccessToken).GetAsync("/api/v1/customer-portal/me")).StatusCode);
+
+        var reuseOld = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/refresh-token",
+            new CustomerRefreshRequest(login.RefreshToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, reuseOld.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_revokes_customer_session_immediately()
+    {
+        var client = api.CreateClient();
+        var (email, _) = await CreateActiveAccountAsync();
+        var login = await (await LoginAsync(client, email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        Assert.NotNull(login);
+
+        var portal = PortalClient(login.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await portal.GetAsync("/api/v1/customer-portal/me")).StatusCode);
+
+        var logout = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/logout",
+            new CustomerRefreshRequest(login.RefreshToken));
+        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await portal.GetAsync("/api/v1/customer-portal/me")).StatusCode);
+        var refreshAfterLogout = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/refresh-token",
+            new CustomerRefreshRequest(login.RefreshToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterLogout.StatusCode);
+    }
+
+    [Fact]
+    public async Task Linked_customer_takes_effect_immediately_without_relogin()
+    {
+        var taxCode = NextTaxCode();
+        var (email, accountId) = await CreateActiveAccountAsync(taxCode);
+        var login = await (await LoginAsync(api.CreateClient(), email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        var portal = PortalClient(login!.AccessToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await portal.GetAsync("/api/v1/customer-portal/contracts")).StatusCode);
+
+        var customer = SeedCustomer(taxCode);
+        var contract = SeedContract(customer.Id);
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Set<CustomerAccount>().SingleAsync(a => a.Id == accountId);
+            account.CustomerId = customer.Id;
+            await db.SaveChangesAsync();
+        }
+
+        var contractsResponse = await portal.GetAsync("/api/v1/customer-portal/contracts");
+        Assert.Equal(HttpStatusCode.OK, contractsResponse.StatusCode);
+        var contracts = await contractsResponse.Content.ReadFromJsonAsync<List<ContractSummary>>();
+        Assert.Equal(contract.Code, Assert.Single(contracts!).Code);
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Set<CustomerAccount>().SingleAsync(a => a.Id == accountId);
+            account.CustomerId = null;
+            await db.SaveChangesAsync();
+        }
+
+        var afterUnlink = await portal.GetAsync("/api/v1/customer-portal/contracts");
+        Assert.Equal(HttpStatusCode.Forbidden, afterUnlink.StatusCode);
+    }
+
+    [Fact]
+    public async Task Customer_account_audit_logs_exclude_sensitive_security_columns()
+    {
+        var client = api.CreateClient();
+        var email = UniqueEmail();
+        await RegisterAsync(client, email, NextTaxCode());
+
+        var resend = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/resend-activation",
+            new ResendActivationRequest(email));
+        Assert.Equal(HttpStatusCode.OK, resend.StatusCode);
+        var resent = await resend.Content.ReadFromJsonAsync<RegisterResponse>();
+
+        var activate = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/activate",
+            new ActivateCustomerAccountRequest(TokenFrom(resent!.ActivationUrl)));
+        Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+
+        var account = await FindAccountAsync(email);
+        Assert.NotNull(account);
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var logs = await db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityType == "CustomerAccount" && l.EntityId == account.Id && l.ChangesJson != null)
+            .ToListAsync();
+
+        Assert.All(logs, log =>
+        {
+            Assert.DoesNotContain("activationTokenHash", log.ChangesJson!, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("activationExpiresAt", log.ChangesJson!, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("failedLoginCount", log.ChangesJson!, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("lockedUntil", log.ChangesJson!, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("passwordHash", log.ChangesJson!, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
     // ---------- Helper ----------
 
     private sealed record ContractSummary(Guid Id, string Code, string Name, string Status);

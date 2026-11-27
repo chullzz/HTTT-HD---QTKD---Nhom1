@@ -121,10 +121,14 @@ export async function customerLogin(email, password) {
 
 export async function customerLogout() {
   const refreshToken = getCustomerRefreshToken();
+  const accessToken = getCustomerAccessToken();
   try {
     await fetch('/api/v1/customer-portal/auth/logout', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
       body: JSON.stringify({ refreshToken }),
     });
   } catch {

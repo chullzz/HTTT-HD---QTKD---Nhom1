@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,7 @@ namespace Qtkd.Api.CustomerPortal;
 public static class CustomerPortalModule
 {
     public const string AuthenticationScheme = "CustomerPortal";
+    internal const string ResolvedCustomerIdItemKey = "CustomerPortal.ResolvedCustomerId";
 
     public static IServiceCollection AddCustomerPortalModule(this IServiceCollection services)
     {
@@ -98,7 +100,7 @@ public static class CustomerSessionValidation
         var account = await db.Set<CustomerAccount>()
             .AsNoTracking()
             .Where(a => a.Id == accountId)
-            .Select(a => new { a.Status, a.LockedUntil })
+            .Select(a => new { a.Status, a.LockedUntil, a.CustomerId })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (account is null
@@ -106,6 +108,23 @@ public static class CustomerSessionValidation
             || (account.LockedUntil.HasValue && account.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản khách hàng không khả dụng.");
+            return;
+        }
+
+        // Cập nhật liên kết Khách hàng trực tiếp từ DB để thao tác gắn/gỡ liên kết có hiệu lực ngay
+        // mà không phải đợi JWT hết hạn 60 phút.
+        context.HttpContext.Items[CustomerPortalModule.ResolvedCustomerIdItemKey] = account.CustomerId;
+        if (principal.Identity is ClaimsIdentity identity)
+        {
+            foreach (var existing in identity.FindAll(AppClaimTypes.CustomerId).ToList())
+            {
+                identity.RemoveClaim(existing);
+            }
+
+            if (account.CustomerId.HasValue)
+            {
+                identity.AddClaim(new Claim(AppClaimTypes.CustomerId, account.CustomerId.Value.ToString()));
+            }
         }
     }
 }

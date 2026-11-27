@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Anchor, LogOut, UserRound } from 'lucide-react';
-import { clearCustomerSession, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
+import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 
 /**
  * Khung chung của Cổng khách hàng: tách khỏi khung ứng dụng nội bộ (sidebar nhân viên).
@@ -11,9 +11,12 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
   const location = useLocation();
   const account = getCustomerAccount();
   const authenticated = isCustomerAuthenticated();
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const logout = () => {
-    clearCustomerSession();
+  const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    await customerLogout();
     window.location.href = '/cong-khach-hang/dang-nhap';
   };
 
@@ -40,8 +43,9 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 </span>
                 <button
                   type="button"
+                  disabled={loggingOut}
                   onClick={logout}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50 transition-colors"
                 >
                   <LogOut size={15} />
                   Đăng xuất

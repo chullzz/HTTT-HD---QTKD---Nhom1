@@ -36,10 +36,22 @@ public sealed class HttpCurrentCustomer(IHttpContextAccessor accessor) : ICurren
 
     public string Email => Get(AppClaimTypes.Email);
 
-    public Guid? CustomerId =>
-        Guid.TryParse(Principal.FindFirstValue(AppClaimTypes.CustomerId), out var customerId)
-            ? customerId
-            : null;
+    public Guid? CustomerId
+    {
+        get
+        {
+            var httpContext = accessor.HttpContext;
+            if (httpContext is not null
+                && httpContext.Items.TryGetValue(CustomerPortalModule.ResolvedCustomerIdItemKey, out var resolved))
+            {
+                return resolved as Guid?;
+            }
+
+            return Guid.TryParse(Principal.FindFirstValue(AppClaimTypes.CustomerId), out var customerId)
+                ? customerId
+                : null;
+        }
+    }
 
     private string Get(string claimType) =>
         Principal.FindFirstValue(claimType)

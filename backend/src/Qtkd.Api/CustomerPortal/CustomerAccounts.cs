@@ -110,9 +110,11 @@ public class CustomerAccountRegistration(
             SqlState: PostgresErrorCodes.UniqueViolation
         } postgres)
         {
-            // Hai yêu cầu đăng ký cùng lúc: chỉ mục duy nhất là lớp bảo vệ cuối.
+            // Hai yêu cầu đăng ký cùng lúc: hiện CSDL chỉ đặt chỉ mục duy nhất cho Email
+            // (ix_customer_accounts_email) và CustomerId (ix_customer_accounts_customer_id);
+            // TaxCode chưa có unique index theo ADR 0009 và được kiểm tra ở tầng ứng dụng bên trên.
             db.ChangeTracker.Clear();
-            return postgres.ConstraintName == "ix_customer_accounts_tax_code" || postgres.ConstraintName == "ix_customer_accounts_customer_id"
+            return postgres.ConstraintName == "ix_customer_accounts_customer_id"
                 ? new(
                     ErrorCode: "customer_account.tax_code_exists",
                     ErrorMessage: "Doanh nghiệp có Mã số thuế này đã có tài khoản đại diện trên hệ thống.")

@@ -135,7 +135,12 @@ public class CustomerAccountsController(
         [FromBody] CustomerRefreshRequest? request,
         CancellationToken cancellationToken)
     {
-        await auth.LogoutAsync(request?.RefreshToken, cancellationToken);
+        var authorization = Request.Headers.Authorization.ToString();
+        var accessToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authorization["Bearer ".Length..].Trim()
+            : null;
+
+        await auth.LogoutAsync(request?.RefreshToken, accessToken, cancellationToken);
         return Ok(new { message = "Đăng xuất thành công." });
     }
 

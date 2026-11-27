@@ -198,15 +198,24 @@ public class CustomerPortalAuthService(
         return (new CustomerRefreshResponse(accessToken, newRefreshToken, (int)(accessExpiresAt - now).TotalSeconds), null, null);
     }
 
-    public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
+    public async Task LogoutAsync(string? refreshToken, string? accessToken, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(refreshToken))
-            return;
+        UserSession? session = null;
 
-        var refreshHash = tokenService.HashToken(refreshToken);
-        var session = await db.Set<UserSession>().SingleOrDefaultAsync(
-            s => s.RefreshTokenHash == refreshHash && s.UserType == UserTypes.CustomerPortal,
-            cancellationToken);
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            var refreshHash = tokenService.HashToken(refreshToken);
+            session = await db.Set<UserSession>().SingleOrDefaultAsync(
+                s => s.RefreshTokenHash == refreshHash && s.UserType == UserTypes.CustomerPortal,
+                cancellationToken);
+        }
+        else if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            var accessHash = tokenService.HashToken(accessToken);
+            session = await db.Set<UserSession>().SingleOrDefaultAsync(
+                s => s.AccessTokenHash == accessHash && s.UserType == UserTypes.CustomerPortal,
+                cancellationToken);
+        }
 
         if (session is null)
             return;

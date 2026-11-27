@@ -43,8 +43,8 @@ export default function CustomerDashboardPage() {
     async function load() {
       try {
         const me = await customerFetch('/api/v1/customer-portal/me');
-        if (cancelled) return;
-        if (me) setAccount(me);
+        if (cancelled || !me) return;
+        setAccount(me);
 
         const [contractResult, priceListResult] = await Promise.allSettled([
           customerFetch('/api/v1/customer-portal/contracts'),
@@ -52,16 +52,30 @@ export default function CustomerDashboardPage() {
         ]);
         if (cancelled) return;
 
+        const loadErrors = [];
+
         if (contractResult.status === 'fulfilled') {
           setContracts(contractResult.value ?? []);
         } else if (contractResult.reason?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
-          setError(contractResult.reason?.message ?? 'Không tải được danh sách hợp đồng.');
+          loadErrors.push(contractResult.reason?.message ?? 'Không tải được danh sách hợp đồng.');
         }
 
         if (priceListResult.status === 'fulfilled') {
           setPriceLists(priceListResult.value ?? []);
+        } else if (priceListResult.reason?.payload?.code === 'customer_portal.not_linked') {
+          setNotLinked(true);
+        } else {
+          loadErrors.push(priceListResult.reason?.message ?? 'Không tải được danh sách bảng giá.');
+        }
+
+        if (loadErrors.length > 0) {
+          setError(loadErrors.join(' '));
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError?.message ?? 'Không tải được thông tin tài khoản.');
         }
       } finally {
         if (!cancelled) setLoading(false);
