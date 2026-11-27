@@ -6,15 +6,13 @@ import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import { changePassword, getCurrentUser, setAuthSession } from '../services/api';
+import { PASSWORD_HINT, isStrongPassword } from '../services/passwordPolicy';
 import { getDefaultPathForUser } from '../services/permissions';
 import useAuthUser from '../hooks/useAuthUser';
 import { routes } from '../routes';
 
 // UC-24 / PB-26: Người dùng tự đổi mật khẩu. Khi đang dùng mật khẩu tạm, backend chỉ cho
 // gọi API đổi mật khẩu, đăng xuất hoặc xem thông tin phiên cho tới khi đổi xong.
-const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,100}$/;
-const PASSWORD_HINT = 'Ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.';
-
 const EMPTY_FORM = { currentPassword: '', newPassword: '', confirmPassword: '' };
 
 export default function ChangePasswordPage() {
@@ -44,7 +42,7 @@ export default function ChangePasswordPage() {
     }
     if (!form.newPassword) {
       nextErrors.newPassword = 'Vui lòng nhập mật khẩu mới.';
-    } else if (!PASSWORD_RULE.test(form.newPassword)) {
+    } else if (!isStrongPassword(form.newPassword)) {
       nextErrors.newPassword = PASSWORD_HINT;
     } else if (form.newPassword === form.currentPassword) {
       nextErrors.newPassword = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
@@ -66,7 +64,7 @@ export default function ChangePasswordPage() {
     setErrors({});
     try {
       const result = await changePassword(form.currentPassword, form.newPassword, form.confirmPassword);
-      setAuthSession({ user: { ...currentUser, mustChangePassword: false } });
+      setAuthSession({ user: { ...(getCurrentUser() ?? currentUser), mustChangePassword: false } });
       setForm({ ...EMPTY_FORM });
       setSuccess(result?.message ?? 'Đổi mật khẩu thành công.');
     } catch (error) {

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Qtkd.Api.Identity;
@@ -19,10 +20,12 @@ public class PasswordPolicyTests
     [InlineData("Admin@123", true)]
     [InlineData("KhachHang@123", true)]
     [InlineData("Abc@1234", true)]
+    [InlineData("MậtKhẩu@1", true)]    // chữ hoa/thường có dấu tiếng Việt
     [InlineData("abc@1234", false)]   // thiếu chữ hoa
     [InlineData("ABC@1234", false)]   // thiếu chữ thường
     [InlineData("Abcd@abc", false)]   // thiếu chữ số
     [InlineData("Abcd1234", false)]   // thiếu ký tự đặc biệt
+    [InlineData("Ábcdefg1", false)]   // chữ có dấu không phải ký tự đặc biệt
     [InlineData("Ab1@", false)]       // ngắn hơn 8 ký tự
     [InlineData("", false)]
     [InlineData(null, false)]
@@ -183,9 +186,12 @@ public class ChangePasswordTests(ApiFactory api)
         Assert.True(login.MustChangePassword);
         Assert.True(login.User.MustChangePassword);
 
-        // Được xem thông tin phiên của mình nhưng chưa được dùng chức năng khác.
+        // Được xem thông tin phiên của mình nhưng chưa được dùng chức năng khác (trả 403, giữ phiên để đổi mật khẩu).
         Assert.Equal(HttpStatusCode.OK, (await GetMeAsync(login.AccessToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(login.AccessToken, "/api/v1/customers")).StatusCode);
+        var blocked = await GetAsync(login.AccessToken, "/api/v1/customers");
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        var blockedBody = await blocked.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("auth.must_change_password", blockedBody.GetProperty("code").GetString());
 
         var response = await ClientWith(login.AccessToken).PostAsJsonAsync("/api/v1/auth/change-password",
             new ChangePasswordRequest(OldPassword, NewPassword, NewPassword));
