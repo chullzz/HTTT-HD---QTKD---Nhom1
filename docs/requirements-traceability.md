@@ -114,7 +114,4 @@ Các mục dưới đây là khoảng trống giữa đề bài và tài liệu 
 3. **CTR-05** không có PB nào ghi rõ việc Đã duyệt chuyển Hiệu lực theo ngày.
 4. **Chưa có sequence diagram hoặc thiết kế** cho CTR-06, PAY-01 đến PAY-07, APR-06 và ràng buộc tích hợp ký điện tử. Sprint Plan đã có task vẽ sequence ở Sprint 3–4 (TASK-44 đến TASK-51, TASK-74 đến TASK-81).
 5. **UC-38 đến UC-45 không ghi mã PAY**; truy vết PAY hiện dựa vào bảng này.
-6. **PRC-06 và ADR 0004** đang mâu thuẫn trên `main`; PR #129 đề xuất ADR mới.
-7. **Mục 6.3**: dùng GitHub thay GitLab nhưng chưa có ADR.
-8. **Mục 6.4**: chưa có class diagram trong repo.
-9. **Đánh số UC**: đặc tả nhảy từ UC-46 sang UC-48, không có UC-47. Cần xác nhận UC-47 bị bỏ hay bị thiếu.
+
