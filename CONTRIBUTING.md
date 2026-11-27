@@ -1,6 +1,6 @@
 # Hướng dẫn đóng góp
 
-Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Chỉ áp dụng cho các issue loại implement (thêm / xoá / sửa code). Còn các issue dạng tài liệu (đặc tả UC, sơ đồ, ERD...) làm và submit trên Drive theo phân công trong Sprint Plan, tạo issue để track và tích hợp trong Project (Board quản lý công việc).
+Tài liệu này quy định quy trình làm việc chung của nhóm, từ lúc nhận issue trên GitHub cho tới khi issue được đóng. Áp dụng cho mọi thay đổi nằm trong repo: code, và cả tài liệu như đặc tả UC (`docs/suc/`), sequence diagram (`docs/sequence-diagram/`, ví dụ TASK-15 → TASK-22 qua PR #107–#116), thiết kế và ADR. Tài liệu nằm ngoài repo (ERD, Figma) làm và submit trên Drive theo phân công trong Sprint Plan, vẫn tạo issue để theo dõi trên Board.
 
 Mọi thành viên đều phải tuân thủ quy trình này.
 
@@ -89,6 +89,19 @@ Không làm nữa thì **Close issue với lý do "Not planned"** và ghi một 
 - Khi bắt đầu làm, **tự assign** issue cho mình. Người được assign là **người đảm nhận** issue (chính là cột "Người thực hiện" trong bảng Thông tin của issue).
 - Nếu issue có khối lượng lớn, chủ động **tách thành nhiều issue/branch nhỏ**. PR nhỏ giúp reviewer đọc nhanh, review chính xác hơn và hạn chế conflict.
 
+### Tạo issue từ Sprint Plan
+
+Nguồn là file `SprintPlan_NEW.xlsx` trên Drive (sheet Product Backlog và Sprint Backlog). **Sau khi tạo, issue là nguồn chuẩn của công việc và nghiệm thu** ([ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md)). Muốn đổi nghiệm thu thì sửa issue; sheet chỉ cập nhật trạng thái và giờ làm.
+
+Với mỗi task:
+
+- Dùng template Task. Tiêu đề `[TASK-xx] <công việc>`; chép cột "Vướng mắc / Ghi chú" vào dòng "Ghi chú từ Sprint Backlog".
+- Dòng `Parent: PB-xx (#n)`, hoặc `Liên kết: ...` với task áp dụng nhiều PB. Gắn làm sub-issue của `[US] PB-xx`.
+- Chép điều kiện nghiệm thu của PB vào mục Nghiệm thu, chi tiết thêm nếu cần.
+- Điền khối **Tài liệu**: lấy UC, mã rule, sequence diagram và ADR/thiết kế từ [bảng truy vết yêu cầu](docs/requirements-traceability.md).
+- Đặt phụ thuộc bằng Relationships → Blocked by.
+- ADR chưa có thì ghi "đề xuất ADR mới". Số ADR chỉ được cấp khi PR merge (xem [Bước 5](#số-adr)).
+
 ---
 
 ## Bước 2: Tạo branch từ `main`
@@ -155,6 +168,17 @@ git commit -m "Task-06 feat: add create customer form"
 
 Review PR chỉ ra được code hoặc test đáp ứng từng điều kiện nghiệm thu. Các lệnh kiểm tra trước PR được duy trì trong `README.md`; tiêu chí nghiệm thu giao diện theo `DESIGN.md` và issue liên quan.
 
+### Duy trì tài liệu bối cảnh
+
+Mỗi loại thông tin có một nguồn chuẩn theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md). Để các nguồn không cũ dần và ít conflict:
+
+- PR chỉ sửa **mục của module mình** trong `CONTEXT.md` và `docs/deferred.md`; không sắp xếp lại mục của module khác.
+- `CONTEXT.md` giữ thuật ngữ, tên trong code, trạng thái và quy tắc bền vững. Được dẫn mã rule (CTR/PRC/PAY/APR), UC hoặc PB làm nguồn gốc. Số task, số PR và tình trạng triển khai ghi ở `docs/deferred.md`, `docs/design/task-xx` hoặc bảng truy vết.
+- Việc hoãn đã giải quyết thì **xóa** khỏi `docs/deferred.md` trong PR giải quyết nó; quyết định rút ra chuyển sang ADR hoặc `CONTEXT.md`.
+- PR thêm ADR, sequence diagram hoặc thiết kế cho một mã rule thì sửa dòng của mã đó trong [bảng truy vết](docs/requirements-traceability.md).
+- Cuối sprint, task kiểm thử cập nhật cột Task, Test, Trạng thái của bảng truy vết và dọn `docs/deferred.md`.
+- Trước khi tạo issue cho sprint mới, bổ sung vào `CONTEXT.md` thuật ngữ của các module sprint đó sẽ làm.
+
 ## Bước 4: Đẩy branch lên remote
 
 ```bash
@@ -214,6 +238,10 @@ git push --force-with-lease
 > Trong lúc rebase, `--ours` là phía `main` (ngược với lúc merge). Nếu database `qtkd_dev` trên máy đã áp migration cũ của mình, xoá nó (`dotnet ef database drop --project src/Qtkd.Api`) rồi chạy lại backend để tự tạo lại.
 
 Để ít gặp trường hợp này: **mỗi PR tối đa một migration**, và tạo migration ở cuối, ngay trước khi mở PR (lúc schema của mình đã ổn định).
+
+### Số ADR
+
+Số ADR được cấp **theo thứ tự merge**. Lúc viết, đặt số kế tiếp trên `main` hiện tại. Khi rebase mà `main` đã có ADR cùng số, PR merge sau đổi sang số kế tiếp, đổi tên file và sửa mọi chỗ trích số đó (CONTEXT.md, deferred.md, mô tả PR, tiêu đề hoặc nội dung issue).
 
 ---
 
