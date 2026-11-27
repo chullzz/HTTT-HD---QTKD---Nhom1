@@ -67,7 +67,7 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
             CreatedAt = DateTimeOffset.UtcNow
         };
         db.Add(user);
-        db.Add(Audit("CreateUser", user.Id, new { after = Snapshot(user) }));
+        db.Add(Audit("CreateUser", user, statusBefore: null, new { after = Snapshot(user) }));
 
         try
         {
@@ -111,7 +111,18 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         if (changingRole && await IsLastAdministrator(user, cancellationToken))
             return new(Conflict: "user.last_admin");
 
+        var hasChanges = !string.Equals(user.FullName, fullName, StringComparison.Ordinal)
+            || !string.Equals(user.Email, email, StringComparison.Ordinal)
+            || !string.Equals(user.Phone, phone, StringComparison.Ordinal)
+            || !string.Equals(user.JobTitle, jobTitle, StringComparison.Ordinal)
+            || user.DepartmentId != input.DepartmentId!.Value
+            || user.RoleId != input.RoleId!.Value;
+
+        if (!hasChanges)
+            return new(user.Id);
+
         var before = Snapshot(user);
+        var statusBefore = user.Status;
         user.FullName = fullName!;
         user.Email = email!;
         user.Phone = phone;
@@ -119,7 +130,7 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         user.DepartmentId = input.DepartmentId!.Value;
         user.RoleId = input.RoleId!.Value;
         user.UpdatedAt = DateTimeOffset.UtcNow;
-        db.Add(Audit("UpdateUser", user.Id, new { before, after = Snapshot(user) }));
+        db.Add(Audit("UpdateUser", user, statusBefore, new { before, after = Snapshot(user) }));
 
         try
         {
@@ -198,13 +209,16 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         return errors;
     }
 
-    private SystemAuditLog Audit(string action, Guid entityId, object changes) => new()
+    private SystemAuditLog Audit(string action, User user, string? statusBefore, object changes) => new()
     {
         Id = Guid.NewGuid(),
         UserId = currentUser.Id,
         Action = action,
         EntityType = "User",
-        EntityId = entityId,
+        EntityId = user.Id,
+        EntityCode = user.Username ?? user.Email,
+        StatusBefore = statusBefore,
+        StatusAfter = user.Status,
         ChangesJson = JsonSerializer.Serialize(changes, JsonOptions),
         CreatedAt = DateTimeOffset.UtcNow
     };

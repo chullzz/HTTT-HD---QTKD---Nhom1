@@ -20,16 +20,16 @@ public record RoleOption(Guid Id, string Code, string Name);
 public record UserFormOptions(IReadOnlyList<DepartmentOption> Departments, IReadOnlyList<RoleOption> Roles);
 
 /// <summary>
-/// Quản lý Người dùng nội bộ (UC-08, PB-08). Chỉ Phiên đăng nhập có Quyền <c>User.Manage</c> được gọi;
-/// theo seed đó là Vai trò "Quản trị hệ thống".
+/// Quản lý Người dùng nội bộ (UC-08, PB-08). Phiên có Quyền <c>User.View</c> được xem danh sách và tùy chọn;
+/// thao tác tạo/cập nhật yêu cầu Quyền <c>User.Manage</c>.
 /// Không có endpoint xóa cứng: UC-08 A3.4 chuyển sang Khóa tài khoản (UC-22) để giữ Nhật ký thao tác.
 /// </summary>
 [ApiController]
-[RequirePermission(Permissions.UserManage)]
 [Route("api/v1/users")]
 public class UsersController(AppDbContext db, ManageUsers manageUsers) : ControllerBase
 {
     [HttpGet]
+    [RequirePermission(Permissions.UserView)]
     public async Task<ActionResult<List<UserListItem>>> List(
         [FromQuery] Guid? departmentId,
         [FromQuery] string? q,
@@ -57,6 +57,7 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
 
     /// <summary>Dữ liệu cho form tạo/sửa: danh sách Phòng ban và Vai trò đang khai báo.</summary>
     [HttpGet("options")]
+    [RequirePermission(Permissions.UserView)]
     public async Task<ActionResult<UserFormOptions>> Options(CancellationToken cancellationToken)
     {
         var departments = await db.Set<Department>().AsNoTracking()
@@ -71,6 +72,7 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.UserView)]
     public async Task<ActionResult<UserDetails>> GetById(Guid id, CancellationToken cancellationToken)
     {
         var user = await Read(id, cancellationToken);
@@ -78,6 +80,7 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
     }
 
     [HttpPost]
+    [RequirePermission(Permissions.UserManage)]
     public async Task<ActionResult<UserDetails>> Create(CreateUserInput input, CancellationToken cancellationToken)
     {
         var result = await manageUsers.Create(input, cancellationToken);
@@ -91,6 +94,7 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
     }
 
     [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.UserManage)]
     public async Task<ActionResult<UserDetails>> Update(Guid id, UpdateUserInput input,
         CancellationToken cancellationToken)
     {
@@ -107,6 +111,7 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
 
     /// <summary>UC-08 A3.4: từ chối xóa cứng để bảo toàn Nhật ký thao tác; dùng Khóa tài khoản (UC-22).</summary>
     [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.UserManage)]
     public async Task<ActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.Set<User>().AnyAsync(u => u.Id == id, cancellationToken))

@@ -115,7 +115,6 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 - **Giao lại Hồ sơ khi đổi Vai trò / Phòng ban** (UC-08 A3.1): API trả về thông tin người dùng sau khi lưu nhưng chưa liệt kê Hồ sơ đang giữ và chưa có bước xác nhận `confirmAffectedDocuments`; việc giao lại thuộc UC-22 A2.
 - **Danh sách Người dùng phân trang**: API trả toàn bộ kết quả theo bộ lọc Phòng ban / từ khóa / trạng thái; dữ liệu demo chỉ vài chục người dùng nên chưa cần phân trang.
 - **Khóa tài khoản** (UC-22, PB-24) và **Đặt lại mật khẩu** (UC-23, PB-25) là task khác; màn hình Người dùng chỉ hiện trạng thái, không có nút Khóa.
-- **Ẩn mục menu và nút thao tác theo Quyền** (TASK-27): trang `/nguoi-dung` luôn hiện trên sidebar; người không có Quyền `User.Manage` vào được trang nhưng API trả 403 và trang báo lỗi.
 
 ## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
 

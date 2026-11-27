@@ -5,8 +5,9 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
 import Modal from '../components/ui/Modal';
-import useDevUserId from '../hooks/useDevUserId';
+import useAuthUser from '../hooks/useAuthUser';
 import { apiFetch } from '../services/api';
+import { PERMISSIONS } from '../services/permissions';
 import { ORGANIZATION_LABELS, STATUS_LABELS, STATUS_BADGES, JOB_TITLES } from '../data/userDirectory';
 
 const ENDPOINT = '/api/v1/users';
@@ -16,12 +17,14 @@ const EMPTY_FORM = {
 
 function errorMessage(error) {
   if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-  if (error.status === 403) return 'Chỉ tài khoản có quyền Quản lý người dùng mới xem được danh sách này.';
+  if (error.status === 403) return 'Bạn không có quyền xem hoặc thao tác trên danh sách người dùng.';
   return error.payload?.title ?? 'Không thực hiện được thao tác. Vui lòng thử lại.';
 }
 
 export default function UserManagementPage() {
-  const userId = useDevUserId();
+  const { user: currentUser, can } = useAuthUser();
+  const userId = currentUser?.id ?? null;
+  const canManageUsers = can(PERMISSIONS.UserManage);
   const [users, setUsers] = useState([]);
   const [options, setOptions] = useState({ departments: [], roles: [] });
   const [loading, setLoading] = useState(true);
@@ -148,7 +151,15 @@ export default function UserManagementPage() {
         </div>
         <div className="flex gap-3">
           <Button variant="secondary" icon={RefreshCw} onClick={loadUsers} disabled={loading}>Làm mới</Button>
-          <Button icon={Plus} onClick={openCreate}>Thêm người dùng</Button>
+          {canManageUsers && (
+            <Button
+              icon={Plus}
+              onClick={openCreate}
+              disabled={Boolean(error) || options.departments.length === 0 || options.roles.length === 0}
+            >
+              Thêm người dùng
+            </Button>
+          )}
         </div>
       </div>
 
@@ -219,10 +230,20 @@ export default function UserManagementPage() {
                     <Badge status={STATUS_BADGES[user.status] ?? 'draft'} text={STATUS_LABELS[user.status] ?? user.status} />
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <Button variant="secondary" size="sm" icon={Pencil}
-                      aria-label={`Sửa tài khoản ${user.fullName}`} onClick={() => openEdit(user)}>
-                      Sửa
-                    </Button>
+                    {canManageUsers ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Pencil}
+                        disabled={Boolean(error) || options.departments.length === 0 || options.roles.length === 0}
+                        aria-label={`Sửa tài khoản ${user.fullName}`}
+                        onClick={() => openEdit(user)}
+                      >
+                        Sửa
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-[#94A3B8]">Chỉ xem</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -237,7 +258,7 @@ export default function UserManagementPage() {
         <p>Không xóa cứng người dùng để bảo toàn Nhật ký thao tác; dùng chức năng Khóa tài khoản khi cần ngăn đăng nhập.</p>
       </div>
 
-      <Modal isOpen={formOpen} onClose={() => setFormOpen(false)}
+      <Modal isOpen={formOpen} onClose={() => { if (!submitting) setFormOpen(false); }}
         title={editing ? 'Chỉnh sửa người dùng' : 'Thêm người dùng'}
         subtitle={editing ? 'Tên đăng nhập không thay đổi được sau khi tạo.' : 'Tài khoản mới ở trạng thái Đang hoạt động và phải đổi mật khẩu ở lần đăng nhập đầu tiên.'}
         footer={<>

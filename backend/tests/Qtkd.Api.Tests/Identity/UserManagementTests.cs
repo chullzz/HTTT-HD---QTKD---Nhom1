@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -20,13 +20,14 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
     private const string Endpoint = "/api/v1/users";
     private static int _sequence = 8100;
     private readonly List<Guid> _created = [];
+    private readonly List<Guid> _createdRoles = [];
     private bool _adminLocked;
 
     public Task InitializeAsync() => Task.CompletedTask;
 
     public async Task DisposeAsync()
     {
-        if (_created.Count == 0 && !_adminLocked)
+        if (_created.Count == 0 && _createdRoles.Count == 0 && !_adminLocked)
             return;
 
         using var scope = api.Services.CreateScope();
@@ -37,6 +38,8 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
                 "UPDATE users SET status = 'Active' WHERE id = {0}", IdentitySeed.Users.Admin.Id);
         if (_created.Count > 0)
             await db.Set<User>().Where(u => _created.Contains(u.Id)).ExecuteDeleteAsync();
+        if (_createdRoles.Count > 0)
+            await db.Set<Role>().Where(r => _createdRoles.Contains(r.Id)).ExecuteDeleteAsync();
     }
 
     [Fact]
@@ -77,6 +80,8 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
             .SingleAsync(a => a.EntityId == id && a.Action == "CreateUser");
         Assert.Equal(IdentitySeed.Users.QuanTriVien.Id, audit.UserId);
         Assert.Equal("User", audit.EntityType);
+        Assert.Equal(input["username"], audit.EntityCode);
+        Assert.Equal("Active", audit.StatusAfter);
         Assert.Contains("Nguyễn Văn Kiểm Thử", audit.ChangesJson!);
         // Mật khẩu tạm (khi có) không bao giờ vào Nhật ký thao tác (UC-08, UC-24).
         Assert.DoesNotContain("password", audit.ChangesJson!, StringComparison.OrdinalIgnoreCase);
@@ -217,8 +222,40 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var audit = await db.Set<SystemAuditLog>().AsNoTracking()
             .SingleAsync(a => a.EntityId == id && a.Action == "UpdateUser");
+        Assert.Equal(input["username"], audit.EntityCode);
+        Assert.Equal("Active", audit.StatusBefore);
+        Assert.Equal("Active", audit.StatusAfter);
         Assert.Contains("Nguyễn Văn Kiểm Thử", audit.ChangesJson!);
         Assert.Contains("Nguyễn Văn Đã Sửa", audit.ChangesJson!);
+    }
+
+    [Fact]
+    public async Task Updating_user_with_unchanged_values_does_not_create_duplicate_audit_log()
+    {
+        using var client = api.CreateClientAs(IdentitySeed.Users.QuanTriVien.Id);
+        var input = NewUserInput();
+        var created = await client.PostAsJsonAsync(Endpoint, input);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        _created.Add(id);
+
+        var unchanged = new Dictionary<string, object?>
+        {
+            ["fullName"] = input["fullName"],
+            ["email"] = input["email"],
+            ["phone"] = input["phone"],
+            ["departmentId"] = input["departmentId"],
+            ["roleId"] = input["roleId"],
+            ["jobTitle"] = input["jobTitle"]
+        };
+
+        var response = await client.PutAsJsonAsync($"{Endpoint}/{id}", unchanged);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.Set<SystemAuditLog>().AsNoTracking()
+            .AnyAsync(a => a.EntityId == id && a.Action == "UpdateUser"));
     }
 
     [Fact]
@@ -317,6 +354,50 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden,
                 (await outsider.PutAsJsonAsync($"{Endpoint}/{IdentitySeed.Users.QuocMinh.Id}", new { })).StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Role_with_user_view_only_can_read_but_cannot_mutate_users()
+    {
+        Guid viewerId;
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var sequence = Interlocked.Increment(ref _sequence);
+            var role = new Role
+            {
+                Id = Guid.NewGuid(),
+                Code = $"USER_VIEW_ONLY_{sequence}",
+                Name = "Xem người dùng",
+                Permissions = [Permissions.UserView]
+            };
+            var viewer = new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = "Người xem danh sách",
+                Email = $"viewer{sequence}@abc.local",
+                Username = $"viewer{sequence}",
+                PasswordHash = IdentitySeed.DefaultPasswordHash,
+                Status = UserStatuses.Active,
+                DepartmentId = IdentitySeed.Departments.QuanTri.Id,
+                RoleId = role.Id
+            };
+            db.AddRange(role, viewer);
+            await db.SaveChangesAsync();
+            _createdRoles.Add(role.Id);
+            _created.Add(viewer.Id);
+            viewerId = viewer.Id;
+        }
+
+        using var client = api.CreateClientAs(viewerId);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Endpoint}/options")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Endpoint}/{viewerId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Endpoint, NewUserInput())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutAsJsonAsync($"{Endpoint}/{viewerId}", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.DeleteAsync($"{Endpoint}/{viewerId}")).StatusCode);
     }
 
     [Fact]
