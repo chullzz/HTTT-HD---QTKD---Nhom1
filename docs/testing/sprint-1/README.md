@@ -44,7 +44,7 @@ Nguồn yêu cầu: các issue [PB-01 #3](https://github.com/chullzz/HTTT-HD---Q
 | PB-06.1 | Chỉ Người duyệt hiện tại được quyết định | **Đạt** — Người phụ trách chỉ xem, không có nút; Văn Bình gửi quyết định ở bước Giám đốc nhận 403, Hồ sơ giữ trạng thái cũ |
 | PB-06.2 | Đồng ý cuối chuyển Hợp đồng Đã duyệt | **Đạt** — cả Hợp đồng và Lượt duyệt `Approved`, hai bước Completed; [ảnh](evidence/approved.png), [database.json](evidence/database.json) |
 | PB-06.3 | Yêu cầu sửa/Từ chối bắt buộc lý do | **Đạt** — kiểm trống/khoảng trắng qua UI và API 400 tại bước Giám đốc; lý do `Sai giá` lưu sau reload; [Yêu cầu sửa](evidence/director-requestrevision.png), [Từ chối](evidence/director-reject.png) |
-| PB-06.4 | Hợp đồng Từ chối không gửi lại được | **Đạt** — Từ chối thật ở cả hai bước, gửi lại bằng Người phụ trách nhận 409; Hợp đồng và Lượt duyệt vẫn `Rejected` |
+| PB-06.4 | Hợp đồng Từ chối không gửi lại được | **Đạt** — Từ chối thật ở cả hai bước, gửi lại bằng Người phụ trách nhận 409; Hợp đồng và Lượt duyệt vẫn `Rejected`; [Pháp chế Từ chối](evidence/legal-reject.png), [Giám đốc Từ chối](evidence/director-reject.png) |
 
 Các test backend được tham chiếu nằm trong [CustomerTests](../../../backend/tests/Qtkd.Api.Tests/Customers/CustomerTests.cs), [CreateContractTests](../../../backend/tests/Qtkd.Api.Tests/Contracts/CreateContractTests.cs), [SubmitContractTests](../../../backend/tests/Qtkd.Api.Tests/Contracts/SubmitContractTests.cs), [ApprovalInboxTests](../../../backend/tests/Qtkd.Api.Tests/Approvals/ApprovalInboxTests.cs) và [ApprovalDecisionTests](../../../backend/tests/Qtkd.Api.Tests/Approvals/ApprovalDecisionTests.cs). Tên/kết quả từng trường hợp được lưu trong `backend-tests.json`.
 
