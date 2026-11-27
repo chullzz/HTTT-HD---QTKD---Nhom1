@@ -41,6 +41,12 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `CONTEXT.md` | **Thuật ngữ nghiệp vụ** (Hồ sơ, Lượt duyệt, Người phụ trách, Người duyệt…), kèm tên dùng trong code | Trước khi đặt tên class, bảng, màn hình |
 | `docs/adr/` | **Quyết định kiến trúc đã chốt** | Trước khi chọn hướng thiết kế |
 | `docs/deferred.md` | Việc **cố ý để sau** và câu hỏi còn mở | Khi định làm thêm ngoài issue |
+| `docs/de-bai.md` | **Đề bài gốc** (chép nguyên văn): chức năng, business rule CTR/PRC/PAY/APR, ràng buộc kỹ thuật | Khi cần nội dung một mã rule |
+| `docs/requirements-traceability.md` | **Bảng truy vết**: mã rule → UC, PB, ADR/thiết kế, task, test | Khi tạo issue, hoặc tìm tài liệu cho một mã rule |
+| `docs/suc/` | Đặc tả System Use Case (UC-01 → UC-66) | Khi issue dẫn tới UC |
+| `docs/sequence-diagram/` | Sequence diagram theo UC; `README.md` là mục lục | Trước khi code luồng có sơ đồ |
+| `docs/design/` | Thiết kế chi tiết theo task | Khi issue dẫn tới |
+| `docs/testing/` | Kế hoạch và bằng chứng kiểm thử theo task, sprint | Khi kiểm thử hoặc demo |
 | `DESIGN.md` | Quy chuẩn giao diện (màu, layout, sidebar…) | Khi làm frontend |
 | `AGENTS.md`, `CLAUDE.md` | Hướng dẫn cho **AI agent**, được agent tự đọc | Không cần đọc, agent tự đọc |
 | `backend/` | ASP.NET Core Web API .NET 10 (Controller), EF Core + PostgreSQL, test xUnit | |
@@ -64,8 +70,8 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 - **Người duyệt** của một bước là những người giữ vai trò của bước đó, trừ người đã gửi. Ai xử lý trước thì bước đó xong. (ADR 0006)
 - Mỗi người dùng thuộc **1 phòng ban** và có **1 vai trò**.
 
-**Sprint 1**
-- MVP: chạy xuyên suốt từ tạo khách hàng → tạo hợp đồng → gửi duyệt → Pháp chế → Ban Giám đốc → **Đã duyệt** (PB-01..06).
+**Phạm vi và đăng nhập**
+- Phạm vi từng sprint nằm trong Sprint Plan và các issue `[US] PB-xx` của sprint đó. Sprint 1 chạy xuyên suốt từ tạo khách hàng → tạo hợp đồng → gửi duyệt → Pháp chế → Ban Giám đốc → **Đã duyệt** (PB-01..06).
 - **Đăng nhập**: từ TASK-24 là đăng nhập thật (JWT); đăng nhập giả "Đang đóng vai" và header `X-Dev-User` đã bỏ. Code lấy người dùng hiện tại qua `ICurrentUser`. Tài khoản mẫu dùng cho dev ghi ở README.
 
 ### 1.3 Hàng rào tự động
@@ -83,15 +89,16 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | Khái niệm | Trên GitHub trông thế nào | Ý nghĩa |
 |---|---|---|
 | **User Story (US)** | Issue tiêu đề `[US] PB-xx · ...`, có label `priority: cao / trung bình / thấp` | Một yêu cầu trong Product Backlog. Mục **Điều kiện nghiệm thu** là mức tối thiểu phải đạt |
-| **Task** | Issue tiêu đề `[TASK-xx] ...` | Một việc cụ thể giao cho một người. Task code làm trong **một branch và một PR**; task tài liệu làm trên Drive |
+| **Task** | Issue tiêu đề `[TASK-xx] ...` | Một việc cụ thể giao cho một người. Task nằm trong repo (code, đặc tả, sequence diagram, thiết kế) làm trong **một branch và một PR**; tài liệu ngoài repo (ERD, Figma) làm trên Drive |
 | **Sub-issue** | Mục "Sub-issues" trong trang issue cha | Task là sub-issue của US (TASK-07 thuộc PB-02). Task con là sub-issue của task cha (TASK-13.1 thuộc TASK-13). Issue cha có thanh tiến độ, ví dụ "1 of 2" |
 | **Blocked by** | Mục "Relationships" bên phải; huy hiệu đỏ **Blocked** trong danh sách issue | Issue này phải chờ issue khác xong. **Còn Blocked thì chưa được bắt đầu.** Huy hiệu tự mất khi issue chặn được đóng. Đây là **nơi duy nhất** ghi quan hệ chặn |
 | **Parent / Liên kết** | Dòng chữ cuối nội dung issue: `Parent: PB-02 (#4)`; task tài liệu dùng nhiều PB thì ghi `Liên kết: PB-01 (#3), ...` | Bản ghi bằng chữ của quan hệ cha–con, để người và agent đọc nhanh |
 | **Nghiệm thu** | Danh sách ô `- [ ]` trong issue | Tiêu chí để task được coi là xong |
+| **Tài liệu** | Khối `## Tài liệu` trong issue task | UC, sequence diagram, mã rule và ADR/thiết kế cần đọc trước khi làm |
 
 Tạo issue mới bằng nút **New issue** và chọn mẫu **Task** hoặc **User Story**: mẫu đã có sẵn các mục cần điền.
 
-### 2.2 Board (Project "Quản lý Hợp đồng - Sprint1")
+### 2.2 Board (Project "Project Board")
 
 ```
 To Do  →  In Progress  →  In Review  →  Done
@@ -179,11 +186,11 @@ Nếu conflict ở file migration (`AppDbContextModelSnapshot.cs`), **đừng s�
 
 ### 3.3 Làm việc với AI agent
 
-- **Agent tự nạp context.** Claude Code tự đọc `CLAUDE.md`; Antigravity, Copilot, Codex, Cursor tự đọc `AGENTS.md`, và hai file này trỏ cùng một nội dung. Từ đó agent biết phải đọc `CONTEXT.md`, các ADR, `docs/deferred.md` và `CONTRIBUTING.md` vào đúng lúc cần. Bạn không cần dán context vào prompt.
+- **Agent tự nạp context.** Claude Code tự đọc `CLAUDE.md`; Antigravity, Copilot, Codex, Cursor tự đọc `AGENTS.md`, và hai file này trỏ cùng một nội dung. Từ đó agent biết phải đọc `CONTEXT.md`, các ADR, `docs/deferred.md`, bảng truy vết và `CONTRIBUTING.md` vào đúng lúc cần. Bạn không cần dán context vào prompt.
 - **Cách giao việc:** chỉ cần nói *"Làm issue #14"*. Agent làm theo mục **"Khi nhận một task"** trong `AGENTS.md`:
   1. Đọc issue và US cha bằng `gh`.
   2. Dừng lại nếu issue còn Blocked.
-  3. Nạp thuật ngữ và các ADR liên quan.
+  3. Nạp thuật ngữ, các ADR liên quan và tài liệu trong khối Tài liệu của issue (UC, sequence diagram, mã rule qua bảng truy vết).
   4. Nhắc bạn assign và kéo thẻ sang In Progress, rồi tạo branch.
   5. Code kèm test.
   6. Chạy các check như CI.
