@@ -29,4 +29,4 @@ Task **xong** khi: PR đã rebase lên `main`, CI xanh, và từng ô nghiệm t
 
 ## Nguồn yêu cầu
 
-Yêu cầu nghiệp vụ đến từ đề bài (business rule mã CTR-xx, PRC-xx, PAY-xx, APR-xx và ràng buộc kỹ thuật mục 5.5) và Product Backlog trên GitHub Issues (`[US] PB-xx`, task `[TASK-xx]`). Điều kiện nghiệm thu của PB là mức tối thiểu phải đạt.
+Yêu cầu nghiệp vụ đến từ [đề bài](docs/de-bai.md) (business rule mã CTR-xx, PRC-xx, PAY-xx, APR-xx và ràng buộc kỹ thuật mục 5.5) và Product Backlog trên GitHub Issues (`[US] PB-xx`, task `[TASK-xx]`). Điều kiện nghiệm thu của PB là mức tối thiểu phải đạt. Nội dung từng mã rule và các UC, ADR, thiết kế, test liên quan tra trong [bảng truy vết yêu cầu](docs/requirements-traceability.md).

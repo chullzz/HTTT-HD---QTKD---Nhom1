@@ -9,6 +9,8 @@
 | [docs/huong-dan-thanh-vien.md](docs/huong-dan-thanh-vien.md) | Hướng dẫn khởi động cho thành viên (đọc đầu tiên) |
 | `backend/` | ASP.NET Core Web API (.NET 10), EF Core + PostgreSQL |
 | `frontend/` | React + Vite + Tailwind ([DESIGN.md](DESIGN.md)) |
+| [docs/de-bai.md](docs/de-bai.md) | Đề bài gốc (chép nguyên văn): chức năng, business rule, ràng buộc kỹ thuật |
+| [docs/requirements-traceability.md](docs/requirements-traceability.md) | Bảng truy vết: mã rule của đề bài → Use Case, PB, ADR/thiết kế, task, test |
 | [CONTEXT.md](CONTEXT.md) | Thuật ngữ nghiệp vụ, dùng thống nhất trong tài liệu và code |
 | [docs/adr/](docs/adr/) | Các quyết định kiến trúc đã chốt |
 | [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
@@ -17,7 +19,7 @@
 
 Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Yêu cầu và điều kiện nghiệm thu nằm trong đề bài và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
+Yêu cầu và điều kiện nghiệm thu nằm trong [đề bài](docs/de-bai.md) và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 
 ## Ngữ cảnh triển khai Bảng giá
 

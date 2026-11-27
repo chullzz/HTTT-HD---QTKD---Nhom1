@@ -4,7 +4,8 @@ Ngày chốt: 09/11/2026. Nhóm bỏ Spec Kit trong repo để giảm các bản
 
 ## Nguồn chuẩn
 
-- **Đề bài và GitHub Issues** giữ yêu cầu, mã business rule, phạm vi công việc và điều kiện nghiệm thu. Các issue `[US] PB-xx` là mức nghiệm thu tối thiểu, issue `[TASK-xx]` bổ sung phần việc cụ thể. Một tài liệu thiết kế không được tự giảm điều kiện nghiệm thu của PB.
+- **Đề bài và GitHub Issues** giữ yêu cầu, mã business rule, phạm vi công việc và điều kiện nghiệm thu. Các issue `[US] PB-xx` là mức nghiệm thu tối thiểu, issue `[TASK-xx]` bổ sung phần việc cụ thể. Một tài liệu thiết kế không được tự giảm điều kiện nghiệm thu của PB. Nội dung đề bài được chép nguyên văn tại [docs/de-bai.md](../de-bai.md).
+- **[docs/requirements-traceability.md](../requirements-traceability.md)** nối từng mã business rule, ràng buộc mục 5.5 và mục chức năng của đề bài với Use Case, PB, ADR hoặc thiết kế, task và test. Bảng chỉ dẫn tới các nguồn khác, không thay nguồn chuẩn của chúng.
 - **[CONTEXT.md](../../CONTEXT.md)** giữ thuật ngữ, tên dùng trong code, trạng thái và quy tắc gắn với các khái niệm nghiệp vụ.
 - **[ADRs](.)** giữ quyết định đã chốt cùng bối cảnh, lý do và các hệ quả cần nhớ. Khi thay đổi một quyết định, đề xuất ADR mới để người đọc truy được lý do.
 - **[docs/deferred.md](../deferred.md)** giữ việc cố ý hoãn và câu hỏi chưa chốt.
