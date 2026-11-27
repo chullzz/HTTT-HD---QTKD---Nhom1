@@ -29,6 +29,13 @@ Closes #
 
 <!-- Hướng làm và lý do chọn. Dẫn ADR, quy tắc trong CONTEXT.md hoặc tài liệu nghiệp vụ/thiết kế trong docs/ nếu có. -->
 
+## Tài liệu đã cập nhật
+
+<!--
+  Ghi file và mục đã sửa, hoặc "Không". Gồm: CONTEXT.md (thuật ngữ mới), ADR mới, docs/deferred.md,
+  sequence diagram / docs/design/, docs/requirements-traceability.md (khi thêm ADR hoặc thiết kế cho một mã rule).
+-->
+
 ## Cách kiểm thử
 
 <!-- Bắt buộc nếu có thay đổi code: các bước chạy, test đã thêm, dữ liệu seed dùng để thử. -->
@@ -44,6 +51,7 @@ Closes #
 - [ ] Branch đã rebase lên `main` mới nhất, hết conflict
 - [ ] CI pass
 - [ ] Dùng đúng thuật ngữ trong `CONTEXT.md`; không trái ADR trong `docs/adr/`
+- [ ] ADR mới (nếu có) lấy số kế tiếp trên `main` lúc rebase
 - [ ] Đã đối chiếu điều kiện nghiệm thu của User Story (`[US] PB-xx`)
 - [ ] Không commit file nhạy cảm (`.env`, mật khẩu, key, token) hay file build
 - [ ] Commit/PR không có trailer đồng tác giả AI
