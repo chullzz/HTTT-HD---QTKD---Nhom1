@@ -9,8 +9,10 @@ export default function ReasonModal({
   onConfirm,
   actionType = 'revision', // 'revision' | 'reject'
   contractCode = '',
-  isSubmitting = false
+  isSubmitting = false,
+  documentType = ''
 }) {
+  const resubmittable = documentType === 'PriceList';
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
 
@@ -46,7 +48,9 @@ export default function ReasonModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isRevision ? 'Yêu cầu sửa đổi hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng'}
+      title={resubmittable
+        ? (isRevision ? 'Yêu cầu sửa bảng giá' : 'Từ chối bảng giá')
+        : (isRevision ? 'Yêu cầu sửa đổi hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng')}
       subtitle={`Áp dụng cho hồ sơ: ${contractCode}`}
       maxWidth="max-w-lg"
       footer={
@@ -80,12 +84,16 @@ export default function ReasonModal({
           )}
           <div>
             <p className="font-semibold mb-0.5">
-              {isRevision ? 'Quy chế Yêu cầu sửa đổi (APR-03 & ADR 0004)' : 'Quy chế Từ chối hồ sơ (ADR 0004)'}
+              {resubmittable
+                ? (isRevision ? 'Quy chế Yêu cầu sửa đổi' : 'Quy chế Từ chối bảng giá')
+                : (isRevision ? 'Quy chế Yêu cầu sửa đổi (APR-03 & ADR 0004)' : 'Quy chế Từ chối hồ sơ (ADR 0004)')}
             </p>
             <p>
               {isRevision
                 ? 'Hồ sơ sẽ được trả về cho Người phụ trách (Nhân viên Kinh doanh) để chỉnh sửa. Sau khi sửa và gửi lại, Lượt duyệt sẽ phải chạy lại từ đầu.'
-                : 'Hành động Từ chối sẽ kết thúc Lượt duyệt và kết thúc hồ sơ ở trạng thái Từ chối vĩnh viễn, không thể gửi duyệt lại.'}
+                : resubmittable
+                  ? 'Bảng giá chuyển Từ chối. Người phụ trách có thể sửa và gửi duyệt lại; Lượt duyệt mới chạy từ bước đầu.'
+                  : 'Hành động Từ chối sẽ kết thúc Lượt duyệt và kết thúc hồ sơ ở trạng thái Từ chối vĩnh viễn, không thể gửi duyệt lại.'}
             </p>
           </div>
         </div>

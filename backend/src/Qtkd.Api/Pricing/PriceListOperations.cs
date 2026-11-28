@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -28,6 +29,19 @@ public sealed class PriceListLineInput
     public string? Note { get; set; }
 }
 
+/// <summary>Sửa Bảng giá chưa duyệt (UC-30). <see cref="Version"/> là phiên bản bản ghi lúc mở form (optimistic locking, A6).</summary>
+public sealed class UpdatePriceListRequest
+{
+    public int Version { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? ContractId { get; set; }
+    public Guid? ServiceGroupId { get; set; }
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public string? Note { get; set; }
+    public List<PriceListLineInput> Lines { get; set; } = [];
+}
+
 public sealed class CreatePriceListVersionRequest
 {
     public DateOnly? StartDate { get; set; }
@@ -44,7 +58,8 @@ public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? Cu
     string? EndDate, string? Note, Guid OwnerId, IReadOnlyList<PriceListLineDetail> Lines,
     IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId,
     Guid? PreviousVersionId = null, string? PreviousVersionCode = null, int? PreviousVersionNumber = null,
-    Guid? AddendumId = null, string? AddendumCode = null);
+    Guid? AddendumId = null, string? AddendumCode = null,
+    string? LastDecisionReason = null, bool UsedByPaymentSheet = false);
 public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
 public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
@@ -69,15 +84,15 @@ public sealed class PriceListOperations(AppDbContext db)
     {
         var errors = new Dictionary<string, string[]>();
         if (request.CustomerId is null || !await db.Set<Customer>().AnyAsync(c => c.Id == request.CustomerId && c.Status == CustomerStatus.Active, ct))
-            errors["customerId"] = ["PRC-01: Hãy chọn Khách hàng đang hoạt động."];
+            errors["customerId"] = ["Hãy chọn Khách hàng đang hoạt động."];
         if (request.ContractId is { } contractId && !await db.Set<Contract>().AnyAsync(c => c.Id == contractId
             && !c.IsAddendum && c.CustomerId == request.CustomerId && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active), ct))
-            errors["contractId"] = ["PRC-01: Hợp đồng phải thuộc Khách hàng đã chọn và đã duyệt hoặc có hiệu lực."];
+            errors["contractId"] = ["Hợp đồng phải thuộc Khách hàng đã chọn và đã duyệt hoặc có hiệu lực."];
         if (request.ServiceGroupId is { } group && !await db.Set<ServiceGroup>().AnyAsync(g => g.Id == group, ct))
             errors["serviceGroupId"] = ["Nhóm dịch vụ không tồn tại."];
-        if (request.StartDate is null) errors["startDate"] = ["PRC-02: Hãy nhập ngày bắt đầu hiệu lực."];
-        if (request.EndDate is null) errors["endDate"] = ["PRC-02: Hãy nhập ngày kết thúc hiệu lực."];
-        if (request.StartDate > request.EndDate) errors["startDate"] = ["PRC-02: Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
+        if (request.StartDate is null) errors["startDate"] = ["Hãy nhập ngày bắt đầu hiệu lực."];
+        if (request.EndDate is null) errors["endDate"] = ["Hãy nhập ngày kết thúc hiệu lực."];
+        if (request.StartDate > request.EndDate) errors["startDate"] = ["Ngày bắt đầu phải trước hoặc trùng ngày kết thúc."];
         if (request.Note?.Length > 2000) errors["note"] = ["Ghi chú tối đa 2000 ký tự."];
         if (request.Lines.Count is < 1 or > 200) errors["lines"] = ["Bảng giá phải có từ 1 đến 200 Dòng giá."];
         var ids = request.Lines.Select(l => l.ServiceId).ToArray();
@@ -113,7 +128,7 @@ public sealed class PriceListOperations(AppDbContext db)
         };
         var errors = await ValidateAsync(baseRequest, ct);
         if (request.StartDate is { } start && start <= DateOnly.FromDateTime(parent.EffectiveFrom.UtcDateTime))
-            errors["startDate"] = ["PRC-02: Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
+            errors["startDate"] = ["Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
         if (request.AddendumId is { } addendumId)
         {
             var addendum = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == addendumId, ct);
@@ -225,11 +240,20 @@ public sealed class PriceListOperations(AppDbContext db)
         var groupName = await db.Set<ServiceGroup>().Where(g => g.Id == p.ServiceGroupId).Select(g => g.Name).SingleOrDefaultAsync(ct);
         var instance = await db.Set<ApprovalInstance>().Where(i => i.DocumentType == ApprovalSeed.PriceListDocumentType && i.DocumentId == id)
             .OrderByDescending(i => i.SubmittedAtUtc).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
+        // UC-30 bước 3: Bảng giá bị Từ chối hoặc trả về thì kèm lý do của người duyệt ở Lượt duyệt gần nhất.
+        var lastDecisionReason = p.Status is "Rejected" or "RevisionRequested" && instance is { } instanceId
+            ? await db.Set<ApprovalInstanceStep>().Where(s => s.ApprovalInstanceId == instanceId
+                    && (s.Action == ApprovalAction.Reject || s.Action == ApprovalAction.RequestRevision))
+                .Select(s => s.Reason).FirstOrDefaultAsync(ct)
+            : null;
+        // UC-30 bước 2, PRC-05: báo trước khi mở form sửa.
+        var usedByPaymentSheet = await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct);
         return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
             p.Status, p.VersionNumber, p.Version, Date(p.EffectiveFrom), p.EffectiveTo is { } end ? Date(end) : null,
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
                 .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance,
-            p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode);
+            p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode,
+            lastDecisionReason, usedByPaymentSheet);
     }
 
     public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct)

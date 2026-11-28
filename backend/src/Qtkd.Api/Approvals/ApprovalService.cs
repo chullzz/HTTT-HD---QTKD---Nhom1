@@ -27,7 +27,7 @@ public sealed class ApprovalService(
         }
 
         var handler = FindHandler(documentType);
-        if (await HasRejectedInstanceAsync(documentType, documentId, cancellationToken))
+        if (!handler.AllowsResubmitAfterRejection && await HasRejectedInstanceAsync(documentType, documentId, cancellationToken))
         {
             throw new ApprovalConflictException("Hồ sơ đã bị Từ chối, không gửi duyệt lại được (ADR 0004).");
         }

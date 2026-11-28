@@ -9,6 +9,9 @@ public sealed class PriceListApprovalHandler(AppDbContext db, PriceListOperation
 {
     public string DocumentType => ApprovalSeed.PriceListDocumentType;
 
+    // PRC-06, ADR 0009: Bảng giá bị Từ chối được sửa (về Nháp) và gửi lại; Hợp đồng vẫn theo ADR 0004.
+    public bool AllowsResubmitAfterRejection => true;
+
     public async Task<bool> CanSubmitAsync(Guid documentId, Guid submittedByUserId, CancellationToken cancellationToken)
     {
         var price = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == documentId, cancellationToken);
