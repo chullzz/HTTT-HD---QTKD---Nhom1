@@ -10,7 +10,7 @@ namespace Qtkd.Api.Identity;
 
 public interface ITokenService
 {
-    (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(User user);
+    (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(User user, Guid? sessionId = null);
 
     /// <summary>Ký access token từ danh sách claim do module gọi tự dựng (ADR 0001).</summary>
     (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(IEnumerable<Claim> claims);
@@ -24,7 +24,7 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
 {
     private readonly JwtOptions _jwtOptions = options.Value;
 
-    public (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(User user)
+    public (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(User user, Guid? sessionId = null)
     {
         var now = DateTimeOffset.UtcNow;
         var expiresAt = now.AddMinutes(_jwtOptions.AccessTokenLifetimeMinutes);
@@ -44,6 +44,11 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
         if (!string.IsNullOrWhiteSpace(user.Username))
         {
             claims.Add(new Claim(AppClaimTypes.Username, user.Username));
+        }
+
+        if (sessionId.HasValue)
+        {
+            claims.Add(new Claim(AppClaimTypes.SessionId, sessionId.Value.ToString()));
         }
 
         return Sign(claims, now, expiresAt);

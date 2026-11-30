@@ -149,12 +149,13 @@ public class AuthController(
         user.LockedUntil = null;
         user.UpdatedAt = now;
 
-        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user);
+        var sessionId = Guid.NewGuid();
+        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, sessionId);
         var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
 
         var session = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(accessToken),
@@ -253,6 +254,13 @@ public class AuthController(
             });
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Khoá hàng người dùng để hai yêu cầu đổi mật khẩu đồng thời (hoặc đổi mật khẩu xen kẽ làm mới
+        // phiên) phải xếp hàng; bước kiểm tra mật khẩu hiện tại vì thế luôn chạy trên dữ liệu mới nhất.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE id = {currentUser.Id} FOR UPDATE", cancellationToken);
+
         var user = await db.Set<User>()
             .SingleOrDefaultAsync(u => u.Id == currentUser.Id, cancellationToken);
 
@@ -291,17 +299,12 @@ public class AuthController(
         user.UpdatedAt = now;
 
         // Giữ phiên hiện tại, thu hồi mọi phiên khác của cùng tài khoản (UC-24 hậu điều kiện).
-        var authorization = Request.Headers.Authorization.ToString();
-        var rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? authorization["Bearer ".Length..].Trim()
-            : string.Empty;
-        var currentAccessTokenHash = tokenService.HashToken(rawToken);
-
+        var currentSessionId = currentUser.SessionId;
         var otherSessions = await db.Set<UserSession>()
             .Where(session => session.UserId == user.Id
                               && session.UserType == UserTypes.InternalUser
                               && !session.IsRevoked
-                              && session.AccessTokenHash != currentAccessTokenHash)
+                              && (currentSessionId == null || session.Id != currentSessionId))
             .ToListAsync(cancellationToken);
 
         foreach (var session in otherSessions)
@@ -323,6 +326,7 @@ public class AuthController(
         });
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new ChangePasswordResponse("Đổi mật khẩu thành công."));
     }
@@ -357,6 +361,23 @@ public class AuthController(
             });
         }
 
+        // Khoá hàng người dùng để việc làm mới phiên xếp hàng với thao tác đổi mật khẩu. Nếu mật khẩu vừa
+        // đổi và phiên này đã bị thu hồi, lần đọc lại bên dưới sẽ thấy và từ chối thay vì cấp phiên mới.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE id = {session.UserId} FOR UPDATE", cancellationToken);
+        await db.Entry(session).ReloadAsync(cancellationToken);
+
+        if (session.IsRevoked || session.ExpiresAt <= now)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Phiên làm việc hết hạn",
+                Detail = "Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại."
+            });
+        }
+
         var user = await db.Set<User>()
             .Include(u => u.Department)
             .Include(u => u.Role)
@@ -367,6 +388,7 @@ public class AuthController(
         {
             session.IsRevoked = true;
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -378,12 +400,13 @@ public class AuthController(
         // Token rotation: Thu hồi phiên cũ
         session.IsRevoked = true;
 
-        var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user);
+        var newSessionId = Guid.NewGuid();
+        var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, newSessionId);
         var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
 
         var newSession = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = newSessionId,
             UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(newAccessToken),
@@ -396,6 +419,7 @@ public class AuthController(
         db.Add(newSession);
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new RefreshTokenResponse(
             newAccessToken,

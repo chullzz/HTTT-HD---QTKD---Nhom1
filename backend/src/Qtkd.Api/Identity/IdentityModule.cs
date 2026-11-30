@@ -129,13 +129,16 @@ public static class IdentityModule
 
         // UC-24 A1: tài khoản đang dùng mật khẩu tạm chỉ được đổi mật khẩu, đăng xuất hoặc xem
         // thông tin phiên; mọi chức năng khác bị chặn với 403 để tránh frontend hiểu nhầm hết hạn token.
-        if (user.MustChangePassword && !IsPasswordChangeRequest(context.Request.Path))
+        if (user.MustChangePassword && !IsAllowedWithTemporaryPassword(context.Request.Path))
         {
             context.HttpContext.Items[MustChangePasswordItemKey] = true;
         }
     }
 
-    private static bool IsPasswordChangeRequest(PathString path) =>
+    /// <summary>
+    /// Khi đang dùng mật khẩu tạm, người dùng chỉ được đổi mật khẩu, đăng xuất và xem thông tin phiên.
+    /// </summary>
+    private static bool IsAllowedWithTemporaryPassword(PathString path) =>
         path.StartsWithSegments("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/api/me", StringComparison.OrdinalIgnoreCase);

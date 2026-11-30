@@ -27,11 +27,30 @@ public class PasswordPolicyTests
     [InlineData("Abcd1234", false)]   // thiếu ký tự đặc biệt
     [InlineData("Ábcdefg1", false)]   // chữ có dấu không phải ký tự đặc biệt
     [InlineData("Ab1@", false)]       // ngắn hơn 8 ký tự
+    [InlineData("Abcdefg1Ⅷ", true)]   // Ⅷ là LetterNumber: không phải chữ cái nên tính là ký tự đặc biệt
+    [InlineData("ǅbcdefg1@", false)]  // ǅ là TitlecaseLetter: không tính là chữ hoa
     [InlineData("", false)]
     [InlineData(null, false)]
     public void Password_policy_requires_upper_lower_digit_special_and_minimum_length(string? password, bool expected)
     {
         Assert.Equal(expected, PasswordPolicy.IsValid(password));
+    }
+
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void Password_policy_enforces_the_maximum_length(int length, bool expected)
+    {
+        var password = "Aa1@" + new string('x', length - 4);
+        Assert.Equal(expected, PasswordPolicy.IsValid(password));
+    }
+
+    [Fact]
+    public void Password_policy_message_states_the_length_range()
+    {
+        Assert.Contains("8", PasswordPolicy.Message);
+        Assert.Contains("100", PasswordPolicy.Message);
     }
 }
 
@@ -176,6 +195,57 @@ public class ChangePasswordTests(ApiFactory api)
 
         Assert.Equal(HttpStatusCode.OK, (await GetMeAsync(current.AccessToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(other.AccessToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Concurrent_change_password_requests_apply_only_once()
+    {
+        var user = await CreateUserAsync();
+        var first = await LoginAsync(user.Username!, OldPassword);
+        var second = await LoginAsync(user.Username!, OldPassword);
+        const string firstPassword = "MatKhauMoi@456";
+        const string secondPassword = "MatKhauKhac@789";
+
+        var firstTask = ClientWith(first.AccessToken).PostAsJsonAsync("/api/v1/auth/change-password",
+            new ChangePasswordRequest(OldPassword, firstPassword, firstPassword));
+        var secondTask = ClientWith(second.AccessToken).PostAsJsonAsync("/api/v1/auth/change-password",
+            new ChangePasswordRequest(OldPassword, secondPassword, secondPassword));
+        var responses = await Task.WhenAll(firstTask, secondTask);
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Single(responses, response => response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized);
+
+        var winningPassword = responses[0].StatusCode == HttpStatusCode.OK ? firstPassword : secondPassword;
+        await AssertLoginSucceedsAsync(user.Username!, winningPassword);
+    }
+
+    [Fact]
+    public async Task Refresh_racing_with_change_password_cannot_leave_a_live_session()
+    {
+        var user = await CreateUserAsync();
+        var current = await LoginAsync(user.Username!, OldPassword);
+        var other = await LoginAsync(user.Username!, OldPassword);
+
+        var changeTask = ClientWith(current.AccessToken).PostAsJsonAsync("/api/v1/auth/change-password",
+            new ChangePasswordRequest(OldPassword, NewPassword, NewPassword));
+        var refreshTask = api.CreateClient().PostAsJsonAsync("/api/v1/auth/refresh-token",
+            new RefreshTokenRequest(other.RefreshToken));
+        var responses = await Task.WhenAll(changeTask, refreshTask);
+
+        Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
+
+        if (responses[1].StatusCode == HttpStatusCode.OK)
+        {
+            var rotated = await responses[1].Content.ReadFromJsonAsync<RefreshTokenResponse>();
+            Assert.NotNull(rotated);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await GetMeAsync(rotated.AccessToken)).StatusCode);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, responses[1].StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await GetMeAsync(current.AccessToken)).StatusCode);
     }
 
     [Fact]
