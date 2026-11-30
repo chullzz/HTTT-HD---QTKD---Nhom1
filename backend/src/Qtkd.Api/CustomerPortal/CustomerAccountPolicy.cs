@@ -14,6 +14,10 @@ public static class CustomerAccountStatuses
 
     public static bool IsLocked(string? status) =>
         string.Equals(status, Locked, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Chỉ Tài khoản khách hàng đang Hoạt động mới được đăng nhập và duy trì phiên.</summary>
+    public static bool IsActive(string? status) =>
+        string.Equals(status, Active, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

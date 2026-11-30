@@ -104,7 +104,7 @@ public static class CustomerSessionValidation
             .SingleOrDefaultAsync(cancellationToken);
 
         if (account is null
-            || CustomerAccountStatuses.IsLocked(account.Status)
+            || !CustomerAccountStatuses.IsActive(account.Status)
             || (account.LockedUntil.HasValue && account.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản khách hàng không khả dụng.");

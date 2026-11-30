@@ -369,6 +369,41 @@ public class CustomerAccountTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Refresh_is_rejected_when_account_is_no_longer_active()
+    {
+        var client = api.CreateClient();
+        var (email, accountId) = await CreateActiveAccountAsync();
+        var login = await (await LoginAsync(client, email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        Assert.NotNull(login);
+
+        await SetStatusAsync(accountId, CustomerAccountStatuses.PendingVerification);
+
+        var refresh = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/refresh-token",
+            new CustomerRefreshRequest(login.RefreshToken));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+        var error = await refresh.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal("customer_account.not_available", error?.Code);
+    }
+
+    [Fact]
+    public async Task Access_token_is_rejected_when_account_is_no_longer_active()
+    {
+        var client = api.CreateClient();
+        var (email, accountId) = await CreateActiveAccountAsync();
+        var login = await (await LoginAsync(client, email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        Assert.NotNull(login);
+        var portal = PortalClient(login.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await portal.GetAsync("/api/v1/customer-portal/me")).StatusCode);
+
+        await SetStatusAsync(accountId, CustomerAccountStatuses.PendingVerification);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await portal.GetAsync("/api/v1/customer-portal/me")).StatusCode);
+    }
+
+    [Fact]
     public async Task Logout_revokes_customer_session_immediately()
     {
         var client = api.CreateClient();

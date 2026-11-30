@@ -102,7 +102,7 @@ public class CustomerPortalAuthService(
             return InvalidCredentials();
         }
 
-        if (!string.Equals(account.Status, CustomerAccountStatuses.Active, StringComparison.OrdinalIgnoreCase))
+        if (!CustomerAccountStatuses.IsActive(account.Status))
         {
             return new(
                 StatusCode: StatusCodes.Status403Forbidden,
@@ -167,7 +167,7 @@ public class CustomerPortalAuthService(
         var account = await db.Set<CustomerAccount>()
             .SingleOrDefaultAsync(a => a.Id == session.CustomerAccountId, cancellationToken);
 
-        if (account is null || CustomerAccountStatuses.IsLocked(account.Status)
+        if (account is null || !CustomerAccountStatuses.IsActive(account.Status)
             || (account.LockedUntil.HasValue && account.LockedUntil.Value > now))
         {
             session.IsRevoked = true;
