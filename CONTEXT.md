@@ -216,7 +216,7 @@ Do Quản trị hệ thống khóa (UC-22); API trả `403` cho tới khi đư�
 Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật khẩu chung `Admin@123`) để các thành viên đăng nhập thử theo từng Vai trò. Thay cho ô "Đang đóng vai" của Sprint 1; không dùng ở môi trường thật.
 
 **Đổi mật khẩu** (UC-24):
-Người dùng đã đăng nhập tự đổi mật khẩu bằng cách nhập đúng mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (`PasswordPolicy`). Đổi thành công thì mật khẩu cũ hết hiệu lực, mọi Phiên đăng nhập khác của tài khoản bị thu hồi (phiên hiện tại giữ nguyên), cờ `MustChangePassword` được bỏ và Nhật ký ghi hành động `ChangePassword` không kèm mật khẩu. Khi `MustChangePassword` đang bật, backend chỉ cho đổi mật khẩu, đăng xuất hoặc xem thông tin phiên (`/api/me`).
+Người dùng đã đăng nhập tự đổi mật khẩu bằng cách nhập đúng mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Mật khẩu mới phải có từ 8 đến 100 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (`PasswordPolicy`). Đổi thành công thì mật khẩu cũ hết hiệu lực, mọi Phiên đăng nhập khác của tài khoản bị thu hồi (phiên hiện tại giữ nguyên), cờ `MustChangePassword` được bỏ và Nhật ký ghi hành động `ChangePassword` không kèm mật khẩu. Khi `MustChangePassword` đang bật, backend chỉ cho đổi mật khẩu, đăng xuất hoặc xem thông tin phiên (`/api/me`).
 _Avoid_: Đặt lại mật khẩu (khi ý là Quản trị hệ thống cấp mật khẩu tạm, UC-23), quên mật khẩu
 
 ## Bảng giá
