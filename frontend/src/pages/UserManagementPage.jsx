@@ -27,9 +27,12 @@ export default function UserManagementPage() {
   const canManageUsers = can(PERMISSIONS.UserManage);
   const [users, setUsers] = useState([]);
   const [options, setOptions] = useState({ departments: [], roles: [] });
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [status, setStatus] = useState('');
   const [notice, setNotice] = useState('');
@@ -41,6 +44,11 @@ export default function UserManagementPage() {
   const [submitting, setSubmitting] = useState(false);
   const requestId = useRef(0);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), query ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const loadUsers = useCallback(async () => {
     const current = ++requestId.current;
     setLoading(true);
@@ -48,7 +56,7 @@ export default function UserManagementPage() {
     const params = new URLSearchParams();
     if (departmentId) params.set('departmentId', departmentId);
     if (status) params.set('status', status);
-    if (query.trim()) params.set('q', query.trim());
+    if (debouncedQuery) params.set('q', debouncedQuery);
     try {
       const result = await apiFetch(`${ENDPOINT}?${params.toString()}`);
       if (current === requestId.current) setUsers(result);
@@ -60,18 +68,29 @@ export default function UserManagementPage() {
     } finally {
       if (current === requestId.current) setLoading(false);
     }
-  }, [departmentId, status, query, userId]);
+  }, [departmentId, status, debouncedQuery, userId]);
 
   useEffect(() => {
-    const timer = setTimeout(loadUsers, query ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [loadUsers, query]);
+    loadUsers();
+  }, [loadUsers]);
 
   useEffect(() => {
     let active = true;
+    setOptionsLoading(true);
+    setOptionsError('');
     apiFetch(`${ENDPOINT}/options`)
-      .then((result) => { if (active) setOptions(result); })
-      .catch(() => { if (active) setOptions({ departments: [], roles: [] }); });
+      .then((result) => {
+        if (active) setOptions(result);
+      })
+      .catch((err) => {
+        if (active) {
+          setOptions({ departments: [], roles: [] });
+          setOptionsError(err.status === 403 ? '' : 'Không thể tải danh sách Phòng ban và Vai trò.');
+        }
+      })
+      .finally(() => {
+        if (active) setOptionsLoading(false);
+      });
     return () => { active = false; };
   }, [userId]);
 
@@ -155,7 +174,8 @@ export default function UserManagementPage() {
             <Button
               icon={Plus}
               onClick={openCreate}
-              disabled={Boolean(error) || options.departments.length === 0 || options.roles.length === 0}
+              disabled={Boolean(error) || optionsLoading || Boolean(optionsError) || options.departments.length === 0 || options.roles.length === 0}
+              title={optionsLoading ? 'Đang tải danh sách Phòng ban và Vai trò...' : (optionsError || undefined)}
             >
               Thêm người dùng
             </Button>
@@ -164,6 +184,7 @@ export default function UserManagementPage() {
       </div>
 
       {error && <AlertBanner type="error" title="Chưa thể xem danh sách người dùng" message={error} />}
+      {!error && optionsError && <AlertBanner type="error" title="Chưa thể tải dữ liệu biểu mẫu" message={optionsError} />}
       {notice && <AlertBanner type="success" title="Đã lưu thay đổi" message={notice} />}
 
       <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-4">

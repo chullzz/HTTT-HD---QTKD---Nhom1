@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -10,6 +10,25 @@ namespace Qtkd.Api.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                UPDATE users
+                SET username = LOWER(BTRIM(username))
+                WHERE username IS NOT NULL;
+
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM users
+                        WHERE username IS NOT NULL
+                        GROUP BY username
+                        HAVING COUNT(*) > 1
+                    ) THEN
+                        RAISE EXCEPTION 'Phát hiện tên đăng nhập trùng lặp trước khi tạo unique index ix_users_username.';
+                    END IF;
+                END $$;
+                """);
+
             migrationBuilder.CreateIndex(
                 name: "ix_users_username",
                 table: "users",

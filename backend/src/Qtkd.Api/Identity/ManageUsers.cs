@@ -77,9 +77,15 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         { SqlState: PostgresErrorCodes.UniqueViolation } violation)
         {
             db.ChangeTracker.Clear();
-            return new(Conflict: violation.ConstraintName == "ix_users_username"
-                ? "user.username_exists"
-                : "user.email_exists");
+            var conflictCode = violation.ConstraintName switch
+            {
+                "ix_users_username" => "user.username_exists",
+                "ix_users_email" => "user.email_exists",
+                _ => await db.Set<User>().AnyAsync(u => u.Username == username, cancellationToken)
+                    ? "user.username_exists"
+                    : "user.email_exists"
+            };
+            return new(Conflict: conflictCode);
         }
 
         return new(Id: user.Id);
