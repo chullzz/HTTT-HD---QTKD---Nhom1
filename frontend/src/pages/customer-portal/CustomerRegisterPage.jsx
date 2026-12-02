@@ -134,7 +134,7 @@ export default function CustomerRegisterPage() {
         {message && <AlertBanner type="error" title={message} className="mb-4" />}
 
         <Card>
-          <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <form noValidate onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {FIELDS.map((field) => (
               <InputField
                 key={field.name}

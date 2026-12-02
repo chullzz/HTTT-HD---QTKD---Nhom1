@@ -10,17 +10,18 @@ export default function CustomerActivatePage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const [state, setState] = useState({ loading: Boolean(token), account: null, error: null });
-  const started = useRef(false);
+  const lastToken = useRef(null);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (lastToken.current === token) return;
+    lastToken.current = token;
 
     if (!token) {
       setState({ loading: false, account: null, error: 'Đường dẫn kích hoạt thiếu tham số token.' });
       return;
     }
 
+    setState({ loading: true, account: null, error: null });
     activateCustomerAccount(token)
       .then((result) => setState({ loading: false, account: result.account, error: null }))
       .catch((error) => setState({ loading: false, account: null, error: error.message }));

@@ -49,17 +49,7 @@ public static class IdentityModule
             .AddJwtBearer(options =>
             {
                 options.RequireHttpsMetadata = false;
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidateAudience = true,
-                    ValidateLifetime = true,
-                    ValidateIssuerSigningKey = true,
-                    ValidIssuer = jwtOptions.Issuer,
-                    ValidAudience = jwtOptions.Audience,
-                    IssuerSigningKey = jwtOptions.SecurityKey,
-                    ClockSkew = TimeSpan.Zero
-                };
+                options.TokenValidationParameters = AuthSessionHelper.CreateTokenValidationParameters(jwtOptions);
                 options.Events = new JwtBearerEvents { OnTokenValidated = ValidateSessionAsync };
             });
 
@@ -107,28 +97,16 @@ public static class IdentityModule
             return;
         }
 
-        var authorization = context.Request.Headers.Authorization.ToString();
-        var rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? authorization["Bearer ".Length..].Trim()
-            : string.Empty;
-
-        var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var cancellationToken = context.HttpContext.RequestAborted;
-
-        var tokenHash = tokenService.HashToken(rawToken);
-        var now = DateTimeOffset.UtcNow;
-
-        var session = await db.Set<UserSession>()
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.AccessTokenHash == tokenHash, cancellationToken);
-
-        if (session is null || session.IsRevoked || session.ExpiresAt <= now
-            || session.UserType != UserTypes.InternalUser || session.UserId is null)
+        var session = await AuthSessionHelper.FindActiveAccessSessionAsync(context, UserTypes.InternalUser);
+        if (session is null || session.UserId is null)
         {
             context.Fail("Phiên đăng nhập không còn hiệu lực.");
             return;
         }
+
+        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var cancellationToken = context.HttpContext.RequestAborted;
+        var now = DateTimeOffset.UtcNow;
 
         var user = await db.Set<User>()
             .AsNoTracking()

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -22,31 +23,30 @@ public record CustomerAccountSummary(
     string? CustomerCode,
     string? CustomerName);
 
+public record CustomerAccountError(string Code, string Message);
+
 public record RegisterCustomerAccountResult(
     Guid? Id = null,
     string? Status = null,
     Dictionary<string, string[]>? Errors = null,
-    string? ErrorCode = null,
-    string? ErrorMessage = null,
+    CustomerAccountError? Error = null,
     string? ActivationPreviewUrl = null,
     bool EmailSent = false);
 
 public record ResendActivationResult(
     bool Succeeded = false,
-    string? ErrorCode = null,
-    string? ErrorMessage = null,
+    CustomerAccountError? Error = null,
     string? ActivationPreviewUrl = null,
     bool EmailSent = false);
 
 public record ActivateCustomerAccountResult(
     bool Succeeded = false,
-    string? ErrorCode = null,
-    string? ErrorMessage = null,
+    CustomerAccountError? Error = null,
     CustomerAccountSummary? Account = null);
 
 /// <summary>
 /// Đăng ký, kích hoạt qua email và gửi lại email kích hoạt cho Tài khoản khách hàng (UC-07.1, TASK-24.1).
-/// Tài khoản lưu ở <c>customer_accounts</c>, tách khỏi <c>users</c> (ADR 0009).
+/// Tài khoản lưu ở <c>customer_accounts</c>, tách khỏi <c>users</c> (ADR 0010).
 /// </summary>
 public class CustomerAccountRegistration(
     AppDbContext db,
@@ -71,16 +71,16 @@ public class CustomerAccountRegistration(
         if (await db.Set<CustomerAccount>().AsNoTracking().AnyAsync(a => a.Email == email, cancellationToken))
         {
             return new(
-                ErrorCode: "customer_account.email_exists",
-                ErrorMessage: "Email này đã được sử dụng. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.");
+                Error: new("customer_account.email_exists",
+                    "Email này đã được sử dụng. Vui lòng đăng nhập hoặc chọn Quên mật khẩu."));
         }
 
         if (await db.Set<CustomerAccount>().AsNoTracking().AnyAsync(a => a.TaxCode == taxCode, cancellationToken))
         {
             return new(
-                ErrorCode: "customer_account.tax_code_exists",
-                ErrorMessage: "Doanh nghiệp có Mã số thuế này đã có tài khoản đại diện trên hệ thống. " +
-                              "Vui lòng đăng nhập hoặc liên hệ Bộ phận Kinh doanh.");
+                Error: new("customer_account.tax_code_exists",
+                    "Doanh nghiệp có Mã số thuế này đã có tài khoản đại diện trên hệ thống. " +
+                    "Vui lòng đăng nhập hoặc liên hệ Bộ phận Kinh doanh."));
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -108,19 +108,14 @@ public class CustomerAccountRegistration(
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation
-        } postgres)
+        })
         {
-            // Hai yêu cầu đăng ký cùng lúc: hiện CSDL chỉ đặt chỉ mục duy nhất cho Email
-            // (ix_customer_accounts_email) và CustomerId (ix_customer_accounts_customer_id);
-            // TaxCode chưa có unique index theo ADR 0009 và được kiểm tra ở tầng ứng dụng bên trên.
+            // Hiện CSDL chỉ đặt chỉ mục duy nhất cho Email (ix_customer_accounts_email);
+            // TaxCode chưa có unique index theo ADR 0010 và được kiểm tra ở tầng ứng dụng bên trên.
             db.ChangeTracker.Clear();
-            return postgres.ConstraintName == "ix_customer_accounts_customer_id"
-                ? new(
-                    ErrorCode: "customer_account.tax_code_exists",
-                    ErrorMessage: "Doanh nghiệp có Mã số thuế này đã có tài khoản đại diện trên hệ thống.")
-                : new(
-                    ErrorCode: "customer_account.email_exists",
-                    ErrorMessage: "Email này đã được sử dụng. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.");
+            return new(
+                Error: new("customer_account.email_exists",
+                    "Email này đã được sử dụng. Vui lòng đăng nhập hoặc chọn Quên mật khẩu."));
         }
 
         var delivery = await TrySendActivationAsync(account, activationToken, cancellationToken);
@@ -135,37 +130,32 @@ public class CustomerAccountRegistration(
     /// <summary>
     /// Gửi lại email kích hoạt khi tài khoản còn Chờ xác thực (UC-07.2 A4.2).
     /// Token cũ bị thay nên đường dẫn trong email trước đó không dùng được nữa.
+    /// Trả về thành công đồng nhất sau khi kiểm tra định dạng email để tránh dò tài khoản/trạng thái khóa.
     /// </summary>
     public async Task<ResendActivationResult> ResendActivationAsync(
         string? rawEmail,
         CancellationToken cancellationToken)
     {
         var email = rawEmail?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(email))
+        if (string.IsNullOrWhiteSpace(email) || !new EmailAddressAttribute().IsValid(email))
         {
-            return new(ErrorCode: "customer_account.email_required", ErrorMessage: "Vui lòng nhập email.");
+            return new(Error: new("customer_account.email_invalid", "Vui lòng nhập email hợp lệ."));
         }
 
+        var now = DateTimeOffset.UtcNow;
         var account = await db.Set<CustomerAccount>().SingleOrDefaultAsync(a => a.Email == email, cancellationToken);
-        if (account is null)
+        if (account is null
+            || CustomerAccountStatuses.IsLocked(account.Status)
+            || (account.LockedUntil.HasValue && account.LockedUntil.Value > now)
+            || !string.Equals(account.Status, CustomerAccountStatuses.PendingVerification, StringComparison.OrdinalIgnoreCase))
         {
-            return new(ErrorCode: "customer_account.not_found", ErrorMessage: "Không tìm thấy tài khoản với email này.");
-        }
-
-        if (CustomerAccountStatuses.IsLocked(account.Status))
-        {
-            return new(ErrorCode: "customer_account.locked", ErrorMessage: "Tài khoản đã bị khóa. Vui lòng liên hệ Bộ phận Kinh doanh.");
-        }
-
-        if (!string.Equals(account.Status, CustomerAccountStatuses.PendingVerification, StringComparison.OrdinalIgnoreCase))
-        {
-            return new(ErrorCode: "customer_account.already_active", ErrorMessage: "Tài khoản đã được kích hoạt. Vui lòng đăng nhập.");
+            return new(Succeeded: true, EmailSent: false);
         }
 
         var activationToken = CreateActivationToken();
         account.ActivationTokenHash = tokenService.HashToken(activationToken);
-        account.ActivationExpiresAt = DateTimeOffset.UtcNow.AddHours(CustomerActivationPolicy.LifetimeHours);
-        account.UpdatedAt = DateTimeOffset.UtcNow;
+        account.ActivationExpiresAt = now.AddHours(CustomerActivationPolicy.LifetimeHours);
+        account.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
 
         var delivery = await TrySendActivationAsync(account, activationToken, cancellationToken);
@@ -182,9 +172,9 @@ public class CustomerAccountRegistration(
     {
         if (string.IsNullOrWhiteSpace(token))
         {
-            return new(
-                ErrorCode: "customer_account.activation_invalid",
-                ErrorMessage: "Đường dẫn kích hoạt không hợp lệ hoặc đã hết hạn.");
+            return new(Error: new(
+                "customer_account.activation_invalid",
+                "Đường dẫn kích hoạt không hợp lệ hoặc đã hết hạn."));
         }
 
         var tokenHash = tokenService.HashToken(token);
@@ -197,9 +187,9 @@ public class CustomerAccountRegistration(
             || account.ActivationExpiresAt.Value <= now
             || !string.Equals(account.Status, CustomerAccountStatuses.PendingVerification, StringComparison.OrdinalIgnoreCase))
         {
-            return new(
-                ErrorCode: "customer_account.activation_invalid",
-                ErrorMessage: "Đường dẫn kích hoạt không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu gửi lại email kích hoạt.");
+            return new(Error: new(
+                "customer_account.activation_invalid",
+                "Đường dẫn kích hoạt không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu gửi lại email kích hoạt."));
         }
 
         account.Status = CustomerAccountStatuses.Active;
@@ -208,7 +198,21 @@ public class CustomerAccountRegistration(
         account.UpdatedAt = now;
         account.CustomerId = await ResolveCustomerLinkAsync(account, cancellationToken);
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "ix_customer_accounts_customer_id"
+        })
+        {
+            // Trường hợp hiếm: hai tài khoản kích hoạt song song cho cùng Khách hàng.
+            // Tài khoản vẫn kích hoạt thành công nhưng chưa liên kết Khách hàng (Kinh doanh xử lý sau).
+            account.CustomerId = null;
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
         return new(true, Account: await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken));
     }

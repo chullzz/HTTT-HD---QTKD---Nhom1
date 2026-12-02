@@ -7,6 +7,7 @@ using Qtkd.Api.Contracts;
 using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -499,9 +500,134 @@ public class CustomerAccountTests(ApiFactory api)
         });
     }
 
+    [Fact]
+    public async Task Linked_account_views_only_own_active_price_lists()
+    {
+        var taxCode = NextTaxCode();
+        var customer = SeedCustomer(taxCode);
+        var otherCustomer = SeedCustomer(NextTaxCode());
+
+        var ownActive = SeedPriceList(customer.Id, "Active");
+        SeedPriceList(customer.Id, "Draft");
+        SeedPriceList(otherCustomer.Id, "Active");
+
+        var (email, _) = await CreateActiveAccountAsync(taxCode);
+        var login = await (await LoginAsync(api.CreateClient(), email, Password))
+            .Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        var portal = PortalClient(login!.AccessToken);
+
+        var response = await portal.GetAsync("/api/v1/customer-portal/price-lists");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var list = await response.Content.ReadFromJsonAsync<List<PriceListSummary>>();
+        Assert.NotNull(list);
+        Assert.Equal(ownActive.Code, Assert.Single(list!).Code);
+    }
+
+    [Fact]
+    public async Task Same_email_in_users_and_customer_accounts_logs_in_independently()
+    {
+        var internalUser = IdentitySeed.Users.MinhAnh;
+        var client = api.CreateClient();
+
+        // Đăng ký Tài khoản khách hàng trùng email với nhân viên nội bộ MinhAnh
+        var (_, registered) = await RegisterAsync(client, internalUser.Email, NextTaxCode());
+        var activate = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/activate",
+            new ActivateCustomerAccountRequest(TokenFrom(registered!.ActivationUrl)));
+        Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+
+        // Đăng nhập Cổng khách hàng thành công bằng mật khẩu khách hàng
+        var portalLogin = await LoginAsync(client, internalUser.Email, Password);
+        Assert.Equal(HttpStatusCode.OK, portalLogin.StatusCode);
+        var portalBody = await portalLogin.Content.ReadFromJsonAsync<CustomerLoginResponse>();
+        Assert.NotNull(portalBody);
+
+        // Đăng nhập nội bộ vẫn độc lập, dùng mật khẩu nội bộ của IdentitySeed
+        var internalLogin = await client.PostAsJsonAsync("/api/v1/auth/login",
+            new LoginRequest(internalUser.Email, IdentitySeed.DefaultPassword));
+        Assert.Equal(HttpStatusCode.OK, internalLogin.StatusCode);
+        var internalBody = await internalLogin.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(internalBody);
+
+        // Token mỗi cổng chỉ dùng được đúng cổng của mình
+        Assert.Equal(HttpStatusCode.OK,
+            (await PortalClient(portalBody!.AccessToken).GetAsync("/api/v1/customer-portal/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await PortalClient(internalBody!.AccessToken).GetAsync("/api/v1/customer-portal/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Expired_activation_token_is_rejected()
+    {
+        var client = api.CreateClient();
+        var email = UniqueEmail();
+        var (_, registered) = await RegisterAsync(client, email, NextTaxCode());
+        var token = TokenFrom(registered!.ActivationUrl);
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Set<CustomerAccount>().SingleAsync(a => a.Email == email);
+            account.ActivationExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+            await db.SaveChangesAsync();
+        }
+
+        var activate = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/activate",
+            new ActivateCustomerAccountRequest(token));
+        Assert.Equal(HttpStatusCode.BadRequest, activate.StatusCode);
+        var error = await activate.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal("customer_account.activation_invalid", error?.Code);
+    }
+
+    [Fact]
+    public async Task Resend_activation_returns_ok_uniformly_without_leaking_account_state()
+    {
+        var client = api.CreateClient();
+
+        // Email không tồn tại -> vẫn 200 OK, không lộ email tồn tại hay không
+        var unknown = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/resend-activation",
+            new ResendActivationRequest(UniqueEmail()));
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+
+        // Email đã kích hoạt -> vẫn 200 OK
+        var (activeEmail, _) = await CreateActiveAccountAsync();
+        var alreadyActive = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/resend-activation",
+            new ResendActivationRequest(activeEmail));
+        Assert.Equal(HttpStatusCode.OK, alreadyActive.StatusCode);
+
+        // Email sai định dạng -> 400 BadRequest
+        var invalid = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/resend-activation",
+            new ResendActivationRequest("not-an-email"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
     // ---------- Helper ----------
 
     private sealed record ContractSummary(Guid Id, string Code, string Name, string Status);
+
+    private sealed record PriceListSummary(Guid Id, string Code, int VersionNumber);
+
+    private PriceList SeedPriceList(Guid customerId, string status)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var documentTypeId = db.Set<DocumentType>().Select(d => d.Id).First();
+        var priceList = new PriceList
+        {
+            Id = Guid.NewGuid(),
+            Code = $"BG-{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
+            CustomerId = customerId,
+            DocumentTypeId = documentTypeId,
+            VersionNumber = 1,
+            EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-1),
+            EffectiveTo = DateTimeOffset.UtcNow.AddDays(30),
+            Status = status,
+            CreatedBy = IdentitySeed.Users.Admin.Id
+        };
+        db.Add(priceList);
+        db.SaveChanges();
+        return priceList;
+    }
 
     private static string UniqueEmail() => $"kh-{Guid.NewGuid():N}@example.com";
 

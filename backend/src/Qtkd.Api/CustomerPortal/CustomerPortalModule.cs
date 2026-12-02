@@ -10,7 +10,7 @@ using Qtkd.Api.System;
 namespace Qtkd.Api.CustomerPortal;
 
 /// <summary>
-/// Module Cổng khách hàng (TASK-24.1, ADR 0009): Tài khoản khách hàng dùng một cơ chế xác thực RIÊNG
+/// Module Cổng khách hàng (TASK-24.1, ADR 0010): Tài khoản khách hàng dùng một cơ chế xác thực RIÊNG
 /// (<see cref="AuthenticationScheme"/>) trên cùng khóa ký JWT, nên token của khách hàng không đi qua
 /// được các endpoint nội bộ và ngược lại.
 /// </summary>
@@ -35,19 +35,8 @@ public static class CustomerPortalModule
         services.AddOptions<JwtBearerOptions>(AuthenticationScheme)
             .Configure<IOptions<JwtOptions>>((options, jwtAccessor) =>
             {
-                var jwt = jwtAccessor.Value;
                 options.RequireHttpsMetadata = false;
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidateAudience = true,
-                    ValidateLifetime = true,
-                    ValidateIssuerSigningKey = true,
-                    ValidIssuer = jwt.Issuer,
-                    ValidAudience = jwt.Audience,
-                    IssuerSigningKey = jwt.SecurityKey,
-                    ClockSkew = TimeSpan.Zero
-                };
+                options.TokenValidationParameters = AuthSessionHelper.CreateTokenValidationParameters(jwtAccessor.Value);
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = CustomerSessionValidation.ValidateAsync
@@ -74,28 +63,16 @@ public static class CustomerSessionValidation
             return;
         }
 
-        var authorization = context.Request.Headers.Authorization.ToString();
-        var rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? authorization["Bearer ".Length..].Trim()
-            : string.Empty;
-
-        var tokenService = context.HttpContext.RequestServices.GetRequiredService<ITokenService>();
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var cancellationToken = context.HttpContext.RequestAborted;
-
-        var tokenHash = tokenService.HashToken(rawToken);
-        var now = DateTimeOffset.UtcNow;
-
-        var session = await db.Set<UserSession>()
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.AccessTokenHash == tokenHash, cancellationToken);
-
-        if (session is null || session.IsRevoked || session.ExpiresAt <= now
-            || session.UserType != UserTypes.CustomerPortal || session.CustomerAccountId != accountId)
+        var session = await AuthSessionHelper.FindActiveAccessSessionAsync(context, UserTypes.CustomerPortal);
+        if (session is null || session.CustomerAccountId != accountId)
         {
             context.Fail("Phiên đăng nhập không còn hiệu lực.");
             return;
         }
+
+        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var cancellationToken = context.HttpContext.RequestAborted;
+        var now = DateTimeOffset.UtcNow;
 
         var account = await db.Set<CustomerAccount>()
             .AsNoTracking()

@@ -6,7 +6,7 @@ namespace Qtkd.Api.CustomerPortal;
 /// <summary>
 /// Khách hàng đang đăng nhập Cổng khách hàng. Đây là chỗ DUY NHẤT code nghiệp vụ của cổng hỏi
 /// "khách hàng nào đang thao tác": mã khách hàng lấy từ phiên đăng nhập, không lấy từ tham số
-/// do giao diện gửi lên (TASK-24.1, ADR 0009).
+/// do giao diện gửi lên (TASK-24.1, ADR 0010).
 /// </summary>
 public interface ICurrentCustomer
 {

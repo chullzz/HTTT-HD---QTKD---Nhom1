@@ -36,11 +36,21 @@ public class LoggingActivationEmailSender(
         string activationUrl,
         CancellationToken cancellationToken)
     {
-        logger.LogInformation(
-            "Email kích hoạt Tài khoản khách hàng cho {Email} ({ContactName}): {ActivationUrl}",
-            email,
-            contactName,
-            activationUrl);
+        if (environment.IsDevelopment())
+        {
+            logger.LogInformation(
+                "Email kích hoạt Tài khoản khách hàng cho {Email} ({ContactName}): {ActivationUrl}",
+                email,
+                contactName,
+                activationUrl);
+        }
+        else
+        {
+            logger.LogInformation(
+                "Đã tạo yêu cầu gửi email kích hoạt Tài khoản khách hàng cho {Email} ({ContactName}).",
+                email,
+                contactName);
+        }
 
         return Task.FromResult(new ActivationEmailResult(
             Sent: true,

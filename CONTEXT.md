@@ -73,7 +73,7 @@ Thông tin đăng nhập của người đại diện hoặc người liên hệ
 _Avoid_: Người dùng, tài khoản nội bộ, tài khoản khách (khi ý là con người)
 
 **Cổng khách hàng**:
-Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0009](docs/adr/0009-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
+Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0010](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
 _Avoid_: Ứng dụng khách hàng, portal khách hàng (khi viết tài liệu tiếng Việt)
 
 ## Nhật ký

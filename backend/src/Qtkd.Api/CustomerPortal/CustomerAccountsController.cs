@@ -39,9 +39,9 @@ public class CustomerAccountsController(
                 "Thông tin đăng ký không hợp lệ", result.Errors);
         }
 
-        if (result.ErrorCode is not null)
+        if (result.Error is not null)
         {
-            return Error(StatusCodes.Status409Conflict, result.ErrorCode, result.ErrorMessage!);
+            return Error(StatusCodes.Status409Conflict, result.Error.Code, result.Error.Message);
         }
 
         return StatusCode(StatusCodes.Status201Created, new
@@ -62,7 +62,7 @@ public class CustomerAccountsController(
         var result = await registration.ActivateAsync(request.Token, cancellationToken);
         if (!result.Succeeded)
         {
-            return Error(StatusCodes.Status400BadRequest, result.ErrorCode!, result.ErrorMessage!);
+            return Error(StatusCodes.Status400BadRequest, result.Error!.Code, result.Error.Message);
         }
 
         return Ok(new { account = result.Account });
@@ -77,14 +77,7 @@ public class CustomerAccountsController(
         var result = await registration.ResendActivationAsync(request.Email, cancellationToken);
         if (!result.Succeeded)
         {
-            var status = result.ErrorCode switch
-            {
-                "customer_account.not_found" => StatusCodes.Status404NotFound,
-                "customer_account.locked" => StatusCodes.Status403Forbidden,
-                "customer_account.already_active" => StatusCodes.Status409Conflict,
-                _ => StatusCodes.Status400BadRequest
-            };
-            return Error(status, result.ErrorCode!, result.ErrorMessage!);
+            return Error(StatusCodes.Status400BadRequest, result.Error!.Code, result.Error.Message);
         }
 
         return Ok(new { sent = true, emailSent = result.EmailSent, activationUrl = result.ActivationPreviewUrl });
@@ -140,7 +133,11 @@ public class CustomerAccountsController(
             ? authorization["Bearer ".Length..].Trim()
             : null;
 
-        await auth.LogoutAsync(request?.RefreshToken, accessToken, cancellationToken);
+        await auth.LogoutAsync(
+            request?.RefreshToken,
+            accessToken,
+            cancellationToken,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
         return Ok(new { message = "Đăng xuất thành công." });
     }
 

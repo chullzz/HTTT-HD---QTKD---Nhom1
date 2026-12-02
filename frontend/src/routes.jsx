@@ -86,8 +86,7 @@ export const routes = [
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
 ];
 
-// Trang công khai: không cần đăng nhập, không nằm trong khung ứng dụng nội bộ (sidebar, header).
-// UC-51: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ khi chưa có tài khoản.
+// Trang công khai và Cổng khách hàng (UC-51, TASK-24.1, PB-07): không nằm trong khung ứng dụng nội bộ.
 export const publicRoutes = [
   {
     path: '/dang-ky-dich-vu',
@@ -99,10 +98,6 @@ export const publicRoutes = [
       </CustomerPortalLayout>
     ),
   },
-];
-
-// Cổng khách hàng (TASK-24.1, PB-07): lối vào riêng của Tài khoản khách hàng, tách khỏi ứng dụng nội bộ.
-export const customerPortalRoutes = [
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },
   { path: '/cong-khach-hang/dang-ky', element: <CustomerRegisterPage /> },

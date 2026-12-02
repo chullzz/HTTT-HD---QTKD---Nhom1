@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import InputField from '../../components/ui/InputField';
@@ -10,6 +10,11 @@ import { customerLogin, resendActivationEmail } from '../../services/customerApi
 // UC-07.2 nhánh khách hàng: lối vào riêng của Cổng khách hàng.
 export default function CustomerLoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
+  const redirectTarget = redirectParam && redirectParam.startsWith('/cong-khach-hang')
+    ? redirectParam
+    : '/cong-khach-hang';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,7 +36,7 @@ export default function CustomerLoginPage() {
     setNotice('');
     try {
       await customerLogin(email.trim(), password);
-      navigate('/cong-khach-hang', { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (loginError) {
       setError({
         message: loginError.message,

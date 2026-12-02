@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
@@ -65,27 +67,25 @@ public class CustomerPortalAuthService(
 
         var now = DateTimeOffset.UtcNow;
 
-        if (account.LockedUntil.HasValue)
+        var lockedUntil = account.LockedUntil;
+        var failedCount = account.FailedLoginCount;
+        if (!AuthSessionHelper.TryClearExpiredLock(ref lockedUntil, ref failedCount, now, out var activeLockUntil))
         {
-            if (account.LockedUntil.Value > now)
-            {
-                return new(
-                    StatusCode: StatusCodes.Status423Locked,
-                    ErrorCode: "customer_account.temporarily_locked",
-                    ErrorMessage: $"Tài khoản đang bị tạm khóa đến {account.LockedUntil.Value.ToLocalTime():HH:mm:ss dd/MM/yyyy} " +
-                                  "do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau.");
-            }
-
-            account.LockedUntil = null;
-            account.FailedLoginCount = 0;
+            return new(
+                StatusCode: StatusCodes.Status423Locked,
+                ErrorCode: "customer_account.temporarily_locked",
+                ErrorMessage: $"Tài khoản đang bị tạm khóa đến {activeLockUntil.ToLocalTime():HH:mm:ss dd/MM/yyyy} " +
+                              "do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau.");
         }
+        account.LockedUntil = lockedUntil;
+        account.FailedLoginCount = failedCount;
 
         if (!passwordHasher.VerifyHashedPassword(account.PasswordHash, password))
         {
-            account.FailedLoginCount++;
-            if (account.FailedLoginCount >= AccountPolicy.MaxFailedLogins)
+            if (AuthSessionHelper.RegisterFailedAttempt(ref failedCount, ref lockedUntil, now))
             {
-                account.LockedUntil = now.AddMinutes(AccountPolicy.TemporaryLockMinutes);
+                account.FailedLoginCount = failedCount;
+                account.LockedUntil = lockedUntil;
                 AddAuditLog(account.Id, "CustomerAccountTemporarilyLocked", "CustomerAccount", account.Id, account.Email,
                     "Tài khoản khách hàng bị tạm khóa 15 phút do nhập sai mật khẩu 5 lần liên tiếp.", ipAddress);
                 await db.SaveChangesAsync(cancellationToken);
@@ -96,6 +96,7 @@ public class CustomerPortalAuthService(
                     ErrorMessage: "Bạn đã nhập sai mật khẩu 5 lần liên tiếp. Tài khoản bị tạm khóa trong 15 phút.");
             }
 
+            account.FailedLoginCount = failedCount;
             AddAuditLog(account.Id, "CustomerLoginFailed", "CustomerAccount", account.Id, account.Email,
                 $"Đăng nhập Cổng khách hàng thất bại: sai mật khẩu (lần {account.FailedLoginCount}/5).", ipAddress);
             await db.SaveChangesAsync(cancellationToken);
@@ -115,21 +116,15 @@ public class CustomerPortalAuthService(
         account.LockedUntil = null;
         account.UpdatedAt = now;
 
-        var (accessToken, accessExpiresAt) = tokenService.GenerateCustomerAccessToken(account);
-        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
-
-        db.Add(new UserSession
-        {
-            Id = Guid.NewGuid(),
-            UserType = UserTypes.CustomerPortal,
-            CustomerAccountId = account.Id,
-            AccessTokenHash = tokenService.HashToken(accessToken),
-            RefreshTokenHash = tokenService.HashToken(refreshToken),
-            IpAddress = ipAddress,
-            IsRevoked = false,
-            ExpiresAt = refreshExpiresAt,
-            CreatedAt = now
-        });
+        var (accessToken, refreshToken, expiresIn) = AuthSessionHelper.IssueSession(
+            db,
+            tokenService,
+            BuildCustomerClaims(account),
+            UserTypes.CustomerPortal,
+            userId: null,
+            customerAccountId: account.Id,
+            ipAddress,
+            now);
 
         AddAuditLog(account.Id, "CustomerLogin", "CustomerAccount", account.Id, account.Email,
             $"Tài khoản khách hàng đăng nhập Cổng khách hàng ({account.ContactName}).", ipAddress);
@@ -139,7 +134,7 @@ public class CustomerPortalAuthService(
         return new(new CustomerLoginResponse(
             accessToken,
             refreshToken,
-            (int)(accessExpiresAt - now).TotalSeconds,
+            expiresIn,
             await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken)));
     }
 
@@ -177,28 +172,22 @@ public class CustomerPortalAuthService(
 
         session.IsRevoked = true;
 
-        var (accessToken, accessExpiresAt) = tokenService.GenerateCustomerAccessToken(account);
-        var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
-
-        db.Add(new UserSession
-        {
-            Id = Guid.NewGuid(),
-            UserType = UserTypes.CustomerPortal,
-            CustomerAccountId = account.Id,
-            AccessTokenHash = tokenService.HashToken(accessToken),
-            RefreshTokenHash = tokenService.HashToken(newRefreshToken),
-            IpAddress = ipAddress,
-            IsRevoked = false,
-            ExpiresAt = refreshExpiresAt,
-            CreatedAt = now
-        });
+        var (accessToken, newRefreshToken, expiresIn) = AuthSessionHelper.IssueSession(
+            db,
+            tokenService,
+            BuildCustomerClaims(account),
+            UserTypes.CustomerPortal,
+            userId: null,
+            customerAccountId: account.Id,
+            ipAddress,
+            now);
 
         await db.SaveChangesAsync(cancellationToken);
 
-        return (new CustomerRefreshResponse(accessToken, newRefreshToken, (int)(accessExpiresAt - now).TotalSeconds), null, null);
+        return (new CustomerRefreshResponse(accessToken, newRefreshToken, expiresIn), null, null);
     }
 
-    public async Task LogoutAsync(string? refreshToken, string? accessToken, CancellationToken cancellationToken)
+    public async Task LogoutAsync(string? refreshToken, string? accessToken, CancellationToken cancellationToken, string? ipAddress = null)
     {
         UserSession? session = null;
 
@@ -221,7 +210,40 @@ public class CustomerPortalAuthService(
             return;
 
         session.IsRevoked = true;
+
+        if (session.CustomerAccountId is { } accountId)
+        {
+            var email = await db.Set<CustomerAccount>()
+                .Where(a => a.Id == accountId)
+                .Select(a => a.Email)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            AddAuditLog(accountId, "CustomerLogout", "CustomerAccount", accountId, email ?? accountId.ToString(),
+                "Tài khoản khách hàng đăng xuất khỏi Cổng khách hàng.", ipAddress);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static List<Claim> BuildCustomerClaims(CustomerAccount account)
+    {
+        // Không đặt claim Phòng ban, Vai trò hay Quyền: Tài khoản khách hàng không dùng
+        // Vai trò/Quyền của nhân viên (ADR 0010).
+        var claims = new List<Claim>
+        {
+            new(AppClaimTypes.CustomerAccountId, account.Id.ToString()),
+            new(AppClaimTypes.Email, account.Email),
+            new(AppClaimTypes.FullName, account.ContactName),
+            new(AppClaimTypes.UserType, UserTypes.CustomerPortal),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        if (account.CustomerId.HasValue)
+        {
+            claims.Add(new Claim(AppClaimTypes.CustomerId, account.CustomerId.Value.ToString()));
+        }
+
+        return claims;
     }
 
     private static CustomerLoginResult InvalidCredentials() => new(
