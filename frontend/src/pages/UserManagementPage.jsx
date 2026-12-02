@@ -132,8 +132,8 @@ export default function UserManagementPage() {
       fullName: form.fullName,
       email: form.email,
       phone: form.phone,
-      departmentId: form.departmentId,
-      roleId: form.roleId,
+      departmentId: form.departmentId || null,
+      roleId: form.roleId || null,
       jobTitle: form.jobTitle
     };
     try {
@@ -151,6 +151,14 @@ export default function UserManagementPage() {
         setErrors(Object.fromEntries(Object.entries(err.payload.errors ?? {})
           .map(([name, messages]) => [name, messages.join(' ')])));
         setFormMessage('Vui lòng kiểm tra các thông tin được đánh dấu.');
+      } else if (err.status === 409 && err.payload?.code === 'user.email_exists') {
+        const msg = errorMessage(err);
+        setErrors({ email: msg });
+        setFormMessage(msg);
+      } else if (err.status === 409 && err.payload?.code === 'user.username_exists') {
+        const msg = errorMessage(err);
+        setErrors({ username: msg });
+        setFormMessage(msg);
       } else {
         setFormMessage(errorMessage(err));
       }
@@ -256,14 +264,15 @@ export default function UserManagementPage() {
                         variant="secondary"
                         size="sm"
                         icon={Pencil}
-                        disabled={Boolean(error) || options.departments.length === 0 || options.roles.length === 0}
+                        disabled={Boolean(error) || optionsLoading || Boolean(optionsError) || options.departments.length === 0 || options.roles.length === 0}
+                        title={optionsLoading ? 'Đang tải danh sách Phòng ban và Vai trò...' : (optionsError || undefined)}
                         aria-label={`Sửa tài khoản ${user.fullName}`}
                         onClick={() => openEdit(user)}
                       >
                         Sửa
                       </Button>
                     ) : (
-                      <span className="text-xs text-[#94A3B8]">Chỉ xem</span>
+                      <span className="text-xs text-[#64748B]">Chỉ xem</span>
                     )}
                   </td>
                 </tr>
@@ -332,6 +341,9 @@ export default function UserManagementPage() {
                 className="mt-1.5 w-full h-10 px-3 rounded border border-[#CBD5E1] bg-white text-sm text-[#0F172A] outline-none focus:border-[#0284C7]">
                 <option value="">Chưa xác định</option>
                 {JOB_TITLES.map((title) => <option key={title} value={title}>{title}</option>)}
+                {form.jobTitle && !JOB_TITLES.includes(form.jobTitle) && (
+                  <option value={form.jobTitle}>{form.jobTitle}</option>
+                )}
               </select>
               {errors.jobTitle && <span className="mt-1 block text-xs text-[#BE123C]">{errors.jobTitle}</span>}
             </label>

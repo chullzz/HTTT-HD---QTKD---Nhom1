@@ -38,7 +38,6 @@ builder.Services.AddAttachmentsModule();
 builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
 builder.Services.AddSystemModule();
-builder.Services.AddUserManagementModule();
 
 var app = builder.Build();
 

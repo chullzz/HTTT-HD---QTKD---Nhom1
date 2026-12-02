@@ -23,10 +23,15 @@ public record SaveUserResult(Guid? Id = null, Dictionary<string, string[]>? Erro
 /// Vai trò; Email và Tên đăng nhập không trùng; không đổi Vai trò của người quản trị cuối cùng (UC-09 A6.2).
 /// Mọi thay đổi ghi Nhật ký thao tác với giá trị trước/sau trong cùng transaction (UC-08 hậu điều kiện).
 /// </summary>
-public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
+public class ManageUsers(
+    AppDbContext db,
+    ICurrentUser currentUser,
+    RolePermissionAccess rolePermissions,
+    IHttpContextAccessor httpContextAccessor)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex UsernamePattern = new(@"\A[a-z0-9._-]{3,50}\z", RegexOptions.Compiled);
+    private static readonly Regex EmailPattern = new(@"\A[^@\s]+@[^@\s]+\.[^@\s]+\z", RegexOptions.Compiled);
     private static readonly Regex PhonePattern = new(@"\A\+?[0-9]{9,15}\z", RegexOptions.Compiled);
 
     public async Task<SaveUserResult> Create(CreateUserInput input, CancellationToken cancellationToken)
@@ -61,7 +66,7 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
             JobTitle = jobTitle,
             DepartmentId = input.DepartmentId!.Value,
             RoleId = input.RoleId!.Value,
-            Status = "Active",
+            Status = UserStatuses.Active,
             // UC-08: tài khoản mới tạo phải đổi mật khẩu ở lần đăng nhập đầu tiên.
             MustChangePassword = true,
             CreatedAt = DateTimeOffset.UtcNow
@@ -93,10 +98,6 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
 
     public async Task<SaveUserResult> Update(Guid id, UpdateUserInput input, CancellationToken cancellationToken)
     {
-        var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
-        if (user is null)
-            return new(NotFound: true);
-
         var fullName = input.FullName?.Trim();
         var email = Normalize(input.Email);
         var phone = NormalizePhone(input.Phone);
@@ -105,6 +106,13 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
             usernameRequired: false);
         if (errors.Count > 0)
             return new(Errors: errors);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rolePermissions.LockForEditAsync(cancellationToken);
+
+        var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+            return new(NotFound: true);
 
         await CheckReferences(input.DepartmentId, input.RoleId, errors, cancellationToken);
         if (errors.Count > 0)
@@ -141,6 +149,7 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         { SqlState: PostgresErrorCodes.UniqueViolation })
@@ -154,30 +163,22 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
 
     /// <summary>
     /// Người dùng đang giữ Vai trò quản trị và là người quản trị duy nhất còn hoạt động (UC-09 A6.2).
-    /// "Quản trị" theo cách hiểu của TASK-26: Vai trò có cả Quyền xem và sửa Vai trò — cùng định nghĩa với
-    /// <see cref="RoleManagement"/>, để đổi tên hay thay Vai trò không làm mất lớp bảo vệ này.
+    /// Dùng chung định nghĩa với <see cref="RoleManagement"/> qua <see cref="RolePermissionAccess"/>.
     /// </summary>
     private async Task<bool> IsLastAdministrator(User user, CancellationToken cancellationToken)
     {
-        var rolePermissions = await db.Set<Role>().AsNoTracking()
+        var rolePermissionsList = await db.Set<Role>().AsNoTracking()
             .Where(r => r.Id == user.RoleId)
             .Select(r => r.Permissions)
             .SingleOrDefaultAsync(cancellationToken);
-        if (!IsAdministrator(rolePermissions))
+        if (!RolePermissionAccess.IsAdministrator(rolePermissionsList))
             return false;
 
-        var otherPermissions = await db.Set<User>().AsNoTracking().WithoutLockedAccounts()
-            .Where(u => u.Id != user.Id)
-            .Select(u => u.Role.Permissions)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        return !otherPermissions.Any(IsAdministrator);
+        return !await rolePermissions.HasOtherAdministratorAsync(
+            excludedUserId: user.Id,
+            excludedRoleId: null,
+            cancellationToken);
     }
-
-    private static bool IsAdministrator(string[]? permissions) =>
-        permissions is not null
-        && permissions.Contains(Permissions.RoleView)
-        && permissions.Contains(Permissions.RoleManage);
 
     private async Task CheckReferences(Guid? departmentId, Guid? roleId, Dictionary<string, string[]> errors,
         CancellationToken cancellationToken)
@@ -198,7 +199,9 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
             errors["fullName"] = ["Họ và tên tối đa 200 ký tự."];
         if (string.IsNullOrWhiteSpace(email))
             errors["email"] = ["Vui lòng nhập email."];
-        else if (!new EmailAddressAttribute().IsValid(email))
+        else if (email.Length > 256)
+            errors["email"] = ["Email tối đa 256 ký tự."];
+        else if (!EmailPattern.IsMatch(email) || !new EmailAddressAttribute().IsValid(email))
             errors["email"] = ["Email không đúng định dạng."];
         if (usernameRequired && string.IsNullOrWhiteSpace(username))
             errors["username"] = ["Vui lòng nhập tên đăng nhập."];
@@ -226,6 +229,7 @@ public class ManageUsers(AppDbContext db, ICurrentUser currentUser)
         StatusBefore = statusBefore,
         StatusAfter = user.Status,
         ChangesJson = JsonSerializer.Serialize(changes, JsonOptions),
+        IpAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
         CreatedAt = DateTimeOffset.UtcNow
     };
 

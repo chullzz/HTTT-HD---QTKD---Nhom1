@@ -20,6 +20,7 @@ public static class IdentityModule
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddScoped<RolePermissionAccess>();
         services.AddScoped<RoleManagement>();
+        services.AddScoped<ManageUsers>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
 

@@ -184,6 +184,17 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
         var byEmail = await client.GetFromJsonAsync<List<JsonElement>>(
             $"{Endpoint}?q={Uri.EscapeDataString(input["email"]!.ToString()!)}");
         Assert.Equal(new[] { id }, byEmail!.Select(u => u.GetProperty("id").GetGuid()).ToArray());
+
+        var byName = await client.GetFromJsonAsync<List<JsonElement>>(
+            $"{Endpoint}?q={Uri.EscapeDataString(input["fullName"]!.ToString()!)}");
+        Assert.Contains(byName!, u => u.GetProperty("id").GetGuid() == id);
+
+        var activeUsers = await client.GetFromJsonAsync<List<JsonElement>>($"{Endpoint}?status=Active");
+        Assert.Contains(activeUsers!, u => u.GetProperty("id").GetGuid() == id);
+        Assert.All(activeUsers!, u => Assert.Equal("Active", u.GetProperty("status").GetString()));
+
+        var lockedUsers = await client.GetFromJsonAsync<List<JsonElement>>($"{Endpoint}?status=Locked");
+        Assert.DoesNotContain(lockedUsers!, u => u.GetProperty("id").GetGuid() == id);
     }
 
     [Fact]
@@ -337,6 +348,11 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
 
         var deleted = await client.DeleteAsync($"{Endpoint}/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.NotFound, deleted.StatusCode);
+
+        var updated = await client.PutAsJsonAsync($"{Endpoint}/{Guid.NewGuid()}", NewUserInput());
+        Assert.Equal(HttpStatusCode.NotFound, updated.StatusCode);
+        Assert.Equal("user.not_found",
+            (await updated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -344,12 +360,18 @@ public class UserManagementTests(ApiFactory api) : IAsyncLifetime
     {
         var anonymous = api.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(Endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"{Endpoint}/options")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync($"{Endpoint}/{IdentitySeed.Users.QuocMinh.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(Endpoint, NewUserInput())).StatusCode);
 
         foreach (var user in new[] { IdentitySeed.Users.MinhAnh, IdentitySeed.Users.QuocMinh, IdentitySeed.Users.ThuHa })
         {
             using var outsider = api.CreateClientAs(user.Id);
             Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync(Endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"{Endpoint}/options")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await outsider.GetAsync($"{Endpoint}/{IdentitySeed.Users.QuocMinh.Id}")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsJsonAsync(Endpoint, NewUserInput())).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden,
                 (await outsider.PutAsJsonAsync($"{Endpoint}/{IdentitySeed.Users.QuocMinh.Id}", new { })).StatusCode);
