@@ -1,6 +1,6 @@
-﻿// Quáº£n lÃ½ API backend vÃ  phiÃªn lÃ m viá»‡c JWT (TASK-24, PB-07).
+// Quáº£n lÃ½ API backend vÃ  phiÃªn lÃ m viá»‡c JWT (TASK-24, PB-07).
 // Thay tháº¿ Ä‘Äƒng nháº­p giáº£ Sprint 1 báº±ng cÆ¡ cháº¿ Bearer Token vÃ  Refresh Token Rotation.
-import { ApiError, createAuthClient, toApiError } from './authClient';
+import { ApiError, createAuthClient, toApiError } from './authClient.js';
 
 export { ApiError };
 
