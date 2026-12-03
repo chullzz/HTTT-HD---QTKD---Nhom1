@@ -1,6 +1,25 @@
 # Thiết kế module Khách hàng cho TASK-06
 
-Ngày: 08/11/2026. Đây là thiết kế đề xuất cho bước triển khai, dựa trên [12 quyết định đã chốt của UC-01](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06), [TASK-06 (#14)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/14) và [PB-01 (#3)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/3). Tài liệu không xác nhận các thao tác bên dưới đã tồn tại trong code.
+Ngày: 08/11/2026. Đây là thiết kế đề xuất cho bước triển khai, dựa trên [12 quyết định đã chốt của UC-01](#quyết-định-làm-rõ-uc-01), [TASK-06 (#14)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/14) và [PB-01 (#3)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/3). Tài liệu không xác nhận các thao tác bên dưới đã tồn tại trong code.
+
+## Quyết định làm rõ UC-01
+
+Mười hai quyết định dưới đây đã được người dùng xác nhận qua phiên làm rõ ngày 08/11/2026 cho [TASK-06 (#14)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/14), thuộc [PB-01 (#3)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/3). Phần làm rõ yêu cầu đã hoàn tất; đây là căn cứ cho bước triển khai và kiểm thử, không phải xác nhận tính năng đã được xây dựng.
+
+1. **Thông tin bắt buộc:** tên Khách hàng, Mã số thuế, địa chỉ, Người đại diện, tên Người liên hệ và số điện thoại. Email và chức vụ Người đại diện là tùy chọn; nếu nhập email thì phải đúng định dạng. Mã khách hàng do hệ thống sinh, không phải trường nhập bắt buộc của người dùng.
+2. **Phạm vi Mã số thuế:** Sprint 1 hỗ trợ doanh nghiệp và Đơn vị phụ thuộc có mã số thuế Việt Nam, theo điểm 8. Mã số thuế được giữ dưới dạng chuỗi để bảo toàn số `0` ở đầu; quy tắc chuẩn hóa tại điểm 11. Căn cứ định dạng được ghi tại [ghi chú nghiên cứu](../research/vietnam-business-tax-code.md).
+3. **Mã số thuế trùng:** giữ nguyên dữ liệu trên form, báo “Khách hàng đã tồn tại”, hiển thị mã, tên và trạng thái của Khách hàng đã có cùng nút “Mở hồ sơ cũ”. Chỉ chuyển sang hồ sơ cũ khi người dùng bấm nút. Với Khách hàng Tạm ngưng, hiển thị gợi ý kích hoạt lại qua chức năng riêng, không tự kích hoạt.
+4. **Nhật ký tạo thành công:** ghi nhận Khách hàng được tạo, người thực hiện và thời điểm trong cùng giao dịch tạo Khách hàng. Nếu giao dịch lưu thất bại thì không để lại Khách hàng dở dang. Màn hình tra cứu nhật ký nằm ngoài TASK-06.
+5. **Dữ liệu dùng chung:** Nhân viên Kinh doanh và Trưởng phòng Kinh doanh được tạo, xem Khách hàng, bao gồm Khách hàng do người khác tạo. TASK-06 không chia Khách hàng theo Người phụ trách. Việc này không bổ sung màn hình cấu hình quyền hay bảng `ROLE_PERMISSION` đang hoãn ở PB-09.
+6. **Chi tiết chỉ đọc:** sau khi tạo thành công hoặc mở hồ sơ cũ do trùng Mã số thuế, hiển thị chi tiết chỉ đọc. TASK-06 không triển khai cập nhật Khách hàng (UC-11), kể cả khi giao diện mẫu đang có nút “Chỉnh sửa”.
+7. **Thử lưu lại và bấm Lưu nhiều lần:** nếu lần lưu trước đã thành công nhưng người dùng chưa nhận được phản hồi, lần thử lại không tạo bản ghi mới; trả về luồng “Khách hàng đã tồn tại” cùng nút mở đúng hồ sơ đã được tạo. Khóa nút Lưu trong lúc gửi yêu cầu. Sprint 1 chặn trùng bằng ràng buộc duy nhất theo Mã số thuế trong cơ sở dữ liệu; chưa triển khai `Idempotency-Key`, theo phạm vi tại `docs/deferred.md`.
+8. **Đơn vị phụ thuộc:** nhận cả mã số thuế 10 chữ số cho doanh nghiệp độc lập và dạng 10 số-3 số cho Đơn vị phụ thuộc. Mỗi mã số thuế đầy đủ tương ứng một Khách hàng riêng; không gộp chi nhánh có mã riêng với doanh nghiệp mẹ.
+9. **Số điện thoại:** nhận số di động hoặc cố định, cho phép tiền tố `+`, khoảng trắng và dấu gạch nối. Khi lưu, bỏ khoảng trắng và dấu gạch nối, giữ số `0` ở đầu hoặc tiền tố `+`; không chấp nhận chữ cái.
+10. **Kiểm thử hành vi:** API là giao diện kiểm thử tự động chính, sử dụng PostgreSQL thật dành riêng cho test theo bộ test sẵn có. Kiểm tra tạo hợp lệ, thiếu hoặc sai dữ liệu, trùng Mã số thuế, mở Khách hàng do người khác tạo và thử lưu lại; giao diện có kịch bản kiểm tra riêng cho các luồng tương ứng.
+11. **Chuẩn hóa Mã số thuế:** nhận mã 10 chữ số; với mã 13 chữ số, cho nhập liền hoặc dạng `10 số-3 số` có dấu `-` đúng vị trí. Chuẩn hóa mã 13 chữ số thành dạng có dấu `-`, giữ mọi số `0` ở đầu và trong hậu tố. Bỏ khoảng trắng hai đầu; báo lỗi nếu có khoảng trắng bên trong, chữ cái hoặc ký hiệu khác. Ba số cuối của mã đơn vị phụ thuộc thuộc `001`–`999`. Kiểm tra trùng trên giá trị đã chuẩn hóa, nên hai cách nhập mã 13 chữ số tương ứng cùng một Khách hàng. TASK-06 chỉ kiểm tra định dạng và trùng trong hệ thống, chưa tích hợp tra cứu cơ quan thuế.
+12. **Hủy nhập liệu:** nút Hủy hỏi xác nhận bỏ dữ liệu. Chọn “Ở lại” giữ nguyên form; chọn “Bỏ thông tin” xóa dữ liệu chưa lưu và quay về trang trước. Nếu mở form trực tiếp thì quay về màn hình Khách hàng với form trống. Không lưu bản nháp Khách hàng.
+
+Phạm vi được hoãn được ghi tại [docs/deferred.md](../deferred.md). Thuật ngữ dùng theo [CONTEXT.md](../../CONTEXT.md).
 
 ## 1. Lựa chọn thiết kế
 

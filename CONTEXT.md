@@ -18,7 +18,7 @@ Gói Quyền đầy đủ gán cho Người dùng, ví dụ "Nhân viên Kế to
 _Avoid_: Chức vụ, nhóm quyền
 
 **Quyền** (`Permission`):
-Một chức năng cụ thể được phép dùng (ví dụ tạo hợp đồng, gửi duyệt); danh sách Quyền cố định, Vai trò chọn từ danh sách đó.
+Một chức năng cụ thể được phép dùng (ví dụ tạo hợp đồng, gửi duyệt); danh sách Quyền cố định trong `Identity/Permissions.cs`, Vai trò chọn từ danh sách đó.
 _Avoid_: Role (khi ý là quyền)
 
 Quyền của Người dùng được xác định tại lần đăng nhập hoặc làm mới Phiên đăng nhập. Trong Phê duyệt, Quyền cho phép vào chức năng, còn danh sách Người duyệt đã chốt xác định ai có thể xử lý từng Hồ sơ. Khi gỡ Quyền, phải xác nhận các Hồ sơ đang chờ duyệt bị ảnh hưởng. Nếu Hồ sơ sẽ mất Người duyệt hợp lệ cuối cùng, phải xử lý Hồ sơ trước khi gỡ Quyền.
@@ -73,13 +73,15 @@ Thông tin đăng nhập của người đại diện hoặc người liên hệ
 _Avoid_: Người dùng, tài khoản nội bộ, tài khoản khách (khi ý là con người)
 
 **Cổng khách hàng**:
-Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0011](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
+Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0010](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
 _Avoid_: Ứng dụng khách hàng, portal khách hàng (khi viết tài liệu tiếng Việt)
 
 ## Nhật ký
 
-**Nhật ký thao tác** (`AuditLog`):
-Bản ghi một hành động nghiệp vụ trên đối tượng trong hệ thống, gắn với người thực hiện, thời điểm và kết quả hành động.
+**Nhật ký thao tác** (`SystemAuditLog`, bảng `system_audit_logs`):
+Bản ghi một hành động nghiệp vụ trên đối tượng trong hệ thống, gắn với người thực hiện, thời điểm và kết quả hành động. `AuditLogInterceptor` tự ghi trong cùng transaction với thao tác; không ai sửa hoặc xóa được, kể cả Quản trị hệ thống (PB-13).
+
+Gửi duyệt và quyết định duyệt được module Phê duyệt ghi (`SubmitApproval`, `Approve`, `RequestRevision`, `Reject`); Hồ sơ đổi trạng thái theo quyết định thì không ghi thêm dòng riêng. Bảng `customer_audit_logs` chỉ giữ thông tin tạo Khách hàng.
 
 ## Hợp đồng
 
@@ -96,7 +98,7 @@ Số lần nội dung Hợp đồng đã được lưu, bắt đầu từ 1 và 
 **Mã hợp đồng** (`Contract.Code`):
 Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
 
-**Phụ lục** (`ContractAmendment`):
+**Phụ lục** (`Contract.IsAddendum`, hợp đồng gốc ở `ParentContractId`):
 Văn bản thay đổi đơn giá, thời hạn, điều khoản thanh toán hoặc bổ sung dịch vụ của một Hợp đồng đã duyệt/hiệu lực, thay vì sửa trực tiếp hợp đồng gốc.
 _Avoid_: Bản sửa hợp đồng
 
@@ -166,7 +168,7 @@ Từng Người duyệt trong danh sách được chốt lúc Lượt duyệt v�
 _Avoid_: Assignee, người được giao
 
 **Đồng ý** (`Approve`):
-Hành động hoàn thành Bước duyệt hiện tại; ở bước cuối thì Hồ sơ chuyển Đã duyệt.
+Hành động hoàn thành Bước duyệt hiện tại; ở bước cuối thì Hồ sơ chuyển Đã duyệt. Không yêu cầu nhận xét; chỉ Yêu cầu sửa và Từ chối bắt buộc lý do (APR-03).
 
 **Yêu cầu sửa** (`RequestRevision`):
 Hành động kết thúc Lượt duyệt và trả Hồ sơ về Người phụ trách; bắt buộc lý do. Gửi lại tạo Lượt duyệt mới chạy từ bước đầu.
@@ -198,7 +200,7 @@ Thuế suất chưa được Dịch vụ nào sử dụng được sửa tỷ l�
 ## Đăng nhập và phiên làm việc
 
 **Tài khoản nội bộ** (`User`, bảng `users`):
-Thông tin đăng nhập của Người dùng: tên đăng nhập hoặc email, mật khẩu băm, trạng thái. Tài khoản của Khách hàng nằm ở bảng riêng `customer_accounts` (TASK-24.1), không dùng chung với `users`.
+Thông tin đăng nhập của Người dùng: tên đăng nhập hoặc email, mật khẩu băm, trạng thái. Tài khoản của Khách hàng nằm ở bảng riêng `customer_accounts`, không dùng chung với `users`.
 
 **Phiên đăng nhập** (`UserSession`):
 Một lần đăng nhập thành công, gồm hash của access token (JWT, sống 60 phút) và refresh token (sống 7 ngày). Mọi request chỉ được chấp nhận khi phiên của access token còn hiệu lực; đăng xuất, làm mới token (xoay vòng) hoặc khóa tài khoản làm phiên cũ mất hiệu lực ngay, không đợi token hết hạn. Code nghiệp vụ không đọc token mà hỏi `ICurrentUser` (nhân viên) hoặc `ICurrentCustomer` (Cổng khách hàng). Bảng dùng chung cho cả hai loại tài khoản, phân biệt bằng `UserType`: nhân viên có `UserId`, Tài khoản khách hàng có `CustomerAccountId` với `UserType = CustomerPortal`.
@@ -213,7 +215,7 @@ Sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa đăng nhập
 Do Quản trị hệ thống khóa (UC-22); API trả `403` cho tới khi được mở khóa. Khác với Tạm khóa. Khóa thu hồi mọi Phiên đăng nhập của tài khoản; mở khóa không khôi phục phiên cũ (phải đăng nhập lại); lý do khóa/mở khóa ghi trong Nhật ký thao tác. Không khóa chính mình, người quản trị cuối cùng hay Người duyệt hợp lệ cuối cùng của bước đang xử lý hoặc bước chưa tới của Hồ sơ đang chờ duyệt.
 
 **Tài khoản mẫu**:
-Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật khẩu chung `Admin@123`) để các thành viên đăng nhập thử theo từng Vai trò. Thay cho ô "Đang đóng vai" của Sprint 1; không dùng ở môi trường thật.
+Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật khẩu chung `Admin@123`) để các thành viên đăng nhập thử theo từng Vai trò. Không dùng ở môi trường thật.
 
 **Đổi mật khẩu** (UC-24):
 Người dùng đã đăng nhập tự đổi mật khẩu bằng cách nhập đúng mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Mật khẩu mới phải có từ 8 đến 100 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (`PasswordPolicy`). Đổi thành công thì mật khẩu cũ hết hiệu lực, mọi Phiên đăng nhập khác của tài khoản bị thu hồi (phiên hiện tại giữ nguyên), cờ `MustChangePassword` được bỏ và Nhật ký ghi hành động `ChangePassword` không kèm mật khẩu. Khi `MustChangePassword` đang bật, backend chỉ cho đổi mật khẩu, đăng xuất hoặc xem thông tin phiên (`/api/me`).
@@ -244,13 +246,13 @@ Cột chống sửa đè (EF Core concurrency token), khác với Phiên bản b
 Quy định đơn giá của một Dịch vụ trong Bảng giá: `ServiceId`, Đơn vị tính lưu tại dòng (`Unit`), `UnitPrice` và ghi chú. Đơn vị tính lấy theo Dịch vụ từ danh mục, không nhận đơn vị tùy ý từ client. UC-29 yêu cầu đơn giá lớn hơn 0 và không lặp Dịch vụ trong một Bảng giá; constraint hiện tại chỉ chặn giá âm nên API vẫn phải kiểm tra giá bằng 0.
 
 **Thời gian hiệu lực bảng giá** (`PriceList.EffectiveFrom`, `PriceList.EffectiveTo`):
-Ngày bắt đầu và ngày kết thúc áp dụng theo PRC-02. Schema dùng `DateTimeOffset`; Bảng giá mới lưu 00:00 UTC của ngày chọn và bắt buộc hai ngày. `EffectiveTo` null trên dữ liệu cũ được xem là không giới hạn khi kiểm trùng. Xem [thiết kế TASK-31](docs/design/task-31-pricelists.md).
+Ngày bắt đầu và ngày kết thúc áp dụng theo PRC-02. Schema dùng `DateTimeOffset`; Bảng giá mới lưu 00:00 UTC của ngày chọn và bắt buộc hai ngày. `EffectiveTo` null trên dữ liệu cũ được xem là không giới hạn khi kiểm trùng. Xem [thiết kế Bảng giá](docs/design/task-31-pricelists.md).
 
 **Phạm vi áp dụng bảng giá**:
-Đối tượng và Dịch vụ mà Bảng giá áp dụng theo PRC-01. Schema có `CustomerId`, `ContractId`, `ServiceGroupId`; các Dịch vụ nằm trong Dòng giá. TASK-31 bắt buộc Khách hàng, tùy chọn thêm Hợp đồng cùng Khách hàng và Nhóm giới hạn Dịch vụ. Kiểm trùng Approved/Active theo cùng Khách hàng và Dịch vụ, kể cả khác Hợp đồng; hai khoảng ngày có chung ngày là trùng, theo PB-31/UC-29. Xem [thiết kế TASK-31](docs/design/task-31-pricelists.md).
+Đối tượng và Dịch vụ mà Bảng giá áp dụng theo PRC-01. Schema có `CustomerId`, `ContractId`, `ServiceGroupId`; các Dịch vụ nằm trong Dòng giá. Bảng giá bắt buộc có Khách hàng, tùy chọn thêm Hợp đồng của Khách hàng đó và Nhóm dịch vụ để giới hạn Dịch vụ. Kiểm trùng Approved/Active theo cùng Khách hàng và Dịch vụ, kể cả khác Hợp đồng; hai khoảng ngày có chung ngày là trùng, theo PB-31/UC-29. Xem [thiết kế Bảng giá](docs/design/task-31-pricelists.md).
 
 **Xuất bảng giá** (`GET /api/v1/pricelists/{id}/export-pdf`):
-Tải tệp PDF của Bảng giá Đang áp dụng và chưa qua ngày kết thúc, ghi Mã bảng giá, Phiên bản bảng giá và Thời gian áp dụng để gửi Khách hàng (PB-50, TASK-35). Chỉ Người phụ trách và Trưởng phòng Kinh doanh xuất được; mỗi lần xuất ghi nhật ký `ExportPriceListPdf`. Khác Gửi bảng giá cho Khách hàng qua Cổng khách hàng (UC-49), việc này chưa làm.
+Tải tệp PDF của Bảng giá Đang áp dụng và chưa qua ngày kết thúc, ghi Mã bảng giá, Phiên bản bảng giá và Thời gian áp dụng để gửi Khách hàng (PB-50). Chỉ Người phụ trách và Trưởng phòng Kinh doanh xuất được; mỗi lần xuất ghi nhật ký `ExportPriceListPdf`. Khác Gửi bảng giá cho Khách hàng qua Cổng khách hàng (UC-49).
 
 **Người phụ trách bảng giá** (`PriceList.CreatedBy`):
 Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp không tự sinh Lượt duyệt; Gửi duyệt dùng module Phê duyệt chung (ADR 0005, 0006).
@@ -262,9 +264,52 @@ Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp k
 **Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về kèm góp ý; Người phụ trách được sửa và gửi lại.
 **Từ chối** (`Rejected`): bị người duyệt từ chối kèm lý do; được sửa và gửi lại (PRC-06). Bảng giá gốc đang áp dụng không bị ảnh hưởng (PB-34).
 **Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực. Phê duyệt luôn dừng ở trạng thái này, kể cả khi ngày bắt đầu đã tới.
-**Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. **Kích hoạt hiệu lực** do tác vụ nền `PriceListActivationJob` chạy lúc khởi động rồi mỗi giờ: Bảng giá Đã duyệt có `EffectiveFrom` ≤ thời điểm hiện tại (UTC) chuyển sang Đang áp dụng (TASK-34).
+**Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. **Kích hoạt hiệu lực** do tác vụ nền `PriceListActivationJob` chạy lúc khởi động rồi mỗi giờ: Bảng giá Đã duyệt có `EffectiveFrom` ≤ thời điểm hiện tại (UTC) chuyển sang Đang áp dụng.
 **Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
 **Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`).
 
-Các trạng thái trên mô tả vòng đời nghiệp vụ; TASK-31 chỉ xây dựng Tạo Nháp và Gửi duyệt sang Chờ duyệt. Sửa Bảng giá Nháp, Yêu cầu sửa hoặc Từ chối làm ở TASK-32 (UC-30); Bảng giá Từ chối được sửa và gửi duyệt lại theo [ADR 0009](docs/adr/0009-bang-gia-tu-choi-duoc-sua-va-gui-lai.md), khác Hợp đồng (ADR 0004).
+## Ký điện tử
 
+**Phiên ký** (`EsignSession`):
+Một lần gửi Hồ sơ Đã duyệt sang dịch vụ ký điện tử, gồm tệp PDF, mã băm và các Lượt ký. Mỗi Hồ sơ chỉ có một Phiên ký đang hoạt động; gửi lại thì tạo phiên mới liên kết với phiên cũ (UC-16, UC-18).
+
+Phiên ký có trạng thái riêng: Chờ gửi ký, Đang ký, Ký thành công, Ký thất bại, Hủy ký. Kết quả ký không làm đổi trạng thái phê duyệt của Hợp đồng (ADR 0003).
+_Avoid_: Giao dịch ký, hồ sơ ký
+
+**Lượt ký** (`EsignSession.SignRounds`):
+Phần ký của một người trong Phiên ký, theo thứ tự đã định.
+_Avoid_: Bước duyệt (thuộc Lượt duyệt)
+
+## Thông báo
+
+**Thông báo** (`Notification`):
+Tin gửi tới một Người dùng hoặc một Tài khoản khách hàng về Hồ sơ hay sự kiện liên quan, có trạng thái đã đọc.
+
+**Sự kiện chờ gửi** (`OutboxEvent`):
+Sự kiện lưu cùng transaction với thao tác nghiệp vụ để tác vụ nền gửi đi sau, nhờ vậy dịch vụ ngoài lỗi không làm hỏng dữ liệu đã lưu (APR-07, ADR 0005).
+
+## Sản lượng
+
+**Kỳ sản lượng** (`ProductionPeriod`):
+Khoảng thời gian ghi nhận và đối soát Sản lượng của một Hợp đồng.
+
+**Sản lượng** (`ProductionVolume`):
+Lượng Dịch vụ thực tế đã thực hiện trong một Kỳ sản lượng, do phòng Khai thác ghi nhận kèm chứng từ.
+
+**Khóa kỳ** (`ProductionPeriod.IsLocked`):
+Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
+
+## Bảng thanh toán và công nợ
+
+**Bảng thanh toán** (`PaymentSheet`):
+Hồ sơ tính tiền một Kỳ sản lượng từ Hợp đồng, Bảng giá và Sản lượng.
+_Avoid_: Hóa đơn, quyết toán
+
+**Dòng thanh toán** (`PaymentSheetLine`):
+Tiền của một Dịch vụ trong Bảng thanh toán; giữ đơn giá và thuế tại thời điểm tính (PAY-03).
+
+**Hồ sơ điều chỉnh** (`PaymentSheet.IsAdjustment`):
+Bảng thanh toán lập để sửa một bảng đã duyệt hoặc đã ký, liên kết với bảng gốc thay vì sửa trực tiếp (PAY-05).
+
+**Công nợ** (`Receivable`):
+Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.

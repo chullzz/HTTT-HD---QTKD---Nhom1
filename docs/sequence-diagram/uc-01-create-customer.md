@@ -3,7 +3,7 @@
 - **Actor**: Nhân viên Kinh doanh, Trưởng phòng Kinh doanh.
 - **Mục tiêu**: Tạo Khách hàng với mã tự sinh `KH-YYYY-NNNN`, trạng thái `Active`; xem chi tiết chỉ đọc sau khi tạo hoặc mở hồ sơ cũ.
 - **Ràng buộc chính**: chuẩn hóa Mã số thuế trước khi kiểm tra trùng; cơ sở dữ liệu bảo đảm duy nhất theo mã đã chuẩn hóa; tạo Khách hàng và Nhật ký thao tác trong cùng giao dịch.
-- **Phạm vi Sprint 1**: dùng đăng nhập giả; chưa dùng `Idempotency-Key`. Yêu cầu đã chốt nằm tại [UC-01 — TASK-06](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06); phần hoãn tại [docs/deferred.md](../deferred.md).
+- **Phạm vi**: chưa dùng `Idempotency-Key`. Yêu cầu đã chốt nằm tại [UC-01 — TASK-06](../design/task-06-customers-module.md#quyết-định-làm-rõ-uc-01); phần hoãn tại [docs/deferred.md](../deferred.md).
 - **Trạng thái tài liệu**: thiết kế để triển khai; các endpoint dưới đây chưa phải xác nhận đã tồn tại trong code.
 
 ```mermaid

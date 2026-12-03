@@ -62,9 +62,27 @@ Lỗi đầu vào 400 với `errors` theo trường/dòng; trùng kỳ 409 với
 
 Routes: `/bang-gia`, `/bang-gia/tao-moi`, `/bang-gia/:priceListId`. Form nhiều dòng lấy đơn vị từ danh mục, giữ dữ liệu/lỗi đúng dòng, có Thêm/Xóa dòng và tệp tùy chọn. Lưu nháp là thao tác riêng, thành công mở chi tiết. Gửi duyệt từ chi tiết xác nhận quy trình đang hoạt động, khóa nút trong lúc gửi và chuyển Chờ duyệt. Tiến độ mở trong trang Approvals chung. BGĐ thấy Bảng giá trong inbox và đủ nội dung dòng; không thấy nút quyết định của TASK-34.
 
+## Áp dụng Use Case
+
+### UC-03 và UC-04
+
+TASK-31 #93 mở rộng hai UC dùng chung, không sao chép luồng Hợp đồng thành một engine Bảng giá riêng.
+
+- UC-03: Người phụ trách gửi Bảng giá Nháp; lỗi PRC-01/02 liệt kê điều kiện chưa đạt và giữ nguyên dữ liệu. Seed Loại hồ sơ Bảng giá, quy trình đang hoạt động với một Bước Ban Giám đốc. Cập nhật Chờ duyệt và Lượt duyệt cùng transaction (ADR 0005).
+- Gửi lặp bởi cùng Người phụ trách khi đã Chờ duyệt trả thành công với Lượt duyệt đang chạy; xử lý nhánh này trước khi loại trạng thái Nháp. Index hiện dùng `status = 'Running'`; `Idempotency-Key` chưa có trong engine. TASK-31 triển khai Idempotency-Key riêng cho Create theo UC-29; không suy ra chống tạo lặp từ index Lượt duyệt.
+- UC-04: Người duyệt của Bước được snapshot theo ADR 0006 (loại người gửi). Danh sách tra cứu theo snapshot bước hiện tại, không chọn mọi người cùng role ở thời điểm truy vấn. Reader Bảng giá cung cấp nội dung phạm vi, ngày và các Dòng giá cho inbox/chi tiết chung. Danh sách người duyệt rỗng thì không gửi.
+- Nhận Hồ sơ ở #93 là xuất hiện trong inbox BGĐ. Phần Outbox/Notification trong UC tổng quát tiếp tục theo `deferred.md`; không coi thông báo đẩy là điều kiện giao dịch tạo/gửi. Hai người quyết định cùng Bước duyệt (PB-12) kiểm Sprint 3, trong khi chống gửi trùng vẫn thuộc TASK-31.
+- Sau Từ chối, Bảng giá được sửa và gửi duyệt lại (UC-30, PRC-06) theo [ADR 0009](../adr/0009-bang-gia-tu-choi-duoc-sua-va-gui-lai.md). Hợp đồng giữ ADR 0004: Từ chối là kết thúc.
+
+### UC-29
+
+UC-29 vẫn giữ yêu cầu tạo nhiều Dòng giá và chống tạo lặp A3.2; TASK-31 đã triển khai Idempotency-Key riêng cho Create, khác với chống gửi lặp Lượt duyệt. Tên theo schema: Dòng giá là `PriceListLine`; phiên bản nghiệp vụ là `VersionNumber`, chống sửa đè là `Version`; ngày là `EffectiveFrom/EffectiveTo`.
+
+TASK-31 còn bao gồm Gửi duyệt từ trang chi tiết (UC-03) và đưa Bảng giá vào inbox Ban Giám đốc (UC-04). Seed quy trình một Bước Ban Giám đốc và dùng engine chung theo ADR 0005/0006. Chỉnh sửa/phiên bản/phê duyệt thuộc TASK-32/33/34. Phạm vi áp dụng, biên khoảng ngày và quyền đọc đã được ghi cùng lý do triển khai trong thiết kế; dùng đúng tên trường theo schema. Ma trận test ở [testing TASK-31](../testing/task-31/README.md).
+
 ## Ranh giới còn lại
 
-- ADR 0004/engine chặn gửi lại Hồ sơ Rejected, nhưng UC-30/PRC-06 cho sửa Bảng giá gửi lại: cần quyết định trước TASK-32/34, không đổi ngầm Hợp đồng.
+- Gửi lại sau Từ chối: đã chốt ở [ADR 0009](../adr/0009-bang-gia-tu-choi-duoc-sua-va-gui-lai.md) và làm ở TASK-32; Hợp đồng giữ ADR 0004.
 - Approved -> Active, thay thế và tái kiểm trùng lúc duyệt: đã làm ở TASK-34 (callback quyết định trong `PriceListApprovalHandler`, `PriceListActivationJob`, bỏ `SupportsDecisions=false`). Hết hạn (`Expired`) vẫn hoãn, xem [deferred](../deferred.md). Handler không tự mở transaction lồng hoặc commit.
 - Chưa có outbox/worker gửi thông báo; BGĐ nhận Hồ sơ qua inbox sau commit. Tối đa 200 Dòng giá, 10 tệp, 10 MB/tệp theo giới hạn đã triển khai.
 - Bằng chứng và mapping test nằm tại [kiểm thử TASK-31](../testing/task-31/README.md). Chỉ cập nhật số test sau khi chạy thật; trạng thái công việc vẫn theo issue/board.
