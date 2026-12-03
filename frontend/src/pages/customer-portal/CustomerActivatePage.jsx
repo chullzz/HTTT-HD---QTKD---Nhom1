@@ -10,7 +10,7 @@ export default function CustomerActivatePage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const [state, setState] = useState({ loading: Boolean(token), account: null, error: null });
-  const lastToken = useRef(null);
+  const lastToken = useRef(undefined);
 
   useEffect(() => {
     if (lastToken.current === token) return;

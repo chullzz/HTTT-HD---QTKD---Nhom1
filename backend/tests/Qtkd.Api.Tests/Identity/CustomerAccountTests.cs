@@ -292,6 +292,8 @@ public class CustomerAccountTests(ApiFactory api)
         var ownCustomer = SeedCustomer(ownTaxCode);
         var otherCustomer = SeedCustomer(NextTaxCode());
         var ownContract = SeedContract(ownCustomer.Id);
+        SeedContract(ownCustomer.Id, ContractStatus.Draft);
+        SeedContract(ownCustomer.Id, ContractStatus.Cancelled);
         var otherContract = SeedContract(otherCustomer.Id);
 
         var (email, _) = await CreateActiveAccountAsync(ownTaxCode);
@@ -299,7 +301,8 @@ public class CustomerAccountTests(ApiFactory api)
         var payload = await login.Content.ReadFromJsonAsync<CustomerLoginResponse>();
         var portal = PortalClient(payload!.AccessToken);
 
-        var response = await portal.GetAsync("/api/v1/customer-portal/contracts");
+        // Bỏ qua tham số ?customerId= giả mạo và loại bỏ hợp đồng Draft/Cancelled
+        var response = await portal.GetAsync($"/api/v1/customer-portal/contracts?customerId={otherCustomer.Id}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var contracts = await response.Content.ReadFromJsonAsync<List<ContractSummary>>();
@@ -601,6 +604,197 @@ public class CustomerAccountTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
+    [Fact]
+    public async Task Register_validates_confirm_password_email_and_phone_formats()
+    {
+        var client = api.CreateClient();
+
+        var mismatch = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts",
+            new RegisterCustomerAccountInput(
+                Email: "invalid-email",
+                Password: "abc",
+                ConfirmPassword: "xyz",
+                CompanyName: "Công ty TNHH ABC",
+                TaxCode: NextTaxCode(),
+                Phone: "abc-phone",
+                ContactName: "Nguyễn Văn An"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
+        var error = await mismatch.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.NotNull(error?.Errors);
+        Assert.True(error!.Errors!.ContainsKey("email"));
+        Assert.True(error.Errors.ContainsKey("password"));
+        Assert.True(error.Errors.ContainsKey("confirmPassword"));
+        Assert.True(error.Errors.ContainsKey("phone"));
+
+        var emptyConfirm = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts",
+            new RegisterCustomerAccountInput(
+                Email: UniqueEmail(),
+                Password: Password,
+                ConfirmPassword: "",
+                CompanyName: "Công ty TNHH ABC",
+                TaxCode: NextTaxCode(),
+                Phone: "0901234567",
+                ContactName: "Nguyễn Văn An"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, emptyConfirm.StatusCode);
+        var emptyConfirmError = await emptyConfirm.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.True(emptyConfirmError?.Errors?.ContainsKey("confirmPassword"));
+    }
+
+    [Fact]
+    public async Task Register_when_email_sender_fails_still_creates_pending_account_with_email_sent_false()
+    {
+        using var failingFactory = api.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddSingleton<IActivationEmailSender, FailingActivationEmailSender>()));
+        var client = failingFactory.CreateClient();
+        var email = UniqueEmail();
+
+        var (response, body) = await RegisterAsync(client, email, NextTaxCode());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(body);
+        Assert.Equal(CustomerAccountStatuses.PendingVerification, body!.Status);
+        Assert.False(body.EmailSent);
+
+        var account = await FindAccountAsync(email);
+        Assert.NotNull(account);
+        Assert.Equal(CustomerAccountStatuses.PendingVerification, account!.Status);
+    }
+
+    [Fact]
+    public async Task Activate_keeps_customer_id_null_when_customer_is_already_linked_to_another_account()
+    {
+        var taxCode = NextTaxCode();
+        var customer = SeedCustomer(taxCode);
+        var (_, firstAccountId) = await CreateActiveAccountAsync(taxCode);
+
+        // Tạo tài khoản thứ 2 dùng Email khác nhưng có CustomerId null, sau đó kích hoạt cho cùng MST
+        var client = api.CreateClient();
+        var secondEmail = UniqueEmail();
+        var (_, registered) = await RegisterAsync(client, secondEmail, NextTaxCode());
+        var token = TokenFrom(registered!.ActivationUrl);
+
+        // Gán lại TaxCode của tài khoản thứ 2 trùng với customer đã liên kết tài khoản thứ 1
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var second = await db.Set<CustomerAccount>().SingleAsync(a => a.Email == secondEmail);
+            second.TaxCode = taxCode;
+            await db.SaveChangesAsync();
+        }
+
+        var activate = await client.PostAsJsonAsync("/api/v1/customer-portal/accounts/activate",
+            new ActivateCustomerAccountRequest(token));
+        Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+
+        var reloaded = await FindAccountAsync(secondEmail);
+        Assert.NotNull(reloaded);
+        Assert.Equal(CustomerAccountStatuses.Active, reloaded!.Status);
+        Assert.Null(reloaded.CustomerId);
+
+        // Tài khoản đầu tiên vẫn giữ liên kết 1:1 với customer
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var first = await db.Set<CustomerAccount>().AsNoTracking().SingleAsync(a => a.Id == firstAccountId);
+            Assert.Equal(customer.Id, first.CustomerId);
+        }
+    }
+
+    [Fact]
+    public async Task Login_with_non_existent_email_returns_generic_unauthorized()
+    {
+        var client = api.CreateClient();
+        var response = await LoginAsync(client, UniqueEmail(), Password);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal("customer_account.invalid_credentials", error?.Code);
+    }
+
+    [Fact]
+    public async Task Expired_temporary_lock_resets_failed_login_count_and_allows_login()
+    {
+        var client = api.CreateClient();
+        var (email, accountId) = await CreateActiveAccountAsync();
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Set<CustomerAccount>().SingleAsync(a => a.Id == accountId);
+            account.FailedLoginCount = AccountPolicy.MaxFailedLogins;
+            account.LockedUntil = DateTimeOffset.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        var login = await LoginAsync(client, email, Password);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        var updated = await FindAccountAsync(email);
+        Assert.NotNull(updated);
+        Assert.Equal(0, updated!.FailedLoginCount);
+        Assert.Null(updated.LockedUntil);
+    }
+
+    [Fact]
+    public async Task Login_failed_temp_lock_success_and_logout_write_audit_logs()
+    {
+        var client = api.CreateClient();
+        var (email, accountId) = await CreateActiveAccountAsync();
+
+        // 4 lần sai + 1 lần thứ 5 gây tạm khóa
+        for (var i = 0; i < AccountPolicy.MaxFailedLogins; i++)
+        {
+            await LoginAsync(client, email, "SaiMatKhau@1");
+        }
+
+        // Hết hạn tạm khóa -> đăng nhập thành công -> đăng xuất
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Set<CustomerAccount>().SingleAsync(a => a.Id == accountId);
+            account.LockedUntil = DateTimeOffset.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        var loginRes = await LoginAsync(client, email, Password);
+        Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
+        var loginBody = await loginRes.Content.ReadFromJsonAsync<CustomerLoginResponse>();
+
+        var logoutRes = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/logout",
+            new CustomerRefreshRequest(loginBody!.RefreshToken));
+        Assert.Equal(HttpStatusCode.OK, logoutRes.StatusCode);
+
+        // Gọi logout lần nữa với cùng refresh token đã thu hồi -> không ghi thừa CustomerLogout
+        await client.PostAsJsonAsync("/api/v1/customer-portal/auth/logout",
+            new CustomerRefreshRequest(loginBody.RefreshToken));
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var logs = await db.Set<SystemAuditLog>().AsNoTracking()
+                .Where(l => l.CustomerAccountId == accountId)
+                .ToListAsync();
+
+            Assert.Equal(4, logs.Count(l => l.Action == "CustomerLoginFailed"));
+            Assert.Single(logs, l => l.Action == "CustomerAccountTemporarilyLocked");
+            Assert.Single(logs, l => l.Action == "CustomerLogin");
+            Assert.Single(logs, l => l.Action == "CustomerLogout");
+        }
+    }
+
+    private sealed class FailingActivationEmailSender : IActivationEmailSender
+    {
+        public Task<ActivationEmailResult> SendAsync(
+            string email,
+            string contactName,
+            string activationUrl,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("SMTP server unavailable");
+    }
+
     // ---------- Helper ----------
 
     private sealed record ContractSummary(Guid Id, string Code, string Name, string Status);
@@ -709,7 +903,7 @@ public class CustomerAccountTests(ApiFactory api)
         return customer;
     }
 
-    private Contract SeedContract(Guid customerId)
+    private Contract SeedContract(Guid customerId, ContractStatus status = ContractStatus.Active)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -720,7 +914,7 @@ public class CustomerAccountTests(ApiFactory api)
             CustomerId = customerId,
             DocumentTypeId = Guid.NewGuid(),
             Name = "Hợp đồng thử nghiệm",
-            Status = ContractStatus.Active,
+            Status = status,
             CreatedBy = IdentitySeed.Users.Admin.Id
         };
         db.Add(contract);

@@ -80,7 +80,7 @@ public class CustomerAccountsController(
             return Error(StatusCodes.Status400BadRequest, result.Error!.Code, result.Error.Message);
         }
 
-        return Ok(new { sent = true, emailSent = result.EmailSent, activationUrl = result.ActivationPreviewUrl });
+        return Ok(new { sent = true, activationUrl = result.ActivationPreviewUrl });
     }
 
     [HttpPost("auth/login")]

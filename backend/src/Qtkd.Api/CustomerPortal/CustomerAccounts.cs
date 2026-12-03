@@ -209,7 +209,15 @@ public class CustomerAccountRegistration(
         })
         {
             // Trường hợp hiếm: hai tài khoản kích hoạt song song cho cùng Khách hàng.
-            // Tài khoản vẫn kích hoạt thành công nhưng chưa liên kết Khách hàng (Kinh doanh xử lý sau).
+            // Detach các SystemAuditLog Added chứa customerId cũ trước khi lưu lại để AuditLogInterceptor
+            // ghi đúng diff với CustomerId = null.
+            foreach (var entry in db.ChangeTracker.Entries<SystemAuditLog>()
+                         .Where(e => e.State == EntityState.Added)
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
             account.CustomerId = null;
             await db.SaveChangesAsync(cancellationToken);
         }

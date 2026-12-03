@@ -6,7 +6,7 @@ import Card from '../../components/ui/Card';
 import InputField from '../../components/ui/InputField';
 import Button from '../../components/ui/Button';
 import AlertBanner from '../../components/ui/AlertBanner';
-import { registerCustomerAccount } from '../../services/customerApi';
+import { registerCustomerAccount, resendActivationEmail } from '../../services/customerApi';
 
 // UC-07.1: Khách hàng tự đăng ký Tài khoản khách hàng.
 const EMPTY_FORM = {
@@ -35,6 +35,24 @@ export default function CustomerRegisterPage() {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState('');
+  const [resendError, setResendError] = useState('');
+
+  const handleResend = async () => {
+    setResending(true);
+    setResendNotice('');
+    setResendError('');
+    try {
+      const data = await resendActivationEmail(form.email.trim());
+      setResendNotice('Đã gửi lại email kích hoạt. Vui lòng kiểm tra hộp thư.');
+      setResult((prev) => (prev ? { ...prev, emailSent: true, activationUrl: data.activationUrl ?? prev.activationUrl } : prev));
+    } catch (error) {
+      setResendError(error.message);
+    } finally {
+      setResending(false);
+    }
+  };
 
   const change = (event) => {
     const { name, value } = event.target;
@@ -79,12 +97,29 @@ export default function CustomerRegisterPage() {
         subtitle="Tài khoản của Quý khách đã được ghi nhận."
       >
         <div className="max-w-2xl">
-          <AlertBanner type="success" title="Đăng ký thành công">
-            <p className="text-sm mt-1">
-              Tài khoản đang ở trạng thái <strong>Chờ xác thực</strong>. Quý khách vui lòng kiểm tra hộp thư
-              email và bấm đường dẫn kích hoạt để hoàn tất.
-            </p>
-          </AlertBanner>
+          {result.emailSent ? (
+            <AlertBanner type="success" title="Đăng ký thành công">
+              <p className="text-sm mt-1">
+                Tài khoản đang ở trạng thái <strong>Chờ xác thực</strong>. Quý khách vui lòng kiểm tra hộp thư
+                email và bấm đường dẫn kích hoạt để hoàn tất.
+              </p>
+            </AlertBanner>
+          ) : (
+            <AlertBanner type="error" title="Không gửi được email kích hoạt">
+              <p className="text-sm mt-1">
+                Tài khoản đã được tạo ở trạng thái <strong>Chờ xác thực</strong> nhưng hệ thống chưa gửi được email
+                kích hoạt. Quý khách vui lòng thử gửi lại bên dưới.
+              </p>
+              <div className="mt-3">
+                <Button type="button" variant="secondary" onClick={handleResend} disabled={resending}>
+                  {resending ? 'Đang gửi lại...' : 'Gửi lại email kích hoạt'}
+                </Button>
+              </div>
+            </AlertBanner>
+          )}
+
+          {resendNotice && <AlertBanner type="success" title={resendNotice} className="mt-4" />}
+          {resendError && <AlertBanner type="error" title={resendError} className="mt-4" />}
 
           {result.activationUrl && (
             <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-white p-4 text-sm">

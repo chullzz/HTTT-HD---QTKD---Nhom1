@@ -83,7 +83,7 @@ export default function CustomerLoginPage() {
           {error && <AlertBanner type="error" title={error.message} className="mb-4" />}
           {notice && <AlertBanner type="success" title={notice} className="mb-4" />}
 
-          <form onSubmit={submit} className="space-y-4">
+          <form noValidate onSubmit={submit} className="space-y-4">
             <InputField
               label="Email"
               type="email"

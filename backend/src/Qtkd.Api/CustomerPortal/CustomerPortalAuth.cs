@@ -57,31 +57,28 @@ public class CustomerPortalAuthService(
             return InvalidCredentials();
         }
 
-        if (CustomerAccountStatuses.IsLocked(account.Status))
-        {
-            return new(
-                StatusCode: StatusCodes.Status403Forbidden,
-                ErrorCode: "customer_account.locked",
-                ErrorMessage: "Tài khoản đã bị khóa. Vui lòng liên hệ Bộ phận Kinh doanh.");
-        }
-
         var now = DateTimeOffset.UtcNow;
-
-        var lockedUntil = account.LockedUntil;
-        var failedCount = account.FailedLoginCount;
-        if (!AuthSessionHelper.TryClearExpiredLock(ref lockedUntil, ref failedCount, now, out var activeLockUntil))
-        {
-            return new(
-                StatusCode: StatusCodes.Status423Locked,
-                ErrorCode: "customer_account.temporarily_locked",
-                ErrorMessage: $"Tài khoản đang bị tạm khóa đến {activeLockUntil.ToLocalTime():HH:mm:ss dd/MM/yyyy} " +
-                              "do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau.");
-        }
-        account.LockedUntil = lockedUntil;
-        account.FailedLoginCount = failedCount;
 
         if (!passwordHasher.VerifyHashedPassword(account.PasswordHash, password))
         {
+            // Nếu tài khoản đang khóa hoặc tạm khóa mà nhập sai mật khẩu, trả 401 chung để tránh dò trạng thái khóa theo email.
+            if (CustomerAccountStatuses.IsLocked(account.Status)
+                || (account.LockedUntil.HasValue && account.LockedUntil.Value > now))
+            {
+                AddAuditLog(account.Id, "CustomerLoginFailed", "CustomerAccount", account.Id, account.Email,
+                    "Đăng nhập Cổng khách hàng thất bại: sai mật khẩu khi tài khoản đang khóa.", ipAddress);
+                await db.SaveChangesAsync(cancellationToken);
+                return InvalidCredentials();
+            }
+
+            if (account.LockedUntil.HasValue)
+            {
+                account.LockedUntil = null;
+                account.FailedLoginCount = 0;
+            }
+
+            var failedCount = account.FailedLoginCount;
+            var lockedUntil = account.LockedUntil;
             if (AuthSessionHelper.RegisterFailedAttempt(ref failedCount, ref lockedUntil, now))
             {
                 account.FailedLoginCount = failedCount;
@@ -102,6 +99,27 @@ public class CustomerPortalAuthService(
             await db.SaveChangesAsync(cancellationToken);
             return InvalidCredentials();
         }
+
+        if (CustomerAccountStatuses.IsLocked(account.Status))
+        {
+            return new(
+                StatusCode: StatusCodes.Status403Forbidden,
+                ErrorCode: "customer_account.locked",
+                ErrorMessage: "Tài khoản đã bị khóa. Vui lòng liên hệ Bộ phận Kinh doanh.");
+        }
+
+        var currentLockedUntil = account.LockedUntil;
+        var currentFailedCount = account.FailedLoginCount;
+        if (!AuthSessionHelper.TryClearExpiredLock(ref currentLockedUntil, ref currentFailedCount, now, out var activeLockUntil))
+        {
+            return new(
+                StatusCode: StatusCodes.Status423Locked,
+                ErrorCode: "customer_account.temporarily_locked",
+                ErrorMessage: $"Tài khoản đang bị tạm khóa đến {activeLockUntil.ToLocalTime():HH:mm:ss dd/MM/yyyy} " +
+                              "do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau.");
+        }
+        account.LockedUntil = currentLockedUntil;
+        account.FailedLoginCount = currentFailedCount;
 
         if (!CustomerAccountStatuses.IsActive(account.Status))
         {
@@ -206,7 +224,7 @@ public class CustomerPortalAuthService(
                 cancellationToken);
         }
 
-        if (session is null)
+        if (session is null || session.IsRevoked)
             return;
 
         session.IsRevoked = true;

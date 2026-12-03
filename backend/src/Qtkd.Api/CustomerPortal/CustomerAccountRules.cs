@@ -20,6 +20,7 @@ public static class CustomerAccountRules
 {
     public const string EmailRequiredMessage = "Vui lòng nhập email.";
     public const string PasswordRequiredMessage = "Vui lòng nhập mật khẩu.";
+    public const string ConfirmPasswordRequiredMessage = "Vui lòng xác nhận mật khẩu.";
     public const string ConfirmPasswordMessage = "Mật khẩu xác nhận không khớp.";
     public const string CompanyNameRequiredMessage = "Vui lòng nhập tên công ty.";
     public const string ContactNameRequiredMessage = "Vui lòng nhập họ tên người liên hệ.";
@@ -41,6 +42,7 @@ public static class CustomerAccountRules
 
         Require("email", input.Email, EmailRequiredMessage);
         Require("password", input.Password, PasswordRequiredMessage);
+        Require("confirmPassword", input.ConfirmPassword, ConfirmPasswordRequiredMessage);
         Require("companyName", input.CompanyName, CompanyNameRequiredMessage);
         Require("taxCode", input.TaxCode, TaxCodeRequiredMessage);
         Require("phone", input.Phone, PhoneRequiredMessage);
@@ -57,7 +59,7 @@ public static class CustomerAccountRules
         if (!errors.ContainsKey("password") && !CustomerPasswordPolicy.IsValid(input.Password))
             errors["password"] = [CustomerPasswordPolicy.Message];
 
-        if (!errors.ContainsKey("password") && input.Password != input.ConfirmPassword)
+        if (!errors.ContainsKey("confirmPassword") && input.Password != input.ConfirmPassword)
             errors["confirmPassword"] = [ConfirmPasswordMessage];
 
         if (!errors.ContainsKey("companyName") && input.CompanyName!.Length > CustomerInputRules.CompanyNameMaxLength)

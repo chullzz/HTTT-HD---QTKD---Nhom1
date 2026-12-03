@@ -33,7 +33,7 @@ Cho phép người có Quyền xem Hợp đồng mở danh sách Hợp đồng t
 
 **Khách hàng** (`Customer`):
 Doanh nghiệp hoặc Đơn vị phụ thuộc của doanh nghiệp sử dụng dịch vụ của Công ty ABC, định danh duy nhất bằng mã số thuế đầy đủ; dữ liệu Khách hàng được phòng Kinh doanh quản lý chung. Nghiệp vụ "Đăng ký sử dụng dịch vụ" kết thúc trong hệ thống bằng việc tạo Khách hàng.
-_Avoid_: Client, đối tác, phiếu đăng ký (giấy tờ ngoài hệ thống)
+_Avoid_: Client, đối tác, tài khoản (khi ý là doanh nghiệp), phiếu đăng ký (giấy tờ ngoài hệ thống)
 
 **Đơn vị phụ thuộc**:
 Đơn vị thuộc một doanh nghiệp, chẳng hạn chi nhánh, có mã số thuế riêng. Đơn vị này được ghi nhận là một Khách hàng riêng theo mã số thuế đầy đủ, không gộp với doanh nghiệp mẹ.
