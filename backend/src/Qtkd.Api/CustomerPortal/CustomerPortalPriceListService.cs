@@ -94,14 +94,26 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         if (allVisible.Count == 0)
             return [];
 
+        if (contractId.HasValue)
+        {
+            var ownsVisibleContract = await db.Set<Contract>().AsNoTracking()
+                .AnyAsync(c => c.Id == contractId.Value
+                    && c.CustomerId == customerId
+                    && (c.Status == ContractStatus.Active
+                        || c.Status == ContractStatus.Approved
+                        || c.Status == ContractStatus.Expired),
+                    cancellationToken);
+            if (!ownsVisibleContract)
+                return [];
+        }
+
         var chainSizes = ComputeChainSizes(allVisible);
 
         HashSet<Guid>? matchingByLineGroup = null;
         if (serviceGroupId.HasValue)
         {
             var candidateIds = allVisible
-                .Where(p => (!contractId.HasValue || p.ContractId == contractId.Value)
-                    && p.ServiceGroupId != serviceGroupId.Value)
+                .Where(p => MatchesContract(p, contractId) && p.ServiceGroupId != serviceGroupId.Value)
                 .Select(p => p.Id)
                 .ToArray();
 
@@ -117,7 +129,7 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         }
 
         var filtered = allVisible
-            .Where(p => (!contractId.HasValue || p.ContractId == contractId.Value)
+            .Where(p => MatchesContract(p, contractId)
                 && (!serviceGroupId.HasValue
                     || p.ServiceGroupId == serviceGroupId.Value
                     || (matchingByLineGroup is not null && matchingByLineGroup.Contains(p.Id))))
@@ -403,6 +415,9 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
                     x.ServiceGroupId,
                     x.ServiceGroupName)).ToList());
     }
+
+    private static bool MatchesContract(PriceListRow row, Guid? contractId) =>
+        !contractId.HasValue || row.ContractId == contractId.Value || row.ContractId is null;
 
     private static string ResolveEffectiveStatus(string dbStatus, DateTimeOffset? effectiveTo, DateOnly todayUtc) =>
         dbStatus == "Active"

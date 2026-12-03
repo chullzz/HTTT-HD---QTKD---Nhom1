@@ -599,7 +599,15 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
 
         var byContract = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={contractA.Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
-        Assert.Equal(priceA.Id, Assert.Single(byContract!).Id);
+        Assert.NotNull(byContract);
+        Assert.Equal(2, byContract.Count);
+        Assert.Contains(byContract, x => x.Id == priceA.Id);
+        Assert.Contains(byContract, x => x.Id == generalPriceList.Id);
+        Assert.DoesNotContain(byContract, x => x.Id == priceB.Id);
+
+        var byContractAndLineGroup = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={contractA.Id}&serviceGroupId={CatalogSeed.Groups[2].Id}"))
+            .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
+        Assert.Equal(generalPriceList.Id, Assert.Single(byContractAndLineGroup!).Id);
 
         var byGroup = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&serviceGroupId={CatalogSeed.Groups[1].Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
@@ -617,6 +625,10 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var byForeignContract = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={foreignContract.Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
         Assert.Empty(byForeignContract!);
+
+        var byUnknownContract = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={Guid.NewGuid()}"))
+            .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
+        Assert.Empty(byUnknownContract!);
     }
 
     // ---------- Helpers ----------
