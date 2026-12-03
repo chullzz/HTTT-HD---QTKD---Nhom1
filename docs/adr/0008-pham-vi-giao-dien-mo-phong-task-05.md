@@ -9,9 +9,9 @@ Ghi lại ngày 09/11/2026 từ tài liệu giao diện Sprint 1 trước khi d�
 - **PB-01, `/khach-hang`**: form tạo Khách hàng, chi tiết sau khi lưu, thông báo thiếu thông tin và trùng Mã số thuế, cùng hành động mở hồ sơ cũ hoặc tạo Hợp đồng cho Khách hàng. Các trường bắt buộc khi tích hợp theo PB-01 và use case được issue triển khai dẫn tới.
 - **PB-02, `/hop-dong`**: chọn Khách hàng đang hoạt động, nhập thời hạn, giá trị, loại tiền, điều khoản và Tệp đính kèm; minh họa lỗi ngày bắt đầu sau ngày kết thúc; lưu Nháp trước khi Gửi duyệt. Quy tắc dữ liệu nằm trong [CONTEXT.md](../../CONTEXT.md).
 - **PB-03, popup Gửi duyệt**: tóm tắt mã, tên, Khách hàng, giá trị, thời hạn và lộ trình Pháp chế → Ban Giám đốc. Hủy giữ trạng thái Nháp; xác nhận chuyển Chờ duyệt và khóa nút trong khi xử lý để chặn bấm lặp.
-- **(Lịch sử) PB-04, `/ho-so-cho-duyet`**: danh sách, tìm kiếm, lọc, chỉ số tóm tắt và trạng thái rỗng. Người duyệt chỉ thấy Hồ sơ thuộc bước mình có thẩm quyền; Người phụ trách theo dõi Hồ sơ của mình. Bấm xử lý mở đúng Hồ sơ tại `/phe-duyet-ho-so`, có nội dung, Tệp đính kèm mô phỏng và lịch sử ý kiến.
+- **PB-04, `/ho-so-cho-duyet`**: danh sách, tìm kiếm, lọc, chỉ số tóm tắt và trạng thái rỗng. Người duyệt chỉ thấy Hồ sơ thuộc bước mình có thẩm quyền; Người phụ trách theo dõi Hồ sơ của mình. (Lịch sử) Bấm xử lý mở đúng Hồ sơ tại `/phe-duyet-ho-so`, có nội dung, Tệp đính kèm mô phỏng và lịch sử ý kiến.
 - **(Lịch sử) PB-05 và PB-06, `/phe-duyet-ho-so`**: Pháp chế Đồng ý để chuyển Ban Giám đốc; Ban Giám đốc Đồng ý ở bước cuối để chuyển Đã duyệt. Yêu cầu sửa và Từ chối mở popup nhập lý do. Quyền xử lý theo người đang đóng vai; Quản trị hệ thống chỉ theo dõi. Người đã Gửi duyệt bị loại khỏi Người duyệt theo ADR 0006.
-- **Yêu cầu sửa và gửi lại**: Hồ sơ trả đúng Người phụ trách. Khi dùng phần mô phỏng sửa/gửi lại, giữ mã và lịch sử, mở lượt mới từ bước Pháp chế theo ADR 0004. Việc triển khai sửa Hợp đồng thật vẫn theo phạm vi PB-17 trong [docs/deferred.md](../deferred.md).
+- **Yêu cầu sửa và gửi lại**: Hồ sơ trả đúng Người phụ trách. (Lịch sử) Khi dùng phần mô phỏng sửa/gửi lại, giữ mã và lịch sử, mở lượt mới từ bước Pháp chế theo ADR 0004. Việc triển khai sửa Hợp đồng thật vẫn theo phạm vi PB-17 trong [docs/deferred.md](../deferred.md).
 
 ## Quyết định triển khai bản mô phỏng
 
