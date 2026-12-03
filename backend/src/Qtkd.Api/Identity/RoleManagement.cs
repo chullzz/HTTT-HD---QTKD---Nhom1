@@ -83,7 +83,9 @@ public sealed class RoleManagement(
         var before = ToDetails(role, userCount);
         var next = values.PermissionCodes;
 
-        if (IsAdmin(before.PermissionCodes) && !IsAdmin(next) && !await HasOtherAdmin(id, ct))
+        if (RolePermissionAccess.IsAdministrator(before.PermissionCodes)
+            && !RolePermissionAccess.IsAdministrator(next)
+            && !await rolePermissions.HasOtherAdministratorAsync(excludedUserId: null, excludedRoleId: id, ct))
         {
             throw new RoleConflictException("Không được gỡ Quyền của người quản trị cuối cùng.");
         }
@@ -115,19 +117,6 @@ public sealed class RoleManagement(
 
     private IQueryable<RoleRow> ReadRoles(IQueryable<Role> roles) =>
         roles.Select(role => new RoleRow(role, db.Set<User>().Count(user => user.RoleId == role.Id)));
-
-    private async Task<bool> HasOtherAdmin(Guid roleId, CancellationToken ct)
-    {
-        var otherRoles = await db.Set<User>().AsNoTracking().WithoutLockedAccounts()
-            .Where(user => user.RoleId != roleId)
-            .Select(user => user.Role.Permissions)
-            .Distinct()
-            .ToListAsync(ct);
-        return otherRoles.Any(permissions => IsAdmin(permissions ?? []));
-    }
-
-    private static bool IsAdmin(string[] permissions) =>
-        permissions.Contains(Permissions.RoleView) && permissions.Contains(Permissions.RoleManage);
 
     private void AddAudit(string action, RoleDetails? before, RoleDetails after) =>
         db.Add(new SystemAuditLog
