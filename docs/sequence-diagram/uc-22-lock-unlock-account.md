@@ -1,13 +1,14 @@
 # [UC-22] Khóa / Mở khóa tài khoản (Sequence Diagram)
 
-- **Actor**: Quản trị hệ thống (`SystemAdmin`)
-- **Mục tiêu**: Khóa hoặc mở khóa tài khoản của người dùng nội bộ hoặc tài khoản khách hàng. Bảo đảm tính liên tục của quy trình phê duyệt khi khóa tài khoản (cảnh báo và bắt buộc chuyển giao hồ sơ dở dang cho người thay thế trước khi khóa), đồng thời vô hiệu hóa tức thì toàn bộ phiên đăng nhập của tài khoản bị khóa.
+- **Actor**: Quản trị hệ thống (`SystemAdmin`, Quyền `User.Manage`)
+- **Mục tiêu**: Khóa hoặc mở khóa tài khoản người dùng nội bộ (tài khoản khách hàng thuộc TASK-24.1). Khóa thu hồi tức thì mọi Phiên đăng nhập của tài khoản. Đã triển khai ở TASK-28; phần chưa làm nằm trong [deferred.md](../deferred.md).
 - **Ràng buộc chính**:
-  - Không cho phép Quản trị viên tự khóa tài khoản của chính mình (A1).
-  - Kiểm tra các ràng buộc trách nhiệm phê duyệt (A2): Nếu người dùng đang là Người duyệt ở bước hiện tại của bất kỳ hồ sơ chờ duyệt nào (`ApprovalInstances`), hệ thống bắt buộc Quản trị viên phải phân công người duyệt thay thế hợp lệ trước khi hoàn tất việc khóa tài khoản.
-  - Vô hiệu hóa phiên: Ngay khi tài khoản bị khóa, toàn bộ mã thông báo phiên làm việc (`RefreshTokens`) của người dùng bị thu hồi ngay lập tức trên máy chủ.
-  - Không xóa cứng người dùng trong cơ sở dữ liệu để duy trì tính toàn vẹn của Nhật ký truy vết (`AuditLog`, mục 4.10).
-  - Ghi Nhật ký thao tác đầy đủ thông tin: Người thực hiện, thời điểm, trạng thái trước và sau, lý do thực hiện.
+  - Lý do bắt buộc (tối đa 500 ký tự), ghi vào `system_audit_logs.note`; không có cột `LockReason`.
+  - Không tự khóa chính mình (A1): 409 `user.self_lock`. Không khóa người quản trị cuối cùng: 409 `user.last_admin`.
+  - Hồ sơ chờ duyệt (A2): nếu người này là Người duyệt hợp lệ cuối cùng của một bước đang xử lý hoặc bước chưa tới thì chặn khóa, 409 `user.last_approver` kèm danh sách Hồ sơ. Nếu còn Người duyệt khác (danh sách chốt theo ADR 0006) thì cho khóa; precheck cảnh báo. Luồng giao lại người xử lý được hoãn.
+  - Khóa chạy trong một transaction có khóa bảng `roles` (`RolePermissionAccess.LockForEditAsync`) để hai Quản trị hệ thống không cùng khóa hai Người duyệt cuối.
+  - Khóa đặt `user_sessions.is_revoked = true` cho mọi phiên của tài khoản; mở khóa không khôi phục phiên cũ.
+  - Không xóa cứng người dùng; mọi thao tác ghi Nhật ký thao tác (`LockUser`, `UnlockUser`) với người thực hiện, thời điểm, trạng thái trước/sau và lý do.
 
 ---
 
@@ -20,84 +21,51 @@ sequenceDiagram
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
-    participant Worker as Background Outbox Worker
-    participant NS as Notification Service
 
-    Admin->>UI: 1. Mở danh sách Người dùng / Khách hàng, chọn một tài khoản
-    
-    alt Trường hợp 1: Thao tác Khóa tài khoản
-        Admin->>UI: 2. Chọn chức năng Khóa tài khoản
-        
-        alt Quản trị viên tự chọn khóa chính mình (A1)
-            UI-->>Admin: Báo lỗi: Bạn không được phép tự khóa tài khoản của chính mình
-        else Tài khoản hợp lệ để kiểm tra khóa
-            UI->>API: GET /api/v1/users/{id}/lock-precheck
-            
-            API->>DB: Kiểm tra hồ sơ chờ duyệt mà tài khoản đang giữ và phiên ký đang tham gia
-            DB-->>API: Danh sách hồ sơ đang giữ xử lý (nếu có)
-            
-            alt Tài khoản đang giữ hồ sơ chờ duyệt (A2)
-                API-->>UI: 200 OK (HasPendingTasks = true, Danh sách hồ sơ bị ảnh hưởng)
-                UI-->>Admin: Hiển thị cảnh báo: Người dùng đang giữ X hồ sơ chờ duyệt, yêu cầu phân công lại
-                
-                Admin->>UI: 3. Chọn Người duyệt thay thế (cùng vai trò) cho từng hồ sơ và nhập Lý do khóa
-                Admin->>UI: 4. Xác nhận chuyển giao hồ sơ và khóa tài khoản
-                
-                UI->>API: POST /api/v1/users/{id}/lock (Reason, Reassignments)
-                
-                rect rgb(240, 248, 255)
-                    Note over API,DB: Transaction: Chuyển giao hồ sơ + Khóa tài khoản + Thu hồi phiên
-                    API->>DB: Cập nhật người duyệt mới cho các bước hồ sơ dở dang
-                    API->>DB: INSERT INTO OutboxEvents (EventType='ReassignApprovalStep_NotifyNewApprover')
-                    API->>DB: UPDATE Users SET Status = 'Locked', LockReason = @Reason, UpdatedAt = now()
-                    API->>DB: UPDATE RefreshTokens SET IsRevoked = true WHERE UserId = @id
-                    API->>DB: INSERT INTO AuditLogs (Action='LockAccount', Reason=@Reason, ReassignedCount)
-                    DB-->>API: Giao dịch thành công (Commit)
-                end
-                
-                API-->>UI: 200 OK (Khóa tài khoản và chuyển giao hồ sơ thành công)
-                UI-->>Admin: Thông báo khóa tài khoản và chuyển giao hồ sơ thành công
-                
-                par Gửi thông báo chuyển giao hồ sơ qua Outbox (APR-07)
-                    Worker->>DB: Lấy sự kiện ReassignApprovalStep
-                    Worker->>NS: Gửi thông báo Có hồ sơ mới được giao tới Người duyệt thay thế
-                    Worker->>DB: Đánh dấu OutboxEvents đã xử lý
-                end
-            else Tài khoản không giữ hồ sơ chờ duyệt nào
-                API-->>UI: 200 OK (HasPendingTasks = false)
-                UI-->>Admin: Hiển thị hộp thoại xác nhận khóa, yêu cầu nhập lý do
-                
-                Admin->>UI: Nhập lý do khóa và nhấn Xác nhận
-                UI->>API: POST /api/v1/users/{id}/lock (Reason)
-                
-                rect rgb(240, 248, 255)
-                    Note over API,DB: Transaction: Khóa tài khoản + Thu hồi toàn bộ phiên
-                    API->>DB: UPDATE Users SET Status = 'Locked', LockReason = @Reason, UpdatedAt = now()
-                    API->>DB: UPDATE RefreshTokens SET IsRevoked = true WHERE UserId = @id
-                    API->>DB: INSERT INTO AuditLogs (Action='LockAccount', Reason=@Reason)
-                    DB-->>API: Giao dịch thành công (Commit)
-                end
-                
-                API-->>UI: 200 OK (Tài khoản đã chuyển sang trạng thái Đã khóa)
-                UI-->>Admin: Thông báo khóa tài khoản thành công, cập nhật trạng thái trên danh sách
+    Admin->>UI: 1. Mở danh sách Người dùng, chọn một tài khoản
+
+    alt Trường hợp 1: Khóa tài khoản (nút Khóa ẩn với chính mình)
+        Admin->>UI: 2. Chọn Khóa
+        UI->>API: GET /api/v1/users/{id}/lock-precheck
+        API->>DB: Tìm Hồ sơ chờ duyệt mà người này là Người duyệt của bước đang xử lý hoặc bước chưa tới (suy ra từ Bước quy trình), và Bước quy trình chỉ định đích danh
+        API-->>UI: 200 OK (pendingApprovals[hasOtherApprover], workflowSteps)
+        alt Có Hồ sơ mà người này là Người duyệt cuối cùng
+            UI-->>Admin: Báo đỏ, khóa nút xác nhận (A2)
+        else Có Hồ sơ nhưng còn Người duyệt khác
+            UI-->>Admin: Cảnh báo vàng, vẫn cho khóa
+        end
+
+        Admin->>UI: 3. Nhập lý do và xác nhận
+        UI->>API: POST /api/v1/users/{id}/lock { reason }
+        rect rgb(240, 248, 255)
+            Note over API,DB: Transaction: khóa bảng roles + kiểm tra + khóa tài khoản + thu hồi phiên + ghi nhật ký
+            API->>DB: LOCK TABLE roles IN SHARE ROW EXCLUSIVE MODE
+            alt Không có người dùng
+                API-->>UI: 404 user.not_found
+            else Thiếu lý do hoặc quá 500 ký tự
+                API-->>UI: 400 user.validation_failed
+            else Tự khóa / đã khóa / quản trị cuối / Người duyệt cuối
+                API-->>UI: 409 user.self_lock | user.already_locked | user.last_admin | user.last_approver
+            else Hợp lệ
+                API->>DB: UPDATE users SET status = 'Locked', updated_at = now()
+                API->>DB: UPDATE user_sessions SET is_revoked = true WHERE user_id = @id
+                API->>DB: INSERT INTO system_audit_logs (action='LockUser', note=@reason, status_before, status_after)
+                DB-->>API: Commit
+                API-->>UI: 200 OK (UserDetails, status = Locked)
             end
         end
+        UI-->>Admin: Thông báo kết quả, tải lại danh sách
 
-    else Trường hợp 2: Thao tác Mở khóa tài khoản
-        Admin->>UI: 2. Chọn chức năng Mở khóa tài khoản
-        UI-->>Admin: Yêu cầu nhập lý do mở khóa và xác nhận
-        
-        Admin->>UI: 3. Nhập lý do mở khóa và nhấn Xác nhận
-        UI->>API: POST /api/v1/users/{id}/unlock (Reason)
-        
-        rect rgb(240, 248, 255)
-            Note over API,DB: Transaction: Mở khóa tài khoản + Đặt lại bộ đếm đăng nhập sai
-            API->>DB: UPDATE Users SET Status = 'Active', LockReason = NULL, FailedLoginAttempts = 0, LockedUntil = NULL, UpdatedAt = now()
-            API->>DB: INSERT INTO AuditLogs (Action='UnlockAccount', Reason=@Reason)
-            DB-->>API: Giao dịch thành công (Commit)
+    else Trường hợp 2: Mở khóa tài khoản
+        Admin->>UI: 2. Chọn Mở khóa, nhập lý do và xác nhận
+        UI->>API: POST /api/v1/users/{id}/unlock { reason }
+        alt Tài khoản chưa bị khóa
+            API-->>UI: 409 user.not_locked
+        else Hợp lệ
+            API->>DB: UPDATE users SET status = 'Active', failed_login_count = 0, locked_until = NULL
+            API->>DB: INSERT INTO system_audit_logs (action='UnlockUser', note=@reason)
+            API-->>UI: 200 OK (UserDetails, status = Active)
+            UI-->>Admin: Người dùng đăng nhập lại được; phiên cũ không dùng lại
         end
-        
-        API-->>UI: 200 OK (Tài khoản đã được kích hoạt lại)
-        UI-->>Admin: Thông báo mở khóa tài khoản thành công, người dùng có thể đăng nhập lại bình thường
     end
 ```

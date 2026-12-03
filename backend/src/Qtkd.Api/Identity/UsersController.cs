@@ -98,15 +98,40 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
     public async Task<ActionResult<UserDetails>> Update(Guid id, UpdateUserInput input,
         CancellationToken cancellationToken)
     {
-        var result = await manageUsers.Update(id, input, cancellationToken);
+        return await ToDetails(id, await manageUsers.Update(id, input, cancellationToken), cancellationToken);
+    }
+
+    [HttpGet("{id:guid}/lock-precheck")]
+    [RequirePermission(Permissions.UserManage)]
+    public async Task<ActionResult<LockImpact>> LockPrecheck(Guid id, CancellationToken cancellationToken)
+    {
+        var impact = await manageUsers.LockPrecheck(id, cancellationToken);
+        return impact is null ? NotFoundProblem() : impact;
+    }
+
+    [HttpPost("{id:guid}/lock")]
+    [RequirePermission(Permissions.UserManage)]
+    public async Task<ActionResult<UserDetails>> Lock(Guid id, LockUserInput input, CancellationToken cancellationToken) =>
+        await ToDetails(id, await manageUsers.Lock(id, input, cancellationToken), cancellationToken);
+
+    [HttpPost("{id:guid}/unlock")]
+    [RequirePermission(Permissions.UserManage)]
+    public async Task<ActionResult<UserDetails>> Unlock(Guid id, LockUserInput input, CancellationToken cancellationToken) =>
+        await ToDetails(id, await manageUsers.Unlock(id, input, cancellationToken), cancellationToken);
+
+    /// <summary>UC-23: trả mật khẩu tạm đúng một lần (ADR 0011), không cho cache.</summary>
+    [HttpPost("{id:guid}/reset-password")]
+    [RequirePermission(Permissions.UserManage)]
+    public async Task<ActionResult> ResetPassword(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await manageUsers.ResetPassword(id, cancellationToken);
         if (result.NotFound)
             return NotFoundProblem();
-        if (result.Errors is not null)
-            return ValidationProblem(result.Errors);
         if (result.Conflict is not null)
             return ConflictProblem(result.Conflict);
 
-        return (await Read(id, cancellationToken))!;
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { temporaryPassword = result.TemporaryPassword });
     }
 
     /// <summary>UC-08 A3.4: từ chối xóa cứng để bảo toàn Nhật ký thao tác; dùng Khóa tài khoản (UC-22).</summary>
@@ -123,6 +148,19 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
             title = "Không được xóa người dùng để bảo đảm nhật ký truy vết (Audit Log). Vui lòng sử dụng chức năng Khóa tài khoản.",
             code = "user.delete_not_allowed"
         });
+    }
+
+    private async Task<ActionResult<UserDetails>> ToDetails(Guid id, SaveUserResult result,
+        CancellationToken cancellationToken)
+    {
+        if (result.NotFound)
+            return NotFoundProblem();
+        if (result.Errors is not null)
+            return ValidationProblem(result.Errors);
+        if (result.Conflict is not null)
+            return ConflictProblem(result.Conflict, result.AffectedApprovals);
+
+        return (await Read(id, cancellationToken))!;
     }
 
     private Task<UserDetails?> Read(Guid id, CancellationToken cancellationToken) =>
@@ -142,17 +180,24 @@ public class UsersController(AppDbContext db, ManageUsers manageUsers) : Control
             errors
         });
 
-    private ConflictObjectResult ConflictProblem(string code) => Conflict(new
+    private ConflictObjectResult ConflictProblem(string code, object? affected = null) => Conflict(new
     {
         status = 409,
         title = code switch
         {
             "user.email_exists" => "Email đã được sử dụng",
             "user.username_exists" => "Tên đăng nhập đã tồn tại",
-            "user.last_admin" => "Không được đổi vai trò của người quản trị cuối cùng",
+            "user.last_admin" => "Không được đổi vai trò hoặc khóa người quản trị cuối cùng",
+            "user.self_lock" => "Không thể tự khóa tài khoản của chính mình",
+            "user.already_locked" => "Tài khoản đã bị khóa",
+            "user.not_locked" => "Tài khoản không ở trạng thái bị khóa",
+            "user.locked" => "Tài khoản đang bị khóa, hãy mở khóa trước khi đặt lại mật khẩu",
+            "user.self_reset" => "Dùng chức năng Đổi mật khẩu để đổi mật khẩu của chính mình",
+            "user.last_approver" => "Người dùng là Người duyệt hợp lệ cuối cùng của Hồ sơ đang chờ duyệt",
             _ => "Không thể lưu người dùng"
         },
-        code
+        code,
+        affected
     });
 
     private NotFoundObjectResult NotFoundProblem() =>

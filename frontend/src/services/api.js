@@ -167,3 +167,15 @@ export async function apiDownload(path, fileName) {
   // Thu hồi Object URL trễ để trình duyệt kịp bắt đầu tải
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+// Khóa / Mở khóa tài khoản (UC-22) và Đặt lại mật khẩu tạm (UC-23).
+export const getUserLockPrecheck = (id) => apiFetch(`/api/v1/users/${id}/lock-precheck`);
+
+export const lockUser = (id, reason) =>
+  apiFetch(`/api/v1/users/${id}/lock`, { method: 'POST', body: JSON.stringify({ reason }) });
+
+export const unlockUser = (id, reason) =>
+  apiFetch(`/api/v1/users/${id}/unlock`, { method: 'POST', body: JSON.stringify({ reason }) });
+
+export const resetUserPassword = (id) =>
+  apiFetch(`/api/v1/users/${id}/reset-password`, { method: 'POST' });

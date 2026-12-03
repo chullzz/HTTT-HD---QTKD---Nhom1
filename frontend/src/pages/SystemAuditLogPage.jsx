@@ -56,6 +56,7 @@ const ACTION_LABELS = {
   UpdateUser: 'Cập nhật tài khoản',
   LockUser: 'Khóa tài khoản',
   UnlockUser: 'Mở khóa tài khoản',
+  ResetPassword: 'Đặt lại mật khẩu tạm',
   CreateRole: 'Tạo vai trò mới',
   UpdateRole: 'Phân quyền vai trò',
   DeleteRole: 'Xóa vai trò',

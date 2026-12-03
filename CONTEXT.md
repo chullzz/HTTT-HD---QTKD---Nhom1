@@ -73,7 +73,7 @@ Thông tin đăng nhập của người đại diện hoặc người liên hệ
 _Avoid_: Người dùng, tài khoản nội bộ, tài khoản khách (khi ý là con người)
 
 **Cổng khách hàng**:
-Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0010](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
+Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0011](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
 _Avoid_: Ứng dụng khách hàng, portal khách hàng (khi viết tài liệu tiếng Việt)
 
 ## Nhật ký
@@ -210,7 +210,7 @@ Phiên của Tài khoản khách hàng dùng scheme xác thực `CustomerPortal`
 Sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa đăng nhập 15 phút (UC-07.2 A3); API trả `423`. Tự hết hạn, không cần Quản trị hệ thống.
 
 **Khóa tài khoản** (`Status = Locked`):
-Do Quản trị hệ thống khóa (UC-22); API trả `403` cho tới khi được mở khóa. Khác với Tạm khóa.
+Do Quản trị hệ thống khóa (UC-22); API trả `403` cho tới khi được mở khóa. Khác với Tạm khóa. Khóa thu hồi mọi Phiên đăng nhập của tài khoản; mở khóa không khôi phục phiên cũ (phải đăng nhập lại); lý do khóa/mở khóa ghi trong Nhật ký thao tác. Không khóa chính mình, người quản trị cuối cùng hay Người duyệt hợp lệ cuối cùng của bước đang xử lý hoặc bước chưa tới của Hồ sơ đang chờ duyệt.
 
 **Tài khoản mẫu**:
 Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật khẩu chung `Admin@123`) để các thành viên đăng nhập thử theo từng Vai trò. Thay cho ô "Đang đóng vai" của Sprint 1; không dùng ở môi trường thật.
@@ -218,6 +218,12 @@ Bộ người dùng nạp sẵn ở môi trường dev (`IdentitySeed`, mật kh
 **Đổi mật khẩu** (UC-24):
 Người dùng đã đăng nhập tự đổi mật khẩu bằng cách nhập đúng mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Mật khẩu mới phải có từ 8 đến 100 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (`PasswordPolicy`). Đổi thành công thì mật khẩu cũ hết hiệu lực, mọi Phiên đăng nhập khác của tài khoản bị thu hồi (phiên hiện tại giữ nguyên), cờ `MustChangePassword` được bỏ và Nhật ký ghi hành động `ChangePassword` không kèm mật khẩu. Khi `MustChangePassword` đang bật, backend chỉ cho đổi mật khẩu, đăng xuất hoặc xem thông tin phiên (`/api/me`).
 _Avoid_: Đặt lại mật khẩu (khi ý là Quản trị hệ thống cấp mật khẩu tạm, UC-23), quên mật khẩu
+
+**Mật khẩu tạm**:
+Giá trị ngẫu nhiên cấp một lần khi Quản trị hệ thống Đặt lại mật khẩu (UC-23). Trả trong response đặt lại và hiển thị một lần (ADR 0011), chỉ lưu dạng băm, không vào Nhật ký thao tác. Đặt lại cũng thu hồi mọi Phiên đăng nhập của tài khoản; không áp dụng cho tài khoản đang bị Khóa tài khoản và không tự đặt lại cho chính mình (dùng Đổi mật khẩu, UC-24).
+
+**Bắt buộc đổi mật khẩu** (`MustChangePassword`):
+Cờ trạng thái bật khi cấp Mật khẩu tạm (và với tài khoản mới tạo). Khi cờ bật, backend chỉ cho đổi mật khẩu, đăng xuất và xem thông tin phiên (`/api/me`); cờ được bỏ khi đổi mật khẩu xong (UC-24).
 
 ## Bảng giá
 

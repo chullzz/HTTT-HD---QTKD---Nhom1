@@ -144,6 +144,42 @@ public class AuthController(
             });
         }
 
+        // Khóa dòng Người dùng rồi đọc lại: Khóa/Đặt lại mật khẩu chen vào lúc đang kiểm mật khẩu thì không được cấp Phiên.
+        var verifiedPasswordHash = user.PasswordHash;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockUserRowAsync(user.Id, cancellationToken);
+        await db.Entry(user).ReloadAsync(cancellationToken);
+
+        if (UserStatuses.IsLocked(user.Status))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Tài khoản bị khóa",
+                Detail = "Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị hệ thống."
+            });
+        }
+
+        if (user.LockedUntil.HasValue && user.LockedUntil.Value > now)
+        {
+            return StatusCode(StatusCodes.Status423Locked, new ProblemDetails
+            {
+                Status = StatusCodes.Status423Locked,
+                Title = "Tài khoản bị tạm khóa",
+                Detail = $"Tài khoản đang bị tạm khóa đến {user.LockedUntil.Value.ToLocalTime():HH:mm:ss dd/MM/yyyy} do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau."
+            });
+        }
+
+        if (!string.Equals(user.PasswordHash, verifiedPasswordHash, StringComparison.Ordinal))
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Đăng nhập thất bại",
+                Detail = "Tên đăng nhập hoặc mật khẩu không đúng."
+            });
+        }
+
         // Đăng nhập thành công: reset bộ đếm và cấp mã thông báo
         user.FailedLoginCount = 0;
         user.LockedUntil = null;
@@ -189,6 +225,7 @@ public class AuthController(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var userSummary = new UserSummary(
             user.Id,
@@ -254,17 +291,28 @@ public class AuthController(
             });
         }
 
+        // Cùng khóa dòng với Đăng nhập, làm mới phiên, Khóa và Đặt lại mật khẩu để không có Phiên nào lọt qua lần thu hồi này.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        // Khoá hàng người dùng để hai yêu cầu đổi mật khẩu đồng thời (hoặc đổi mật khẩu xen kẽ làm mới
-        // phiên) phải xếp hàng; bước kiểm tra mật khẩu hiện tại vì thế luôn chạy trên dữ liệu mới nhất.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM users WHERE id = {currentUser.Id} FOR UPDATE", cancellationToken);
+        await db.LockUserRowAsync(currentUser.Id, cancellationToken);
 
         var user = await db.Set<User>()
             .SingleOrDefaultAsync(u => u.Id == currentUser.Id, cancellationToken);
 
         if (user is null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            return Unauthorized();
+        }
+
+        // Khóa hoặc Đặt lại mật khẩu vừa commit thì Phiên hiện tại đã bị thu hồi.
+        var currentSessionId = currentUser.SessionId;
+        var currentSessionActive = await db.Set<UserSession>().AnyAsync(
+            session => session.Id == currentSessionId
+                       && session.UserId == user.Id
+                       && session.UserType == UserTypes.InternalUser
+                       && !session.IsRevoked,
+            cancellationToken);
+
+        if (!currentSessionActive)
         {
             return Unauthorized();
         }
@@ -299,7 +347,6 @@ public class AuthController(
         user.UpdatedAt = now;
 
         // Giữ phiên hiện tại, thu hồi mọi phiên khác của cùng tài khoản (UC-24 hậu điều kiện).
-        var currentSessionId = currentUser.SessionId;
         var otherSessions = await db.Set<UserSession>()
             .Where(session => session.UserId == user.Id
                               && session.UserType == UserTypes.InternalUser
@@ -361,11 +408,10 @@ public class AuthController(
             });
         }
 
-        // Khoá hàng người dùng để việc làm mới phiên xếp hàng với thao tác đổi mật khẩu. Nếu mật khẩu vừa
-        // đổi và phiên này đã bị thu hồi, lần đọc lại bên dưới sẽ thấy và từ chối thay vì cấp phiên mới.
+        // Khóa dòng Người dùng rồi đọc lại Phiên: Đổi mật khẩu, Khóa hay Đặt lại mật khẩu đang chạy thì chờ nó xong
+        // và từ chối nếu Phiên vừa bị thu hồi.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM users WHERE id = {session.UserId} FOR UPDATE", cancellationToken);
+        await db.LockUserRowAsync(session.UserId.Value, cancellationToken);
         await db.Entry(session).ReloadAsync(cancellationToken);
 
         if (session.IsRevoked || session.ExpiresAt <= now)
