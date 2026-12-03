@@ -65,7 +65,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 **Nghiệp vụ**
 - **Hợp đồng** có 8 trạng thái: Nháp, Chờ duyệt, Yêu cầu sửa, Từ chối, Đã duyệt, Hiệu lực, Hết hạn, Đã hủy. Không tách Submitted và Under Review. (ADR 0003)
-- **Từ chối** thì hồ sơ kết thúc hẳn. **Yêu cầu sửa** thì hồ sơ trả về Người phụ trách, và khi gửi lại sẽ duyệt lại từ bước đầu. (ADR 0004)
+- **Từ chối** thì hồ sơ kết thúc hẳn, trừ Bảng giá được sửa và gửi lại (ADR 0009). **Yêu cầu sửa** thì hồ sơ trả về Người phụ trách, và khi gửi lại sẽ duyệt lại từ bước đầu. (ADR 0004)
 - **Phê duyệt là module dùng chung**: quy trình là dữ liệu, không viết cứng `if/else` theo loại hồ sơ. (ADR 0005)
 - **Người duyệt** của một bước là những người giữ vai trò của bước đó, trừ người đã gửi. Ai xử lý trước thì bước đó xong. (ADR 0006)
 - Mỗi người dùng thuộc **1 phòng ban** và có **1 vai trò**.
