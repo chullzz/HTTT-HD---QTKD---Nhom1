@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Contracts;
-using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -23,6 +22,7 @@ public class CustomerAccountsController(
     AppDbContext db,
     CustomerAccountRegistration registration,
     CustomerPortalAuthService auth,
+    CustomerPortalPriceListService priceLists,
     ICurrentCustomer currentCustomer) : ControllerBase
 {
     [HttpPost("accounts")]
@@ -182,34 +182,70 @@ public class CustomerAccountsController(
         return Ok(contracts);
     }
 
-    /// <summary>Bảng giá đang áp dụng của Khách hàng đã liên kết; lịch sử phiên bản giá thuộc TASK-36.</summary>
+    /// <summary>
+    /// Bảng giá của Khách hàng đã liên kết (UC-57, PB-58, TASK-36).
+    /// Mặc định chỉ trả phiên bản Đang áp dụng; truyền <c>includeHistory=true</c> để lấy kèm lịch sử phiên bản cũ.
+    /// </summary>
     [HttpGet("price-lists")]
     [Authorize(AuthenticationSchemes = CustomerPortalModule.AuthenticationScheme)]
-    public async Task<IActionResult> PriceLists(CancellationToken cancellationToken)
+    public async Task<IActionResult> PriceLists(
+        [FromQuery] bool includeHistory = false,
+        [FromQuery] Guid? contractId = null,
+        [FromQuery] Guid? serviceGroupId = null,
+        CancellationToken cancellationToken = default)
     {
         if (currentCustomer.CustomerId is not { } customerId)
             return NotLinked();
 
-        var priceLists = await db.Set<PriceList>().AsNoTracking()
-            .Where(priceList => priceList.CustomerId == customerId && priceList.Status == "Active")
-            .OrderByDescending(priceList => priceList.EffectiveFrom)
-            .Select(priceList => new
-            {
-                id = priceList.Id,
-                code = priceList.Code,
-                versionNumber = priceList.VersionNumber,
-                effectiveFrom = priceList.EffectiveFrom,
-                effectiveTo = priceList.EffectiveTo
-            })
-            .ToListAsync(cancellationToken);
+        var items = await priceLists.ListAsync(
+            customerId,
+            includeHistory,
+            contractId,
+            serviceGroupId,
+            cancellationToken);
 
-        return Ok(priceLists);
+        return Ok(items);
+    }
+
+    /// <summary>Chi tiết một phiên bản Bảng giá của Khách hàng đã liên kết ở chế độ chỉ đọc (UC-57 bước 6).</summary>
+    [HttpGet("price-lists/{id:guid}")]
+    [Authorize(AuthenticationSchemes = CustomerPortalModule.AuthenticationScheme)]
+    public async Task<IActionResult> PriceListDetail(Guid id, CancellationToken cancellationToken)
+    {
+        if (currentCustomer.CustomerId is not { } customerId)
+            return NotLinked();
+
+        var detail = await priceLists.GetDetailAsync(customerId, id, cancellationToken);
+        if (detail is null)
+            return PriceListNotFound();
+
+        return Ok(detail);
+    }
+
+    /// <summary>Chuỗi lịch sử các phiên bản của một Bảng giá thuộc Khách hàng đã liên kết (UC-57 bước 4–5).</summary>
+    [HttpGet("price-lists/{id:guid}/versions")]
+    [Authorize(AuthenticationSchemes = CustomerPortalModule.AuthenticationScheme)]
+    public async Task<IActionResult> PriceListVersions(Guid id, CancellationToken cancellationToken)
+    {
+        if (currentCustomer.CustomerId is not { } customerId)
+            return NotLinked();
+
+        var versions = await priceLists.GetVersionsAsync(customerId, id, cancellationToken);
+        if (versions is null)
+            return PriceListNotFound();
+
+        return Ok(versions);
     }
 
     private ObjectResult NotLinked() => Error(
         StatusCodes.Status403Forbidden,
         "customer_portal.not_linked",
         "Tài khoản chưa được liên kết với Hồ sơ Khách hàng. Vui lòng liên hệ Bộ phận Kinh doanh.");
+
+    private ObjectResult PriceListNotFound() => Error(
+        StatusCodes.Status404NotFound,
+        "customer_portal.price_list_not_found",
+        "Phiên bản bảng giá không tồn tại hoặc bạn không có quyền xem.");
 
     private ObjectResult Error(
         int status,

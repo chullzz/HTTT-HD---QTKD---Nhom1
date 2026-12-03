@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate } from 'react-router';
-import { BadgeCheck, Building2, FileText, Tags } from 'lucide-react';
+import { Link, Navigate } from 'react-router';
+import { ArrowRight, BadgeCheck, Building2, FileText } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
@@ -195,8 +195,16 @@ export default function CustomerDashboardPage() {
 
           <Card
             title="Bảng giá đang áp dụng"
-            subtitle="Lịch sử phiên bản giá theo từng thời kỳ thuộc TASK-36."
-            headerAction={<Tags size={18} className="text-[#64748B]" />}
+            subtitle="Xem chi tiết đơn giá dịch vụ và lịch sử phiên bản theo từng thời kỳ."
+            headerAction={
+              <Link
+                to="/cong-khach-hang/bang-gia"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                Xem chi tiết &amp; lịch sử
+                <ArrowRight size={14} />
+              </Link>
+            }
             bodyClassName="p-0"
           >
             {loading ? (
@@ -209,17 +217,23 @@ export default function CustomerDashboardPage() {
                   <tr>
                     <th className="px-6 py-2.5">Mã</th>
                     <th className="px-6 py-2.5">Phiên bản</th>
+                    <th className="px-6 py-2.5">Hợp đồng</th>
                     <th className="px-6 py-2.5">Áp dụng từ</th>
                     <th className="px-6 py-2.5">Đến</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
                   {priceLists.map((priceList) => (
-                    <tr key={priceList.id}>
-                      <td className="px-6 py-3 font-semibold text-[#0F172A]">{priceList.code}</td>
+                    <tr key={priceList.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-6 py-3 font-semibold text-[#0F766E]">
+                        <Link to={`/cong-khach-hang/bang-gia/${priceList.id}`} className="hover:underline">
+                          {priceList.code}
+                        </Link>
+                      </td>
                       <td className="px-6 py-3 text-[#475569]">v{priceList.versionNumber}</td>
-                      <td className="px-6 py-3 text-[#475569]">{formatDate(priceList.effectiveFrom)}</td>
-                      <td className="px-6 py-3 text-[#475569]">{formatDate(priceList.effectiveTo)}</td>
+                      <td className="px-6 py-3 text-[#475569]">{priceList.contractCode ?? 'Bảng giá chung'}</td>
+                      <td className="px-6 py-3 text-[#475569] tabular-nums">{formatDate(priceList.effectiveFrom)}</td>
+                      <td className="px-6 py-3 text-[#475569] tabular-nums">{formatDate(priceList.effectiveTo)}</td>
                     </tr>
                   ))}
                 </tbody>

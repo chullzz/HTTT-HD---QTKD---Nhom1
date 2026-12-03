@@ -24,6 +24,7 @@ public static class CustomerPortalModule
         services.AddScoped<ICurrentCustomer, HttpCurrentCustomer>();
         services.AddScoped<CustomerAccountRegistration>();
         services.AddScoped<CustomerPortalAuthService>();
+        services.AddScoped<CustomerPortalPriceListService>();
         services.AddScoped<IActivationEmailSender, LoggingActivationEmailSender>();
 
         services.AddOptions<CustomerPortalOptions>()

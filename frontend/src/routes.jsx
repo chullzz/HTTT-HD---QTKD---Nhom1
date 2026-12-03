@@ -21,6 +21,7 @@ import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
 import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
 import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
 import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
+import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -105,6 +106,8 @@ export const publicRoutes = [
     ),
   },
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
+  { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
+  { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },
   { path: '/cong-khach-hang/dang-ky', element: <CustomerRegisterPage /> },
   { path: '/cong-khach-hang/kich-hoat', element: <CustomerActivatePage /> },
