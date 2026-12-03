@@ -25,7 +25,7 @@ Yêu cầu và điều kiện nghiệm thu nằm trong [đề bài](docs/de-bai.
 
 ## Cài đặt lần đầu
 
-Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên).
+Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên). PostgreSQL cài trực tiếp hay chạy bằng Docker đều được; backend chỉ cần connection string trong `backend/.env`.
 
 1. Tạo file cấu hình backend từ mẫu, rồi điền mật khẩu Postgres của bạn vào `backend/.env`:
 

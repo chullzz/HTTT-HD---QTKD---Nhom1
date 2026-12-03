@@ -1,5 +1,7 @@
 # TASK-13 — Kết quả nghiệm thu Sprint 1
 
+> **Bộ E2E của Sprint 1 hiện không chạy được trên `main`.** Từ TASK-24, ứng dụng bỏ đăng nhập giả và ô "Đang đóng vai", chỉ nhận đăng nhập JWT. Tài liệu này là bằng chứng của lần nghiệm thu gốc; muốn chạy lại, xem [run.md](run.md).
+
 Ngày kiểm thử: **16/11/2026**, khoảng **11:17–11:18 (UTC+7)**. Người phụ trách: **Hoàn**, kiểm thử toàn bộ phần việc TASK-13.1 và TASK-13.2 theo lựa chọn đã chốt.
 
 Ứng dụng được chạy từ checkout riêng của **`main@058e958e345904d6b04b9f170ff68c5a18752d7d`**. Trong lần nghiệm thu gốc này, TASK-13 chỉ bổ sung harness và tài liệu; code ứng dụng trong checkout nghiệm thu không bị sửa. Các Người dùng được lấy từ seed thật; Khách hàng và Hợp đồng là dữ liệu giả được tạo qua giao diện/API trong database riêng. Phần sửa ứng dụng local sau đó được ghi riêng trong [bản bổ sung](local-contract-navigation.md).

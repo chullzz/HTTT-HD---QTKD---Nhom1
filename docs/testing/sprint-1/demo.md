@@ -1,12 +1,14 @@
 # TASK-13 — Kịch bản demo Sprint 1
 
+> **Bộ E2E của Sprint 1 hiện không chạy được trên `main`.** Từ TASK-24, ứng dụng bỏ đăng nhập giả và ô "Đang đóng vai", chỉ nhận đăng nhập JWT. Tài liệu này là bằng chứng của lần nghiệm thu gốc; muốn chạy lại, xem [run.md](run.md).
+
 Người phụ trách: Hoàn, thực hiện toàn bộ phần kiểm thử và demo của TASK-13 theo phân công đã chốt. Demo trực tiếp cả ba kết quả: **Đồng ý → Đã duyệt**, **Yêu cầu sửa** và **Từ chối**. Mốc ứng dụng nghiệm thu: `main@058e958e345904d6b04b9f170ff68c5a18752d7d`.
 
 ## Chuẩn bị
 
 - Chạy backend và Vite ở Development theo [hướng dẫn chạy lại](run.md). Dùng database riêng cho demo; giữ database test tích hợp tách biệt.
 - Chuẩn bị [contract.pdf](../../../tests/e2e/fixtures/contract.pdf), một tệp PDF mẫu không có dữ liệu thật.
-- Mở `/khach-hang` ở desktop. Chuyển Người dùng bằng ô **Đang đóng vai** ở chân sidebar.
+- Mở `/khach-hang` ở desktop. Đổi Người dùng bằng cách đăng xuất rồi đăng nhập tài khoản seed khác (bản gốc dùng ô Đang đóng vai ở chân sidebar).
 - Đi qua **Hồ sơ chờ duyệt** và nút **Mở hồ sơ** để xử lý dữ liệu thật.
 - Mỗi lần diễn tập dùng Mã số thuế 10 chữ số chưa tồn tại trong database demo. Dữ liệu do bộ E2E tạo có tiền tố tên `Công ty TASK13`; các mã và Lượt duyệt được lưu trong [evidence/run.json](evidence/run.json).
 

@@ -158,6 +158,7 @@ git commit -m "Task-06 feat: add create customer form"
 - Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
 - Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
 - **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
+
 ---
 
 ### Code và kiểm thử
@@ -269,7 +270,7 @@ Task-<mã-task> <type>: <mô tả ngắn gọn>
 
 ### Nội dung PR
 
-Điền đầy đủ template PR (`.github/pull_request_template.md`): issue liên quan, loại thay đổi, thay đổi gì, vì sao, cách giải quyết, cách kiểm thử (nếu có thay đổi code), ảnh chụp màn hình (nếu có thay đổi giao diện) và checklist.
+Điền đầy đủ template PR (`.github/pull_request_template.md`): issue liên quan, loại thay đổi, thay đổi gì, vì sao, cách giải quyết, tài liệu đã cập nhật (liệt kê đủ file `.md` đã sửa), cách kiểm thử (nếu có thay đổi code), ảnh chụp màn hình (nếu có thay đổi giao diện) và checklist.
 
 **Bắt buộc** có dòng `Closes #<số issue GitHub>` trong nội dung PR. Ở đây dùng số `#` của GitHub, không dùng mã TASK: ví dụ PR `Task-06 feat: ...` cho issue `#14` ghi `Closes #14`. Dòng này liên kết PR với issue, và khi PR được merge thì GitHub tự đóng issue, board tự chuyển sang `Done`.
 
