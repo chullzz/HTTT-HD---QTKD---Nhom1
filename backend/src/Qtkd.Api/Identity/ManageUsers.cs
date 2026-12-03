@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -16,7 +18,18 @@ public record UpdateUserInput(string? FullName, string? Email, string? Phone,
 
 /// <summary>Kết quả tạo/cập nhật Người dùng: <c>Id</c> khi thành công, còn lại là lỗi theo ô hoặc mã xung đột.</summary>
 public record SaveUserResult(Guid? Id = null, Dictionary<string, string[]>? Errors = null,
-    string? Conflict = null, bool NotFound = false);
+    string? Conflict = null, bool NotFound = false, AffectedApprovalDocument[]? AffectedApprovals = null,
+    string? TemporaryPassword = null);
+
+/// <summary>Lý do Khóa/Mở khóa tài khoản (UC-22), ghi vào Nhật ký thao tác.</summary>
+public record LockUserInput(string? Reason);
+
+/// <summary>Một Hồ sơ đang chờ duyệt bị ảnh hưởng khi Khóa; <c>DocumentCode</c> là null nếu không đọc được Hồ sơ.</summary>
+public record LockImpactApproval(Guid ApprovalInstanceId, string DocumentType, string DocumentTypeName,
+    Guid DocumentId, string? DocumentCode, string StepName, bool HasOtherApprover);
+
+/// <summary>Ảnh hưởng của việc Khóa tài khoản: Hồ sơ đang chờ duyệt và Bước quy trình chỉ định đích danh (UC-22 A2).</summary>
+public record LockImpact(LockImpactApproval[] PendingApprovals, string[] WorkflowSteps);
 
 /// <summary>
 /// Tạo và cập nhật Người dùng nội bộ (UC-08, PB-08): mỗi Người dùng thuộc đúng một Phòng ban và có đúng một
@@ -26,9 +39,13 @@ public record SaveUserResult(Guid? Id = null, Dictionary<string, string[]>? Erro
 public class ManageUsers(
     AppDbContext db,
     ICurrentUser currentUser,
+    IPasswordHasher passwordHasher,
+    ApprovalPermissionImpact approvalImpact,
     RolePermissionAccess rolePermissions,
+    IEnumerable<IApprovalDocumentReader> documentReaders,
     IHttpContextAccessor httpContextAccessor)
 {
+    private const int ReasonMaxLength = 500;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex UsernamePattern = new(@"\A[a-z0-9._-]{3,50}\z", RegexOptions.Compiled);
     private static readonly Regex EmailPattern = new(@"\A[^@\s]+@[^@\s]+\.[^@\s]+\z", RegexOptions.Compiled);
@@ -161,6 +178,162 @@ public class ManageUsers(
         return new(user.Id);
     }
 
+    public async Task<LockImpact?> LockPrecheck(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await db.Set<User>().AnyAsync(u => u.Id == id, cancellationToken))
+            return null;
+
+        var pending = await approvalImpact.FindForUserAsync(id, cancellationToken);
+        var steps = await db.Set<WorkflowStep>().AsNoTracking()
+            .Where(s => s.ApproverUserId == id && s.WorkflowDefinition.IsActive)
+            .OrderBy(s => s.Name)
+            .Select(s => s.Name)
+            .ToArrayAsync(cancellationToken);
+        return new LockImpact(await WithDocumentCodes(pending, cancellationToken), steps);
+    }
+
+    /// <summary>Gắn mã Hồ sơ và tên Loại hồ sơ, cùng cách nhóm theo Loại hồ sơ như <see cref="ApprovalQueryService"/>.</summary>
+    private async Task<LockImpactApproval[]> WithDocumentCodes(AffectedApprovalDocument[] pending,
+        CancellationToken cancellationToken)
+    {
+        var items = new List<LockImpactApproval>();
+        foreach (var group in pending.GroupBy(document => document.DocumentType))
+        {
+            var reader = documentReaders.FirstOrDefault(r => r.DocumentType == group.Key);
+            var summaries = reader is null
+                ? null
+                : await reader.GetSummariesAsync(group.Select(d => d.DocumentId).ToList(), cancellationToken);
+            items.AddRange(group.Select(document => new LockImpactApproval(
+                document.ApprovalInstanceId, document.DocumentType, reader?.DocumentTypeName ?? document.DocumentType,
+                document.DocumentId, summaries?.GetValueOrDefault(document.DocumentId)?.Code, document.StepName,
+                document.HasOtherApprover)));
+        }
+
+        return items.OrderBy(item => item.ApprovalInstanceId).ToArray();
+    }
+
+    /// <summary>
+    /// UC-22: khóa tài khoản và thu hồi mọi Phiên đăng nhập trong cùng transaction. Chặn tự khóa, khóa người
+    /// quản trị cuối cùng và Người duyệt hợp lệ cuối cùng của Hồ sơ đang chờ duyệt.
+    /// </summary>
+    public async Task<SaveUserResult> Lock(Guid id, LockUserInput input, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rolePermissions.LockForEditAsync(cancellationToken);
+        await db.LockUserRowAsync(id, cancellationToken);
+
+        var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+            return new(NotFound: true);
+        var (reason, errors) = ValidateReason(input.Reason);
+        if (errors is not null)
+            return new(Errors: errors);
+        if (user.Id == currentUser.Id)
+            return new(Conflict: "user.self_lock");
+        if (UserStatuses.IsLocked(user.Status))
+            return new(Conflict: "user.already_locked");
+        if (await IsLastAdministrator(user, cancellationToken))
+            return new(Conflict: "user.last_admin");
+
+        var pending = await approvalImpact.FindForUserAsync(id, cancellationToken);
+        if (pending.Any(document => !document.HasOtherApprover))
+            return new(Conflict: "user.last_approver", AffectedApprovals: pending);
+
+        var statusBefore = user.Status;
+        user.Status = UserStatuses.Locked;
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+        await RevokeSessions(id, cancellationToken);
+        db.Add(Audit("LockUser", user, statusBefore, new { user.Status }, reason));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(user.Id);
+    }
+
+    /// <summary>UC-22: mở khóa, xóa bộ đếm đăng nhập sai. Phiên cũ đã bị thu hồi lúc khóa nên không sống lại.</summary>
+    public async Task<SaveUserResult> Unlock(Guid id, LockUserInput input, CancellationToken cancellationToken)
+    {
+        var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+            return new(NotFound: true);
+        var (reason, errors) = ValidateReason(input.Reason);
+        if (errors is not null)
+            return new(Errors: errors);
+        if (!UserStatuses.IsLocked(user.Status))
+            return new(Conflict: "user.not_locked");
+
+        var statusBefore = user.Status;
+        user.Status = UserStatuses.Active;
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Add(Audit("UnlockUser", user, statusBefore, new { user.Status }, reason));
+        await db.SaveChangesAsync(cancellationToken);
+        return new(user.Id);
+    }
+
+    /// <summary>
+    /// UC-23: đặt mật khẩu tạm, bắt buộc đổi ở lần đăng nhập kế tiếp, thu hồi mọi Phiên. Mật khẩu tạm chỉ trả
+    /// về một lần cho Quản trị hệ thống (ADR 0011); không ghi vào Nhật ký thao tác.
+    /// </summary>
+    public async Task<SaveUserResult> ResetPassword(Guid id, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockUserRowAsync(id, cancellationToken);
+        var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+            return new(NotFound: true);
+        if (user.Id == currentUser.Id)
+            return new(Conflict: "user.self_reset");
+        if (UserStatuses.IsLocked(user.Status))
+            return new(Conflict: "user.locked");
+
+        var temporaryPassword = GenerateTemporaryPassword();
+        user.PasswordHash = passwordHasher.HashPassword(temporaryPassword);
+        user.MustChangePassword = true;
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+        await RevokeSessions(id, cancellationToken);
+        db.Add(Audit("ResetPassword", user, user.Status, new { MustChangePassword = true }));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(user.Id, TemporaryPassword: temporaryPassword);
+    }
+
+    private Task RevokeSessions(Guid userId, CancellationToken cancellationToken) =>
+        db.Set<UserSession>()
+            .Where(s => s.UserId == userId && s.UserType == UserTypes.InternalUser && !s.IsRevoked)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsRevoked, true), cancellationToken);
+
+    private static (string? Reason, Dictionary<string, string[]>? Errors) ValidateReason(string? reason)
+    {
+        reason = Optional(reason);
+        if (reason is null)
+            return (null, new() { ["reason"] = ["Vui lòng nhập lý do."] });
+        if (reason.Length > ReasonMaxLength)
+            return (null, new() { ["reason"] = [$"Lý do tối đa {ReasonMaxLength} ký tự."] });
+        return (reason, null);
+    }
+
+    /// <summary>12 ký tự, mỗi nhóm (hoa, thường, số, đặc biệt) có ít nhất một ký tự, bỏ ký tự dễ nhầm.</summary>
+    private static string GenerateTemporaryPassword()
+    {
+        string[] groups = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "@#$%&*?"];
+        var chars = groups.Select(group => group[RandomNumberGenerator.GetInt32(group.Length)]).ToList();
+        var all = string.Concat(groups);
+        while (chars.Count < 12)
+            chars.Add(all[RandomNumberGenerator.GetInt32(all.Length)]);
+
+        // Fisher-Yates để ký tự bắt buộc không luôn đứng đầu.
+        for (var i = chars.Count - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (chars[i], chars[j]) = (chars[j], chars[i]);
+        }
+
+        return new string(chars.ToArray());
+    }
+
     /// <summary>
     /// Người dùng đang giữ Vai trò quản trị và là người quản trị duy nhất còn hoạt động (UC-09 A6.2).
     /// Dùng chung định nghĩa với <see cref="RoleManagement"/> qua <see cref="RolePermissionAccess"/>.
@@ -218,7 +391,7 @@ public class ManageUsers(
         return errors;
     }
 
-    private SystemAuditLog Audit(string action, User user, string? statusBefore, object changes) => new()
+    private SystemAuditLog Audit(string action, User user, string? statusBefore, object changes, string? note = null) => new()
     {
         Id = Guid.NewGuid(),
         UserId = currentUser.Id,
@@ -229,6 +402,7 @@ public class ManageUsers(
         StatusBefore = statusBefore,
         StatusAfter = user.Status,
         ChangesJson = JsonSerializer.Serialize(changes, JsonOptions),
+        Note = note,
         IpAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
         CreatedAt = DateTimeOffset.UtcNow
     };

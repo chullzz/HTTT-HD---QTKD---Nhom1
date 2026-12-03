@@ -111,10 +111,18 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 
 ## Quản lý người dùng (TASK-25): hoãn
 
-- **Sinh mật khẩu tạm và gửi email cho tài khoản mới** (UC-08 bước 7, A7): TASK-25 tạo tài khoản ở trạng thái Đang hoạt động với `must_change_password = true` nhưng chưa sinh mật khẩu tạm, nên tài khoản mới chưa đăng nhập được (TASK-24 chưa chặn API khi cờ này bật). Sinh mật khẩu tạm và gửi email làm cùng Outbox/Notification; nếu gửi lỗi thì dùng Đặt lại mật khẩu (UC-23).
+- **Sinh mật khẩu tạm và gửi email cho tài khoản mới** (UC-08 bước 7, A7): TASK-25 tạo tài khoản ở trạng thái Đang hoạt động với `must_change_password = true` nhưng chưa sinh mật khẩu tạm, nên tài khoản mới chưa đăng nhập được (TASK-24 chưa chặn API khi cờ này bật). Trong lúc chờ email, Quản trị hệ thống dùng Đặt lại mật khẩu (TASK-28) để cấp mật khẩu tạm cho tài khoản mới. Sinh mật khẩu tạm và gửi email làm cùng Outbox/Notification.
 - **Giao lại Hồ sơ khi đổi Vai trò / Phòng ban** (UC-08 A3.1): API trả về thông tin người dùng sau khi lưu nhưng chưa liệt kê Hồ sơ đang giữ và chưa có bước xác nhận `confirmAffectedDocuments`; việc giao lại thuộc UC-22 A2.
 - **Danh sách Người dùng phân trang**: API trả toàn bộ kết quả theo bộ lọc Phòng ban / từ khóa / trạng thái; dữ liệu demo chỉ vài chục người dùng nên chưa cần phân trang.
-- **Khóa tài khoản** (UC-22, PB-24) và **Đặt lại mật khẩu** (UC-23, PB-25) là task khác; màn hình Người dùng chỉ hiện trạng thái, không có nút Khóa.
+- **Khóa tài khoản** (UC-22, PB-24) và **Đặt lại mật khẩu** (UC-23, PB-25): đã làm ở TASK-28, xem mục bên dưới.
+
+## Khóa tài khoản và Đặt lại mật khẩu (TASK-28): hoãn
+
+- **Giao lại người xử lý khi khóa** (UC-22 A2): hiện chặn khóa (409 `user.last_approver`) khi người này là Người duyệt hợp lệ cuối cùng của bước đang xử lý hoặc bước chưa tới (Người duyệt suy ra từ Bước quy trình) của một Hồ sơ đang chờ duyệt; nếu còn Người duyệt khác (ADR 0006) thì cho khóa kèm cảnh báo. Chưa có luồng chọn người thay thế và giao lại.
+- **Sửa Vai trò chỉ xét bước đang xử lý** (TASK-26, `RoleManagement`): gỡ quyền duyệt của một Vai trò mới được kiểm tra với bước đang xử lý, chưa xét các bước chưa tới như Khóa tài khoản.
+- **Phiên ký đang hoạt động** (UC-22 A2): chưa có module ký điện tử nên precheck chỉ xét Hồ sơ chờ duyệt và Bước quy trình chỉ định đích danh.
+- **Gửi email mật khẩu tạm** (UC-23 bước 5, A5): mật khẩu tạm trả về một lần cho Quản trị hệ thống theo [ADR 0011](adr/0011-mat-khau-tam-hien-mot-lan-cho-quan-tri.md); chuyển sang email khi có Outbox.
+- **Khóa và đặt lại mật khẩu cho tài khoản khách hàng**: thuộc TASK-24.1; TASK-28 chỉ làm tài khoản nội bộ.
 
 ## Danh sách hồ sơ chờ xử lý (TASK-09): chưa làm
 
@@ -131,7 +139,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) (TASK-2
 ## Đăng nhập (TASK-24): hoãn
 
 - **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): TASK-24 chưa làm; phiên chỉ hết hạn theo access token 60 phút và refresh token 7 ngày. Làm khi có task giao diện phiên làm việc.
-- **Đặt lại mật khẩu tạm** (UC-23): chưa có API/màn hình để Quản trị hệ thống cấp mật khẩu tạm; khi làm, dùng cờ `MustChangePassword` mà UC-24 đã chặn các API khác cho tới khi đổi xong.
+- **Đặt lại mật khẩu tạm** (UC-23): đã làm ở TASK-28 (API và màn hình Quản lý người dùng), dùng cờ `MustChangePassword` mà UC-24 chặn các API khác cho tới khi đổi xong. Gửi email mật khẩu tạm vẫn hoãn, xem mục TASK-28.
 - **Gửi email thật cho Tài khoản khách hàng** (UC-07.1 bước 6, A6): TASK-24.1 ghi log qua `LoggingActivationEmailSender` và trả đường dẫn kích hoạt về giao diện ở môi trường Development; chưa có SMTP/Outbox + worker, làm cùng mục "Outbox, Notification".
 - **Một Khách hàng có nhiều tài khoản**: TASK-24.1 giữ quan hệ 1:1 (`customer_accounts.customer_id` duy nhất); nhiều người liên hệ dùng chung một Tài khoản khách hàng.
 - **Quên mật khẩu và đổi mật khẩu Tài khoản khách hàng** (UC-23, UC-24): chưa làm; Cổng khách hàng hiện chưa có luồng đặt lại mật khẩu.

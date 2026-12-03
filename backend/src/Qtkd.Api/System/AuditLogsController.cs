@@ -88,7 +88,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
         "SubmitContract", "CancelContract",
         "SubmitPriceList", "ApprovePriceList", "RejectPriceList",
         "SubmitApproval", "ReviewApproval", "Approve", "Reject", "RequestRevision",
-        "CreateUser", "LockUser", "UnlockUser", "UpdateRole",
+        "CreateUser", "LockUser", "UnlockUser", "ResetPassword", "UpdateRole",
         "AccountTemporarilyLocked", "LoginFailed"
     ];
 

@@ -26,8 +26,8 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-11** | Cập nhật hồ sơ khách hàng | [uc-11-update-customer.md](uc-11-update-customer.md) | Nhân viên Kinh doanh | Không sửa mã KH, kiểm tra như UC-01, lưu trước/sau, optimistic locking (PB-11) |
 | **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
 | **UC-21** | Tạm ngưng / kích hoạt lại khách hàng | [uc-21-suspend-reactivate-customer.md](uc-21-suspend-reactivate-customer.md) | Nhân viên Kinh doanh | Bắt buộc lý do, KH Tạm ngưng không chọn được khi tạo HĐ, kích hoạt lại dùng hồ sơ cũ (PB-23) |
-| **UC-22** | Khóa / Mở khóa tài khoản | [uc-22-lock-unlock-account.md](uc-22-lock-unlock-account.md) | Quản trị hệ thống | Kiểm tra hồ sơ chờ duyệt dở dang, chuyển giao người xử lý, thu hồi phiên |
-| **UC-23** | Đặt lại mật khẩu | [uc-23-reset-password.md](uc-23-reset-password.md) | Quản trị hệ thống | Mật khẩu tạm dạng băm, cờ bắt buộc đổi mật khẩu, gửi email qua Outbox |
+| **UC-22** | Khóa / Mở khóa tài khoản | [uc-22-lock-unlock-account.md](uc-22-lock-unlock-account.md) | Quản trị hệ thống | Kiểm tra hồ sơ chờ duyệt, chặn khóa Người duyệt hợp lệ cuối cùng, thu hồi phiên |
+| **UC-23** | Đặt lại mật khẩu | [uc-23-reset-password.md](uc-23-reset-password.md) | Quản trị hệ thống | Mật khẩu tạm dạng băm hiện một lần (ADR 0011), cờ bắt buộc đổi mật khẩu, thu hồi phiên |
 | **UC-24** | Đổi mật khẩu cá nhân | [uc-24-change-password.md](uc-24-change-password.md) | Người dùng nội bộ | Bắt buộc đổi ở lần đăng nhập đầu tiên; mật khẩu không vào Nhật ký thao tác (PB-26) |
 | **UC-29** | Tạo bảng giá | [uc-29-create-pricelist.md](uc-29-create-pricelist.md) | Nhân viên Kinh doanh | Lưu nháp phiên bản 1, kiểm tra PRC-01, PRC-02, PRC-03 |
 | **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
