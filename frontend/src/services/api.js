@@ -1,10 +1,21 @@
 // Quản lý API backend và phiên làm việc JWT (TASK-24, PB-07).
 // Thay thế đăng nhập giả Sprint 1 bằng cơ chế Bearer Token và Refresh Token Rotation.
-import { ApiError, createAuthClient, toApiError } from './authClient';
+import { ApiError, createAuthClient, toApiError } from './authClient.js';
 
 export { ApiError };
 
 const DEV_USER_STORAGE_KEY = 'qtkd.devUserId';
+
+const AUTH_SESSION_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/refresh-token',
+  '/api/v1/auth/logout',
+]);
+
+export function isAuthSessionEndpoint(path) {
+  const pathname = String(path ?? '').split('?')[0];
+  return AUTH_SESSION_PATHS.has(pathname);
+}
 
 const internalClient = createAuthClient({
   accessTokenKey: 'qtkd.accessToken',
@@ -14,7 +25,15 @@ const internalClient = createAuthClient({
   eventDetailKey: 'user',
   loginPath: '/login',
   refreshEndpoint: '/api/v1/auth/refresh-token',
-  skipRefreshPrefix: '/api/v1/auth/',
+  shouldSkipRefresh: isAuthSessionEndpoint,
+  onErrorResponse: (error) => {
+    if (error.status === 403 && error.payload?.code === 'auth.must_change_password') {
+      const current = getCurrentUser();
+      if (current && !current.mustChangePassword) {
+        setAuthSession({ user: { ...current, mustChangePassword: true } });
+      }
+    }
+  },
   onAfterRefresh: async (newAccessToken, existingUser) => {
     try {
       const meResponse = await fetch('/api/me', {
@@ -74,10 +93,17 @@ export async function login(usernameOrEmail, password) {
   setAuthSession({
     accessToken: payload.accessToken,
     refreshToken: payload.refreshToken,
-    user: payload.user,
+    user: { ...payload.user, mustChangePassword: payload.mustChangePassword },
   });
 
   return payload;
+}
+
+export async function changePassword(currentPassword, newPassword, confirmPassword) {
+  return apiFetch('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+  });
 }
 
 export async function logout() {
@@ -123,7 +149,14 @@ export async function apiDownload(path, fileName) {
   if (!response) return;
 
   if (!response.ok) {
-    throw await toApiError(response, `GET ${path} thất bại (${response.status})`);
+    const err = await toApiError(response, `GET ${path} thất bại (${response.status})`);
+    if (err.status === 403 && err.payload?.code === 'auth.must_change_password') {
+      const current = getCurrentUser();
+      if (current && !current.mustChangePassword) {
+        setAuthSession({ user: { ...current, mustChangePassword: true } });
+      }
+    }
+    throw err;
   }
 
   const url = URL.createObjectURL(await response.blob());

@@ -18,6 +18,9 @@ public interface ICurrentUser
 
     IReadOnlyList<string> PermissionCodes { get; }
 
+    /// <summary>Phiên đăng nhập đã xác thực của request hiện tại (claim <c>sessionId</c>).</summary>
+    Guid? SessionId { get; }
+
     bool HasPermission(string code) => PermissionCodes.Contains(code);
 }
 
@@ -31,6 +34,7 @@ public static class AppClaimTypes
     public const string UserType = "userType";
     public const string Username = "username";
     public const string Permissions = "permissions";
+    public const string SessionId = "sessionId";
 
     /// <summary>Id Tài khoản khách hàng trong token của Cổng khách hàng (TASK-24.1).</summary>
     public const string CustomerAccountId = "customerAccountId";
@@ -58,6 +62,11 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public string RoleCode => Get(AppClaimTypes.RoleCode, "role");
 
     public IReadOnlyList<string> PermissionCodes => PermissionClaim.Read(Principal);
+
+    public Guid? SessionId =>
+        Guid.TryParse(Principal.FindFirstValue(AppClaimTypes.SessionId), out var sessionId)
+            ? sessionId
+            : null;
 
     private string Get(string claimType, string? fallbackType = null) =>
         Principal.FindFirstValue(claimType)

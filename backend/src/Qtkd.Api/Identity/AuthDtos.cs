@@ -10,6 +10,14 @@ public record LoginResponse(
     UserSummary User
 );
 
+public record ChangePasswordRequest(
+    string? CurrentPassword,
+    string? NewPassword,
+    string? ConfirmPassword
+);
+
+public record ChangePasswordResponse(string Message);
+
 public record RefreshTokenRequest(string RefreshToken);
 
 public record RefreshTokenResponse(

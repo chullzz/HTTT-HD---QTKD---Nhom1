@@ -12,7 +12,8 @@ namespace Qtkd.Api.Identity;
 public class AuthController(
     AppDbContext db,
     IPasswordHasher passwordHasher,
-    ITokenService tokenService) : ControllerBase
+    ITokenService tokenService,
+    ICurrentUser currentUser) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -148,12 +149,13 @@ public class AuthController(
         user.LockedUntil = null;
         user.UpdatedAt = now;
 
-        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user);
+        var sessionId = Guid.NewGuid();
+        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, sessionId);
         var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
 
         var session = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(accessToken),
@@ -195,7 +197,8 @@ public class AuthController(
             user.Department?.Name ?? string.Empty,
             user.Role?.Code ?? string.Empty,
             user.Role?.Name ?? string.Empty,
-            user.Role?.Permissions ?? []
+            user.Role?.Permissions ?? [],
+            user.MustChangePassword
         );
 
         return Ok(new LoginResponse(
@@ -205,6 +208,127 @@ public class AuthController(
             user.MustChangePassword,
             userSummary
         ));
+    }
+
+    /// <summary>
+    /// Đổi mật khẩu cá nhân (UC-24, PB-26). Bắt buộc đúng mật khẩu hiện tại; mật khẩu mới phải khác
+    /// mật khẩu cũ, đạt độ mạnh tối thiểu và khớp ô nhập lại. Các phiên đăng nhập khác bị thu hồi,
+    /// cờ bắt buộc đổi mật khẩu được bỏ, nhật ký không lưu mật khẩu.
+    /// </summary>
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+        {
+            errors["currentPassword"] = ["Vui lòng nhập mật khẩu hiện tại."];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            errors["newPassword"] = ["Vui lòng nhập mật khẩu mới."];
+        }
+        else if (!PasswordPolicy.IsValid(request.NewPassword))
+        {
+            errors["newPassword"] = [PasswordPolicy.Message];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ConfirmPassword))
+        {
+            errors["confirmPassword"] = ["Vui lòng nhập lại mật khẩu mới."];
+        }
+        else if (!string.IsNullOrEmpty(request.NewPassword)
+                 && !string.Equals(request.ConfirmPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            errors["confirmPassword"] = ["Mật khẩu nhập lại không khớp."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors)
+            {
+                Title = "Dữ liệu không hợp lệ"
+            });
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Khoá hàng người dùng để hai yêu cầu đổi mật khẩu đồng thời (hoặc đổi mật khẩu xen kẽ làm mới
+        // phiên) phải xếp hàng; bước kiểm tra mật khẩu hiện tại vì thế luôn chạy trên dữ liệu mới nhất.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE id = {currentUser.Id} FOR UPDATE", cancellationToken);
+
+        var user = await db.Set<User>()
+            .SingleOrDefaultAsync(u => u.Id == currentUser.Id, cancellationToken);
+
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            return Unauthorized();
+        }
+
+        if (!passwordHasher.VerifyHashedPassword(user.PasswordHash, request.CurrentPassword!))
+        {
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["currentPassword"] = ["Mật khẩu hiện tại không đúng."]
+            })
+            {
+                Title = "Mật khẩu hiện tại không đúng"
+            });
+        }
+
+        if (passwordHasher.VerifyHashedPassword(user.PasswordHash, request.NewPassword!))
+        {
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["newPassword"] = ["Mật khẩu mới phải khác mật khẩu hiện tại."]
+            })
+            {
+                Title = "Mật khẩu mới không hợp lệ"
+            });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        user.PasswordHash = passwordHasher.HashPassword(request.NewPassword!);
+        user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.UpdatedAt = now;
+
+        // Giữ phiên hiện tại, thu hồi mọi phiên khác của cùng tài khoản (UC-24 hậu điều kiện).
+        var currentSessionId = currentUser.SessionId;
+        var otherSessions = await db.Set<UserSession>()
+            .Where(session => session.UserId == user.Id
+                              && session.UserType == UserTypes.InternalUser
+                              && !session.IsRevoked
+                              && (currentSessionId == null || session.Id != currentSessionId))
+            .ToListAsync(cancellationToken);
+
+        foreach (var session in otherSessions)
+        {
+            session.IsRevoked = true;
+        }
+
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Action = "ChangePassword",
+            EntityType = "User",
+            EntityId = user.Id,
+            EntityCode = user.Username,
+            Note = "Người dùng tự đổi mật khẩu thành công.",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            CreatedAt = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new ChangePasswordResponse("Đổi mật khẩu thành công."));
     }
 
     [HttpPost("refresh-token")]
@@ -237,6 +361,23 @@ public class AuthController(
             });
         }
 
+        // Khoá hàng người dùng để việc làm mới phiên xếp hàng với thao tác đổi mật khẩu. Nếu mật khẩu vừa
+        // đổi và phiên này đã bị thu hồi, lần đọc lại bên dưới sẽ thấy và từ chối thay vì cấp phiên mới.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE id = {session.UserId} FOR UPDATE", cancellationToken);
+        await db.Entry(session).ReloadAsync(cancellationToken);
+
+        if (session.IsRevoked || session.ExpiresAt <= now)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Phiên làm việc hết hạn",
+                Detail = "Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại."
+            });
+        }
+
         var user = await db.Set<User>()
             .Include(u => u.Department)
             .Include(u => u.Role)
@@ -247,6 +388,7 @@ public class AuthController(
         {
             session.IsRevoked = true;
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -258,12 +400,13 @@ public class AuthController(
         // Token rotation: Thu hồi phiên cũ
         session.IsRevoked = true;
 
-        var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user);
+        var newSessionId = Guid.NewGuid();
+        var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, newSessionId);
         var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
 
         var newSession = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = newSessionId,
             UserType = UserTypes.InternalUser,
             UserId = user.Id,
             AccessTokenHash = tokenService.HashToken(newAccessToken),
@@ -276,6 +419,7 @@ public class AuthController(
         db.Add(newSession);
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Ok(new RefreshTokenResponse(
             newAccessToken,

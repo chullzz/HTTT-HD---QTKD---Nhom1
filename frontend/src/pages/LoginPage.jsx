@@ -25,7 +25,10 @@ export default function LoginPage() {
   // Nếu đã đăng nhập, chuyển hướng ngay về trang chính theo Quyền
   React.useEffect(() => {
     if (isAuthenticated()) {
-      const target = location.state?.from || getDefaultPathForUser(routes, getCurrentUser());
+      const current = getCurrentUser();
+      const target = current?.mustChangePassword
+        ? '/doi-mat-khau'
+        : (location.state?.from || getDefaultPathForUser(routes, current));
       navigate(target, { replace: true });
     }
   }, [navigate, location]);
@@ -42,7 +45,9 @@ export default function LoginPage() {
 
     try {
       const payload = await login(usernameOrEmail.trim(), password);
-      const target = location.state?.from || getDefaultPathForUser(routes, payload?.user);
+      const target = payload?.mustChangePassword
+        ? '/doi-mat-khau'
+        : (location.state?.from || getDefaultPathForUser(routes, payload?.user));
       navigate(target, { replace: true });
     } catch (err) {
       setErrorMessage(err.message || 'Đăng nhập không thành công. Vui lòng thử lại.');

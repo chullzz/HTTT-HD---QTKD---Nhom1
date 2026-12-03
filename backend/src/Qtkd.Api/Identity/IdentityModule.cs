@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -14,6 +15,8 @@ namespace Qtkd.Api.Identity;
 /// </summary>
 public static class IdentityModule
 {
+    private const string MustChangePasswordItemKey = "Identity.MustChangePassword";
+
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IWebHostEnvironment environment, IConfiguration configuration)
     {
         services.AddHttpContextAccessor();
@@ -23,6 +26,7 @@ public static class IdentityModule
         services.AddScoped<ManageUsers>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, MustChangePasswordAuthorizationHandler>();
 
         var authorization = services.AddAuthorizationBuilder();
         foreach (var code in Permissions.All)
@@ -112,7 +116,7 @@ public static class IdentityModule
         var user = await db.Set<User>()
             .AsNoTracking()
             .Where(u => u.Id == session.UserId)
-            .Select(u => new { u.Status, u.LockedUntil })
+            .Select(u => new { u.Status, u.LockedUntil, u.MustChangePassword })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (user is null
@@ -120,6 +124,50 @@ public static class IdentityModule
             || (user.LockedUntil.HasValue && user.LockedUntil.Value > now))
         {
             context.Fail("Tài khoản không khả dụng.");
+            return;
+        }
+
+        // UC-24 A1: tài khoản đang dùng mật khẩu tạm chỉ được đổi mật khẩu, đăng xuất hoặc xem
+        // thông tin phiên; mọi chức năng khác bị chặn với 403 để tránh frontend hiểu nhầm hết hạn token.
+        if (user.MustChangePassword && !IsAllowedWithTemporaryPassword(context.Request.Path))
+        {
+            context.HttpContext.Items[MustChangePasswordItemKey] = true;
+        }
+    }
+
+    /// <summary>
+    /// Khi đang dùng mật khẩu tạm, người dùng chỉ được đổi mật khẩu, đăng xuất và xem thông tin phiên.
+    /// </summary>
+    private static bool IsAllowedWithTemporaryPassword(PathString path) =>
+        path.StartsWithSegments("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/me", StringComparison.OrdinalIgnoreCase);
+
+    private sealed class MustChangePasswordAuthorizationHandler : IAuthorizationMiddlewareResultHandler
+    {
+        private readonly AuthorizationMiddlewareResultHandler _defaultHandler = new();
+
+        public async Task HandleAsync(
+            RequestDelegate next,
+            HttpContext context,
+            AuthorizationPolicy policy,
+            PolicyAuthorizationResult authorizeResult)
+        {
+            if (!authorizeResult.Challenged
+                && context.Items.ContainsKey(MustChangePasswordItemKey))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    status = StatusCodes.Status403Forbidden,
+                    title = "Bắt buộc đổi mật khẩu",
+                    detail = "Bạn đang dùng mật khẩu tạm. Vui lòng đổi mật khẩu trước khi sử dụng chức năng khác.",
+                    code = "auth.must_change_password"
+                }, context.RequestAborted);
+                return;
+            }
+
+            await _defaultHandler.HandleAsync(next, context, policy, authorizeResult);
         }
     }
 }

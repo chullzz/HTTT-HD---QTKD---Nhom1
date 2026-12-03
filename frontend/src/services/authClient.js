@@ -42,8 +42,10 @@ export function createAuthClient({
   loginPath,
   refreshEndpoint,
   skipRefreshPrefix,
+  shouldSkipRefresh = null,
   includeRedirectOnLogin = false,
   onAfterRefresh = null,
+  onErrorResponse = null,
   onSetSession = null,
   onClearSession = null,
 }) {
@@ -154,7 +156,11 @@ export function createAuthClient({
 
     let response = await fetch(path, { ...options, headers: buildHeaders(getAccessToken()) });
 
-    if (response.status === 401 && !(skipRefreshPrefix && path.startsWith(skipRefreshPrefix))) {
+    const skip = shouldSkipRefresh
+      ? shouldSkipRefresh(path)
+      : (skipRefreshPrefix && path.startsWith(skipRefreshPrefix));
+
+    if (response.status === 401 && !skip) {
       const newToken = await tryRefreshToken();
       if (newToken) {
         response = await fetch(path, { ...options, headers: buildHeaders(newToken) });
@@ -177,10 +183,12 @@ export function createAuthClient({
     if (!response) return null;
 
     if (!response.ok) {
-      throw await toApiError(
+      const error = await toApiError(
         response,
         `${options.method ?? 'GET'} ${path} thất bại (${response.status})`
       );
+      onErrorResponse?.(error);
+      throw error;
     }
 
     return response.status === 204 ? null : response.json();

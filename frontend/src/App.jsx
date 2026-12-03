@@ -83,6 +83,10 @@ function ProtectedRoute({ children }) {
       </div>
     );
   }
+  // UC-24 A1: đang dùng mật khẩu tạm thì chỉ được vào trang đổi mật khẩu.
+  if (user?.mustChangePassword && location.pathname !== '/doi-mat-khau') {
+    return <Navigate to="/doi-mat-khau" replace />;
+  }
   return children;
 }
 
