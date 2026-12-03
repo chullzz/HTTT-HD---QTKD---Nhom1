@@ -26,6 +26,26 @@ export function setCustomerSession({ accessToken, refreshToken, account }) {
 export const clearCustomerSession = customerClient.clearSession;
 export const customerFetch = customerClient.fetchJson;
 
+export function getCustomerPriceLists(
+  { includeHistory = false, contractId = '', serviceGroupId = '' } = {},
+  options
+) {
+  const params = new URLSearchParams();
+  if (includeHistory) params.set('includeHistory', 'true');
+  if (contractId) params.set('contractId', contractId);
+  if (serviceGroupId) params.set('serviceGroupId', serviceGroupId);
+  const query = params.toString();
+  return customerFetch(`/api/v1/customer-portal/price-lists${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerPriceListDetail(id, options) {
+  return customerFetch(`/api/v1/customer-portal/price-lists/${encodeURIComponent(id)}`, options);
+}
+
+export function getCustomerPriceListVersions(id, options) {
+  return customerFetch(`/api/v1/customer-portal/price-lists/${encodeURIComponent(id)}/versions`, options);
+}
+
 async function postJson(path, body) {
   const response = await fetch(path, {
     method: 'POST',
