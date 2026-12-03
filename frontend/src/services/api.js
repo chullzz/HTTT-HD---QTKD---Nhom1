@@ -1,5 +1,5 @@
-// Quáº£n lÃ½ API backend vÃ  phiÃªn lÃ m viá»‡c JWT (TASK-24, PB-07).
-// Thay tháº¿ Ä‘Äƒng nháº­p giáº£ Sprint 1 báº±ng cÆ¡ cháº¿ Bearer Token vÃ  Refresh Token Rotation.
+// Quản lý API backend và phiên làm việc JWT (TASK-24, PB-07).
+// Thay thế đăng nhập giả Sprint 1 bằng cơ chế Bearer Token và Refresh Token Rotation.
 import { ApiError, createAuthClient, toApiError } from './authClient.js';
 
 export { ApiError };
@@ -41,7 +41,7 @@ const internalClient = createAuthClient({
       });
       if (meResponse.ok) return await meResponse.json();
     } catch {
-      // Giá»¯ thÃ´ng tin ngÆ°á»i dÃ¹ng hiá»‡n táº¡i náº¿u /api/me táº¡m thá»i khÃ´ng pháº£n há»“i
+      // Giữ thông tin người dùng hiện tại nếu /api/me tạm thời không phản hồi
     }
     return existingUser;
   },
@@ -60,7 +60,7 @@ export const setAuthSession = internalClient.setSession;
 export const clearAuthSession = internalClient.clearSession;
 export const isAuthenticated = internalClient.isAuthenticated;
 
-// TÆ°Æ¡ng thÃ­ch ngÆ°á»£c vá»›i cÃ¡c component Sprint 1 (CustomerPage, useDevUserId...)
+// Tương thích ngược với các component Sprint 1 (CustomerPage, useDevUserId...)
 export function getDevUserId() {
   return getCurrentUser()?.id ?? localStorage.getItem(DEV_USER_STORAGE_KEY);
 }
@@ -69,7 +69,7 @@ export function setDevUserId(userId) {
   try {
     localStorage.setItem(DEV_USER_STORAGE_KEY, userId);
   } catch {
-    // TrÃ¬nh duyá»‡t cháº·n lÆ°u trá»¯
+    // Trình duyệt chặn lưu trữ
   }
 }
 
@@ -85,7 +85,7 @@ export async function login(usernameOrEmail, password) {
   if (!response.ok) {
     throw new ApiError(
       response.status,
-      payload?.detail ?? payload?.title ?? 'ÄÄƒng nháº­p khÃ´ng thÃ nh cÃ´ng.',
+      payload?.detail ?? payload?.title ?? 'Đăng nhập không thành công.',
       payload
     );
   }
@@ -120,7 +120,7 @@ export async function logout() {
       body: JSON.stringify({ refreshToken }),
     });
   } catch {
-    // Kháº£ nÄƒng chá»‹u lá»—i theo UC-07.3: Máº¥t máº¡ng váº«n xÃ³a token cá»¥c bá»™
+    // Khả năng chịu lỗi theo UC-07.3: Mất mạng vẫn xóa token cục bộ
   } finally {
     clearAuthSession();
     window.location.href = '/login';
@@ -152,7 +152,9 @@ export async function apiDownload(path, fileName) {
     const err = await toApiError(response, `GET ${path} thất bại (${response.status})`);
     if (err.status === 403 && err.payload?.code === 'auth.must_change_password') {
       const current = getCurrentUser();
-      if (current && !current.mustChangePassword) setAuthSession({ user: { ...current, mustChangePassword: true } });
+      if (current && !current.mustChangePassword) {
+        setAuthSession({ user: { ...current, mustChangePassword: true } });
+      }
     }
     throw err;
   }
@@ -162,6 +164,6 @@ export async function apiDownload(path, fileName) {
   link.href = url;
   link.download = fileName;
   link.click();
-  // Thu há»“i Object URL trá»… Ä‘á»ƒ trÃ¬nh duyá»‡t ká»‹p báº¯t Ä‘áº§u táº£i
+  // Thu hồi Object URL trễ để trình duyệt kịp bắt đầu tải
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
