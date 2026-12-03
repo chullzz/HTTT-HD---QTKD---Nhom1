@@ -1,6 +1,6 @@
 # Định dạng mã số thuế Việt Nam cho Khách hàng
 
-Ngày kiểm tra: **08/11/2026**. Tài liệu lưu căn cứ tra cứu cho TASK-06; các quy tắc sản phẩm đã được người dùng chốt tại [UC-01](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06). Đây không phải thay đổi triển khai.
+Ngày kiểm tra: **08/11/2026**. Tài liệu lưu căn cứ tra cứu cho TASK-06; các quy tắc sản phẩm đã được người dùng chốt tại [UC-01](../design/task-06-customers-module.md#quyết-định-làm-rõ-uc-01). Đây không phải thay đổi triển khai.
 
 Phạm vi người dùng đã chốt: Sprint 1 quản lý Khách hàng là doanh nghiệp và đơn vị phụ thuộc có mã số thuế Việt Nam. Q8 chốt nhận đơn vị phụ thuộc làm Khách hàng riêng; Q11 chốt chuẩn hóa đầu vào và mức kiểm tra trong hệ thống. Quy định về cấu trúc mã không tự quyết định phạm vi sản phẩm.
 
@@ -26,7 +26,7 @@ Không thể xác nhận loại chủ thể chỉ từ độ dài: Điều 5 kho
 
 ## Áp dụng trong TASK-06
 
-Quy tắc nhận và chuẩn hóa mã đầu vào được chốt tại điểm 8 và 11 của [UC-01](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06), là nguồn yêu cầu sản phẩm để triển khai. Quyết định cho nhập 13 số liền rồi chuẩn hóa sang dạng có dấu `-`, hoặc bỏ khoảng trắng hai đầu, là lựa chọn nhập liệu của phần mềm; văn bản pháp luật không quy định cách form/API phải thực hiện các thao tác đó.
+Quy tắc nhận và chuẩn hóa mã đầu vào được chốt tại điểm 8 và 11 của [UC-01](../design/task-06-customers-module.md#quyết-định-làm-rõ-uc-01), là nguồn yêu cầu sản phẩm để triển khai. Quyết định cho nhập 13 số liền rồi chuẩn hóa sang dạng có dấu `-`, hoặc bỏ khoảng trắng hai đầu, là lựa chọn nhập liệu của phần mềm; văn bản pháp luật không quy định cách form/API phải thực hiện các thao tác đó.
 
 Mức kiểm tra đã chốt là định dạng và trùng trong hệ thống. Kết quả đúng định dạng chưa chứng minh mã đã được cấp, thuộc doanh nghiệp, đang hoạt động hoặc được phép giao kết hợp đồng. Ghi chú này không xác minh dịch vụ tra cứu hay đề xuất thuật toán checksum.
 

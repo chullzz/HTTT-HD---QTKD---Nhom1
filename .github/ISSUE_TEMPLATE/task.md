@@ -9,6 +9,9 @@ assignees: ""
 ## Công việc
 <!-- 1–3 câu: làm gì, thuộc phần nào của hệ thống. Dùng thuật ngữ trong CONTEXT.md. -->
 
+<!-- Tùy chọn, khi tạo từ Sprint Plan: chép cột "Vướng mắc / Ghi chú" -->
+Ghi chú từ Sprint Backlog: 
+
 ## Thông tin
 | Mã | Sprint | PB | Người thực hiện | Ước tính |
 |---|---|---|---|---|
@@ -23,9 +26,18 @@ assignees: ""
 - [ ] 
 - [ ] 
 
+## Tài liệu
+<!--
+  Lấy UC và mã rule từ docs/requirements-traceability.md. Bỏ dòng không có.
+  ADR chưa tồn tại thì ghi "đề xuất ADR mới", không ghi trước số.
+-->
+- Đặc tả: UC-xx (docs/suc/sucNN-NN.md)
+- Sequence: docs/sequence-diagram/uc-xx-....md
+- Rule: CTR-xx / PRC-xx / PAY-xx / APR-xx
+- ADR / Thiết kế: ADR 00xx, docs/design/task-xx-....md
+
 Parent: PB-xx (#)
 <!-- Task tài liệu áp dụng cho nhiều PB: thay dòng Parent bằng  Liên kết: PB-01 (#3), ... -->
-<!-- Tài liệu liên quan nếu có: dẫn đúng mục trong CONTEXT.md, docs/adr/ hoặc tài liệu nghiệp vụ/thiết kế trong docs/. -->
 <!--
   Sau khi tạo:
   - Gắn issue này làm sub-issue của [US] PB-xx (hoặc của task cha nếu là task con, ví dụ TASK-07.2 → TASK-07).

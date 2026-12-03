@@ -39,4 +39,6 @@ Test tự tạo dữ liệu giả qua API. Mặc định URL frontend là `http:
 
 ## Ranh giới đã chốt
 
+Tìm và mở Khách hàng từ danh sách trên màn hình Khách hàng; hỗ trợ mã, tên, Mã số thuế và trạng thái. Chưa phân trang phía server.
+
 Hợp đồng tiếp tục đọc thông tin Khách hàng hiện tại; lưu riêng thông tin lúc lập Hồ sơ được ghi vào `docs/deferred.md`. Không có migration mới. Không hợp nhất bảng nhật ký của TASK-40, không mở rộng Bảng giá/cổng khách hàng. Tạm ngưng không đổi trạng thái Hợp đồng; CTR-02 vẫn chặn Gửi duyệt Nháp/Yêu cầu sửa.

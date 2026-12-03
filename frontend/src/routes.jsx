@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, ClipboardCheck, ShieldCheck, ListTree, Tags, Inbox, History, KeyRound, Users } from 'lucide-react';
+import { Building2, FileText, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import PriceListPage from './pages/PriceListPage';
@@ -8,7 +8,6 @@ import ContractPage from './pages/ContractPage';
 import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
-import ApprovalReviewPage from './pages/ApprovalReviewPage';
 import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
 import ServiceRegistrationListPage from './pages/ServiceRegistrationListPage';
 import SystemAuditLogPage from './pages/SystemAuditLogPage';
@@ -78,7 +77,6 @@ export const routes = [
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
   { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView], element: <ApprovalDetailPage /> },
-  { path: '/phe-duyet-ho-so', label: 'Thẩm định & Phê duyệt', section: 'Phê duyệt', icon: ShieldCheck, requiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ApprovalReview], element: <ApprovalReviewPage /> },
 
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },

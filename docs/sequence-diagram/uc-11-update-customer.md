@@ -3,7 +3,7 @@
 - **Actor**: Nhân viên Kinh doanh. Trưởng phòng Kinh doanh cũng được thực hiện vì dữ liệu Khách hàng được phòng Kinh doanh quản lý chung và Vai trò cấp trên chứa đủ quyền cần thiết (CONTEXT.md, quyết định 5 của UC-01).
 - **Mục tiêu**: Sửa mọi thông tin của Khách hàng trừ Mã khách hàng; các màn hình Hợp đồng đọc thông tin Khách hàng hiện tại. Thông tin tại thời điểm lập Hồ sơ chưa được lưu riêng (xem docs/deferred.md).
 - **Ràng buộc chính**: Kiểm tra dữ liệu như khi tạo mới (UC-01). Nếu Mã số thuế thay đổi thì mã mới, sau khi chuẩn hóa, chưa thuộc Khách hàng khác. Chống sửa đè bằng cột `Version` (optimistic locking). Cập nhật Khách hàng và ghi Nhật ký thao tác (các trường thay đổi, giá trị trước/sau) trong cùng transaction. Không có thay đổi thì không ghi nhật ký.
-- **Đặc tả**: [UC-11 trong docs/suc/suc01-16.md](../suc/suc01-16.md), PB-11 (#62), quy tắc nhập liệu tại [Làm rõ UC-01 cho TASK-06](../suc/suc01-16.md#làm-rõ-uc-01-cho-task-06), thuật ngữ Khách hàng trong [CONTEXT.md](../../CONTEXT.md).
+- **Đặc tả**: [UC-11 trong docs/suc/suc01-16.md](../suc/suc01-16.md), PB-11 (#62), quy tắc nhập liệu tại [Làm rõ UC-01 cho TASK-06](../design/task-06-customers-module.md#quyết-định-làm-rõ-uc-01), thuật ngữ Khách hàng trong [CONTEXT.md](../../CONTEXT.md).
 - **Trạng thái tài liệu**: đã triển khai ở TASK-37; endpoint `PUT` dùng chung quy tắc nhập liệu với tạo mới.
 
 ```mermaid

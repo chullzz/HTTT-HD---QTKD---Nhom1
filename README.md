@@ -9,23 +9,23 @@
 | [docs/huong-dan-thanh-vien.md](docs/huong-dan-thanh-vien.md) | Hướng dẫn khởi động cho thành viên (đọc đầu tiên) |
 | `backend/` | ASP.NET Core Web API (.NET 10), EF Core + PostgreSQL |
 | `frontend/` | React + Vite + Tailwind ([DESIGN.md](DESIGN.md)) |
+| [docs/de-bai.md](docs/de-bai.md) | Đề bài gốc (chép nguyên văn): chức năng, business rule, ràng buộc kỹ thuật |
+| [docs/requirements-traceability.md](docs/requirements-traceability.md) | Bảng truy vết: mã rule của đề bài → Use Case, PB, ADR/thiết kế, task, test |
 | [CONTEXT.md](CONTEXT.md) | Thuật ngữ nghiệp vụ, dùng thống nhất trong tài liệu và code |
 | [docs/adr/](docs/adr/) | Các quyết định kiến trúc đã chốt |
 | [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
-| [docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md](docs/adr/0008-pham-vi-giao-dien-mo-phong-task-05.md) | Phạm vi giao diện mô phỏng PB-01 → PB-06 của TASK-05 |
-| [docs/testing/sprint-1/](docs/testing/sprint-1/README.md) | Kết quả nghiệm thu PB-01 → PB-06, bằng chứng E2E và kịch bản demo Sprint 1 |
+| `docs/suc/` | Đặc tả System Use Case (UC-01 → UC-66) |
+| [docs/sequence-diagram/](docs/sequence-diagram/README.md) | Sequence diagram theo UC, kèm mục lục |
+| `docs/design/` | Thiết kế chi tiết và bản đồ code theo task |
+| `docs/testing/` | Kế hoạch, kết quả nghiệm thu và kịch bản demo theo task, sprint |
 
 Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Yêu cầu và điều kiện nghiệm thu nằm trong đề bài và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
-
-## Ngữ cảnh triển khai Bảng giá
-
-TASK-31 (#93): đọc [thiết kế và bản đồ code](docs/design/task-31-pricelists.md), UC-29/UC-03/UC-04 được dẫn trong đó và [ma trận kiểm thử](docs/testing/task-31/README.md). API và màn hình Bảng giá tạo và gửi duyệt đã có trong code; phạm vi nghiệm thu và bằng chứng kiểm thử được ghi tại các tài liệu trên.
+Yêu cầu và điều kiện nghiệm thu nằm trong [đề bài](docs/de-bai.md) và GitHub Issues. Thuật ngữ dùng `CONTEXT.md`, quyết định dùng ADR, phạm vi hoãn dùng `docs/deferred.md`. Cách duy trì các nguồn này được chốt tại [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md).
 
 ## Cài đặt lần đầu
 
-Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên).
+Cần có: **.NET SDK 10**, **Node.js 24** (kèm npm), **PostgreSQL** (17 trở lên). PostgreSQL cài trực tiếp hay chạy bằng Docker đều được; backend chỉ cần connection string trong `backend/.env`.
 
 1. Tạo file cấu hình backend từ mẫu, rồi điền mật khẩu Postgres của bạn vào `backend/.env`:
 
@@ -88,8 +88,6 @@ dotnet ef migrations add <TenThayDoi> --project src/Qtkd.Api
 ```
 
 Migration mới được áp tự động khi chạy lại backend. Hai PR cùng thêm migration sẽ conflict ở file snapshot: cách xử lý ở CONTRIBUTING.md, Bước 5, mục "Conflict ở migration".
-
-> **Đã chạy backend trước TASK-01.4?** Migration đầu tiên đã được tạo lại (tên bảng đổi sang snake_case). Xoá database cũ một lần: `cd backend; dotnet ef database drop --project src/Qtkd.Api`, rồi chạy lại backend.
 
 ## Thêm module hoặc trang mới
 

@@ -41,8 +41,4 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
-- **Idempotency-Key**: Chống double submit ở các thao tác tạo mới và gửi duyệt (mục 5.5).
-- **Optimistic Locking**: Sử dụng `RowVersion` / phiên bản bước để xử lý race condition và xung đột đồng thời (APR-02).
-- **Ràng buộc duy nhất có điều kiện (Conditional Unique Constraint)**: Mỗi hồ sơ chỉ có tối đa một Lượt duyệt (`ApprovalInstance`) đang thực thi trong DB (ADR 0005, PB-03).
-- **Transactional Outbox Pattern**: Đảm bảo tin cậy cho việc phát sinh thông báo qua `Notification Service` (APR-07) và gửi email mật khẩu tạm.
-- **Audit Logging**: Ghi vết mọi thao tác chuyển trạng thái, tạo mới, chỉnh sửa, khóa/mở khóa tài khoản và quyết định duyệt vào `AuditLogs`.
+Sáu ràng buộc kỹ thuật của đề bài (mục 5.5: double submit, race condition khi duyệt, event bị mất, phân quyền theo ngữ cảnh, dữ liệu lịch sử, tích hợp ký điện tử) cùng ADR, task và test đáp ứng từng ràng buộc nằm ở [bảng truy vết yêu cầu, mục 2](../requirements-traceability.md#2-ràng-buộc-kỹ-thuật-đề-bài-mục-55). Sơ đồ nào áp dụng ràng buộc nào thì ghi ngay trong sơ đồ đó.

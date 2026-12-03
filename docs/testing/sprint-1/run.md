@@ -1,5 +1,7 @@
 # Chạy lại nghiệm thu Sprint 1
 
+> **Bộ E2E hiện không chạy được trên `main`.** Các spec trong `tests/e2e/specs/` vẫn đăng nhập bằng header `X-Dev-User` và ô "Đang đóng vai" của Sprint 1. Từ TASK-24, backend chỉ nhận đăng nhập JWT (`POST /api/v1/auth/login`), nên các spec này sẽ lỗi. Kết quả trong thư mục này là bằng chứng của lần nghiệm thu gốc, chạy trước TASK-24. Muốn chạy lại thì phải chuyển spec sang đăng nhập JWT trước (ghi trong `docs/deferred.md`, mục Đăng nhập). Phần "1. Kiểm tra như CI" bên dưới vẫn dùng được.
+
 Bộ kiểm thử nằm ở [tests/e2e](../../../tests/e2e). Nó thao tác Chrome trên giao diện thật, dùng các Người dùng seed, rồi đối chiếu API và PostgreSQL. Tệp PDF mẫu nằm trong `tests/e2e/fixtures/contract.pdf`.
 
 ## Điều kiện
