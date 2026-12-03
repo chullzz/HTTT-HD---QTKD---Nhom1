@@ -32,7 +32,9 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         string Unit,
         string UnitPrice,
         string? Note,
-        string? PreviousUnitPrice);
+        string? PreviousUnitPrice,
+        Guid? ServiceGroupId = null,
+        string? ServiceGroupName = null);
 
     private sealed record PortalPriceListItemDto(
         Guid Id,
@@ -208,6 +210,8 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         Assert.Equal(contract.Name, item.ContractName);
         Assert.Equal(CatalogSeed.Groups[0].Id, item.ServiceGroupId);
         Assert.Equal(CatalogSeed.Groups[0].Name, item.ServiceGroupName);
+        Assert.Equal(v2Active.EffectiveFrom, item.EffectiveFrom, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(v2Active.EffectiveTo!.Value, item.EffectiveTo!.Value, TimeSpan.FromMilliseconds(1));
         Assert.Equal("Áp dụng quý hiện tại", item.Note);
 
         Assert.Equal(2, item.Lines.Count);
@@ -312,6 +316,53 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         Assert.Equal(overdueActive.Id, entry.Id);
         Assert.Equal("Expired", entry.Status);
         Assert.False(entry.IsCurrent);
+    }
+
+    [Fact]
+    public async Task Active_price_list_ending_today_or_without_effective_to_remains_active()
+    {
+        var taxCode = NextTaxCode();
+        var customer = SeedCustomer(taxCode);
+        var service = SeedService("DV-BND", "Bốc xếp container", CatalogSeed.Groups[2].Id, "Container");
+        var todayUtcStart = new DateTimeOffset(DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+
+        var endsToday = SeedPriceList(
+            customer.Id,
+            "Active",
+            versionNumber: 1,
+            effectiveFrom: todayUtcStart.AddDays(-10),
+            effectiveTo: todayUtcStart,
+            lines: [(service.Id, "Container", 800_000m, null)]);
+        var openEnded = SeedPriceList(
+            customer.Id,
+            "Active",
+            versionNumber: 1,
+            effectiveFrom: todayUtcStart.AddDays(-20),
+            noEffectiveTo: true,
+            lines: [(service.Id, "Container", 850_000m, null)]);
+
+        var (email, _) = await CreateActiveAccountAsync(taxCode);
+        var login = await LoginPortalAsync(email);
+        var portal = PortalClient(login.AccessToken);
+
+        var response = await portal.GetAsync("/api/v1/customer-portal/price-lists");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var list = await response.Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
+        Assert.NotNull(list);
+        Assert.Equal(2, list.Count);
+
+        var todayItem = Assert.Single(list, x => x.Id == endsToday.Id);
+        Assert.Equal("Active", todayItem.Status);
+        Assert.True(todayItem.IsCurrent);
+        Assert.Equal(endsToday.EffectiveFrom, todayItem.EffectiveFrom);
+        Assert.Equal(endsToday.EffectiveTo, todayItem.EffectiveTo);
+
+        var openEndedItem = Assert.Single(list, x => x.Id == openEnded.Id);
+        Assert.Equal("Active", openEndedItem.Status);
+        Assert.True(openEndedItem.IsCurrent);
+        Assert.Equal(openEnded.EffectiveFrom, openEndedItem.EffectiveFrom);
+        Assert.Null(openEndedItem.EffectiveTo);
     }
 
     [Fact]
@@ -448,6 +499,8 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         Assert.Equal(v1.Id, v2Detail.PreviousVersionId);
         Assert.Equal(v1.Code, v2Detail.PreviousVersionCode);
         Assert.Equal(1, v2Detail.PreviousVersionNumber);
+        Assert.Equal(v2.EffectiveFrom, v2Detail.EffectiveFrom, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(v2.EffectiveTo!.Value, v2Detail.EffectiveTo!.Value, TimeSpan.FromMilliseconds(1));
         Assert.True(v2Detail.HasHistory);
         var v2Line = Assert.Single(v2Detail.Lines);
         Assert.Equal("280000.00", v2Line.UnitPrice);
@@ -458,6 +511,8 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         Assert.NotNull(v1Detail);
         Assert.Equal("Superseded", v1Detail.Status);
         Assert.False(v1Detail.IsCurrent);
+        Assert.Equal(v1.EffectiveFrom, v1Detail.EffectiveFrom, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(v1.EffectiveTo!.Value, v1Detail.EffectiveTo!.Value, TimeSpan.FromMilliseconds(1));
         Assert.Null(Assert.Single(v1Detail.Lines).PreviousUnitPrice);
 
         using var scope = api.Services.CreateScope();
@@ -478,6 +533,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var otherActive = SeedPriceList(otherCustomer.Id, "Active", lines: [(service.Id, "Chuyến", 100_000m, null)]);
         var ownDraft = SeedPriceList(ownCustomer.Id, "Draft", lines: [(service.Id, "Chuyến", 100_000m, null)]);
         var ownPending = SeedPriceList(ownCustomer.Id, "PendingApproval", lines: [(service.Id, "Chuyến", 100_000m, null)]);
+        var ownRevisionRequested = SeedPriceList(ownCustomer.Id, "RevisionRequested", lines: [(service.Id, "Chuyến", 100_000m, null)]);
         var ownRejected = SeedPriceList(ownCustomer.Id, "Rejected", lines: [(service.Id, "Chuyến", 100_000m, null)]);
         var ownApproved = SeedPriceList(ownCustomer.Id, "Approved", effectiveFrom: DateTimeOffset.UtcNow.AddDays(5), effectiveTo: DateTimeOffset.UtcNow.AddDays(30), lines: [(service.Id, "Chuyến", 100_000m, null)]);
 
@@ -485,7 +541,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var login = await LoginPortalAsync(email);
         var portal = PortalClient(login.AccessToken);
 
-        foreach (var hiddenId in new[] { otherActive.Id, ownDraft.Id, ownPending.Id, ownRejected.Id, ownApproved.Id, Guid.NewGuid() })
+        foreach (var hiddenId in new[] { otherActive.Id, ownDraft.Id, ownPending.Id, ownRevisionRequested.Id, ownRejected.Id, ownApproved.Id, Guid.NewGuid() })
         {
             var detailRes = await portal.GetAsync($"/api/v1/customer-portal/price-lists/{hiddenId}");
             Assert.Equal(HttpStatusCode.NotFound, detailRes.StatusCode);
@@ -510,6 +566,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var foreignContract = SeedContract(otherCustomer.Id, ContractStatus.Active);
         var transportService = SeedService("DV-TR", "Vận tải", CatalogSeed.Groups[0].Id, "Chuyến");
         var storageService = SeedService("DV-ST", "Lưu kho", CatalogSeed.Groups[1].Id, "Ngày");
+        var handlingService = SeedService("DV-HD", "Bốc xếp hàng hóa", CatalogSeed.Groups[2].Id, "Tấn");
 
         var (email, _) = await CreateActiveAccountAsync(ownTaxCode);
         var login = await LoginPortalAsync(email);
@@ -534,6 +591,11 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
             effectiveFrom: DateTimeOffset.UtcNow.AddDays(-40),
             effectiveTo: DateTimeOffset.UtcNow.AddDays(-5),
             lines: [(storageService.Id, "Ngày", 200_000m, null)]);
+        var generalPriceList = SeedPriceList(
+            ownCustomer.Id,
+            "Active",
+            serviceGroupId: null,
+            lines: [(handlingService.Id, "Tấn", 350_000m, null)]);
 
         var byContract = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={contractA.Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
@@ -542,6 +604,15 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var byGroup = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&serviceGroupId={CatalogSeed.Groups[1].Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
         Assert.Equal(priceB.Id, Assert.Single(byGroup!).Id);
+
+        // Bảng giá chung (ServiceGroupId == null) vẫn phải khớp bộ lọc serviceGroupId theo nhóm của dịch vụ trong dòng giá
+        var byLineGroup = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&serviceGroupId={CatalogSeed.Groups[2].Id}"))
+            .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
+        var matchedGeneral = Assert.Single(byLineGroup!);
+        Assert.Equal(generalPriceList.Id, matchedGeneral.Id);
+        var matchedLine = Assert.Single(matchedGeneral.Lines);
+        Assert.Equal(CatalogSeed.Groups[2].Id, matchedLine.ServiceGroupId);
+        Assert.Equal(CatalogSeed.Groups[2].Name, matchedLine.ServiceGroupName);
 
         var byForeignContract = await (await portal.GetAsync($"/api/v1/customer-portal/price-lists?includeHistory=true&contractId={foreignContract.Id}"))
             .Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
@@ -689,6 +760,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         Guid? serviceGroupId = null,
         DateTimeOffset? effectiveFrom = null,
         DateTimeOffset? effectiveTo = null,
+        bool noEffectiveTo = false,
         string? note = null,
         IReadOnlyList<(Guid ServiceId, string Unit, decimal UnitPrice, string? Note)>? lines = null)
     {
@@ -705,7 +777,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
             VersionNumber = versionNumber,
             PreviousVersionId = previousVersionId,
             EffectiveFrom = effectiveFrom ?? DateTimeOffset.UtcNow.AddDays(-5),
-            EffectiveTo = effectiveTo ?? DateTimeOffset.UtcNow.AddDays(30),
+            EffectiveTo = noEffectiveTo ? null : (effectiveTo ?? DateTimeOffset.UtcNow.AddDays(30)),
             Status = status,
             Note = note,
             CreatedBy = IdentitySeed.Users.Admin.Id

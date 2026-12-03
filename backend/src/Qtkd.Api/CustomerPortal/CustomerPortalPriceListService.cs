@@ -13,7 +13,9 @@ public record CustomerPortalPriceListLineDto(
     string Unit,
     string UnitPrice,
     string? Note,
-    string? PreviousUnitPrice = null);
+    string? PreviousUnitPrice = null,
+    Guid? ServiceGroupId = null,
+    string? ServiceGroupName = null);
 
 public record CustomerPortalPriceListItemDto(
     Guid Id,
@@ -94,9 +96,31 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
 
         var chainSizes = ComputeChainSizes(allVisible);
 
+        HashSet<Guid>? matchingByLineGroup = null;
+        if (serviceGroupId.HasValue)
+        {
+            var candidateIds = allVisible
+                .Where(p => (!contractId.HasValue || p.ContractId == contractId.Value)
+                    && p.ServiceGroupId != serviceGroupId.Value)
+                .Select(p => p.Id)
+                .ToArray();
+
+            matchingByLineGroup = candidateIds.Length == 0
+                ? []
+                : (await (from line in db.Set<PriceListLine>().AsNoTracking()
+                          join service in db.Set<Service>().AsNoTracking() on line.ServiceId equals service.Id
+                          where candidateIds.Contains(line.PriceListId) && service.ServiceGroupId == serviceGroupId.Value
+                          select line.PriceListId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken))
+                    .ToHashSet();
+        }
+
         var filtered = allVisible
             .Where(p => (!contractId.HasValue || p.ContractId == contractId.Value)
-                && (!serviceGroupId.HasValue || p.ServiceGroupId == serviceGroupId.Value))
+                && (!serviceGroupId.HasValue
+                    || p.ServiceGroupId == serviceGroupId.Value
+                    || (matchingByLineGroup is not null && matchingByLineGroup.Contains(p.Id))))
             .Select(p =>
             {
                 var effectiveStatus = ResolveEffectiveStatus(p.Status, p.EffectiveTo, todayUtc);
@@ -173,11 +197,11 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         var todayUtc = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
         var allVisible = await LoadVisibleRowsAsync(customerId, cancellationToken);
 
-        var byId = allVisible.ToDictionary(p => p.Id);
+        var (byId, childrenByParent) = BuildVersionGraph(allVisible);
         if (!byId.TryGetValue(priceListId, out var target))
             return null;
 
-        var chain = CollectChainIds(priceListId, allVisible);
+        var chain = CollectChainIds(priceListId, byId, childrenByParent);
         var effectiveStatus = ResolveEffectiveStatus(target.Status, target.EffectiveTo, todayUtc);
         var isCurrent = effectiveStatus == "Active";
 
@@ -215,6 +239,7 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
 
         var rawLines = await (from line in db.Set<PriceListLine>().AsNoTracking()
                               join service in db.Set<Service>().AsNoTracking() on line.ServiceId equals service.Id
+                              join serviceGroup in db.Set<ServiceGroup>().AsNoTracking() on service.ServiceGroupId equals serviceGroup.Id
                               where line.PriceListId == target.Id
                               orderby service.Code
                               select new
@@ -224,7 +249,9 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
                                   service.Name,
                                   line.Unit,
                                   line.UnitPrice,
-                                  line.Note
+                                  line.Note,
+                                  service.ServiceGroupId,
+                                  ServiceGroupName = serviceGroup.Name
                               }).ToListAsync(cancellationToken);
 
         var lines = rawLines.Select(line =>
@@ -242,7 +269,9 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
                 line.Unit,
                 FormatPrice(line.UnitPrice),
                 line.Note,
-                previousPrice);
+                previousPrice,
+                line.ServiceGroupId,
+                line.ServiceGroupName);
         }).ToList();
 
         return new CustomerPortalPriceListDetailDto(
@@ -274,11 +303,11 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         var todayUtc = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
         var allVisible = await LoadVisibleRowsAsync(customerId, cancellationToken);
 
-        var byId = allVisible.ToDictionary(p => p.Id);
+        var (byId, childrenByParent) = BuildVersionGraph(allVisible);
         if (!byId.ContainsKey(priceListId))
             return null;
 
-        var chainIds = CollectChainIds(priceListId, allVisible);
+        var chainIds = CollectChainIds(priceListId, byId, childrenByParent);
         var chainRows = chainIds.Select(id => byId[id])
             .OrderByDescending(p => p.VersionNumber)
             .ThenByDescending(p => p.EffectiveFrom)
@@ -343,6 +372,7 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
     {
         var rawLines = await (from line in db.Set<PriceListLine>().AsNoTracking()
                               join service in db.Set<Service>().AsNoTracking() on line.ServiceId equals service.Id
+                              join serviceGroup in db.Set<ServiceGroup>().AsNoTracking() on service.ServiceGroupId equals serviceGroup.Id
                               where priceListIds.Contains(line.PriceListId)
                               orderby service.Code
                               select new
@@ -353,7 +383,9 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
                                   service.Name,
                                   line.Unit,
                                   line.UnitPrice,
-                                  line.Note
+                                  line.Note,
+                                  service.ServiceGroupId,
+                                  ServiceGroupName = serviceGroup.Name
                               }).ToListAsync(cancellationToken);
 
         return rawLines
@@ -366,7 +398,10 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
                     x.Name,
                     x.Unit,
                     FormatPrice(x.UnitPrice),
-                    x.Note)).ToList());
+                    x.Note,
+                    null,
+                    x.ServiceGroupId,
+                    x.ServiceGroupName)).ToList());
     }
 
     private static string ResolveEffectiveStatus(string dbStatus, DateTimeOffset? effectiveTo, DateOnly todayUtc) =>
@@ -379,15 +414,23 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
     private static string FormatPrice(decimal unitPrice) =>
         unitPrice.ToString("0.00", CultureInfo.InvariantCulture);
 
+    private static (Dictionary<Guid, PriceListRow> ById, ILookup<Guid, Guid> ChildrenByParent) BuildVersionGraph(
+        IReadOnlyList<PriceListRow> visibleRows) =>
+        (visibleRows.ToDictionary(p => p.Id),
+            visibleRows
+                .Where(p => p.PreviousVersionId.HasValue)
+                .ToLookup(p => p.PreviousVersionId!.Value, p => p.Id));
+
     private static Dictionary<Guid, int> ComputeChainSizes(IReadOnlyList<PriceListRow> visibleRows)
     {
+        var (byId, childrenByParent) = BuildVersionGraph(visibleRows);
         var sizes = new Dictionary<Guid, int>(visibleRows.Count);
         foreach (var row in visibleRows)
         {
             if (sizes.ContainsKey(row.Id))
                 continue;
 
-            var chain = CollectChainIds(row.Id, visibleRows);
+            var chain = CollectChainIds(row.Id, byId, childrenByParent);
             foreach (var id in chain)
             {
                 sizes[id] = chain.Count;
@@ -397,13 +440,11 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         return sizes;
     }
 
-    private static HashSet<Guid> CollectChainIds(Guid startId, IReadOnlyList<PriceListRow> visibleRows)
+    private static HashSet<Guid> CollectChainIds(
+        Guid startId,
+        IReadOnlyDictionary<Guid, PriceListRow> byId,
+        ILookup<Guid, Guid> childrenByParent)
     {
-        var byId = visibleRows.ToDictionary(p => p.Id);
-        var childrenByParent = visibleRows
-            .Where(p => p.PreviousVersionId.HasValue)
-            .ToLookup(p => p.PreviousVersionId!.Value, p => p.Id);
-
         var visited = new HashSet<Guid>();
         var queue = new Queue<Guid>();
         if (byId.ContainsKey(startId))

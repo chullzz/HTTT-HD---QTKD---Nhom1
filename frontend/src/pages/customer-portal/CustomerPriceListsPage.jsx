@@ -363,6 +363,7 @@ function CustomerPriceListOverview() {
         }
       } catch (err) {
         if (err.name === 'AbortError' || controller.signal.aborted) return;
+        setItems([]);
         if (err?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
@@ -398,6 +399,14 @@ function CustomerPriceListOverview() {
           id: item.serviceGroupId,
           label: item.serviceGroupName,
         });
+      }
+      for (const line of item.lines ?? []) {
+        if (line.serviceGroupId && line.serviceGroupName && !map.has(line.serviceGroupId)) {
+          map.set(line.serviceGroupId, {
+            id: line.serviceGroupId,
+            label: line.serviceGroupName,
+          });
+        }
       }
     }
     return Array.from(map.values());
@@ -554,7 +563,7 @@ function CustomerPriceListOverview() {
             <Card>
               <p className="text-sm text-[#475569]">Đang tải danh sách bảng giá...</p>
             </Card>
-          ) : filteredItems.length === 0 ? (
+          ) : error ? null : filteredItems.length === 0 ? (
             <Card>
               <div className="py-6 text-center">
                 <Tags size={28} className="mx-auto text-[#94A3B8]" />
