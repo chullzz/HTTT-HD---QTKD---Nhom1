@@ -173,7 +173,7 @@ Mỗi loại thông tin có một nguồn chuẩn theo [ADR 0007](docs/adr/0007-
 - PR chỉ sửa **mục của module mình** trong `CONTEXT.md` và `docs/deferred.md`; không sắp xếp lại mục của module khác.
 - `CONTEXT.md` giữ thuật ngữ, tên trong code, trạng thái và quy tắc bền vững. Được dẫn mã rule (CTR/PRC/PAY/APR), UC hoặc PB làm nguồn gốc. Số task, số PR và tình trạng triển khai ghi ở `docs/deferred.md`, `docs/design/task-xx` hoặc bảng truy vết.
 - Việc hoãn đã giải quyết thì **xóa** khỏi `docs/deferred.md` trong PR giải quyết nó; quyết định rút ra chuyển sang ADR hoặc `CONTEXT.md`.
-- PR thêm ADR, sequence diagram hoặc thiết kế cho một mã rule thì sửa dòng của mã đó trong [bảng truy vết](docs/requirements-traceability.md).
+- Khái niệm, quyết định hay việc phát sinh khi làm task ghi theo bảng [Ghi vào đâu](AGENTS.md#ghi-vào-đâu) trong `AGENTS.md`, áp dụng cho cả thành viên và agent.
 - Cuối sprint, task kiểm thử cập nhật cột Task, Test, Trạng thái của bảng truy vết và dọn `docs/deferred.md`.
 - Trước khi tạo issue cho sprint mới, bổ sung vào `CONTEXT.md` thuật ngữ của các module sprint đó sẽ làm.
 
