@@ -192,15 +192,16 @@ public class CustomerAccountRegistration(
                 "Đường dẫn kích hoạt không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu gửi lại email kích hoạt."));
         }
 
-        account.Status = CustomerAccountStatuses.Active;
-        account.ActivationTokenHash = null;
-        account.ActivationExpiresAt = null;
-        account.UpdatedAt = now;
-        account.CustomerId = await ResolveCustomerLinkAsync(account, cancellationToken);
+        var accountId = account.Id;
+        var customerId = await ResolveCustomerLinkAsync(account, cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        ApplyActivation(account, customerId, now);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
@@ -209,20 +210,27 @@ public class CustomerAccountRegistration(
         })
         {
             // Trường hợp hiếm: hai tài khoản kích hoạt song song cho cùng Khách hàng.
-            // Detach các SystemAuditLog Added chứa customerId cũ trước khi lưu lại để AuditLogInterceptor
-            // ghi đúng diff với CustomerId = null.
-            foreach (var entry in db.ChangeTracker.Entries<SystemAuditLog>()
-                         .Where(e => e.State == EntityState.Added)
-                         .ToList())
-            {
-                entry.State = EntityState.Detached;
-            }
+            // Rollback giao dịch và làm sạch ChangeTracker để kích hoạt lại với CustomerId = null
+            // trong một lần lưu duy nhất, giúp AuditLogInterceptor ghi nhận chính xác.
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
 
-            account.CustomerId = null;
+            account = await db.Set<CustomerAccount>()
+                .SingleAsync(a => a.Id == accountId, cancellationToken);
+            ApplyActivation(account, customerId: null, now);
             await db.SaveChangesAsync(cancellationToken);
         }
 
         return new(true, Account: await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken));
+    }
+
+    private static void ApplyActivation(CustomerAccount account, Guid? customerId, DateTimeOffset now)
+    {
+        account.Status = CustomerAccountStatuses.Active;
+        account.ActivationTokenHash = null;
+        account.ActivationExpiresAt = null;
+        account.UpdatedAt = now;
+        account.CustomerId = customerId;
     }
 
     /// <summary>
