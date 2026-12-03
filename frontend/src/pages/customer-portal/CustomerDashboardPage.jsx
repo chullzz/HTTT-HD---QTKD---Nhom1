@@ -1,0 +1,238 @@
+import React, { useEffect, useState } from 'react';
+import { Navigate } from 'react-router';
+import { BadgeCheck, Building2, FileText, Tags } from 'lucide-react';
+import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
+import Card from '../../components/ui/Card';
+import AlertBanner from '../../components/ui/AlertBanner';
+import {
+  customerFetch,
+  getCustomerAccount,
+  isCustomerAuthenticated,
+} from '../../services/customerApi';
+
+const STATUS_LABELS = {
+  PendingVerification: 'Chờ xác thực',
+  Active: 'Hoạt động',
+  Locked: 'Bị khóa',
+};
+
+const CONTRACT_STATUS_LABELS = {
+  Active: 'Hiệu lực',
+  Approved: 'Đã duyệt',
+  Expired: 'Hết hạn',
+};
+
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('vi-VN');
+}
+
+export default function CustomerDashboardPage() {
+  const [account, setAccount] = useState(getCustomerAccount());
+  const [contracts, setContracts] = useState(null);
+  const [priceLists, setPriceLists] = useState(null);
+  const [notLinked, setNotLinked] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!isCustomerAuthenticated()) return;
+
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const me = await customerFetch('/api/v1/customer-portal/me');
+        if (cancelled || !me) return;
+        setAccount(me);
+
+        const [contractResult, priceListResult] = await Promise.allSettled([
+          customerFetch('/api/v1/customer-portal/contracts'),
+          customerFetch('/api/v1/customer-portal/price-lists'),
+        ]);
+        if (cancelled) return;
+
+        const loadErrors = [];
+
+        if (contractResult.status === 'fulfilled') {
+          setContracts(contractResult.value ?? []);
+        } else if (contractResult.reason?.payload?.code === 'customer_portal.not_linked') {
+          setNotLinked(true);
+        } else {
+          loadErrors.push(contractResult.reason?.message ?? 'Không tải được danh sách hợp đồng.');
+        }
+
+        if (priceListResult.status === 'fulfilled') {
+          setPriceLists(priceListResult.value ?? []);
+        } else if (priceListResult.reason?.payload?.code === 'customer_portal.not_linked') {
+          setNotLinked(true);
+        } else {
+          loadErrors.push(priceListResult.reason?.message ?? 'Không tải được danh sách bảng giá.');
+        }
+
+        if (loadErrors.length > 0) {
+          setError(loadErrors.join(' '));
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError?.message ?? 'Không tải được thông tin tài khoản.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!isCustomerAuthenticated()) {
+    return <Navigate to="/cong-khach-hang/dang-nhap" replace />;
+  }
+
+  return (
+    <CustomerPortalLayout
+      title="Trang của tôi"
+      subtitle="Thông tin tài khoản và dữ liệu của Khách hàng đã liên kết."
+    >
+      {error && <AlertBanner type="error" title={error} className="mb-4" />}
+
+      {notLinked && (
+        <AlertBanner
+          type="warning"
+          title="Tài khoản chưa liên kết với Hồ sơ Khách hàng"
+          message="Quý khách chưa xem được hợp đồng và bảng giá. Vui lòng liên hệ Bộ phận Kinh doanh để được xác nhận liên kết."
+          className="mb-4"
+        />
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-1" title="Tài khoản khách hàng" subtitle="Thông tin đăng ký">
+          {loading && !account ? (
+            <p className="text-sm text-[#475569]">Đang tải...</p>
+          ) : (
+            <dl className="space-y-3 text-sm">
+              <div>
+                <dt className="text-xs text-[#64748B]">Tên công ty</dt>
+                <dd className="font-semibold text-[#0F172A]">{account?.companyName ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Mã số thuế</dt>
+                <dd className="text-[#0F172A] tabular-nums">{account?.taxCode ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Người liên hệ</dt>
+                <dd className="text-[#0F172A]">{account?.contactName ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Email</dt>
+                <dd className="text-[#0F172A]">{account?.email ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Trạng thái</dt>
+                <dd className="inline-flex items-center gap-1.5 font-semibold text-[#15803D]">
+                  <BadgeCheck size={15} />
+                  {STATUS_LABELS[account?.status] ?? account?.status}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Khách hàng liên kết</dt>
+                <dd className="text-[#0F172A]">
+                  {account?.customerName ? (
+                    <>
+                      {account.customerName}{' '}
+                      <span className="text-[#64748B]">({account.customerCode})</span>
+                    </>
+                  ) : (
+                    <span className="text-[#B45309]">Chưa liên kết</span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          )}
+        </Card>
+
+        <div className="lg:col-span-2 space-y-4">
+          <Card
+            title="Hợp đồng của Khách hàng"
+            subtitle="Chỉ hiển thị Hợp đồng thuộc Khách hàng đã liên kết với tài khoản."
+            headerAction={<FileText size={18} className="text-[#64748B]" />}
+            bodyClassName="p-0"
+          >
+            {loading ? (
+              <p className="p-6 text-sm text-[#475569]">Đang tải...</p>
+            ) : !contracts || contracts.length === 0 ? (
+              <p className="p-6 text-sm text-[#475569]">Chưa có Hợp đồng nào.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#64748B]">
+                  <tr>
+                    <th className="px-6 py-2.5">Mã</th>
+                    <th className="px-6 py-2.5">Tên hợp đồng</th>
+                    <th className="px-6 py-2.5">Hiệu lực</th>
+                    <th className="px-6 py-2.5">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {contracts.map((contract) => (
+                    <tr key={contract.id}>
+                      <td className="px-6 py-3 font-semibold text-[#0F172A]">{contract.code}</td>
+                      <td className="px-6 py-3 text-[#334155]">{contract.name}</td>
+                      <td className="px-6 py-3 text-[#475569]">
+                        {formatDate(contract.effectiveDate)} – {formatDate(contract.expiryDate)}
+                      </td>
+                      <td className="px-6 py-3 text-[#475569]">
+                        {CONTRACT_STATUS_LABELS[contract.status] ?? contract.status}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+
+          <Card
+            title="Bảng giá đang áp dụng"
+            subtitle="Lịch sử phiên bản giá theo từng thời kỳ thuộc TASK-36."
+            headerAction={<Tags size={18} className="text-[#64748B]" />}
+            bodyClassName="p-0"
+          >
+            {loading ? (
+              <p className="p-6 text-sm text-[#475569]">Đang tải...</p>
+            ) : !priceLists || priceLists.length === 0 ? (
+              <p className="p-6 text-sm text-[#475569]">Chưa có Bảng giá nào đang áp dụng.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#64748B]">
+                  <tr>
+                    <th className="px-6 py-2.5">Mã</th>
+                    <th className="px-6 py-2.5">Phiên bản</th>
+                    <th className="px-6 py-2.5">Áp dụng từ</th>
+                    <th className="px-6 py-2.5">Đến</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {priceLists.map((priceList) => (
+                    <tr key={priceList.id}>
+                      <td className="px-6 py-3 font-semibold text-[#0F172A]">{priceList.code}</td>
+                      <td className="px-6 py-3 text-[#475569]">v{priceList.versionNumber}</td>
+                      <td className="px-6 py-3 text-[#475569]">{formatDate(priceList.effectiveFrom)}</td>
+                      <td className="px-6 py-3 text-[#475569]">{formatDate(priceList.effectiveTo)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+
+          <p className="flex items-center gap-1.5 text-xs text-[#64748B]">
+            <Building2 size={14} />
+            Dữ liệu lấy theo Khách hàng gắn với phiên đăng nhập, không theo tham số giao diện.
+          </p>
+        </div>
+      </div>
+    </CustomerPortalLayout>
+  );
+}

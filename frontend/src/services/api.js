@@ -1,66 +1,45 @@
 // Quản lý API backend và phiên làm việc JWT (TASK-24, PB-07).
 // Thay thế đăng nhập giả Sprint 1 bằng cơ chế Bearer Token và Refresh Token Rotation.
+import { ApiError, createAuthClient, toApiError } from './authClient';
 
-const ACCESS_TOKEN_KEY = 'qtkd.accessToken';
-const REFRESH_TOKEN_KEY = 'qtkd.refreshToken';
-const USER_KEY = 'qtkd.user';
+export { ApiError };
+
 const DEV_USER_STORAGE_KEY = 'qtkd.devUserId';
 
-export function getAccessToken() {
-  try {
-    return localStorage.getItem(ACCESS_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function getRefreshToken() {
-  try {
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function getCurrentUser() {
-  try {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthSession({ accessToken, refreshToken, user }) {
-  try {
-    if (accessToken) localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-    if (user) {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-      // Đồng bộ devUserId cũ để các hook cũ không lỗi
-      localStorage.setItem(DEV_USER_STORAGE_KEY, user.id);
+const internalClient = createAuthClient({
+  accessTokenKey: 'qtkd.accessToken',
+  refreshTokenKey: 'qtkd.refreshToken',
+  userKey: 'qtkd.user',
+  eventName: 'auth-changed',
+  eventDetailKey: 'user',
+  loginPath: '/login',
+  refreshEndpoint: '/api/v1/auth/refresh-token',
+  skipRefreshPrefix: '/api/v1/auth/',
+  onAfterRefresh: async (newAccessToken, existingUser) => {
+    try {
+      const meResponse = await fetch('/api/me', {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${newAccessToken}` },
+      });
+      if (meResponse.ok) return await meResponse.json();
+    } catch {
+      // Giữ thông tin người dùng hiện tại nếu /api/me tạm thời không phản hồi
     }
-    window.dispatchEvent(new CustomEvent('auth-changed', { detail: { user } }));
-  } catch {
-    // Trình duyệt chặn lưu trữ
-  }
-}
-
-export function clearAuthSession() {
-  try {
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    return existingUser;
+  },
+  onSetSession: ({ user }) => {
+    if (user) localStorage.setItem(DEV_USER_STORAGE_KEY, user.id);
+  },
+  onClearSession: () => {
     localStorage.removeItem(DEV_USER_STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent('auth-changed', { detail: { user: null } }));
-  } catch {
-    // Trình duyệt chặn lưu trữ
-  }
-}
+  },
+});
 
-export function isAuthenticated() {
-  return Boolean(getAccessToken());
-}
+export const getAccessToken = internalClient.getAccessToken;
+export const getRefreshToken = internalClient.getRefreshToken;
+export const getCurrentUser = internalClient.getUser;
+export const setAuthSession = internalClient.setSession;
+export const clearAuthSession = internalClient.clearSession;
+export const isAuthenticated = internalClient.isAuthenticated;
 
 // Tương thích ngược với các component Sprint 1 (CustomerPage, useDevUserId...)
 export function getDevUserId() {
@@ -73,36 +52,6 @@ export function setDevUserId(userId) {
   } catch {
     // Trình duyệt chặn lưu trữ
   }
-}
-
-export class ApiError extends Error {
-  constructor(status, message, payload = null) {
-    super(message);
-    this.status = status;
-    this.payload = payload;
-    this.errors = toFieldErrors(payload);
-  }
-}
-
-function toFieldErrors(problem) {
-  const fieldErrors = {};
-  for (const [key, messages] of Object.entries(problem?.errors ?? {})) {
-    const field = key.charAt(0).toLowerCase() + key.slice(1);
-    fieldErrors[field] = Array.isArray(messages) ? messages.join(' ') : String(messages);
-  }
-  return fieldErrors;
-}
-
-let isRefreshing = false;
-let refreshSubscribers = [];
-
-function subscribeTokenRefresh(cb) {
-  refreshSubscribers.push(cb);
-}
-
-function onRefreshed(token) {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
 }
 
 export async function login(usernameOrEmail, password) {
@@ -152,50 +101,8 @@ export async function logout() {
   }
 }
 
-async function tryRefreshToken({ clearOnFailure = true } = {}) {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
-
-  try {
-    const response = await fetch('/api/v1/auth/refresh-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-
-    if (!response.ok) {
-      if (clearOnFailure) clearAuthSession();
-      return null;
-    }
-
-    const data = await response.json();
-    let refreshedUser = getCurrentUser();
-    try {
-      const meResponse = await fetch('/api/me', {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${data.accessToken}` },
-      });
-      if (meResponse.ok) {
-        refreshedUser = await meResponse.json();
-      }
-    } catch {
-      // Giữ thông tin người dùng hiện tại nếu /api/me tạm thời không phản hồi
-    }
-
-    setAuthSession({
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken,
-      user: refreshedUser,
-    });
-
-    return data.accessToken;
-  } catch {
-    if (clearOnFailure) clearAuthSession();
-    return null;
-  }
-}
-
 export async function refreshAuthSession() {
-  const newToken = await tryRefreshToken({ clearOnFailure: false });
+  const newToken = await internalClient.tryRefreshToken({ clearOnFailure: false });
   return Boolean(newToken);
 }
 
@@ -209,111 +116,14 @@ export async function refreshCurrentUser() {
   return user;
 }
 
-export async function apiFetch(path, options = {}) {
-  const headers = { Accept: 'application/json', ...options.headers };
-  const token = getAccessToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  if (options.body && !(options.body instanceof FormData)) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  const response = await fetch(path, { ...options, headers });
-
-  // Tự động gia hạn phiên ngầm nếu Access Token hết hạn (401)
-  if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
-    if (!isRefreshing) {
-      isRefreshing = true;
-      const newToken = await tryRefreshToken();
-      isRefreshing = false;
-
-      if (newToken) {
-        onRefreshed(newToken);
-        headers.Authorization = `Bearer ${newToken}`;
-        const retryResponse = await fetch(path, { ...options, headers });
-        if (!retryResponse.ok) {
-          const payload = await retryResponse.json().catch(() => null);
-          throw new ApiError(retryResponse.status, payload?.detail ?? payload?.title ?? `${options.method ?? 'GET'} ${path} thất bại (${retryResponse.status})`, payload);
-        }
-        return retryResponse.status === 204 ? null : retryResponse.json();
-      } else {
-        // Gia hạn thất bại -> chuyển về trang đăng nhập
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
-      }
-    } else {
-      // Chờ request refresh đang chạy hoàn tất rồi thử lại
-      return new Promise((resolve, reject) => {
-        subscribeTokenRefresh(async (newToken) => {
-          if (!newToken) {
-            reject(new ApiError(401, 'Phiên làm việc đã hết hạn.'));
-            return;
-          }
-          headers.Authorization = `Bearer ${newToken}`;
-          try {
-            const retryResponse = await fetch(path, { ...options, headers });
-            if (!retryResponse.ok) {
-              const payload = await retryResponse.json().catch(() => null);
-              reject(new ApiError(retryResponse.status, payload?.detail ?? payload?.title ?? `${options.method ?? 'GET'} ${path} thất bại (${retryResponse.status})`, payload));
-              return;
-            }
-            resolve(retryResponse.status === 204 ? null : retryResponse.json());
-          } catch (err) {
-            reject(err);
-          }
-        });
-      });
-    }
-  }
-
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new ApiError(
-      response.status,
-      payload?.detail ?? payload?.title ?? `${options.method ?? 'GET'} ${path} thất bại (${response.status})`,
-      payload
-    );
-  }
-
-  return response.status === 204 ? null : response.json();
-}
+export const apiFetch = internalClient.fetchJson;
 
 export async function apiDownload(path, fileName) {
-  const doFetch = (accessToken) =>
-    fetch(path, {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-    });
-
-  let response = await doFetch(getAccessToken());
-
-  // Tự động gia hạn phiên nếu access token hết hạn (giống apiFetch)
-  if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
-    // Dùng chung lượt refresh với apiFetch vì refresh token chỉ dùng được một lần
-    let newToken;
-    if (isRefreshing) {
-      newToken = await new Promise((resolve) => subscribeTokenRefresh(resolve));
-    } else {
-      isRefreshing = true;
-      newToken = await tryRefreshToken();
-      isRefreshing = false;
-      onRefreshed(newToken);
-    }
-    if (newToken) {
-      response = await doFetch(newToken);
-    } else {
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
-      return;
-    }
-  }
+  const response = await internalClient.fetchWithRefresh(path);
+  if (!response) return;
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new ApiError(response.status, payload?.detail ?? payload?.title ?? `GET ${path} thất bại (${response.status})`, payload);
+    throw await toApiError(response, `GET ${path} thất bại (${response.status})`);
   }
 
   const url = URL.createObjectURL(await response.blob());

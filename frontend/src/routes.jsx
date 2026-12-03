@@ -15,6 +15,11 @@ import SystemAuditLogPage from './pages/SystemAuditLogPage';
 import RolePermissionsPage from './pages/RolePermissionsPage';
 import UserManagementPage from './pages/UserManagementPage';
 import { PERMISSIONS } from './services/permissions';
+import CustomerPortalLayout from './components/customer-portal/CustomerPortalLayout';
+import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
+import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
+import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
+import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -83,16 +88,20 @@ export const routes = [
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
 ];
 
-// Trang công khai: không cần đăng nhập, không nằm trong khung ứng dụng nội bộ (sidebar, header).
-// UC-51: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ khi chưa có tài khoản. Chuyển sang Cổng khách hàng
-// khi TASK-24.1 có giao diện riêng.
+// Trang công khai và Cổng khách hàng (UC-51, TASK-24.1, PB-07): không nằm trong khung ứng dụng nội bộ.
 export const publicRoutes = [
   {
     path: '/dang-ky-dich-vu',
     element: (
-      <main className="min-h-screen bg-[#F8FAFC] px-4 py-8">
-        <div className="mx-auto max-w-4xl"><ServiceRegistrationPage /></div>
-      </main>
+      <CustomerPortalLayout>
+        <div className="mx-auto max-w-4xl">
+          <ServiceRegistrationPage />
+        </div>
+      </CustomerPortalLayout>
     ),
   },
+  { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
+  { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },
+  { path: '/cong-khach-hang/dang-ky', element: <CustomerRegisterPage /> },
+  { path: '/cong-khach-hang/kich-hoat', element: <CustomerActivatePage /> },
 ];

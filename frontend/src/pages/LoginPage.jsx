@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router';
+import { useNavigate, useLocation, Link } from 'react-router';
 import { Anchor, Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { routes } from '../routes';
 import { login, isAuthenticated, getCurrentUser } from '../services/api';
@@ -76,6 +76,13 @@ export default function LoginPage() {
           <div className="mb-6 border-b border-[#F1F5F9] pb-4">
             <h3 className="text-lg font-semibold text-[#0F172A]">Đăng nhập</h3>
             <p className="text-xs text-[#64748B]">Tài khoản nội bộ nhân viên Công ty ABC</p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              Khách hàng đăng nhập tại{' '}
+              <Link to="/cong-khach-hang/dang-nhap" className="font-semibold text-[#0F766E] hover:underline">
+                Cổng khách hàng
+              </Link>
+              .
+            </p>
           </div>
 
           {errorMessage && (

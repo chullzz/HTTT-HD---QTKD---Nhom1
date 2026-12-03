@@ -74,22 +74,19 @@ public class AuthController(
         var now = DateTimeOffset.UtcNow;
 
         // Kiểm tra tài khoản đang trong thời gian tạm khóa 15 phút (UC-07.2)
-        if (user.LockedUntil.HasValue)
+        var lockedUntil = user.LockedUntil;
+        var failedCount = user.FailedLoginCount;
+        if (!AuthSessionHelper.TryClearExpiredLock(ref lockedUntil, ref failedCount, now, out var activeLockUntil))
         {
-            if (user.LockedUntil.Value > now)
+            return StatusCode(StatusCodes.Status423Locked, new ProblemDetails
             {
-                return StatusCode(StatusCodes.Status423Locked, new ProblemDetails
-                {
-                    Status = StatusCodes.Status423Locked,
-                    Title = "Tài khoản bị tạm khóa",
-                    Detail = $"Tài khoản đang bị tạm khóa đến {user.LockedUntil.Value.ToLocalTime():HH:mm:ss dd/MM/yyyy} do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau."
-                });
-            }
-
-            // Hết hạn tạm khóa: tự động mở khóa và reset bộ đếm
-            user.LockedUntil = null;
-            user.FailedLoginCount = 0;
+                Status = StatusCodes.Status423Locked,
+                Title = "Tài khoản bị tạm khóa",
+                Detail = $"Tài khoản đang bị tạm khóa đến {activeLockUntil.ToLocalTime():HH:mm:ss dd/MM/yyyy} do nhập sai mật khẩu quá 5 lần liên tiếp. Vui lòng thử lại sau."
+            });
         }
+        user.LockedUntil = lockedUntil;
+        user.FailedLoginCount = failedCount;
 
         // Xác thực mật khẩu
         var isPasswordValid = !string.IsNullOrEmpty(user.PasswordHash)
@@ -97,10 +94,10 @@ public class AuthController(
 
         if (!isPasswordValid)
         {
-            user.FailedLoginCount++;
-            if (user.FailedLoginCount >= AccountPolicy.MaxFailedLogins)
+            if (AuthSessionHelper.RegisterFailedAttempt(ref failedCount, ref lockedUntil, now))
             {
-                user.LockedUntil = now.AddMinutes(AccountPolicy.TemporaryLockMinutes);
+                user.FailedLoginCount = failedCount;
+                user.LockedUntil = lockedUntil;
                 db.Add(new SystemAuditLog
                 {
                     Id = Guid.NewGuid(),
@@ -124,6 +121,7 @@ public class AuthController(
                 });
             }
 
+            user.FailedLoginCount = failedCount;
             db.Add(new SystemAuditLog
             {
                 Id = Guid.NewGuid(),

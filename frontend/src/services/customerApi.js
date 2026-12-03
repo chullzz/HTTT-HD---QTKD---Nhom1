@@ -1,0 +1,79 @@
+// Cổng khách hàng (TASK-24.1, PB-07): phiên đăng nhập của Tài khoản khách hàng tách khỏi phiên
+// nhân viên nội bộ (services/api.js). Email có thể trùng giữa hai bảng nên hai phiên không dùng chung.
+import { createAuthClient, toApiError } from './authClient';
+
+const customerClient = createAuthClient({
+  accessTokenKey: 'qtkd.customerAccessToken',
+  refreshTokenKey: 'qtkd.customerRefreshToken',
+  userKey: 'qtkd.customerAccount',
+  eventName: 'customer-auth-changed',
+  eventDetailKey: 'account',
+  loginPath: '/cong-khach-hang/dang-nhap',
+  refreshEndpoint: '/api/v1/customer-portal/auth/refresh-token',
+  skipRefreshPrefix: '/api/v1/customer-portal/auth/',
+  includeRedirectOnLogin: true,
+});
+
+export const getCustomerAccessToken = customerClient.getAccessToken;
+export const getCustomerRefreshToken = customerClient.getRefreshToken;
+export const getCustomerAccount = customerClient.getUser;
+export const isCustomerAuthenticated = customerClient.isAuthenticated;
+
+export function setCustomerSession({ accessToken, refreshToken, account }) {
+  customerClient.setSession({ accessToken, refreshToken, user: account });
+}
+
+export const clearCustomerSession = customerClient.clearSession;
+export const customerFetch = customerClient.fetchJson;
+
+async function postJson(path, body) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) throw await toApiError(response);
+  return response.json();
+}
+
+export function registerCustomerAccount(input) {
+  return postJson('/api/v1/customer-portal/accounts', input);
+}
+
+export function activateCustomerAccount(token) {
+  return postJson('/api/v1/customer-portal/accounts/activate', { token });
+}
+
+export function resendActivationEmail(email) {
+  return postJson('/api/v1/customer-portal/accounts/resend-activation', { email });
+}
+
+export async function customerLogin(email, password) {
+  const payload = await postJson('/api/v1/customer-portal/auth/login', { email, password });
+  setCustomerSession({
+    accessToken: payload.accessToken,
+    refreshToken: payload.refreshToken,
+    account: payload.account,
+  });
+  return payload;
+}
+
+export async function customerLogout() {
+  const refreshToken = getCustomerRefreshToken();
+  const accessToken = getCustomerAccessToken();
+  try {
+    await fetch('/api/v1/customer-portal/auth/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    // Mất mạng vẫn xóa phiên cục bộ (UC-07.3)
+  } finally {
+    clearCustomerSession();
+  }
+}

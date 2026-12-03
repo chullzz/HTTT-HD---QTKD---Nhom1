@@ -31,6 +31,15 @@ public static class AppClaimTypes
     public const string UserType = "userType";
     public const string Username = "username";
     public const string Permissions = "permissions";
+
+    /// <summary>Id Tài khoản khách hàng trong token của Cổng khách hàng (TASK-24.1).</summary>
+    public const string CustomerAccountId = "customerAccountId";
+
+    /// <summary>Mã Khách hàng đã liên kết 1:1; không có claim này khi tài khoản chưa liên kết.</summary>
+    public const string CustomerId = "customerId";
+
+    /// <summary>Email đăng nhập của Tài khoản khách hàng.</summary>
+    public const string Email = "email";
 }
 
 public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
