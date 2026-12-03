@@ -65,14 +65,6 @@ export function getDevUserId() {
   return getCurrentUser()?.id ?? localStorage.getItem(DEV_USER_STORAGE_KEY);
 }
 
-export function setDevUserId(userId) {
-  try {
-    localStorage.setItem(DEV_USER_STORAGE_KEY, userId);
-  } catch {
-    // Trình duyệt chặn lưu trữ
-  }
-}
-
 export async function login(usernameOrEmail, password) {
   const response = await fetch('/api/v1/auth/login', {
     method: 'POST',

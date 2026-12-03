@@ -168,9 +168,9 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
         if (cancelled) return;
         setCustomersState('error');
         if (error instanceof ApiError && error.status === 401) {
-          setFormError('Chưa chọn người dùng. Hãy chọn một người ở ô "Đang đóng vai" cuối thanh bên.');
+          setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         } else if (error instanceof ApiError && error.status === 403) {
-          setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
+          setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.');
         } else {
           setFormError('Không tải được danh sách khách hàng. Vui lòng thử lại.');
         }
@@ -345,9 +345,9 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
         setErrors(error.errors);
         setFormError('Backend từ chối dữ liệu. Vui lòng kiểm tra các ô báo lỗi.');
       } else if (error instanceof ApiError && error.status === 401) {
-        setFormError('Chưa chọn người dùng. Hãy chọn một người ở ô "Đang đóng vai" cuối thanh bên.');
+        setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
       } else if (error instanceof ApiError && error.status === 403) {
-        setFormError(contract ? error.message : 'Vai trò hiện tại không được lập hợp đồng. Hãy đóng vai nhân viên hoặc trưởng phòng Kinh doanh.');
+        setFormError(contract ? error.message : 'Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.');
       } else {
         setFormError('Không lưu được hợp đồng. Vui lòng thử lại.');
       }

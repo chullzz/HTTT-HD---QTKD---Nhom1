@@ -3,7 +3,7 @@ import { SendHorizontal, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-r
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import AlertBanner from '../ui/AlertBanner';
-import { validateContractDraft } from '../../services/approvalStore';
+import { validateContractDraft } from '../../services/contractDraft';
 
 export default function SubmitApprovalModal({
   isOpen,

@@ -2,6 +2,8 @@
 
 Ghi lại ngày 09/11/2026 từ tài liệu giao diện Sprint 1 trước khi dọn Spec Kit. [TASK-05 (#13)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/13) xây dựng các màn hình và tương tác mẫu để nhóm thống nhất luồng làm việc trước khi các task nghiệp vụ nối backend. Phạm vi này giúp thử các trạng thái giao diện độc lập trong khi backend được phát triển theo từng module.
 
+Cập nhật 03/12/2026: trang mô phỏng `/phe-duyet-ho-so` và `approvalStore.js` đã gỡ. Phê duyệt dùng dữ liệu thật tại `/ho-so-cho-duyet`.
+
 ## Màn hình và tương tác được giữ lại
 
 - **PB-01, `/khach-hang`**: form tạo Khách hàng, chi tiết sau khi lưu, thông báo thiếu thông tin và trùng Mã số thuế, cùng hành động mở hồ sơ cũ hoặc tạo Hợp đồng cho Khách hàng. Các trường bắt buộc khi tích hợp theo PB-01 và use case được issue triển khai dẫn tới.

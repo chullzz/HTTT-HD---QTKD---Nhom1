@@ -7,7 +7,7 @@ Người phụ trách: Hoàn, thực hiện toàn bộ phần kiểm thử và d
 - Chạy backend và Vite ở Development theo [hướng dẫn chạy lại](run.md). Dùng database riêng cho demo; giữ database test tích hợp tách biệt.
 - Chuẩn bị [contract.pdf](../../../tests/e2e/fixtures/contract.pdf), một tệp PDF mẫu không có dữ liệu thật.
 - Mở `/khach-hang` ở desktop. Chuyển Người dùng bằng ô **Đang đóng vai** ở chân sidebar.
-- Đi qua **Hồ sơ chờ duyệt** và nút **Mở hồ sơ** để xử lý dữ liệu thật. Mục **Thẩm định & Phê duyệt** (`/phe-duyet-ho-so`) còn là bản mô phỏng TASK-05.
+- Đi qua **Hồ sơ chờ duyệt** và nút **Mở hồ sơ** để xử lý dữ liệu thật.
 - Mỗi lần diễn tập dùng Mã số thuế 10 chữ số chưa tồn tại trong database demo. Dữ liệu do bộ E2E tạo có tiền tố tên `Công ty TASK13`; các mã và Lượt duyệt được lưu trong [evidence/run.json](evidence/run.json).
 
 | Người dùng seed | Vai trò trong demo |
