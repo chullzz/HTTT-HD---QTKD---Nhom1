@@ -86,3 +86,12 @@ TASK-31 còn bao gồm Gửi duyệt từ trang chi tiết (UC-03) và đưa B�
 - Approved -> Active, thay thế và tái kiểm trùng lúc duyệt: đã làm ở TASK-34 (callback quyết định trong `PriceListApprovalHandler`, `PriceListActivationJob`, bỏ `SupportsDecisions=false`). Hết hạn (`Expired`) vẫn hoãn, xem [deferred](../deferred.md). Handler không tự mở transaction lồng hoặc commit.
 - Chưa có outbox/worker gửi thông báo; BGĐ nhận Hồ sơ qua inbox sau commit. Tối đa 200 Dòng giá, 10 tệp, 10 MB/tệp theo giới hạn đã triển khai.
 - Bằng chứng và mapping test nằm tại [kiểm thử TASK-31](../testing/task-31/README.md). Chỉ cập nhật số test sau khi chạy thật; trạng thái công việc vẫn theo issue/board.
+
+## Bổ sung sau review TASK-43
+
+Quy tắc gia hạn và ràng buộc Hợp đồng theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md).
+
+- GET /api/v1/pricelists/expiry-alerts trả cảnh báo trong phạm vi phụ trách, từ 14 ngày trước hạn hoặc khi quá hạn mà Hợp đồng còn thời hạn dài hơn. Cảnh báo dựa vào EffectiveTo, trạng thái Expired chưa có tác vụ tự chuyển.
+- POST /api/v1/pricelists/{id}/versions nhận IsRenewal. Khi true, API giữ Dịch vụ/đơn giá, kiểm ngày bắt đầu liền sau bản cũ và ngày kết thúc trong Hợp đồng, dùng Idempotency-Key và ghi RenewPriceList.
+- Chi tiết Bảng giá có contractStartDate/contractEndDate để form giới hạn ngày gia hạn.
+- activate và activate-due dùng thời gian máy chủ. Test mô phỏng ngày qua PriceListOperations và TimeProvider của tác vụ nền.

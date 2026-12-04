@@ -84,9 +84,22 @@ Ngày 04/12/2026, chức năng Bảng giá bắt buộc gắn Hợp đồng và 
 | PB-58 | Phân biệt phiên bản đang áp dụng với phiên bản cũ | Đạt | PB58-03, PB58-04 |
 | PB-58 | Không hiển thị bảng giá của khách hàng khác | Đạt | PB58-05, PB58-06, E2E bước 6 |
 
+## Đối chiếu review PR #136
+
+Phiên bản đã chạy: lần chạy gốc trên `35c52d3` dùng bản E2E ở `fc020b3` với 451 test backend; lần kiểm chứng tại `a79128b` dùng bản E2E tám bước có gia hạn với 473 test. Sau các sửa đổi review, backend đạt **477/477 test**, `dotnet format --verify-no-changes` và `npm run build` đạt. Playwright bản E2E mở rộng (sửa Hợp đồng qua giao diện, nhật ký sửa Hợp đồng, RBAC với Giám đốc, Kế toán và Vai trò tự tạo) đạt **1/1** trên `qtkd_test` sạch đã nạp dữ liệu demo.
+
+Lần nghiệm thu gốc dùng ứng dụng main tại 35c52d3 và bản E2E lịch sử ở fc020b3. Bản spec hiện tại có bước gia hạn và dùng chức năng mới trên nhánh Task-43. Các phần sử dụng UI và API được ghi trong README.
+
+- PB-34 có hai nội dung riêng. Chờ lượt chạy tác vụ mỗi giờ là hành vi theo UC-32, giống quan sát O2 của TASK-42. Test hồi quy xác nhận API nhận asOf tương lai từng cho phép kích hoạt sớm. Bản sửa bỏ nguồn thời gian do HTTP cung cấp, kiểm tra tác vụ nền bằng đồng hồ cố định trước và đúng ngày hiệu lực.
+- PB-13 đã bổ sung nhật ký tạo/sửa Hợp đồng Nháp, gồm người thực hiện và dữ liệu trước–sau. E2E kiểm tra cả hai lần sửa Hợp đồng. Hủy và ký Hợp đồng tiếp tục thuộc Sprint 3.
+- E2E mở rộng bước RBAC với Giám đốc, Kế toán và một Vai trò tự tạo chỉ có Customer.View. Lỗi PriceList.View lệch giữa menu và API tiếp tục được ghi nhận ở PB09-07 của TASK-42.
+- Sửa Hợp đồng sau Yêu cầu sửa được thực hiện qua giao diện. Các thao tác tạo/duyệt Bảng giá và lọc Nhật ký vẫn gọi API thật trong bài E2E, có kịch bản demo thủ công và bằng chứng bổ sung.
+
 ## Lỗi cần sửa
 
-1. **PB-34, thời điểm áp dụng Bảng giá.** TASK-42 ghi nhận Bảng giá đã tới ngày hiệu lực vẫn ở trạng thái Đã duyệt đến lượt chạy của tác vụ nền. Mã xử lý kích hoạt ở `PriceListsController` dùng mốc ngày do người gọi cung cấp nếu có. Cần thống nhất dùng thời gian hệ thống theo ngày nghiệp vụ và xác định đúng người thực hiện trong nhật ký. Demo gọi kích hoạt cho bảng giá đã tới hạn.
+Các ghi nhận sau thuộc lần nghiệm thu gốc. Mục đối chiếu review ở trên ghi các bản sửa tiếp theo trên nhánh Task-43.
+
+1. **PB-34, thời điểm áp dụng Bảng giá.** Việc chờ lượt tác vụ nền là quan sát phù hợp UC-32. Lỗi được xác nhận là API từng dùng mốc asOf tương lai do người gọi cung cấp để kích hoạt sớm. Bản sửa review đã chuyển HTTP sang thời gian máy chủ. Việc ghi người kích hoạt trong Nhật ký còn dùng người tạo Bảng giá. Demo gọi kích hoạt cho bảng giá đã tới hạn.
 2. **PB-13, thiếu nhật ký Hợp đồng.** `AuditLogInterceptor` bỏ qua tạo và sửa Hợp đồng Nháp. Các quyết định phê duyệt có bản ghi theo ID hồ sơ nhưng thiếu Mã hồ sơ, nên tra theo mã có thể thiếu dòng. Hủy Hợp đồng và ký điện tử nằm trong phạm vi Sprint 3. Khi demo, lọc theo Loại đối tượng và người thực hiện.
 3. **PB-09, lệch quyền xem Bảng giá.** Vai trò được cấp `PriceList.View` có thể thấy mục Bảng giá trong menu nhưng API chỉ cho vai trò Kinh doanh xem danh sách. Xem ca PB09-07 và ảnh Kế toán trong [báo cáo TASK-42](../task-42/README.md).
 4. **Liên kết tài khoản cổng.** Hệ thống tìm Hồ sơ Khách hàng theo Mã số thuế lúc kích hoạt. Nếu hồ sơ chưa có, tài khoản vẫn Hoạt động nhưng chờ Kinh doanh xử lý liên kết theo [ADR 0010](../../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md). Demo tạo hồ sơ trước khi kích hoạt tài khoản.

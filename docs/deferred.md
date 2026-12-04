@@ -45,7 +45,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task-31-pricelists.md).
 
-- **Hết hiệu lực (`Expired`) khi qua `EffectiveTo`:** chưa tự chuyển; ngoài nghiệm thu TASK-34. Có thể bổ sung vào `PriceListActivationJob`. Trong lúc chờ, Xuất PDF (TASK-35) tự chặn Bảng giá Active đã qua `EffectiveTo`.
+- **Hết hiệu lực (`Expired`) khi qua `EffectiveTo`:** chưa tự chuyển. Cảnh báo hết hạn tính theo ngày EffectiveTo, kể cả khi trạng thái vẫn Active/Approved; gia hạn đọc được trạng thái Expired đã có. Tác vụ tự chuyển trạng thái vẫn ngoài nghiệm thu TASK-34. Có thể bổ sung vào `PriceListActivationJob`. Trong lúc chờ, Xuất PDF (TASK-35) tự chặn Bảng giá Active đã qua `EffectiveTo`.
 - **Gửi Bảng giá cho Khách hàng (UC-49 nhánh gửi):** TASK-35 #97 chỉ làm Xuất PDF theo nghiệm thu PB-50. Chưa làm gửi qua Cổng khách hàng/Email, lịch sử gửi (`PriceListTransmissions`, trạng thái Sent/Failed), gửi lại khi lỗi và API `GET /customers/{id}/applicable-pricelists` trong [sequence UC-49](sequence-diagram/uc-49-send-pricelist.md). Nhóm cần chốt phạm vi UC-49 (câu hỏi mở trong PB-50 #74).
 - **Phiên bản mới gắn Phụ lục khi sửa (UC-31 A1):** tạo và sửa phiên bản đều chỉ kiểm ngày bắt đầu sau bản trước, chưa bắt buộc trùng ngày hiệu lực của Phụ lục; giao diện chỉ điền sẵn ngày đó.
 - **[Nợ kỹ thuật] Quyền động cho API Bảng giá:** sửa kiểm `PriceList.Update`, tạo phiên bản/gia hạn kiểm `PriceList.Create` và cảnh báo hết hạn kiểm `PriceList.View`. Tạo mới và gửi duyệt vẫn chỉ kiểm vai trò Kinh doanh qua `PriceListAccess`, chưa theo ma trận phân quyền (TASK-27).

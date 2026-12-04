@@ -13,7 +13,7 @@ Cập nhật lần cuối: 03/12/2026, theo `main` tại commit `e35e1fa` (sau T
 ## Cách cập nhật
 
 - **Mã → UC → PB → ADR/thiết kế**: sửa khi đặc tả, PB hoặc ADR thay đổi. PR thêm ADR, sequence diagram hoặc thiết kế cho một mã thì sửa dòng của mã đó trong cùng PR.
-- **Task, Test, Trạng thái**: task kiểm thử cuối sprint cập nhật. Sprint 2 có [kiểm thử chức năng TASK-42](testing/task-42/README.md) và [ma trận nghiệm thu, kiểm thử E2E TASK-43](testing/task-43/danh-gia-sprint-2.md). PR thường không cần sửa các cột này.
+- **Task, Test, Trạng thái**: task kiểm thử cuối sprint cập nhật. Sprint 2 có [kiểm thử chức năng TASK-42](testing/task-42/README.md) và [ma trận nghiệm thu, kiểm thử E2E TASK-43](testing/sprint-2/danh-gia-sprint-2.md). PR thường không cần sửa các cột này.
 - Không chép lại nội dung UC hay quyết định vào bảng; chỉ dẫn tới nguồn.
 
 **Trạng thái** dùng các mức: **Đã triển khai** (có code và test trên `main`), **Một phần**, **Đang làm** (có PR mở), **Hoãn** (ghi trong `deferred.md`), **Có đặc tả, chưa thiết kế** (có UC, chưa có sequence diagram hoặc thiết kế), **Chưa có UC**. Task có số `#` là issue đã tạo; task ghi "Sprint 3/4" lấy từ Sprint Plan, chưa có issue.

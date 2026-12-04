@@ -28,7 +28,7 @@ async function decide(request, token, documentId, decision, reason) {
   });
 }
 
-test('Sprint 2: service registration, role access, contract revision, price approval and audit trail', async ({ page, request }, testInfo) => {
+test('Sprint 2: service registration, role access, contract revision, price approval and audit trail', async ({ page, request, browser }, testInfo) => {
   const taxCode = String(randomInt(1_000_000_000, 10_000_000_000));
   const companyName = `Công ty Demo Sprint 2 ${taxCode}`;
   const email = `task43-${taxCode}@example.com`;
@@ -71,6 +71,36 @@ test('Sprint 2: service registration, role access, contract revision, price appr
     await expect(page.getByText('Bạn không có quyền truy cập chức năng này')).toBeVisible();
     await call(request, 'GET', '/roles', 403, { token: accessToken });
     await call(request, 'GET', '/roles', 200, { token: admin });
+    const role = await call(request, 'POST', '/roles', 201, {
+      token: admin, data: { code: `T43_${taxCode}`, name: `E2E role ${taxCode}`, permissionCodes: ['Customer.View'] },
+    });
+    const options = await call(request, 'GET', '/users/options', 200, { token: admin });
+    const username = `t43_${taxCode}`;
+    const staff = await call(request, 'POST', '/users', 201, {
+      token: admin, data: { fullName: 'E2E restricted employee', email: `${username}@example.com`, username,
+        departmentId: options.departments[0].id, roleId: role.id },
+    });
+    const reset = await call(request, 'POST', `/users/${staff.id}/reset-password`, 200, { token: admin });
+    const temporary = await call(request, 'POST', '/auth/login', 200, {
+      data: { usernameOrEmail: username, password: reset.temporaryPassword },
+    });
+    await call(request, 'POST', '/auth/change-password', 200, {
+      token: temporary.accessToken, data: { currentPassword: reset.temporaryPassword, newPassword: password, confirmPassword: password },
+    });
+    for (const employee of ['duchung', 'thuhuong', username]) {
+      const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+      try {
+        const staffPage = await context.newPage();
+        await staffPage.goto('/');
+        await staffPage.getByPlaceholder('admin hoặc minhanh@abc.local').fill(employee);
+        await staffPage.locator('input[type=password]').fill(password);
+        await staffPage.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+        await expect(staffPage.getByPlaceholder('admin hoặc minhanh@abc.local')).toHaveCount(0);
+        await expect(staffPage.getByRole('link', { name: 'Vai trò và phân quyền', exact: true })).toHaveCount(0);
+        await staffPage.goto('/vai-tro-phan-quyen');
+        await expect(staffPage.getByText('Bạn không có quyền truy cập chức năng này')).toBeVisible();
+      } finally { await context.close(); }
+    }
     return accessToken;
   });
 
@@ -108,9 +138,15 @@ test('Sprint 2: service registration, role access, contract revision, price appr
     await decide(request, legal, created.id, 'RequestRevision', note);
     const returned = await call(request, 'GET', path, 200, { token: sales });
     expect(returned.status).toBe('RevisionRequested');
-    const revised = await call(request, 'PUT', path, 200, {
-      token: sales, multipart: { ...content, version: returned.version, paymentTerms: note },
-    });
+    await page.goto(`/hop-dong/${created.id}`);
+    await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+    // Nhãn của ô này chưa gắn với ô nhập (không có htmlFor), nên chọn ô nhập đứng ngay sau nhãn.
+    await page.getByText('Điều khoản thanh toán *', { exact: true }).locator('xpath=following::textarea[1]').fill(note);
+    const revisionResponse = page.waitForResponse(res => res.url().endsWith(`/api/v1/contracts/${created.id}`) && res.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Lưu', exact: true }).click();
+    const revision = await revisionResponse;
+    expect(revision.status()).toBe(200);
+    const revised = await revision.json();
     expect(revised.paymentTerms).toBe(note);
     await call(request, 'POST', `${path}/submit`, 200, { token: sales });
     await decide(request, legal, created.id, 'Approve');
@@ -127,7 +163,7 @@ test('Sprint 2: service registration, role access, contract revision, price appr
   const price = await test.step('PB-31, PB-34: create a contract price list and obtain approval from the Director', async () => {
     const services = await call(request, 'GET', '/services', 200, { token: admin });
     const handling = services.find((item) => item.code === 'BX-CONT');
-    expect(handling, 'Run docs/testing/task-43/demo-data.mjs once against the E2E database').toBeDefined();
+    expect(handling, 'Run docs/testing/sprint-2/demo-data.mjs once against the E2E database').toBeDefined();
     const created = await call(request, 'POST', '/pricelists', 201, {
       token: sales, multipart: { customerId: customer.id, contractId: contract.id, startDate, endDate: priceEndDate,
         'lines[0].serviceId': handling.id, 'lines[0].unitPrice': '1450000' },
@@ -166,6 +202,17 @@ test('Sprint 2: service registration, role access, contract revision, price appr
       expect(results.items).toEqual(expect.arrayContaining([
         expect.objectContaining({ entityId, userId: approver.id, createdAt: expect.any(String), statusAfter: 'Approved' }),
       ]));
+    }
+    const edits = await call(request, 'GET', '/audit-logs', 200, {
+      token: admin, params: { fromDate: from, entityType: 'Contract', action: 'UpdateContract', entityCode: contract.code, pageSize: 100 },
+    });
+    expect(edits.items.filter(log => log.entityId === contract.id)).toHaveLength(2);
+    for (const log of edits.items.filter(item => item.entityId === contract.id)) {
+      const detail = await call(request, 'GET', `/audit-logs/${log.id}`, 200, { token: admin });
+      expect(detail.userId).toBe(contract.owner.id);
+      const changes = JSON.parse(detail.changesJson);
+      expect(changes.before.paymentTerms).toBeDefined();
+      expect(changes.after.paymentTerms).toBeDefined();
     }
   });
 

@@ -405,3 +405,5 @@ curl -s localhost:5080/api/v1/users -H "Authorization: Bearer $TOKEN"
 - Kích hoạt Bảng giá đến ngày hiệu lực không cần chờ job: `POST /api/v1/pricelists/activate-due` (tham số `asOf` để giả lập ngày).
 - Tài khoản khách hàng: `POST /api/v1/customer-portal/accounts` trả `activationUrl` (chỉ môi trường Development), lấy `token` trong URL rồi `POST /api/v1/customer-portal/accounts/activate`.
 - Mã số thuế hợp lệ là 10 chữ số hoặc 10 chữ số, dấu gạch ngang, 3 chữ số hậu tố (001 đến 999). Tỷ lệ thuế suất trong API là số từ 0 đến 1 (0.1 là 10%).
+
+Ghi chú sau review TASK-43. Tham số HTTP asOf trong phần Chạy lại thuộc phiên bản được kiểm thử ở báo cáo này. Phiên bản hiện tại dùng thời gian máy chủ, còn test mô phỏng ngày ở service hoặc đồng hồ của tác vụ nền. Xem [đối chiếu Sprint 2](../sprint-2/danh-gia-sprint-2.md#đối-chiếu-review-pr-136).

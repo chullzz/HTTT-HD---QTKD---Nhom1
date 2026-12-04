@@ -1,6 +1,6 @@
 // Dữ liệu cho buổi demo Sprint 2 (TASK-43). Cách dùng: README.md cùng thư mục.
-//   node docs/testing/task-43/demo-data.mjs            nạp dữ liệu vào qtkd_test sạch theo README
-//   node docs/testing/task-43/demo-data.mjs kich-hoat  chuyển Bảng giá đã duyệt và tới ngày sang Đang áp dụng
+//   node docs/testing/sprint-2/demo-data.mjs            nạp dữ liệu vào qtkd_test sạch theo README
+//   node docs/testing/sprint-2/demo-data.mjs kich-hoat  chuyển Bảng giá đã duyệt và tới ngày sang Đang áp dụng
 // Script chỉ gọi API như người dùng thật, nên mọi quy tắc nghiệp vụ và nhật ký đều chạy bình thường.
 
 import { readFileSync } from 'node:fs';

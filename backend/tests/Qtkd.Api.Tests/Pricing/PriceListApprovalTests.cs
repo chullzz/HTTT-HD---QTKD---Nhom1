@@ -56,8 +56,9 @@ public partial class PriceListVersionTests
         Assert.Equal("Approved", await Status(v2));
         Assert.Equal("Active", await Status(v1));
 
-        using var activated = await sales.PostAsync($"/api/v1/pricelists/{v2}/activate?asOf=2027-06-01T00:00:00Z", null);
-        Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+        using (var scope = api.Services.CreateScope())
+            Assert.True(await scope.ServiceProvider.GetRequiredService<PriceListOperations>()
+                .ActivateVersionAsync(v2, DateTimeOffset.Parse("2027-06-01T00:00:00Z"), default));
         Assert.Equal("Active", await Status(v2));
         Assert.Equal("Superseded", await Status(v1));
     }

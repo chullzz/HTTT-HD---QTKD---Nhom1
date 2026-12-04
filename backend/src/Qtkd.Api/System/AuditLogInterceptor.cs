@@ -116,12 +116,7 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
                 continue;
             }
 
-            // Bỏ qua bản nháp Hợp đồng và Bảng giá đang trong giai đoạn soạn thảo nội bộ
-            if (entry.Entity is Contracts.Contract contract && entry.State == EntityState.Added && contract.Status == Contracts.ContractStatus.Draft)
-            {
-                continue;
-            }
-
+            // Bảng giá Nháp có nhật ký thủ công trong controller.
             if (entry.Entity is Pricing.PriceList priceList && entry.State == EntityState.Added && priceList.Status == "Draft")
             {
                 continue;
@@ -241,7 +236,7 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
                 if (beforeDict.Count > 0)
                 {
                     // Bỏ qua việc chỉnh sửa bản nháp bình thường khi chưa chuyển trạng thái
-                    if ((entry.Entity is Contracts.Contract || entry.Entity is Pricing.PriceList)
+                    if (entry.Entity is Pricing.PriceList
                         && string.Equals(statusBefore, "Draft", StringComparison.OrdinalIgnoreCase)
                         && string.Equals(statusAfter, "Draft", StringComparison.OrdinalIgnoreCase))
                     {

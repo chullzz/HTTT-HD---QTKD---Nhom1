@@ -197,8 +197,8 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
 
         // 3. Kích hoạt hiệu lực cho phiên bản mới v2 tại mốc thời gian 2027-06-01
         var asOf = DateTimeOffset.Parse("2027-06-01T00:00:00Z");
-        using var activateRes = await client.PostAsync($"/api/v1/pricelists/{v2Id}/activate?asOf={asOf:O}", null);
-        Assert.Equal(HttpStatusCode.OK, activateRes.StatusCode);
+        using (var activationScope = api.Services.CreateScope())
+            Assert.True(await activationScope.ServiceProvider.GetRequiredService<PriceListOperations>().ActivateVersionAsync(v2Id, asOf, default));
 
         // 4. Kiểm tra: v2 trở thành Active, v1 tự động chuyển sang Superseded ("Bị thay thế" - ngừng áp dụng)
         var v1After = await client.GetFromJsonAsync<PriceListDetail>($"/api/v1/pricelists/{v1Id}");
@@ -322,8 +322,8 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
             await db.Set<PriceList>().Where(p => p.Id == v2Id).ExecuteUpdateAsync(p => p.SetProperty(x => x.Status, "Approved"));
         }
         var asOf = DateTimeOffset.Parse("2027-02-01T00:00:00Z");
-        using var activateRes = await client.PostAsync($"/api/v1/pricelists/{v2Id}/activate?asOf={asOf:O}", null);
-        Assert.Equal(HttpStatusCode.OK, activateRes.StatusCode);
+        using (var activationScope = api.Services.CreateScope())
+            Assert.True(await activationScope.ServiceProvider.GetRequiredService<PriceListOperations>().ActivateVersionAsync(v2Id, asOf, default));
 
         // 4. Kiểm tra tính toàn vẹn của Bảng thanh toán đã lập trước đó (PAY-03):
         // Bảng thanh toán vẫn giữ nguyên PriceListId là v1, UnitPrice là 100.00, LineTotal và Subtotal không đổi!

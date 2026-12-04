@@ -467,19 +467,12 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     }
 
     [HttpPost("{id:guid}/activate")]
-    public async Task<IActionResult> Activate(Guid id, [FromQuery] string? asOf, CancellationToken ct)
+    public async Task<IActionResult> Activate(Guid id, CancellationToken ct)
     {
         if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
         var p = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == id, ct);
         if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
-        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrWhiteSpace(asOf))
-        {
-            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
-                effectiveTime = parsed;
-            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
-                effectiveTime = plusParsed;
-        }
+        var effectiveTime = DateTimeOffset.UtcNow;
         if (p.Status != "Approved") return Conflict(new { title = "Chỉ Bảng giá Đã duyệt mới có thể kích hoạt." });
         if (p.EffectiveFrom > effectiveTime) return Conflict(new { title = "Chưa đến thời điểm hiệu lực của Bảng giá." });
         await operations.ActivateVersionAsync(id, effectiveTime, ct);
@@ -487,17 +480,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     }
 
     [HttpPost("activate-due")]
-    public async Task<IActionResult> ActivateDue([FromQuery] string? asOf, CancellationToken ct)
+    public async Task<IActionResult> ActivateDue(CancellationToken ct)
     {
         if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
-        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrWhiteSpace(asOf))
-        {
-            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
-                effectiveTime = parsed;
-            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
-                effectiveTime = plusParsed;
-        }
+        var effectiveTime = DateTimeOffset.UtcNow;
         var activatedCount = await operations.ActivateDuePriceListsAsync(effectiveTime, ct);
         return Ok(new { activatedCount });
     }

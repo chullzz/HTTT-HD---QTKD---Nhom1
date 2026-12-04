@@ -1,6 +1,6 @@
 # Kịch bản demo Sprint 2
 
-Kịch bản cho [TASK-43 (#105)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/105). Một Khách hàng mới đi từ lúc gửi yêu cầu đăng ký đến lúc xem được Bảng giá của mình, qua đủ các phòng ban. Thời lượng ước tính 15 phút.
+Lịch sử demo Sprint 2, bắt đầu từ TASK-43. Kịch bản cho [TASK-43 (#105)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/105). Một Khách hàng mới đi từ lúc gửi yêu cầu đăng ký đến lúc xem được Bảng giá của mình, qua đủ các phòng ban. Thời lượng ước tính 15 phút.
 
 Kết quả kiểm thử và các lỗi còn lại: [đánh giá Sprint 2](danh-gia-sprint-2.md).
 
@@ -27,7 +27,7 @@ Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-l�
 3. Từ thư mục gốc của repo, nạp dữ liệu demo:
 
    ```powershell
-   node docs/testing/task-43/demo-data.mjs
+   node docs/testing/sprint-2/demo-data.mjs
    ```
 
    Lệnh tạo 3 Dịch vụ và một Khách hàng có sẵn (Thủy sản Biển Đông) với Hợp đồng, Bảng giá đang áp dụng và tài khoản cổng.
@@ -46,7 +46,7 @@ Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-l�
 
 ## Chạy E2E trước Sprint Review
 
-Sau khi chạy ứng dụng và nạp dữ liệu, chạy từ thư mục gốc của repo với Chrome đã cài đặt.
+Bản E2E hiện tại chạy trên nhánh Task-43 có ADR 0012, sau khi khởi động ứng dụng và nạp dữ liệu. Lần chạy lịch sử trên main tại 35c52d3 dùng bản spec ở fc020b3, trước bước gia hạn. Chạy từ thư mục gốc với Chrome đã cài đặt.
 
 ```powershell
 cd tests/e2e
@@ -96,7 +96,7 @@ Phải làm bước 2 trước bước 3. Kích hoạt khi chưa có hồ sơ Kh
 | 15 | Kinh doanh | Mở Bảng giá → **Xuất PDF** | File PDF có phiên bản và thời gian áp dụng |
 
 ```powershell
-node docs/testing/task-43/demo-data.mjs kich-hoat
+node docs/testing/sprint-2/demo-data.mjs kich-hoat
 ```
 
 Lệnh chạy lượt kích hoạt các Bảng giá đã tới hạn ngay để buổi demo tiếp tục. Tác vụ nền chạy định kỳ mỗi giờ ([ghi nhận về thời điểm áp dụng](danh-gia-sprint-2.md#lỗi-cần-sửa)).
@@ -144,3 +144,11 @@ Lựa chọn **Tạo bảng giá mới cho Hợp đồng** mở form với Khác
 | Màn 1–3 lỗi giữa chừng | Chuyển sang Biển Đông, đã có Hợp đồng và Bảng giá; làm tiếp từ màn 5 |
 | Trang báo hết phiên | Đăng nhập lại; dữ liệu vẫn còn |
 | Script báo "đã có Dịch vụ" | Kiểm tra dữ liệu demo đã nạp. Muốn nạp từ đầu thì chuẩn bị lại `qtkd_test` sạch rồi khởi động backend và chạy script |
+
+## Ảnh demo gia hạn
+
+Ảnh chụp ở lượt kiểm chứng a79128b.
+
+![Cảnh báo Bảng giá sắp hết hạn](evidence/price-list-expiry-alert.png)
+
+![Hộp thoại gia hạn Bảng giá](evidence/price-list-renewal.png)
