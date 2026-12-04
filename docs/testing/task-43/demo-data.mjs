@@ -3,6 +3,8 @@
 //   node docs/testing/task-43/demo-data.mjs kich-hoat  chuyển Bảng giá đã duyệt và tới ngày sang Đang áp dụng
 // Script chỉ gọi API như người dùng thật, nên mọi quy tắc nghiệp vụ và nhật ký đều chạy bình thường.
 
+import { readFileSync } from 'node:fs';
+
 const API = process.env.API_URL ?? 'http://localhost:5080';
 const PASSWORD = 'Admin@123';
 const PORTAL_PASSWORD = 'Khach@123';
@@ -29,7 +31,9 @@ function toForm(fields) {
 
 async function approve(token, documentId) {
   const pending = await call('GET', '/api/v1/approvals/pending', { token });
-  const { instanceId } = pending.find((item) => item.documentId === documentId);
+  const approval = pending.find((item) => item.documentId === documentId);
+  if (!approval) throw new Error(`Không tìm thấy hồ sơ chờ duyệt ${documentId}.`);
+  const { instanceId } = approval;
   await call('POST', `/api/v1/approvals/${instanceId}/decision`, { token, json: { decision: 'Approve' } });
 }
 
@@ -67,7 +71,7 @@ async function prepare() {
     },
   });
   const year = new Date().getFullYear();
-  const pdf = new File([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')], 'hop-dong.pdf', { type: 'application/pdf' });
+  const pdf = new File([readFileSync(new URL('../../../tests/e2e/fixtures/contract.pdf', import.meta.url))], 'hop-dong.pdf', { type: 'application/pdf' });
   const contract = await call('POST', '/api/v1/contracts', {
     token: sales,
     form: toForm({

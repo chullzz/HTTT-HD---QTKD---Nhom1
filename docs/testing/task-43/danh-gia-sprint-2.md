@@ -1,71 +1,92 @@
 # Đánh giá Sprint 2
 
-Ngày kiểm thử: 03/12/2026, trên code của `main` (`e35e1fa`) cộng PR #133, database trống. Chuỗi trong [#105](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/105) **chạy thông từ đầu đến cuối** trên giao diện thật theo [kịch bản demo](README.md).
+[TASK-43 (#105)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/105) kiểm thử luồng liên phòng ban trên `main` tại `35c52d3` (04/12/2026). Kịch bản dùng Web API thật, PostgreSQL 17.5 riêng và Chrome qua Playwright. Xem [cách chạy và kịch bản Sprint Review](README.md).
 
-**Mục tiêu Sprint: 19 User Story, 51 điểm. Đạt đủ nghiệm thu: 16 User Story, 41 điểm.** Còn PB-09, PB-13 và PB-34 cần sửa trước khi đóng.
+## Kết quả lần chạy trên `main`
 
-TASK-42 (#104) chưa xong, nên kết quả dưới đây là căn cứ để báo Scrum Master, chưa thay cho kiểm thử chức năng chi tiết.
+- Playwright `sprint-two.spec.mjs` đạt **1/1**. Chuỗi đi từ mã yêu cầu trên giao diện đến quyết định duyệt Hợp đồng và Bảng giá trong Nhật ký hệ thống. Cổng khách hàng hiển thị đúng Bảng giá đã kích hoạt của hồ sơ vừa tạo.
+- `dotnet restore --locked-mode`, `dotnet build`, `dotnet format --verify-no-changes`, `dotnet test --no-build` (**451/451**), `npm ci` và `npm run build` đều đạt.
+- Script demo chạy trên database trống thứ hai, tạo ba Dịch vụ, Khách hàng Biển Đông, Hợp đồng đã duyệt, Bảng giá đang áp dụng và tài khoản Cổng khách hàng. Lượt kích hoạt tiếp theo trả về 0 vì Bảng giá mẫu đã được kích hoạt khi nạp dữ liệu.
 
-## Kết quả từng User Story
+## Báo Scrum Master
 
-"Chạy thật" là thao tác qua giao diện hoặc API trong lần kiểm thử này. "Test" là phần chỉ dựa vào test tự động có sẵn.
+**49/53 ô nghiệm thu đạt. 16/19 User Story đạt đủ nghiệm thu (41/51 điểm).**
 
-| PB | Nội dung | Kết quả | Ghi chú |
+- **Đủ điều kiện đóng, đang mở:** PB-08 (#59), PB-10 (#61), PB-11 (#62), PB-17 (#64), PB-23 (#65), PB-24 (#66), PB-25 (#67), PB-26 (#68).
+- **Đạt, đã đóng trên GitHub:** PB-07 (#58), PB-31 (#69), PB-32 (#70), PB-33 (#71), PB-49 (#73), PB-50 (#74), PB-52 (#75), PB-58 (#76).
+- **Còn ô chưa đạt:** PB-09 (#60), PB-13 (#63), PB-34 (#72). PB-34 đang đóng trên GitHub và cần Scrum Master xem lại điểm nghiệm thu về ngày hiệu lực.
+
+Đối chiếu dùng kết quả chức năng của [TASK-42 (#104)](../task-42/README.md), lần chạy chuỗi Task 43 và bộ test backend. Task 42 đã kiểm thử phần nghiệp vụ Bảng thanh toán liên quan Bảng giá bằng dữ liệu dựng trong database thử. Các kịch bản PB và UI bên dưới tham chiếu tới mã ca trong báo cáo đó. Các bước E2E được đánh số theo thứ tự trong bài test `sprint-two.spec.mjs`.
+
+## Ma trận nghiệm thu
+
+| US | Ô nghiệm thu trên GitHub | Kết quả | Bằng chứng |
 |---|---|---|---|
-| PB-07 | Đăng nhập | Đạt | Chạy thật, gồm cả cổng khách hàng |
-| PB-08 | Tài khoản nhân viên | Đạt | Tạo, chặn email trùng, lọc phòng ban: chạy thật |
-| PB-09 | Phân quyền theo vai trò | **Chưa đạt** | Người không dùng được Bảng giá vẫn thấy menu (lỗi 3) |
-| PB-10 | Danh mục dịch vụ | Đạt | Dịch vụ đã dùng không xóa được: chạy thật. Sửa và ngưng dùng: test |
-| PB-11 | Sửa Khách hàng | Đạt | Nhật ký có giá trị cũ và mới |
-| PB-13 | Tự động ghi nhật ký | **Chưa đạt** | Tạo Hợp đồng và sửa bản Nháp không được ghi (lỗi 2). Hủy và ký Hợp đồng chưa có chức năng để kiểm |
-| PB-17 | Sửa Hợp đồng chưa duyệt | Đạt | Chạy thật |
-| PB-23 | Tạm ngưng, mở lại Khách hàng | Đạt | Chạy thật |
-| PB-24 | Khóa, mở khóa tài khoản | Đạt | Khóa xong phiên cũ mất hiệu lực ngay |
-| PB-25 | Đặt lại mật khẩu | Đạt | Bắt buộc đổi ở lần đăng nhập sau |
-| PB-26 | Đổi mật khẩu | Đạt | Chạy thật |
-| PB-31 | Tạo Bảng giá | Đạt | Chặn ngày sai và trùng kỳ |
-| PB-32 | Sửa Bảng giá chưa duyệt | Đạt | Bị từ chối, sửa, gửi lại: chạy thật. Khóa khi đã tính tiền: test |
-| PB-33 | Phiên bản Bảng giá | Đạt | Thay phiên bản cũ: chạy thật. Bảng thanh toán giữ giá cũ: chưa có màn hình để kiểm |
-| PB-34 | Ban Giám đốc duyệt giá | **Chưa đạt** | Bảng giá có thể áp dụng trước ngày bắt đầu (lỗi 1) |
-| PB-49 | Tra cứu nhật ký | Đạt | Đủ bốn bộ lọc; tra theo mã còn thiếu dòng (lỗi 2) |
-| PB-50 | Xuất Bảng giá PDF | Đạt | Chạy thật |
-| PB-52 | Đăng ký dịch vụ | Đạt | Chạy thật |
-| PB-58 | Khách hàng xem giá | Đạt | Chỉ thấy giá của mình, có lịch sử phiên bản |
+| [PB-07](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/58) | Đăng nhập đúng thì vào trang chính | Đạt | PB07-01, PB07-02, UI-02 |
+| PB-07 | Sai thì có thông báo rõ ràng | Đạt | PB07-03, PB07-04, UI-01 |
+| PB-07 | Tài khoản bị khóa không vào được | Đạt | PB07-05 |
+| PB-07 | Đăng xuất thì phải đăng nhập lại | Đạt | PB07-06, PB07-07 |
+| PB-07 | Nhân viên nội bộ đăng nhập bằng tài khoản nhân viên; khách hàng đăng nhập cổng khách hàng bằng tài khoản khách hàng riêng | Đạt | PB07-08 đến PB07-15, E2E bước 2–3, 6 |
+| [PB-08](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/59) | Tạo được tài khoản với họ tên, email, phòng ban, vai trò | Đạt | PB08-01, PB08-03, PB08-06, PB08-08, PB08-09 |
+| PB-08 | Email trùng thì báo lỗi | Đạt | PB08-02, PB08-07 |
+| PB-08 | Tìm được nhân viên theo phòng ban | Đạt | PB08-04, PB08-05 |
+| [PB-09](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/60) | Tạo, sửa được vai trò và chọn chức năng cho từng vai trò | Chưa đạt | PB09-02 đến PB09-05, PB09-07, PB09-08. Đã tạo/sửa được Vai trò, nhưng quyền `PriceList.View` đã cấp bị API từ chối |
+| PB-09 | Người không có quyền thì không thấy và không dùng được chức năng | Chưa đạt | PB09-06, PB09-07, UI-03. Menu Bảng giá vẫn có ở vai trò bị API từ chối. E2E bước 2 kiểm tra riêng quyền Quản trị |
+| PB-09 | Có sẵn vai trò cho 6 phòng ban | Đạt | PB09-01 |
+| [PB-10](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/61) | Thêm, sửa được dịch vụ (bốc xếp, lưu kho, vận chuyển…), đơn vị tính (container, tấn, chuyến, ngày) và thuế suất | Đạt | PB10-01 đến PB10-06 |
+| PB-10 | Dịch vụ đã dùng thì chỉ ngưng, không xóa | Đạt | PB10-07, PB10-08, PB10-10, PB10-11 |
+| [PB-11](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/62) | Sửa được mọi thông tin trừ mã khách hàng | Đạt | PB11-01, PB11-02 |
+| PB-11 | Kiểm tra như khi tạo mới | Đạt | PB11-03, PB11-04 |
+| PB-11 | Lưu lại thông tin cũ và mới | Đạt | PB11-06, PB11-07 |
+| [PB-13](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/63) | Các thao tác tạo/sửa Khách hàng, tạo/sửa/hủy Hợp đồng, gửi duyệt, quyết định duyệt, ký, khóa tài khoản đều được ghi nhật ký gồm người thực hiện, thời điểm, hành động, kết quả, trạng thái trước–sau (nếu có) và lý do (nếu có) | Chưa đạt | E2E bước 7 ghi nhận quyết định của Giám đốc; PB11-06, PB11-07 và PB24-06 bổ sung nhật ký Khách hàng, khóa tài khoản. Còn thiếu nhật ký tạo/sửa Hợp đồng Nháp. Hủy và ký Hợp đồng thuộc Sprint 3 |
+| PB-13 | Thao tác thất bại không để lại nhật ký | Đạt | `AuditLogInterceptorTests.Audit_log_rolls_back_when_transaction_fails_atomicity` cho giao dịch hồ sơ thất bại |
+| PB-13 | Không ai sửa hoặc xóa được nhật ký, kể cả quản trị hệ thống | Đạt | `AuditLogSearchTests.Audit_log_endpoints_reject_modifications_with_method_not_allowed` và các test bất biến EF Core, PostgreSQL trong `AuditLogInterceptorTests` |
+| [PB-17](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/64) | Chỉ sửa được hợp đồng đang Nháp hoặc bị Yêu cầu sửa | Đạt | E2E bước 4 lưu bản Nháp và bản Yêu cầu sửa, `UpdateContractTests.Update_is_refused_outside_draft_and_revision_requested` kiểm tra các trạng thái còn lại |
+| PB-17 | Hợp đồng đã duyệt thì không sửa được và được hướng dẫn tạo phụ lục | Đạt | E2E bước 4 xác nhận HTTP 409 kèm hướng dẫn tạo Phụ lục |
+| [PB-23](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/65) | Tạm ngưng phải nhập lý do | Đạt | PB23-01, PB23-02 |
+| PB-23 | Khách hàng tạm ngưng không chọn được khi tạo hợp đồng | Đạt | PB23-03, PB23-04 |
+| PB-23 | Mở lại thì dùng tiếp hồ sơ cũ | Đạt | PB23-06, PB23-07 |
+| [PB-24](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/66) | Tài khoản bị khóa không đăng nhập được | Đạt | PB24-01, PB24-02, PB24-04, PB24-06 |
+| PB-24 | Mở khóa thì dùng lại bình thường | Đạt | PB24-03 |
+| [PB-25](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/67) | Tạo được mật khẩu tạm | Đạt | PB25-01, PB25-02 |
+| PB-25 | Nhân viên phải đổi mật khẩu khi đăng nhập lần sau | Đạt | PB25-03, PB25-04 |
+| [PB-26](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/68) | Phải nhập đúng mật khẩu cũ | Đạt | PB26-01 |
+| PB-26 | Mật khẩu mới đủ mạnh thì lưu được | Đạt | PB26-04 |
+| PB-26 | Sai thì có thông báo | Đạt | PB26-02, PB26-03 |
+| [PB-31](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/69) | Bắt buộc chọn phạm vi áp dụng và ngày hiệu lực | Đạt | PB31-01, PB31-02 |
+| PB-31 | Ngày bắt đầu sau ngày kết thúc thì báo lỗi | Đạt | PB31-03 |
+| PB-31 | Mỗi dòng có dịch vụ, đơn vị tính, đơn giá | Đạt | PB31-04 đến PB31-06, E2E bước 5 |
+| PB-31 | Trùng thời gian với bảng giá cùng khách hàng, cùng dịch vụ thì báo lỗi | Đạt | PB31-07, PB31-08 |
+| [PB-32](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/70) | Chỉ sửa được bảng giá đang Nháp hoặc bị Từ chối | Đạt | PB32-01 đến PB32-08 |
+| PB-32 | Bảng giá đã dùng để tính tiền thì không sửa được | Đạt | PB32-10 dùng fixture Bảng thanh toán, kiểm tra qua API Bảng giá |
+| [PB-33](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/71) | Tạo được phiên bản mới từ bảng giá đang dùng | Đạt | PB33-01, PB33-02, PB33-05, PB33-09 |
+| PB-33 | Phiên bản mới có hiệu lực thì bản cũ ngừng áp dụng | Đạt | PB33-03, PB33-06 |
+| PB-33 | Bảng thanh toán đã lập vẫn giữ giá cũ | Đạt | PB33-07, PB33-08. Dòng Bảng thanh toán dựng bằng SQL giữ nguyên giá khi phiên bản mới được áp dụng. Chạy lại qua giao diện khi có màn hình lập Bảng thanh toán |
+| [PB-34](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/72) | Duyệt thì bảng giá có hiệu lực từ ngày bắt đầu | Chưa đạt | PB34-02 đến PB34-04 và E2E bước 5 xác nhận duyệt rồi kích hoạt giá đã đến hạn. Còn sai lệch trong việc xác định ngày hiệu lực, xem ghi chú bên dưới |
+| PB-34 | Từ chối phải có lý do | Đạt | PB34-05 |
+| PB-34 | Bảng giá đang dùng không bị ảnh hưởng | Đạt | PB34-07. Từ chối phiên bản mới giữ nguyên bảng giá đang áp dụng |
+| [PB-49](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/73) | Lọc được theo người dùng, thời gian, loại hồ sơ, hành động | Đạt | `AuditLogSearchTests.Filter_audit_logs_by_user_time_range_entity_type_action_and_code`, E2E bước 7 tìm quyết định theo người, thời gian, loại và hành động |
+| PB-49 | Chỉ xem, không sửa được | Đạt | `AuditLogSearchTests.Audit_log_endpoints_reject_modifications_with_method_not_allowed` |
+| [PB-50](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/74) | Xuất được bảng giá đang hiệu lực ra PDF, ghi rõ phiên bản và thời gian áp dụng | Đạt | PB50-01 đến PB50-04, đã đọc văn bản trong PDF |
+| [PB-52](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/75) | Nhập được thông tin doanh nghiệp, mã số thuế, người đại diện, thông tin liên hệ và nhu cầu dịch vụ | Đạt | PB52-01, E2E bước 1 |
+| PB-52 | Trường bắt buộc phải hợp lệ | Đạt | PB52-03, UI-05 |
+| PB-52 | Gửi thành công thì có mã yêu cầu và thông báo tiếp nhận | Đạt | PB52-02, UI-06, E2E bước 1 |
+| PB-52 | Yêu cầu được chuyển cho nhân viên Kinh doanh xử lý | Đạt | PB52-04 đến PB52-06, E2E bước 3 |
+| [PB-58](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/76) | Hiển thị bảng giá thuộc khách hàng/hợp đồng của mình, gồm dịch vụ, đơn vị tính, đơn giá và thời gian hiệu lực | Đạt | PB58-01, PB58-02, PB58-07, UI-04, E2E bước 6 |
+| PB-58 | Phân biệt phiên bản đang áp dụng với phiên bản cũ | Đạt | PB58-03, PB58-04 |
+| PB-58 | Không hiển thị bảng giá của khách hàng khác | Đạt | PB58-05, PB58-06, E2E bước 6 |
 
 ## Lỗi cần sửa
 
-Xếp theo thứ tự nên sửa. Bốn lỗi đầu ảnh hưởng nghiệp vụ.
-
-**1. Bảng giá áp dụng sai thời điểm (PB-34, PRC-04).**
-- `vanbinh` không phụ trách Bảng giá nhưng kích hoạt được bảng giá bắt đầu 01/03/2027 ngay ngày 03/12/2026, làm bảng giá đang áp dụng bị thay thế. Nguyên nhân: API `activate` và `activate-due` nhận ngày `asOf` do người gọi gửi lên.
-- Nhật ký lại ghi người kích hoạt là `minhanh`, vì luôn lấy người tạo Bảng giá.
-- Ngược lại, Bảng giá bắt đầu hôm nay phải chờ tác vụ nền, tối đa 1 giờ sau khi duyệt, và không trước 7 giờ sáng vì ngày tính theo giờ UTC.
-- **Đề xuất:** bỏ `asOf` khỏi hai API; duyệt xong mà đã tới ngày thì kích hoạt ngay; tính ngày theo giờ Việt Nam; ghi đúng người thực hiện, hoặc hệ thống nếu là tác vụ nền. File: `PriceListsController`, `PriceListApprovalHandler`, `PriceListOperations`.
-
-**2. Nhật ký thiếu và sai (PB-13, UC-02, đề bài mục 4.10).**
-- Tạo Hợp đồng và sửa Hợp đồng Nháp không có dòng nhật ký nào.
-- Tra theo mã `HD-2026-0002` chỉ ra 1 dòng, vì các bước gửi duyệt và phê duyệt không lưu mã Hồ sơ.
-- Gửi lại sau Yêu cầu sửa bị ghi là "Nháp → Chờ duyệt".
-- Danh sách lẫn dòng kỹ thuật như `ApprovalInstanceStep`, `Notification`.
-- **Đề xuất:** ghi nhật ký khi tạo và sửa Nháp; lưu mã và trạng thái thật của Hồ sơ ở mỗi bước duyệt; ẩn dòng kỹ thuật. File: `AuditLogInterceptor`, `ApprovalService`, `AuditLogsController`.
-
-**3. Menu không khớp quyền thật (PB-09).**
-- Giám đốc, Kế toán và Quản trị thấy menu Bảng giá, được đưa vào đó ngay sau khi đăng nhập, rồi bị chặn.
-- **Đề xuất:** nhóm chốt ba vai này có được xem Bảng giá không. Có thì API kiểm theo quyền `PriceList.View`; không thì bỏ quyền này khỏi vai trò mẫu.
-
-**4. Khách hàng kích hoạt tài khoản sớm thì không bao giờ xem được dữ liệu (PB-07, PB-58).**
-- Hệ thống chỉ liên kết lúc kích hoạt. Kích hoạt trước khi Kinh doanh tạo hồ sơ thì tài khoản bị kẹt, và chưa có màn hình để Kinh doanh liên kết tay.
-- **Đề xuất:** khi Kinh doanh tạo Khách hàng, tự liên kết tài khoản đã kích hoạt có cùng mã số thuế, như quy tắc của [ADR 0010](../../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
-
-**5. Lỗi nhỏ.**
-- Danh sách Bảng giá hiện ngày `03T00:00:00+00:00/12/2026`. Cắt phần giờ trước khi định dạng (`PriceListPage`).
-- Quản trị không mở sớm được tài khoản bị tạm khóa do sai mật khẩu 5 lần. Cho phép mở khóa xóa luôn thời hạn tạm khóa.
-- Database chặn sửa và xóa từng dòng nhật ký nhưng chưa chặn lệnh `TRUNCATE`. Thêm trigger cho lệnh này.
+1. **PB-34, thời điểm áp dụng Bảng giá.** TASK-42 ghi nhận Bảng giá đã tới ngày hiệu lực vẫn ở trạng thái Đã duyệt đến lượt chạy của tác vụ nền. Mã xử lý kích hoạt ở `PriceListsController` dùng mốc ngày do người gọi cung cấp nếu có. Cần thống nhất dùng thời gian hệ thống theo ngày nghiệp vụ và xác định đúng người thực hiện trong nhật ký. Demo gọi kích hoạt cho bảng giá đã tới hạn.
+2. **PB-13, thiếu nhật ký Hợp đồng.** `AuditLogInterceptor` bỏ qua tạo và sửa Hợp đồng Nháp. Các quyết định phê duyệt có bản ghi theo ID hồ sơ nhưng thiếu Mã hồ sơ, nên tra theo mã có thể thiếu dòng. Hủy Hợp đồng và ký điện tử nằm trong phạm vi Sprint 3. Khi demo, lọc theo Loại đối tượng và người thực hiện.
+3. **PB-09, lệch quyền xem Bảng giá.** Vai trò được cấp `PriceList.View` có thể thấy mục Bảng giá trong menu nhưng API chỉ cho vai trò Kinh doanh xem danh sách. Xem ca PB09-07 và ảnh Kế toán trong [báo cáo TASK-42](../task-42/README.md).
+4. **Liên kết tài khoản cổng.** Hệ thống tìm Hồ sơ Khách hàng theo Mã số thuế lúc kích hoạt. Nếu hồ sơ chưa có, tài khoản vẫn Hoạt động nhưng chờ Kinh doanh xử lý liên kết theo [ADR 0010](../../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md). Demo tạo hồ sơ trước khi kích hoạt tài khoản.
 
 ## Câu hỏi nghiệp vụ cần nhóm chốt
 
-| Câu hỏi | Hiện tại | Đề xuất |
-|---|---|---|
-| Bảng giá có được vượt thời hạn Hợp đồng không? | Được: tạo được bảng giá năm 2030 cho Hợp đồng hết hạn 2027 | Chặn, trừ khi có phụ lục gia hạn |
-| Bảng giá có bắt buộc gắn Hợp đồng không? | Không bắt buộc | Bắt buộc, theo đề bài mục 3 (đã ghi trong [deferred](../../deferred.md#bảng-giá)) |
-| PB-50 là xuất PDF hay gửi cho Khách hàng? | Chỉ xuất PDF | Giữ xuất PDF cho Sprint 2; gửi làm cùng phần thông báo |
+| Câu hỏi | Hiện trạng |
+|---|---|
+| Bảng giá có được vượt thời hạn Hợp đồng không? | Hệ thống cho phép lưu khoảng hiệu lực vượt thời hạn Hợp đồng. |
+| Bảng giá có bắt buộc gắn Hợp đồng không? | Hệ thống cho phép áp dụng theo Khách hàng. Xem [phạm vi hoãn](../../deferred.md#bảng-giá). |
+| PB-50 xuất PDF hay gửi cho Khách hàng? | Sprint 2 nghiệm thu xuất PDF. Nhánh gửi trong UC-49 hoãn cùng phần thông báo. |

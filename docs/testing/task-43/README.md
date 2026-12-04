@@ -22,8 +22,8 @@ flowchart LR
 
 Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-lần-đầu).
 
-1. Lấy `main` mới nhất. Mở `backend/.env`, ở dòng `ConnectionStrings__Default` đổi tên database thành `qtkd_demo`. Dữ liệu đang code không bị ảnh hưởng; demo xong đổi lại tên cũ.
-2. Chạy backend và frontend theo [README](../../../README.md#chạy-ứng-dụng). Backend tự tạo database mới.
+1. Lấy `main` mới nhất. Trong terminal dùng để chạy backend, đặt `ConnectionStrings__Default` theo cấu hình PostgreSQL cục bộ với tên database riêng, ví dụ `qtkd_demo`. Biến môi trường trong terminal được ưu tiên hơn `backend/.env`.
+2. Chạy backend ở môi trường Development và frontend theo [README](../../../README.md#chạy-ứng-dụng). Backend tự tạo database demo.
 3. Từ thư mục gốc của repo, nạp dữ liệu demo:
 
    ```powershell
@@ -31,8 +31,8 @@ Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-l�
    ```
 
    Lệnh tạo 3 Dịch vụ và một Khách hàng có sẵn (Thủy sản Biển Đông) với Hợp đồng, Bảng giá đang áp dụng và tài khoản cổng.
-4. Chuẩn bị một file PDF bất kỳ để đính kèm Hợp đồng.
-5. Mở bốn cửa sổ, đăng nhập sẵn mỗi cửa sổ một tài khoản. Các tab trong cùng một trình duyệt dùng chung phiên đăng nhập, nên mỗi cửa sổ phải là một hồ sơ Chrome hoặc trình duyệt khác nhau.
+4. Chuẩn bị [PDF mẫu](../../../tests/e2e/fixtures/contract.pdf) để đính kèm Hợp đồng.
+5. Dùng hồ sơ trình duyệt riêng cho từng vai nội bộ để giữ phiên đăng nhập. Mở thêm cửa sổ cho Khách hàng.
 
 | Cửa sổ | Vai | Tài khoản | Mật khẩu |
 |---|---|---|---|
@@ -40,9 +40,21 @@ Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-l�
 | 2 | Nhân viên Pháp chế | `quocminh` | `Admin@123` |
 | 3 | Giám đốc | `duchung` | `Admin@123` |
 | 4 | Quản trị hệ thống | `admin` | `Admin@123` |
-| 4, tab khác | Khách hàng | tạo trong lúc demo | `Khach@123` |
+| 5 | Khách hàng | tạo trong lúc demo | `Khach@123` |
 
 **Muốn diễn lại từ đầu:** đổi sang tên database khác (`qtkd_demo2`…), khởi động lại backend, chạy lại bước 3.
+
+## Chạy E2E trước Sprint Review
+
+Sau khi chạy ứng dụng và nạp dữ liệu, chạy từ thư mục gốc của repo với Chrome đã cài đặt.
+
+```powershell
+cd tests/e2e
+npm ci
+npm test -- sprint-two.spec.mjs
+```
+
+Bài kiểm thử dùng giao diện cho đăng ký dịch vụ, đăng nhập, kiểm tra điều hướng theo quyền và xem Bảng giá trên Cổng khách hàng. Các bước chuyển hồ sơ qua Kinh doanh, Pháp chế và Ban Giám đốc, cùng phần đối chiếu Nhật ký, gọi API thật. Mỗi lượt chạy tạo một Khách hàng, Hợp đồng và Bảng giá riêng. Dùng database thử riêng nếu muốn giữ nguyên dữ liệu đã chuẩn bị cho buổi demo.
 
 ## Kịch bản
 
@@ -67,7 +79,7 @@ Phải làm bước 2 trước bước 3. Kích hoạt khi chưa có hồ sơ Kh
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 6 | Kinh doanh | Khách hàng → mở hồ sơ Nông sản Miền Tây → **Tạo hợp đồng**. Nhập tên, ngày hiệu lực từ hôm nay đến cuối năm sau, giá trị `2400000000`, hai ô điều khoản, đính kèm PDF → **Lưu nháp** → **Gửi duyệt** | Hợp đồng Chờ duyệt, không còn sửa được |
+| 6 | Kinh doanh | Khách hàng → mở hồ sơ Nông sản Miền Tây → **Tạo hợp đồng**. Nhập tên, ngày hiệu lực từ hôm qua đến cuối năm sau, giá trị `2400000000`, hai ô điều khoản, đính kèm PDF → **Lưu nháp** → **Gửi duyệt** | Hợp đồng Chờ duyệt, không còn sửa được |
 | 7 | Pháp chế | Hồ sơ chờ duyệt → mở hồ sơ → **Yêu cầu sửa**, lý do "Bổ sung mức phạt chậm thanh toán" | Hồ sơ trả về người phụ trách |
 | 8 | Kinh doanh | Mở lại Hợp đồng → **Chỉnh sửa** điều khoản thanh toán → **Lưu** → **Gửi duyệt** | Thấy góp ý của Pháp chế trước khi sửa |
 | 9 | Pháp chế, rồi Giám đốc | Hồ sơ chờ duyệt → mở hồ sơ → **Đồng ý** | Hợp đồng Đã duyệt |
@@ -77,7 +89,7 @@ Phải làm bước 2 trước bước 3. Kích hoạt khi chưa có hồ sơ Kh
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 11 | Kinh doanh | Bảng giá → **Tạo bảng giá**: chọn Khách hàng, Hợp đồng vừa duyệt, ngày bắt đầu **hôm nay**, Dịch vụ BX-CONT giá `1450000` → **Lưu nháp** → **Gửi duyệt** | Bảng giá Chờ duyệt |
+| 11 | Kinh doanh | Bảng giá → **Tạo bảng giá**. Chọn Khách hàng, Hợp đồng vừa duyệt, ngày bắt đầu đã tới hạn và nằm trong thời hạn Hợp đồng, Dịch vụ BX-CONT giá `1450000` → **Lưu nháp** → **Gửi duyệt** | Bảng giá Chờ duyệt |
 | 12 | Giám đốc | Hồ sơ chờ duyệt → **Đồng ý** | Bảng giá Đã duyệt |
 | 13 | Người điều khiển máy | Chạy lệnh kích hoạt ở dưới | "Đã chuyển 1 Bảng giá sang Đang áp dụng" |
 | 14 | Khách | Mở `/cong-khach-hang/bang-gia` | Thấy giá của mình, không thấy của Biển Đông |
@@ -87,7 +99,7 @@ Phải làm bước 2 trước bước 3. Kích hoạt khi chưa có hồ sơ Kh
 node docs/testing/task-43/demo-data.mjs kich-hoat
 ```
 
-Lệnh này thay cho tác vụ nền chỉ chạy mỗi giờ một lần ([lỗi 1](danh-gia-sprint-2.md#lỗi-cần-sửa)).
+Lệnh chạy lượt kích hoạt các Bảng giá đã tới hạn ngay để buổi demo tiếp tục. Tác vụ nền chạy định kỳ mỗi giờ ([ghi nhận về thời điểm áp dụng](danh-gia-sprint-2.md#lỗi-cần-sửa)).
 
 ### Màn 5. Đổi giá mà vẫn giữ giá cũ (PB-33), làm nếu còn thời gian
 
@@ -101,8 +113,8 @@ Lệnh này thay cho tác vụ nền chỉ chạy mỗi giờ một lần ([lỗ
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 19 | Quản trị | Nhật ký hệ thống → Loại đối tượng **Hợp đồng** → **Tìm kiếm** | Đủ chuỗi gửi duyệt, yêu cầu sửa, sửa, phê duyệt, kèm người và thời điểm |
-| 20 | Quản trị | Đổi Loại đối tượng sang **Bảng giá** | Chuỗi lập, gửi duyệt, phê duyệt, kích hoạt |
+| 19 | Quản trị | Nhật ký hệ thống → Loại đối tượng **Hợp đồng** → **Tìm kiếm** | Có bản ghi gửi duyệt, yêu cầu sửa và phê duyệt, kèm người và thời điểm |
+| 20 | Quản trị | Đổi Loại đối tượng sang **Bảng giá** | Có bản ghi gửi duyệt, phê duyệt và kích hoạt |
 
 ## Tránh khi demo
 
