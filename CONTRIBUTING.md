@@ -172,10 +172,10 @@ Review PR chỉ ra được code hoặc test đáp ứng từng điều kiện n
 Mỗi loại thông tin có một nguồn chuẩn theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md). Để các nguồn không cũ dần và ít conflict:
 
 - PR chỉ sửa **mục của module mình** trong `CONTEXT.md` và `docs/deferred.md`; không sắp xếp lại mục của module khác.
-- `CONTEXT.md` giữ thuật ngữ, tên trong code, trạng thái và quy tắc bền vững. Được dẫn mã rule (CTR/PRC/PAY/APR), UC hoặc PB làm nguồn gốc. Số task, số PR và tình trạng triển khai ghi ở `docs/deferred.md`, `docs/design/task-xx` hoặc bảng truy vết.
+- `CONTEXT.md` giữ thuật ngữ, tên trong code, trạng thái và quy tắc bền vững. Được dẫn mã rule (CTR/PRC/PAY/APR), UC hoặc PB làm nguồn gốc. Công việc và trạng thái theo dõi trên issue/PR. Cách kiểm thử, kết quả và ảnh minh họa của task code ghi trong PR.
 - Việc hoãn đã giải quyết thì **xóa** khỏi `docs/deferred.md` trong PR giải quyết nó; quyết định rút ra chuyển sang ADR hoặc `CONTEXT.md`.
 - Khái niệm, quyết định hay việc phát sinh khi làm task ghi theo bảng [Ghi vào đâu](AGENTS.md#ghi-vào-đâu) trong `AGENTS.md`, áp dụng cho cả thành viên và agent.
-- Cuối sprint, task kiểm thử cập nhật cột Task, Test, Trạng thái của bảng truy vết và dọn `docs/deferred.md`.
+- Cuối sprint, task kiểm thử cập nhật cột Task, Test, Trạng thái của bảng truy vết và dọn `docs/deferred.md`. Lịch sử kịch bản, ảnh và kết quả demo lưu tại `docs/testing/sprint-<n>/`, gắn với commit đã demo. Bộ E2E hiện tại và hướng dẫn chạy đặt trong `tests/e2e/`.
 - Trước khi tạo issue cho sprint mới, bổ sung vào `CONTEXT.md` thuật ngữ của các module sprint đó sẽ làm.
 
 ## Bước 4: Đẩy branch lên remote

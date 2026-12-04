@@ -34,7 +34,9 @@ Ghi chú từ Sprint Backlog:
 - Đặc tả: UC-xx (docs/suc/sucNN-NN.md)
 - Sequence: docs/sequence-diagram/uc-xx-....md
 - Rule: CTR-xx / PRC-xx / PAY-xx / APR-xx
-- ADR / Thiết kế: ADR 00xx, docs/design/task-xx-....md
+- ADR: ADR 00xx
+- Tài liệu có sẵn liên quan: dẫn đường dẫn nếu cần đọc
+<!-- Demo theo sprint lưu docs/testing/sprint-<n>/; bộ E2E hiện tại lưu tests/e2e/. -->
 
 Parent: PB-xx (#)
 <!-- Task tài liệu áp dụng cho nhiều PB: thay dòng Parent bằng  Liên kết: PB-01 (#3), ... -->

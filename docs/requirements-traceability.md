@@ -116,3 +116,5 @@ Các mục dưới đây là khoảng trống giữa đề bài và tài liệu 
 4. **Chưa có sequence diagram hoặc thiết kế** cho CTR-06, PAY-01 đến PAY-07, APR-06 và ràng buộc tích hợp ký điện tử. Sprint Plan đã có task vẽ sequence ở Sprint 3–4 (TASK-44 đến TASK-51, TASK-74 đến TASK-81).
 5. **UC-38 đến UC-45 không ghi mã PAY**; truy vết PAY hiện dựa vào bảng này.
 
+
+Quy ước tài liệu kiểm thử. Lịch sử demo theo sprint lưu tại docs/testing/sprint-<n>/, bộ E2E hiện tại tại tests/e2e/. Các liên kết docs/design và docs/testing/task-xx có sẵn trong bảng dẫn bằng chứng hoặc thiết kế lịch sử. Kết quả của task code mới ghi trong PR theo CONTRIBUTING.md.
