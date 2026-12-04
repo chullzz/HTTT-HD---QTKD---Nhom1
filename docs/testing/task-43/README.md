@@ -22,8 +22,8 @@ flowchart LR
 
 Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-lần-đầu).
 
-1. Lấy `main` mới nhất. Trong terminal dùng để chạy backend, đặt `ConnectionStrings__Default` theo cấu hình PostgreSQL cục bộ với tên database riêng, ví dụ `qtkd_demo`. Biến môi trường trong terminal được ưu tiên hơn `backend/.env`.
-2. Chạy backend ở môi trường Development và frontend theo [README](../../../README.md#chạy-ứng-dụng). Backend tự tạo database demo.
+1. Dùng nhánh Task-43 có chức năng gia hạn (`a79128b`) để diễn phần bổ sung, hoặc `main` sau khi thay đổi được merge. Trong terminal chạy backend, đặt `ConnectionStrings__Default` bằng giá trị `ConnectionStrings__Test` trong `backend/.env`, trỏ tới `qtkd_test`. Biến môi trường trong terminal được ưu tiên hơn file `.env`.
+2. Chạy backend ở môi trường Development và frontend theo [README](../../../README.md#chạy-ứng-dụng). Backend tự áp migration và seed lên `qtkd_test`. Chạy test backend và E2E/demo lần lượt vì test backend tạo lại database test.
 3. Từ thư mục gốc của repo, nạp dữ liệu demo:
 
    ```powershell
@@ -42,7 +42,7 @@ Máy đã cài đặt theo [README của repo](../../../README.md#cài-đặt-l�
 | 4 | Quản trị hệ thống | `admin` | `Admin@123` |
 | 5 | Khách hàng | tạo trong lúc demo | `Khach@123` |
 
-**Muốn diễn lại từ đầu:** đổi sang tên database khác (`qtkd_demo2`…), khởi động lại backend, chạy lại bước 3.
+**Muốn diễn lại từ đầu:** dừng backend, chuẩn bị lại `qtkd_test` sạch, khởi động backend và nạp lại dữ liệu. Việc chuẩn bị lại xóa dữ liệu thử đang có trong `qtkd_test`.
 
 ## Chạy E2E trước Sprint Review
 
@@ -54,7 +54,7 @@ npm ci
 npm test -- sprint-two.spec.mjs
 ```
 
-Bài kiểm thử dùng giao diện cho đăng ký dịch vụ, đăng nhập, kiểm tra điều hướng theo quyền và xem Bảng giá trên Cổng khách hàng. Các bước chuyển hồ sơ qua Kinh doanh, Pháp chế và Ban Giám đốc, cùng phần đối chiếu Nhật ký, gọi API thật. Mỗi lượt chạy tạo một Khách hàng, Hợp đồng và Bảng giá riêng. Dùng database thử riêng nếu muốn giữ nguyên dữ liệu đã chuẩn bị cho buổi demo.
+Bài kiểm thử dùng giao diện cho đăng ký dịch vụ, đăng nhập, kiểm tra điều hướng theo quyền, xem Bảng giá trên Cổng khách hàng và tạo bản gia hạn từ cảnh báo. Các bước chuyển hồ sơ qua Kinh doanh, Pháp chế và Ban Giám đốc, cùng phần đối chiếu Nhật ký, gọi API thật. Mỗi lượt chạy tạo một Khách hàng, Hợp đồng và Bảng giá riêng trong `qtkd_test`.
 
 ## Kịch bản
 
@@ -89,7 +89,7 @@ Phải làm bước 2 trước bước 3. Kích hoạt khi chưa có hồ sơ Kh
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 11 | Kinh doanh | Bảng giá → **Tạo bảng giá**. Chọn Khách hàng, Hợp đồng vừa duyệt, ngày bắt đầu đã tới hạn và nằm trong thời hạn Hợp đồng, Dịch vụ BX-CONT giá `1450000` → **Lưu nháp** → **Gửi duyệt** | Bảng giá Chờ duyệt |
+| 11 | Kinh doanh | Bảng giá → **Tạo bảng giá**. Chọn Khách hàng và Hợp đồng vừa duyệt, ngày bắt đầu hôm qua, ngày kết thúc sau hôm nay 7 ngày, Dịch vụ BX-CONT giá `1450000` → **Lưu nháp** → **Gửi duyệt** | Hợp đồng bắt buộc, toàn bộ kỳ nằm trong thời hạn Hợp đồng. Bảng giá Chờ duyệt |
 | 12 | Giám đốc | Hồ sơ chờ duyệt → **Đồng ý** | Bảng giá Đã duyệt |
 | 13 | Người điều khiển máy | Chạy lệnh kích hoạt ở dưới | "Đã chuyển 1 Bảng giá sang Đang áp dụng" |
 | 14 | Khách | Mở `/cong-khach-hang/bang-gia` | Thấy giá của mình, không thấy của Biển Đông |
@@ -100,6 +100,20 @@ node docs/testing/task-43/demo-data.mjs kich-hoat
 ```
 
 Lệnh chạy lượt kích hoạt các Bảng giá đã tới hạn ngay để buổi demo tiếp tục. Tác vụ nền chạy định kỳ mỗi giờ ([ghi nhận về thời điểm áp dụng](danh-gia-sprint-2.md#lỗi-cần-sửa)).
+
+### Màn 4a. Cảnh báo và gia hạn Bảng giá
+
+Thực hiện tiếp trên Bảng giá vừa tạo theo [ADR 0012](../../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). Cảnh báo trên trang Bảng giá được làm mới mỗi phút khi còn tối đa 14 ngày hoặc đã quá hạn, Hợp đồng còn hạn dài hơn và còn Dịch vụ chưa có giá đã duyệt tiếp nối.
+
+| Vai | Thao tác | Kết quả phải thấy |
+|---|---|---|
+| Kinh doanh | Mở danh sách Bảng giá | Cảnh báo còn 7 ngày, kèm mã Hợp đồng và lựa chọn gia hạn hoặc tạo Bảng giá mới |
+| Kinh doanh | **Gia hạn bảng giá**, chọn ngày kết thúc mới trong thời hạn Hợp đồng → **Tạo bản gia hạn** | Phiên bản 2 ở Nháp, giữ nguyên đơn giá, bắt đầu từ ngày sau khi bản cũ hết hạn |
+| Kinh doanh | Quay lại danh sách rồi mở phiên bản đang xử lý → **Gửi duyệt** | Cảnh báo còn hiển thị, có đường dẫn tới phiên bản kế tiếp |
+| Giám đốc | **Đồng ý** bản gia hạn | Bản gia hạn Đã duyệt, chờ tới ngày bắt đầu để kích hoạt |
+| Kinh doanh | Mở lại danh sách Bảng giá | Cảnh báo bản cũ được gỡ vì đã có giá đã duyệt tiếp nối đủ các Dịch vụ |
+
+Lựa chọn **Tạo bảng giá mới cho Hợp đồng** mở form với Khách hàng và Hợp đồng được chọn sẵn. Thử bỏ Hợp đồng hoặc nhập ngày vượt thời hạn Hợp đồng để kiểm tra thông báo lỗi.
 
 ### Màn 5. Đổi giá mà vẫn giữ giá cũ (PB-33), làm nếu còn thời gian
 
@@ -120,7 +134,6 @@ Lệnh chạy lượt kích hoạt các Bảng giá đã tới hạn ngay để 
 
 - **Tra nhật ký theo mã Hợp đồng:** kết quả thiếu các bước phê duyệt. Lọc theo Loại đối tượng.
 - **Để Giám đốc, Quản trị ở trang Bảng giá:** họ vào thẳng trang này sau khi đăng nhập và thấy thông báo chặn. Mở sẵn Hồ sơ chờ duyệt, Nhật ký hệ thống.
-- **Dừng ở danh sách Bảng giá:** cột thời gian đang hiển thị sai định dạng. Mở thẳng chi tiết.
 - **Nhập sai mật khẩu 5 lần:** tài khoản bị khóa 15 phút, Quản trị không mở sớm được.
 - **Demo trước 7 giờ sáng:** Bảng giá bắt đầu hôm nay chưa kích hoạt được.
 
@@ -130,4 +143,4 @@ Lệnh chạy lượt kích hoạt các Bảng giá đã tới hạn ngay để 
 |---|---|
 | Màn 1–3 lỗi giữa chừng | Chuyển sang Biển Đông, đã có Hợp đồng và Bảng giá; làm tiếp từ màn 5 |
 | Trang báo hết phiên | Đăng nhập lại; dữ liệu vẫn còn |
-| Script báo "đã có Dịch vụ" | Database đã nạp rồi; dùng tiếp, hoặc đổi tên database để làm lại |
+| Script báo "đã có Dịch vụ" | Kiểm tra dữ liệu demo đã nạp. Muốn nạp từ đầu thì chuẩn bị lại `qtkd_test` sạch rồi khởi động backend và chạy script |

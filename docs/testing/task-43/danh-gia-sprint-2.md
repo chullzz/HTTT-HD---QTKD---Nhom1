@@ -8,7 +8,15 @@
 - `dotnet restore --locked-mode`, `dotnet build`, `dotnet format --verify-no-changes`, `dotnet test --no-build` (**451/451**), `npm ci` và `npm run build` đều đạt.
 - Script demo chạy trên database trống thứ hai, tạo ba Dịch vụ, Khách hàng Biển Đông, Hợp đồng đã duyệt, Bảng giá đang áp dụng và tài khoản Cổng khách hàng. Lượt kích hoạt tiếp theo trả về 0 vì Bảng giá mẫu đã được kích hoạt khi nạp dữ liệu.
 
-## Báo Scrum Master
+## Kiểm chứng bổ sung tại `a79128b`
+
+Ngày 04/12/2026, chức năng Bảng giá bắt buộc gắn Hợp đồng và gia hạn được kiểm chứng trên nhánh Task-43 với `qtkd_test`, theo [ADR 0012](../../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md).
+
+- Backend đạt **473/473 test**, bao gồm Hợp đồng bắt buộc, biên thời hạn, gia hạn đồng thời, quyền tạo phiên bản, cảnh báo trước hạn 14 ngày và nhiều phiên bản cùng Hợp đồng.
+- Build frontend và kiểm tra định dạng backend đạt. Playwright đạt **1/1** với bước thứ 8 bổ sung kiểm tra cảnh báo, chọn sẵn Hợp đồng, tạo bản gia hạn giữ đơn giá, gửi duyệt và gỡ cảnh báo khi có giá kế tiếp đã duyệt.
+- Kịch bản demo bổ sung trong [màn 4a](README.md#màn-4a-cảnh-báo-và-gia-hạn-bảng-giá). Ma trận 53 ô dưới đây ghi nhận lần nghiệm thu gốc tại `35c52d3`.
+
+## Báo Scrum Master tại mốc `35c52d3`
 
 **49/53 ô nghiệm thu đạt. 16/19 User Story đạt đủ nghiệm thu (41/51 điểm).**
 
@@ -83,10 +91,10 @@
 3. **PB-09, lệch quyền xem Bảng giá.** Vai trò được cấp `PriceList.View` có thể thấy mục Bảng giá trong menu nhưng API chỉ cho vai trò Kinh doanh xem danh sách. Xem ca PB09-07 và ảnh Kế toán trong [báo cáo TASK-42](../task-42/README.md).
 4. **Liên kết tài khoản cổng.** Hệ thống tìm Hồ sơ Khách hàng theo Mã số thuế lúc kích hoạt. Nếu hồ sơ chưa có, tài khoản vẫn Hoạt động nhưng chờ Kinh doanh xử lý liên kết theo [ADR 0010](../../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md). Demo tạo hồ sơ trước khi kích hoạt tài khoản.
 
-## Câu hỏi nghiệp vụ cần nhóm chốt
+## Các điểm nghiệp vụ đã đối chiếu
 
 | Câu hỏi | Hiện trạng |
 |---|---|
-| Bảng giá có được vượt thời hạn Hợp đồng không? | Hệ thống cho phép lưu khoảng hiệu lực vượt thời hạn Hợp đồng. |
-| Bảng giá có bắt buộc gắn Hợp đồng không? | Hệ thống cho phép áp dụng theo Khách hàng. Xem [phạm vi hoãn](../../deferred.md#bảng-giá). |
+| Bảng giá có được vượt thời hạn Hợp đồng không? | Đã chốt tại `a79128b`, toàn bộ kỳ Bảng giá nằm trong kỳ Hợp đồng, kể cả hai ngày biên. Xem [ADR 0012](../../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). |
+| Bảng giá có bắt buộc gắn Hợp đồng không? | Đã chốt tại `a79128b`, bắt buộc chọn Hợp đồng đã duyệt hoặc có hiệu lực của Khách hàng. Xem [ADR 0012](../../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). |
 | PB-50 xuất PDF hay gửi cho Khách hàng? | Sprint 2 nghiệm thu xuất PDF. Nhánh gửi trong UC-49 hoãn cùng phần thông báo. |

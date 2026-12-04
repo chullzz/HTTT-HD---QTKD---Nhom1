@@ -1,5 +1,5 @@
 // Dữ liệu cho buổi demo Sprint 2 (TASK-43). Cách dùng: README.md cùng thư mục.
-//   node docs/testing/task-43/demo-data.mjs            nạp dữ liệu vào database demo mới
+//   node docs/testing/task-43/demo-data.mjs            nạp dữ liệu vào qtkd_test sạch theo README
 //   node docs/testing/task-43/demo-data.mjs kich-hoat  chuyển Bảng giá đã duyệt và tới ngày sang Đang áp dụng
 // Script chỉ gọi API như người dùng thật, nên mọi quy tắc nghiệp vụ và nhật ký đều chạy bình thường.
 
@@ -41,7 +41,7 @@ async function prepare() {
   const [admin, sales, legal, director] = await Promise.all(['admin', 'minhanh', 'quocminh', 'duchung'].map(login));
 
   if ((await call('GET', '/api/v1/services', { token: admin })).length > 0) {
-    throw new Error('Database này đã có Dịch vụ. Đổi sang tên database mới trong backend/.env rồi chạy lại (README, mục Chuẩn bị).');
+    throw new Error('Database đã có Dịch vụ. Kiểm tra dữ liệu demo đã nạp; muốn nạp từ đầu hãy chuẩn bị lại qtkd_test sạch rồi chạy lại (README, mục Chuẩn bị).');
   }
 
   const groups = Object.fromEntries((await call('GET', '/api/v1/service-groups', { token: admin })).map((g) => [g.code, g.id]));
