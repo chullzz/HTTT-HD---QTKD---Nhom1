@@ -249,7 +249,10 @@ Quy định đơn giá của một Dịch vụ trong Bảng giá: `ServiceId`, �
 Ngày bắt đầu và ngày kết thúc áp dụng theo PRC-02. Schema dùng `DateTimeOffset`; Bảng giá mới lưu 00:00 UTC của ngày chọn và bắt buộc hai ngày. `EffectiveTo` null trên dữ liệu cũ được xem là không giới hạn khi kiểm trùng. Xem [thiết kế Bảng giá](docs/design/task-31-pricelists.md).
 
 **Phạm vi áp dụng bảng giá**:
-Đối tượng và Dịch vụ mà Bảng giá áp dụng theo PRC-01. Schema có `CustomerId`, `ContractId`, `ServiceGroupId`; các Dịch vụ nằm trong Dòng giá. Bảng giá bắt buộc có Khách hàng, tùy chọn thêm Hợp đồng của Khách hàng đó và Nhóm dịch vụ để giới hạn Dịch vụ. Kiểm trùng Approved/Active theo cùng Khách hàng và Dịch vụ, kể cả khác Hợp đồng; hai khoảng ngày có chung ngày là trùng, theo PB-31/UC-29. Xem [thiết kế Bảng giá](docs/design/task-31-pricelists.md).
+Hợp đồng đã duyệt hoặc có hiệu lực của Khách hàng và các Dịch vụ mà Bảng giá áp dụng. Thời hạn Bảng giá nằm trong thời hạn Hợp đồng; một Hợp đồng có thể có nhiều Bảng giá và nhiều phiên bản, tuân thủ ràng buộc chống trùng theo Khách hàng và Dịch vụ. Xem [ADR 0012](docs/adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md).
+
+**Gia hạn bảng giá**:
+Tạo phiên bản Nháp kế tiếp giữ nguyên Dịch vụ và đơn giá, từ ngày sau khi bản cũ hết hạn tới ngày kết thúc mới trong thời hạn Hợp đồng. Phiên bản gia hạn được gửi Ban Giám đốc duyệt trước khi áp dụng.
 
 **Xuất bảng giá** (`GET /api/v1/pricelists/{id}/export-pdf`):
 Tải tệp PDF của Bảng giá Đang áp dụng và chưa qua ngày kết thúc, ghi Mã bảng giá, Phiên bản bảng giá và Thời gian áp dụng để gửi Khách hàng (PB-50). Chỉ Người phụ trách và Trưởng phòng Kinh doanh xuất được; mỗi lần xuất ghi nhật ký `ExportPriceListPdf`. Khác Gửi bảng giá cho Khách hàng qua Cổng khách hàng (UC-49).

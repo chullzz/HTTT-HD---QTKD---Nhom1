@@ -14,7 +14,7 @@ TASK-31 bao gồm tạo Nháp với nhiều Dòng giá, kiểm trùng kỳ, gử
 
 Các quy ước sau được lựa chọn khi triển khai theo yêu cầu người dùng; không phải bản ghi người dùng đã xác nhận từng chi tiết riêng.
 
-- Mọi Bảng giá mới gắn một Khách hàng đang hoạt động. Có thể chọn thêm Hợp đồng thuộc Khách hàng đó, đã Approved/Active và trong quyền đọc của người lập. Nhóm dịch vụ tùy chọn giới hạn các Dịch vụ của bảng; không thay đối tượng Khách hàng. Cách này phù hợp PB-31 và các FK đã có.
+- Mọi Bảng giá mới gắn một Khách hàng đang hoạt động. Bắt buộc chọn Hợp đồng thuộc Khách hàng đó, đã Approved/Active và trong quyền đọc của người lập; toàn bộ thời hạn Bảng giá nằm trong thời hạn Hợp đồng theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). Nhóm dịch vụ tùy chọn giới hạn các Dịch vụ của bảng; không thay đối tượng Khách hàng. Cách này phù hợp PB-31 và các FK đã có.
 - Kiểm trùng theo **cùng Khách hàng, cùng Dịch vụ**, kể cả khác Hợp đồng, với bảng Approved/Active theo UC-29. Hai khoảng ngày đóng, chung một ngày là trùng. Bảng Draft/PendingApproval không được coi là giá đã duyệt. Tái kiểm khi duyệt thuộc TASK-34.
 - UI nhập ngày `DD/MM/YYYY` bằng `DateField` có sẵn. API nhận ngày ISO `yyyy-MM-dd`; lưu 00:00 UTC của ngày chọn, giữ schema timestamp. Bảng giá mới bắt buộc ngày kết thúc; ngày kết thúc null trên dữ liệu cũ được xem là không giới hạn khi kiểm trùng.
 - Nhân viên Kinh doanh tạo/xem Bảng giá mình phụ trách; Trưởng phòng Kinh doanh tạo/xem toàn bộ. Cả hai role đã có quyền Bảng giá trong `IdentitySeed`. Chỉ đúng Owner gửi. Người duyệt xem theo snapshot của Lượt duyệt qua API Approvals, không dùng endpoint chi tiết dành cho Kinh doanh.
@@ -49,7 +49,7 @@ Tên schema chuẩn: `PriceList.VersionNumber` là phiên bản nghiệp vụ; `
 | `GET /api/v1/pricelists` | Danh sách theo quyền Owner/Trưởng phòng |
 | `GET /api/v1/pricelists/lookups` | KH Active, Hợp đồng Approved/Active theo quyền, nhóm, Dịch vụ Active với đơn vị và quy trình đang hoạt động |
 | `GET /api/v1/pricelists/{id}` | Chi tiết, nhiều dòng, tệp, `versionNumber`, `version`, Owner, trạng thái, `approvalInstanceId` |
-| `POST /api/v1/pricelists` | Multipart: CustomerId, ContractId/ServiceGroupId tùy chọn, StartDate/EndDate, Note, Lines[i].ServiceId/UnitPrice/Note, Files; header Idempotency-Key UUID. 201 khi tạo, 200 khi replay |
+| `POST /api/v1/pricelists` | Multipart: CustomerId, ContractId bắt buộc, ServiceGroupId tùy chọn, StartDate/EndDate, Note, Lines[i].ServiceId/UnitPrice/Note, Files; header Idempotency-Key UUID. 201 khi tạo, 200 khi replay |
 | `POST /api/v1/pricelists/{id}/submit` | Engine `SubmitAsync("PriceList", id, currentUser.Id)`; 200 với chi tiết cả lần gửi lặp hợp lệ |
 | `GET /api/v1/pricelists/{id}/attachments/{attachmentId}` | Tải tệp đúng Hồ sơ, theo quyền xem Bảng giá |
 | `GET /api/v1/pricelists/{id}/export-pdf` | TASK-35: PDF (QuestPDF, `PriceListPdf`) của Bảng giá `Active` chưa qua `EffectiveTo`, tên `BangGia_{Code}_v{VersionNumber}.pdf`, ghi phiên bản, thời gian áp dụng, Khách hàng/Hợp đồng/Nhóm và Dòng giá; nhật ký `ExportPriceListPdf`. Sai trạng thái hoặc hết hạn 400, ngoài quyền xem 404, không phải Kinh doanh 403 |

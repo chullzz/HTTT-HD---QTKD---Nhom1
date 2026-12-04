@@ -28,13 +28,14 @@ async function decide(request, token, documentId, decision, reason) {
   });
 }
 
-test('Sprint 2: service registration, role access, contract revision, price approval and audit trail', async ({ page, request }) => {
+test('Sprint 2: service registration, role access, contract revision, price approval and audit trail', async ({ page, request }, testInfo) => {
   const taxCode = String(randomInt(1_000_000_000, 10_000_000_000));
   const companyName = `Công ty Demo Sprint 2 ${taxCode}`;
   const email = `task43-${taxCode}@example.com`;
   const from = new Date().toISOString();
   const startDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const endDate = `${new Date().getUTCFullYear() + 1}-12-31`;
+  const priceEndDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   const [admin, legal, director] = await Promise.all(['admin', 'quocminh', 'duchung'].map((user) => login(request, user)));
 
   const registration = await test.step('PB-52: submit the public form', async () => {
@@ -128,7 +129,7 @@ test('Sprint 2: service registration, role access, contract revision, price appr
     const handling = services.find((item) => item.code === 'BX-CONT');
     expect(handling, 'Run docs/testing/task-43/demo-data.mjs once against the E2E database').toBeDefined();
     const created = await call(request, 'POST', '/pricelists', 201, {
-      token: sales, multipart: { customerId: customer.id, contractId: contract.id, startDate, endDate,
+      token: sales, multipart: { customerId: customer.id, contractId: contract.id, startDate, endDate: priceEndDate,
         'lines[0].serviceId': handling.id, 'lines[0].unitPrice': '1450000' },
     });
     expect(created.status).toBe('Draft');
@@ -166,5 +167,34 @@ test('Sprint 2: service registration, role access, contract revision, price appr
         expect.objectContaining({ entityId, userId: approver.id, createdAt: expect.any(String), statusAfter: 'Approved' }),
       ]));
     }
+  });
+
+  await test.step('Contract scope, expiry warning and renewal through the Sales interface', async () => {
+    await page.goto('/bang-gia');
+    const alerts = page.getByRole('region', { name: 'Thông báo Bảng giá hết hạn' });
+    const alert = alerts.getByRole('article', { name: price.code, exact: true });
+    await expect(alerts.getByText(`${price.code} · ${companyName}`, { exact: true })).toBeVisible();
+    await testInfo.attach('price-list-expiry-alert', { body: await page.screenshot(), contentType: 'image/png' });
+    await alert.getByRole('link', { name: 'Tạo bảng giá mới cho Hợp đồng' }).click();
+    await expect(page.getByRole('combobox', { name: 'Hợp đồng', exact: true })).toHaveValue(contract.id);
+    await page.goto('/bang-gia');
+    await alert.getByRole('link', { name: 'Gia hạn bảng giá', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Ngày kết thúc mới/ }).fill(endDate.split('-').reverse().join('/'));
+    await testInfo.attach('price-list-renewal', { body: await page.screenshot(), contentType: 'image/png' });
+    const response = page.waitForResponse(res => res.url().endsWith(`/api/v1/pricelists/${price.id}/versions`) && res.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Tạo bản gia hạn' }).click();
+    const savedResponse = await response;
+    expect(savedResponse.status()).toBe(201);
+    const renewed = await savedResponse.json();
+    expect(renewed).toMatchObject({ status: 'Draft', versionNumber: 2, contractId: contract.id, endDate });
+    expect(renewed.lines[0].unitPrice).toBe('1450000.00');
+    await expect(page).toHaveURL(new RegExp(`/bang-gia/${renewed.id}$`));
+    await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
+    await page.getByRole('button', { name: 'Xác nhận gửi', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Gửi duyệt', exact: true })).toHaveCount(0);
+    await decide(request, director, renewed.id, 'Approve');
+    await page.goto('/bang-gia');
+    await expect(page.getByText(`${price.code} · ${companyName}`, { exact: true })).toHaveCount(0);
   });
 });

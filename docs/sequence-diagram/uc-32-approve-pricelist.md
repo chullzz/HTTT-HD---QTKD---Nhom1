@@ -9,7 +9,7 @@
     - **Phê duyệt (`Approved`)**: Bước duyệt hoàn thành, lượt duyệt đóng (`Completed`), bảng giá chuyển sang trạng thái Đã phê duyệt (`Approved`). Không bắt buộc nhập nhận xét (theo quy định chung tại `docs/deferred.md`).
     - **Yêu cầu chỉnh sửa (`RevisionRequested`)**: Bắt buộc nhập nhận xét/góp ý (`APR-03`). Bảng giá chuyển sang trạng thái `RevisionRequested`, trả về cho Người phụ trách (NVKD) để chỉnh sửa qua [UC-30](uc-30-edit-pricelist.md) và trình duyệt lại.
     - **Từ chối (`Rejected`)**: Bắt buộc nhập lý do (`APR-03`). Bảng giá chuyển sang trạng thái `Rejected` (`APR-04`). Bảng giá đang áp dụng hiện hành không bị ảnh hưởng (PB-34). Bảng giá bị từ chối có thể được sửa đổi và trình duyệt lại (`PRC-06`).
-  - **Kiểm tra trùng lặp hiệu lực (`PRC-03`)**: Trước khi hoàn tất phê duyệt, kiểm tra lại để đảm bảo không có bảng giá nào khác vừa được phê duyệt trong cùng khoảng thời gian và phạm vi.
+  - **Kiểm tra trùng lặp hiệu lực (`PRC-03`)**: Trước khi hoàn tất phê duyệt, kiểm tra lại Hợp đồng bắt buộc và kỳ Bảng giá nằm trong Hợp đồng (ADR 0012), đồng thời đảm bảo không có bảng giá nào khác vừa được phê duyệt trong cùng khoảng thời gian và phạm vi.
   - **Cơ chế kích hoạt & Thay thế phiên bản cũ (`PRC-04`, `PB-33`, `PB-34`)**:
     - Khi đến ngày hiệu lực (`EffectiveStartDate <= CURRENT_DATE`), tác vụ tự động hằng ngày (`Cron Daily Job`) kích hoạt bảng giá từ `Approved` sang Đang áp dụng (`Active`).
     - Nếu bảng giá là phiên bản mới (`ParentPriceListId != null`): Khi phiên bản mới chuyển sang `Active`, hệ thống tự động chuyển phiên bản cũ sang Bị thay thế (`Superseded`).

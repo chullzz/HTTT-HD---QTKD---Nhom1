@@ -4,7 +4,7 @@ Actor: Nhân viên Kinh doanh. Kết quả: Bảng giá Nháp, `VersionNumber = 
 
 Cập nhật ngữ cảnh TASK-31 ngày 23/11/2026: [thiết kế và câu hỏi mở](../design/task-31-pricelists.md), [UC-29](../suc/suc17-32.md), [ma trận test](../testing/task-31/README.md). Sơ đồ đối chiếu API đã triển khai. Lookup cho Kinh doanh dùng `GET /api/v1/pricelists/lookups`; không gọi GET quản lý danh mục bị giới hạn Quản trị.
 
-Ràng buộc: PRC-01 phạm vi/đối tượng hợp lệ; PRC-02 ngày hợp lệ; ít nhất một Dòng giá, Dịch vụ Active, đơn giá > 0, không lặp Dịch vụ; UC-29 bước 5 kiểm trùng với Approved/Active. Phạm vi Khách hàng + Hợp đồng tùy chọn, khoảng ngày đóng, quyền Owner/Trưởng phòng và Idempotency-Key được mô tả trong thiết kế TASK-31.
+Ràng buộc: PRC-01 phạm vi/đối tượng hợp lệ; PRC-02 ngày hợp lệ; ít nhất một Dòng giá, Dịch vụ Active, đơn giá > 0, không lặp Dịch vụ; UC-29 bước 5 kiểm trùng với Approved/Active. Khách hàng và Hợp đồng bắt buộc; kỳ Bảng giá nằm trong kỳ Hợp đồng theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). Phạm vi, khoảng ngày đóng, quyền Owner/Trưởng phòng và Idempotency-Key được mô tả trong thiết kế TASK-31.
 
 ```mermaid
 sequenceDiagram

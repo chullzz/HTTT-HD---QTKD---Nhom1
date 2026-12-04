@@ -31,11 +31,14 @@ export default function PriceListPage() {
 
 function PriceListWorkspace({ id, creating }) {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  const query = new URLSearchParams(search);
   const { user, can } = useAuthUser();
   const canCreatePriceList = can(PERMISSIONS.PriceListCreate);
   const canSubmitPriceList = can(PERMISSIONS.PriceListSubmit);
   const canUpdatePriceList = can(PERMISSIONS.PriceListUpdate);
   const [rows, setRows] = useState([]);
+  const [expiryAlerts, setExpiryAlerts] = useState([]);
   const [detail, setDetail] = useState(null);
   const [lookup, setLookup] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -48,7 +51,10 @@ function PriceListWorkspace({ id, creating }) {
   const versionReplay = useRef(null);
   const [confirm, setConfirm] = useState(false);
   const [files, setFiles] = useState([]);
-  const [form, setForm] = useState({ customerId: '', contractId: '', serviceGroupId: '', startDate: '', endDate: '', note: '', lines: [newLine()] });
+  const [form, setForm] = useState({ customerId: query.get('customerId') ?? '', contractId: query.get('contractId') ?? '', serviceGroupId: '', startDate: '', endDate: '', note: '', lines: [newLine()] });
+  const [renewalOpen, setRenewalOpen] = useState(false);
+  const [renewalEnd, setRenewalEnd] = useState('');
+  const renewalReplay = useRef(null);
   const [versioning, setVersioning] = useState(false);
   const [editing, setEditing] = useState(false);
   const [versionContext, setVersionContext] = useState(null);
@@ -61,21 +67,66 @@ function PriceListWorkspace({ id, creating }) {
       try {
         if (creating || id) setLookup(await apiFetch('/api/v1/pricelists/lookups', { signal: controller.signal }));
         if (id) setDetail(await apiFetch(`/api/v1/pricelists/${id}`, { signal: controller.signal }));
-        else if (!creating) setRows(await apiFetch('/api/v1/pricelists', { signal: controller.signal }));
+        else if (!creating) {
+          setRows(await apiFetch('/api/v1/pricelists', { signal: controller.signal }));
+          setExpiryAlerts(await apiFetch('/api/v1/pricelists/expiry-alerts', { signal: controller.signal }));
+        }
       } catch (err) { if (err.name !== 'AbortError') setError({ message: err.status === 403 ? 'Chức năng Bảng giá dành cho Kinh doanh. Người duyệt mở Hồ sơ trong danh sách chờ duyệt.' : err.message }); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     }
     load();
-    return () => controller.abort();
+    const timer = !creating && !id ? setInterval(() => {
+      apiFetch('/api/v1/pricelists/expiry-alerts', { signal: controller.signal }).then(setExpiryAlerts)
+        .catch(err => { if (err.name !== 'AbortError') setError({ message: err.message }); });
+    }, 60_000) : null;
+    return () => { controller.abort(); clearInterval(timer); };
   }, [creating, id]);
+
+  useEffect(() => {
+    if (detail && search === '?renew=1') setRenewalOpen(true);
+  }, [detail, search]);
 
   const change = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
   const changeLine = (index, field, value) => setForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
   const changeVersionForm = (field, value) => setVersionForm(previous => ({ ...previous, [field]: value }));
   const changeVersionLine = (index, field, value) => setVersionForm(previous => ({ ...previous, lines: previous.lines.map((line, i) => i === index ? { ...line, [field]: value } : line) }));
   const inheritedScope = editing && !!detail?.previousVersionId;
+  const selectedContract = lookup?.contracts.find(contract => contract.id === form.contractId);
+  const contractStart = selectedContract?.effectiveDate?.slice(0, 10);
+  const contractEnd = selectedContract?.expiryDate?.slice(0, 10);
   const fieldError = name => errors[name]?.join(' ');
   const report = err => { setError({ message: err.message, conflicts: err.payload?.conflicts }); setErrors(err.payload?.errors ?? {}); };
+
+  async function renew(event) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    const endDate = dmyToIso(renewalEnd);
+    if (!detail.endDate || !detail.contractEndDate || !endDate || endDate <= detail.endDate || endDate > detail.contractEndDate) {
+      setErrors({ endDate: ['Chọn ngày kết thúc sau hạn Bảng giá cũ và trong thời hạn Hợp đồng.'] });
+      return;
+    }
+    const nextDay = new Date(`${detail.endDate}T00:00:00Z`);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const payload = new FormData();
+    payload.append('isRenewal', 'true');
+    payload.append('startDate', nextDay.toISOString().slice(0, 10));
+    payload.append('endDate', endDate);
+    payload.append('note', `Gia hạn từ ${detail.code}`);
+    detail.lines.forEach((line, i) => {
+      for (const field of ['serviceId', 'unitPrice', 'note']) if (line[field]) payload.append(`Lines[${i}].${field}`, line[field]);
+    });
+    if (renewalReplay.current?.endDate !== endDate) renewalReplay.current = { endDate, key: crypto.randomUUID() };
+    busyRef.current = true; setBusy(true); setErrors({}); setError(null);
+    try {
+      const saved = await apiFetch(`/api/v1/pricelists/${id}/versions`, {
+        method: 'POST', body: payload, headers: { 'Idempotency-Key': renewalReplay.current.key },
+      });
+      navigate(`/bang-gia/${saved.id}`);
+    } catch (err) {
+      if (err.status === 409 && err.payload?.draftChildId) navigate(`/bang-gia/${err.payload.draftChildId}`);
+      else report(err);
+    } finally { busyRef.current = false; setBusy(false); }
+  }
 
   function startEdit() {
     setForm({
@@ -179,11 +230,14 @@ function PriceListWorkspace({ id, creating }) {
     if (busyRef.current) return;
     const local = {};
     if (!form.customerId) local.customerId = ['Hãy chọn Khách hàng.'];
+    if (!form.contractId) local.contractId = ['Hãy chọn Hợp đồng.'];
     const startDate = dmyToIso(form.startDate);
     const endDate = dmyToIso(form.endDate);
     if (!startDate) local.startDate = ['Hãy nhập ngày bắt đầu hợp lệ (DD/MM/YYYY).'];
     if (!endDate) local.endDate = ['Hãy nhập ngày kết thúc hợp lệ (DD/MM/YYYY).'];
     if (startDate && endDate && startDate > endDate) local.startDate = ['Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.'];
+    if (startDate && contractStart && startDate < contractStart) local.startDate = ['Ngày bắt đầu phải trong thời hạn Hợp đồng.'];
+    if (endDate && contractEnd && endDate > contractEnd) local.endDate = ['Ngày kết thúc phải trong thời hạn Hợp đồng.'];
     if (!form.lines.length) local.lines = ['Hãy thêm ít nhất một Dòng giá.'];
     const seen = new Set();
     form.lines.forEach((line, i) => {
@@ -272,6 +326,20 @@ function PriceListWorkspace({ id, creating }) {
     {errorBanner()}
     {notice && <AlertBanner type="success" title={notice} />}
 
+    {!creating && !id && expiryAlerts.length > 0 && <section aria-label="Thông báo Bảng giá hết hạn" className="space-y-3">
+      <h2 className="font-semibold">Bảng giá cần gia hạn</h2>
+      {expiryAlerts.map(alert => <article key={alert.id} aria-label={alert.code}><AlertBanner type="warning"
+        title={`${alert.code} · ${alert.customerName}`}
+        message={`${alert.daysRemaining < 0 ? 'Đã hết hạn' : `Còn ${alert.daysRemaining} ngày`} (${isoToDmy(alert.endDate)}). Hợp đồng ${alert.contractCode} còn hạn đến ${isoToDmy(alert.contractEndDate)}. Chưa có giá đã duyệt tiếp nối đầy đủ các dịch vụ.`}>
+        <div className="flex gap-4 mt-3 text-sm underline">
+          {canCreatePriceList && <Link to={`/bang-gia/${alert.pendingVersionId ?? alert.id}${alert.pendingVersionId ? '' : '?renew=1'}`}>
+            {alert.pendingVersionId ? 'Mở phiên bản đang xử lý' : 'Gia hạn bảng giá'}
+          </Link>}
+          {canCreatePriceList && <Link to={`/bang-gia/tao-moi?contractId=${alert.contractId}&customerId=${alert.customerId}`}>Tạo bảng giá mới cho Hợp đồng</Link>}
+        </div>
+      </AlertBanner></article>)}
+    </section>}
+
     {/* Form tạo mới Bảng giá (phiên bản 1), dùng lại khi chỉnh sửa Bảng giá chưa duyệt (UC-30) */}
     {(creating || editing) && lookup && <form onSubmit={save} noValidate className="space-y-6">
       {editing && (detail.status === 'Rejected' || detail.status === 'RevisionRequested') && detail.approvalInstanceId && (
@@ -282,9 +350,10 @@ function PriceListWorkspace({ id, creating }) {
       )}
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 grid md:grid-cols-2 gap-4">
         <label className="text-sm">Khách hàng *<select aria-label="Khách hàng" aria-invalid={!!errors.customerId} disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.customerId} onChange={e => setForm(p => ({ ...p, customerId: e.target.value, contractId: '' }))}><option value="">Chọn Khách hàng đang hoạt động</option>{lookup.customers.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select><span className="text-red-700">{fieldError('customerId')}</span></label>
-        <label className="text-sm">Hợp đồng (tùy chọn)<select aria-label="Hợp đồng" disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.contractId} onChange={e => change('contractId', e.target.value)}><option value="">Áp dụng theo Khách hàng</option>{lookup.contracts.filter(c => c.customerId === form.customerId).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select><span className="text-red-700">{fieldError('contractId')}</span></label>
-        <DateField label="Ngày bắt đầu hiệu lực" required value={form.startDate} onChange={value => change('startDate', value)} error={fieldError('startDate')} />
-        <DateField label="Ngày kết thúc hiệu lực" required value={form.endDate} onChange={value => change('endDate', value)} error={fieldError('endDate')} />
+        <label className="text-sm">Hợp đồng *<select aria-label="Hợp đồng" aria-invalid={!!errors.contractId} disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.contractId} onChange={e => change('contractId', e.target.value)}><option value="">Chọn Hợp đồng đã duyệt</option>{lookup.contracts.filter(c => c.customerId === form.customerId).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}</select><span className="text-red-700">{fieldError('contractId')}</span></label>
+        {selectedContract && <p className="md:col-span-2 text-sm text-slate-600">Thời hạn Hợp đồng: {isoToDmy(contractStart)} – {isoToDmy(contractEnd)}</p>}
+        <DateField label="Ngày bắt đầu hiệu lực" required min={contractStart} max={contractEnd} value={form.startDate} onChange={value => change('startDate', value)} error={fieldError('startDate')} />
+        <DateField label="Ngày kết thúc hiệu lực" required min={contractStart} max={contractEnd} value={form.endDate} onChange={value => change('endDate', value)} error={fieldError('endDate')} />
         <label className="text-sm">Nhóm dịch vụ (tùy chọn)<select disabled={inheritedScope} className={`${inputClass} mt-2`} value={form.serviceGroupId} onChange={e => change('serviceGroupId', e.target.value)}><option value="">Tất cả nhóm</option>{lookup.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select><span className="text-red-700">{fieldError('serviceGroupId')}</span></label>
       </fieldset>
       <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
@@ -341,6 +410,8 @@ function PriceListWorkspace({ id, creating }) {
         <DateField
           label={`Ngày bắt đầu hiệu lực * (sau ${isoToDmy(detail.startDate)})`}
           required
+          min={detail.contractStartDate}
+          max={detail.contractEndDate}
           value={versionForm.startDate}
           onChange={value => changeVersionForm('startDate', value)}
           error={fieldError('startDate')}
@@ -348,6 +419,8 @@ function PriceListWorkspace({ id, creating }) {
         <DateField
           label="Ngày kết thúc hiệu lực *"
           required
+          min={detail.contractStartDate}
+          max={detail.contractEndDate}
           value={versionForm.endDate}
           onChange={value => changeVersionForm('endDate', value)}
           error={fieldError('endDate')}
@@ -559,10 +632,13 @@ function PriceListWorkspace({ id, creating }) {
             </Button>
           )}
           {/* Nút Tạo phiên bản mới khi bảng giá Đã duyệt hoặc Đang áp dụng (PB-33, UC-31) */}
-          {canCreatePriceList && (detail.status === 'Approved' || detail.status === 'Active') && (
+          {canCreatePriceList && ['Approved', 'Active', 'Expired'].includes(detail.status) && (
             <Button icon={Copy} disabled={busy} onClick={startCreateVersion}>
               Tạo phiên bản mới
             </Button>
+          )}
+          {canCreatePriceList && ['Approved', 'Active', 'Expired'].includes(detail.status) && detail.endDate && detail.contractEndDate > detail.endDate && (
+            <Button variant="secondary" disabled={busy} onClick={() => { setErrors({}); setRenewalOpen(true); }}>Gia hạn bảng giá</Button>
           )}
           {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && detail.usedByPaymentSheet && (
             <p className="text-sm text-slate-600 py-2">Bảng giá đã dùng để lập Bảng thanh toán nên không sửa được.</p>
@@ -588,6 +664,14 @@ function PriceListWorkspace({ id, creating }) {
         <ol className="list-decimal pl-5 mt-3 text-sm">{lookup?.workflow?.steps?.map((step, i) => <li key={i}>{step}</li>)}</ol>
         <p className="text-sm mt-4 text-slate-600">Bảng giá sẽ chuyển sang Chờ duyệt và chỉ đọc trong thời gian xử lý.</p>
       </Modal>
+      <Modal isOpen={renewalOpen} onClose={() => { if (!busy) setRenewalOpen(false); }} title="Gia hạn bảng giá">
+        <form onSubmit={renew} className="space-y-4">
+          <p className="text-sm">Giữ nguyên đơn giá và tạo phiên bản Nháp kế tiếp để gửi Ban Giám đốc duyệt. Hợp đồng còn hạn đến {isoToDmy(detail.contractEndDate)}.</p>
+          <DateField label="Ngày kết thúc mới" required max={detail.contractEndDate} value={renewalEnd} onChange={setRenewalEnd} error={fieldError('endDate')} disabled={busy} />
+          {Object.entries(errors).filter(([key]) => key !== 'endDate').map(([key, messages]) => <p key={key} className="text-sm text-red-700">{messages.join(' ')}</p>)}
+          <div className="flex justify-end gap-3"><Button variant="secondary" disabled={busy} onClick={() => setRenewalOpen(false)}>Hủy</Button><Button type="submit" disabled={busy}>Tạo bản gia hạn</Button></div>
+        </form>
+      </Modal>
     </>}
 
     {/* Danh sách bảng giá */}
@@ -608,7 +692,7 @@ function PriceListWorkspace({ id, creating }) {
               <td className="p-4"><Link className="text-sky-700 underline font-medium" to={`/bang-gia/${p.id}`}>{p.code}</Link></td>
               <td className="p-4">{p.customerName}</td>
               <td className="p-4 font-mono font-medium">v{p.versionNumber}</td>
-              <td className="p-4 text-slate-600">{isoToDmy(p.effectiveFrom)} – {isoToDmy(p.effectiveTo)}</td>
+              <td className="p-4 text-slate-600">{isoToDmy(p.effectiveFrom?.slice(0, 10))} – {isoToDmy(p.effectiveTo?.slice(0, 10))}</td>
               <td className="p-4"><span className={`text-xs rounded px-2.5 py-1 ${badgeClass(p.status)}`}>{statusNames[p.status] ?? p.status}</span></td>
             </tr>
           ))}

@@ -343,13 +343,14 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
     }
 
     private static Task<HttpResponseMessage> CreateVersion(HttpClient client, Guid parentId, Guid[] services, Guid? key = null,
-        string price = "150.00", string start = "2027-02-01", string end = "2027-02-28", Guid? addendumId = null, string note = "Update price list")
+        string price = "150.00", string start = "2027-02-01", string end = "2027-02-28", Guid? addendumId = null, string note = "Update price list", bool isRenewal = false)
     {
         var form = new MultipartFormDataContent
         {
             { new StringContent(start), "StartDate" },
             { new StringContent(end), "EndDate" },
             { new StringContent(note), "Note" },
+            { new StringContent(isRenewal.ToString()), "IsRenewal" },
         };
         if (addendumId.HasValue) form.Add(new StringContent(addendumId.Value.ToString()), "AddendumId");
         for (var i = 0; i < services.Length; i++)
@@ -384,6 +385,7 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
         if (unit is null) { unit = new UnitOfMeasure { Id = Guid.NewGuid(), Name = "Container" }; db.Add(unit); }
         var tax = new TaxRate { Id = Guid.NewGuid(), Name = "VAT-" + Guid.NewGuid().ToString("N"), Rate = 0.1m };
         db.AddRange(customer, tax);
+        db.Add(PriceListTestData.Contract(customer.Id));
         var services = Enumerable.Range(0, 2).Select(_ => new Service
         {
             Id = Guid.NewGuid(),
@@ -398,7 +400,7 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
         return (customer.Id, services.Select(s => s.Id).ToArray());
     }
 
-    private static Task<HttpResponseMessage> Create(HttpClient client, Guid customer, Guid[] services, Guid? key = null,
+    private async Task<HttpResponseMessage> Create(HttpClient client, Guid customer, Guid[] services, Guid? key = null,
         string price = "100.00", string start = "2027-01-01", string end = "2027-01-31", Guid? groupId = null)
     {
         var form = new MultipartFormDataContent
@@ -407,6 +409,8 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
             { new StringContent(start), "StartDate" },
             { new StringContent(end), "EndDate" },
         };
+        if (await PriceListTestData.ContractId(api, customer) is { } contractId)
+            form.Add(new StringContent(contractId.ToString()), "ContractId");
         if (groupId.HasValue) form.Add(new StringContent(groupId.Value.ToString()), "ServiceGroupId");
         for (var i = 0; i < services.Length; i++)
         {
@@ -416,6 +420,6 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
         }
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/pricelists") { Content = form };
         request.Headers.Add("Idempotency-Key", (key ?? Guid.NewGuid()).ToString());
-        return client.SendAsync(request);
+        return await client.SendAsync(request);
     }
 }
