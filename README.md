@@ -16,8 +16,9 @@
 | [docs/deferred.md](docs/deferred.md) | Câu hỏi mở và việc cố ý hoãn |
 | `docs/suc/` | Đặc tả System Use Case (UC-01 → UC-66) |
 | [docs/sequence-diagram/](docs/sequence-diagram/README.md) | Sequence diagram theo UC, kèm mục lục |
-| `docs/design/` | Thiết kế chi tiết và bản đồ code theo task |
-| `docs/testing/` | Kế hoạch, kết quả nghiệm thu và kịch bản demo theo task, sprint |
+| `docs/design/` | Tài liệu thiết kế có sẵn để tham khảo khi issue dẫn tới |
+| `docs/testing/` | Lịch sử demo theo sprint tại `sprint-<n>/`, kèm phiên bản được demo |
+| `tests/e2e/` | Bộ kiểm thử và hướng dẫn E2E của phiên bản hiện tại |
 
 Quy trình làm việc (issue, branch, PR): [CONTRIBUTING.md](CONTRIBUTING.md).
 

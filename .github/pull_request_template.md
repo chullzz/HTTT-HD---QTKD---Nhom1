@@ -33,7 +33,8 @@ Closes #
 
 <!--
   Ghi file và mục đã sửa, hoặc "Không". Gồm: CONTEXT.md (thuật ngữ mới), ADR mới, docs/deferred.md,
-  sequence diagram / docs/design/, docs/requirements-traceability.md (khi thêm ADR hoặc thiết kế cho một mã rule).
+  sequence diagram, docs/requirements-traceability.md. Demo theo sprint đặt trong docs/testing/sprint-<n>/, E2E hiện tại trong tests/e2e/.
+  Với task code, ghi cách kiểm thử, kết quả và ảnh minh họa trong PR.
 -->
 
 ## Cách kiểm thử

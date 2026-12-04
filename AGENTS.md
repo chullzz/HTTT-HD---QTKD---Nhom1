@@ -10,7 +10,7 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 - **Quyết định đã chốt**: trước khi chọn hướng thiết kế hay kiến trúc, đọc [docs/adr/](docs/adr/). ADR là ràng buộc.
 - **Phạm vi**: trước khi thêm tính năng hay chi tiết ngoài issue đang làm, đọc [docs/deferred.md](docs/deferred.md). Việc nằm ở đó là cố ý hoãn.
 - **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message mô tả thay đổi.
-- **Tài liệu liên quan**: khi issue dẫn tới một use case, sequence diagram, `docs/design/task-xx` hoặc `docs/testing/task-xx`, đọc phần được dẫn trước khi triển khai; thiết kế của task trước trong cùng module cũng là bản đồ code để dùng lại. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md) và CONTRIBUTING.md, mục "Duy trì tài liệu bối cảnh".
+- **Tài liệu liên quan**: khi issue dẫn tới một use case, sequence diagram hoặc tài liệu có sẵn, đọc phần được dẫn trước khi triển khai. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md) và CONTRIBUTING.md, mục "Duy trì tài liệu bối cảnh".
 
 ## Khi nhận một task
 
@@ -32,11 +32,11 @@ Task **xong** khi: PR đã rebase lên `main`, CI xanh, và từng ô nghiệm t
 |---|---|
 | Khái niệm, trạng thái hoặc tên mới | [CONTEXT.md](CONTEXT.md), mục của module đó |
 | Quyết định ảnh hưởng nhiều module, hoặc khác đề bài hay ADR | Dừng và hỏi người dùng; được đồng ý thì viết ADR mới trong [docs/adr/](docs/adr/) |
-| Cách làm trong một module mà task sau cần biết | File thiết kế sẵn có của module trong `docs/design/`; module chưa có thì tạo `task-xx-<module>.md` |
 | Luồng xử lý khác sequence diagram | Chính sequence diagram đó |
 | Việc ngoài phạm vi issue, nợ kỹ thuật, câu hỏi chưa chốt | [docs/deferred.md](docs/deferred.md), mục của module đó |
-| Ảnh và kết quả kiểm thử | `docs/testing/task-xx/`, có `README.md` dẫn tới từng ảnh |
 | Không thuộc dòng nào ở trên | Hỏi người dùng trước khi tạo file `.md` |
+
+`docs/testing/sprint-<n>/` lưu lịch sử kịch bản, ảnh và kết quả demo của Sprint 1–4, gắn với phiên bản đã demo. Bộ kiểm thử và hướng dẫn chạy luồng E2E của phiên bản hiện tại nằm trong `tests/e2e/`. Với task code thông thường, ghi cách kiểm thử, kết quả và ảnh minh họa cần thiết trong PR.
 
 ADR, sequence diagram hoặc thiết kế mới liên quan tới một mã rule thì thêm link vào dòng của mã đó trong [bảng truy vết](docs/requirements-traceability.md).
 
