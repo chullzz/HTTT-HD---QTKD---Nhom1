@@ -1,18 +1,18 @@
 # Kiểm thử chức năng TASK-42 — Quản trị hệ thống, Tài khoản, Danh mục dịch vụ, Khách hàng & Bảng giá
 
-Nguồn yêu cầu: [TASK-42 #104](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/104) và 16 PB liên kết (bảng bên dưới); đặc tả UC-07.1 đến UC-07.3, UC-08 đến UC-11, UC-21 đến UC-24, UC-29 đến UC-32, UC-49, UC-51, UC-57 trong [docs/suc/](../../suc/). Chạy ngày 03/12/2026 trên `main` tại commit `e35e1fa` (Task-36). Nhánh kiểm thử không sửa mã nguồn.
+Nguồn yêu cầu: [TASK-42 #104](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/104) và 16 PB liên kết (bảng bên dưới); đặc tả UC-07.1 đến UC-07.3, UC-08 đến UC-11, UC-21 đến UC-24, UC-29 đến UC-32, UC-49, UC-51, UC-57 trong [docs/suc/](../../suc/). Kịch bản API chạy ngày 03/12/2026 trên `main` tại commit `e35e1fa` (Task-36); kịch bản giao diện UI-02, UI-03 chạy lại ngày 04/12/2026 trên `main` tại commit `33c1e4b` (#133, đã bỏ trang Thẩm định & Phê duyệt). #133 không đổi backend nên kết quả API giữ nguyên. Nhánh kiểm thử không sửa mã nguồn.
 
 ## Kết quả
 
-- **149 kịch bản** (gồm 6 kịch bản giao diện): **144 đạt**, **0 lỗi**, **5 quan sát** (ghi nhận hành vi, không phải ô nghiệm thu).
-- **Không phát hiện lỗi chức năng nào so với điều kiện nghiệm thu của 16 PB**, nên không có issue lỗi nào được tạo. Các điểm đáng chú ý ghi ở mục [Quan sát và ranh giới](#quan-sát-và-ranh-giới); điểm nào đã nằm trong `docs/deferred.md` được dẫn tới đúng mục.
+- **149 kịch bản** (gồm 6 kịch bản giao diện): **143 đạt**, **1 lỗi** (PB09-07), **5 quan sát** (ghi nhận hành vi, không phải ô nghiệm thu).
+- **Lỗi so với điều kiện nghiệm thu: 1.** PB09-07 — vai trò tự tạo có quyền `PriceList.View` thấy menu Bảng giá nhưng `GET /api/v1/pricelists` trả 403; Kế toán, Giám đốc, Quản trị (vai trò seed có quyền này) cũng bị 403 và đăng nhập xong vẫn được chuyển về `/bang-gia`. Chi tiết ở [O1](#quan-sát-và-ranh-giới). Các điểm đáng chú ý khác ghi ở mục [Quan sát và ranh giới](#quan-sát-và-ranh-giới); điểm nào đã nằm trong `docs/deferred.md` được dẫn tới đúng mục.
 - Bộ test tự động của repo cùng lúc: `dotnet restore --locked-mode`, `dotnet build`, `dotnet format --verify-no-changes`, `dotnet test` xanh (**451/451 test backend**, không bỏ qua); `npm ci` và `npm run build` ở `frontend` xanh.
 
 | PB | Tên | Kịch bản | Đạt | Lỗi | Quan sát |
 |---|---|---:|---:|---:|---:|
 | [PB-07](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/58) | Đăng nhập | 17 | 17 | 0 | 0 |
 | [PB-08](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/59) | Tạo và sửa tài khoản nhân viên | 9 | 9 | 0 | 0 |
-| [PB-09](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/60) | Phân quyền theo vai trò | 10 | 9 | 0 | 1 |
+| [PB-09](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/60) | Phân quyền theo vai trò | 10 | 8 | 1 | 1 |
 | [PB-10](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/61) | Quản lý danh mục dịch vụ và đơn vị tính | 11 | 11 | 0 | 0 |
 | [PB-11](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/62) | Sửa thông tin khách hàng | 9 | 9 | 0 | 0 |
 | [PB-23](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/65) | Tạm ngưng / mở lại khách hàng | 9 | 9 | 0 | 0 |
@@ -26,17 +26,17 @@ Nguồn yêu cầu: [TASK-42 #104](https://github.com/chullzz/HTTT-HD---QTKD---N
 | [PB-50](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/74) | Xuất bảng giá đang áp dụng | 5 | 5 | 0 | 0 |
 | [PB-52](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/75) | Gửi yêu cầu đăng ký sử dụng dịch vụ | 10 | 8 | 0 | 2 |
 | [PB-58](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/76) | Khách hàng xem bảng giá và lịch sử phiên bản | 10 | 9 | 0 | 1 |
-| | **Tổng** | **149** | **144** | **0** | **5** |
+| | **Tổng** | **149** | **143** | **1** | **5** |
 
 ## Cách chạy và môi trường
 
 - Máy local: .NET SDK 10.0.402, PostgreSQL 18.6, Node.js theo máy. CI của repo dùng PostgreSQL 17, nên kết quả local không thay cho kết quả CI.
 - Backend chạy từ `main` bằng `dotnet run` ở cổng 5080 với **database riêng `qtkd_task42_run`** (đặt qua biến môi trường `ConnectionStrings__Default`, không đụng `qtkd_dev`). Database được xóa và tạo lại trước lượt chạy cuối nên mọi kịch bản chạy trên dữ liệu seed sạch (6 phòng ban, 10 vai trò, tài khoản mẫu `Admin@123`).
 - Kịch bản gọi API thật qua HTTP bằng tài khoản mẫu: `admin` (Quản trị), `minhanh` và `vanbinh` (Nhân viên Kinh doanh), `duchung` (Giám đốc), `thuhuong` (Nhân viên Kế toán), `quocminh` (Pháp chế). Người dùng và Khách hàng thử được tạo mới ở từng kịch bản (tên bắt đầu bằng `t42`, mã số thuế ngẫu nhiên) để các kịch bản không ảnh hưởng nhau.
-- Giao diện kiểm tra bằng trình duyệt trên Vite (cổng 3000) trỏ vào cùng backend; xem mục [Kiểm tra giao diện](#kiểm-tra-giao-diện).
+- Giao diện kiểm tra bằng trình duyệt trên Vite trỏ vào cùng backend; xem mục [Kiểm tra giao diện](#kiểm-tra-giao-diện).
 - Mỗi dòng kịch bản ghi hành động, kết quả mong đợi và bằng chứng lấy lúc chạy (mã HTTP và nội dung trả về rút gọn). Có thể chạy lại bằng Postman hoặc `curl` theo mục [Chạy lại](#chạy-lại).
 
-Ký hiệu: ✅ Đạt (đúng kết quả mong đợi), ❌ Lỗi (sai so với nghiệm thu, phải tạo issue), ℹ️ Quan sát (ghi nhận hành vi, không tính vào nghiệm thu).
+Ký hiệu: ✅ Đạt (đúng kết quả mong đợi), ❌ Lỗi (sai so với nghiệm thu), ℹ️ Quan sát (ghi nhận hành vi, không tính vào nghiệm thu).
 
 ## Ma trận bao phủ điều kiện nghiệm thu
 
@@ -52,8 +52,8 @@ Mỗi ô Điều kiện nghiệm thu của PB có ít nhất một kịch bản;
 | PB-08 | Tạo được tài khoản với họ tên, email, phòng ban, vai trò | PB08-01, PB08-03, PB08-06, PB08-08, PB08-09 | ✅ |
 | PB-08 | Email trùng thì báo lỗi | PB08-02, PB08-07 | ✅ |
 | PB-08 | Tìm được nhân viên theo phòng ban | PB08-04, PB08-05 | ✅ |
-| PB-09 | Tạo, sửa được vai trò và chọn chức năng cho từng vai trò | PB09-02, PB09-03, PB09-04, PB09-05, PB09-08 | ✅ |
-| PB-09 | Người không có quyền thì không thấy và không dùng được chức năng | PB09-06, PB09-07, UI-03 | ✅ |
+| PB-09 | Tạo, sửa được vai trò và chọn chức năng cho từng vai trò | PB09-02, PB09-03, PB09-04, PB09-05, PB09-07, PB09-08 | ❌ (PB09-07) |
+| PB-09 | Người không có quyền thì không thấy và không dùng được chức năng | PB09-06, PB09-07, UI-03 | ❌ (PB09-07) |
 | PB-09 | Có sẵn vai trò cho 6 phòng ban | PB09-01 | ✅ |
 | PB-10 | Thêm, sửa được dịch vụ, đơn vị tính và thuế suất | PB10-01, PB10-02, PB10-03, PB10-04, PB10-05, PB10-06 | ✅ |
 | PB-10 | Dịch vụ đã dùng thì chỉ ngưng, không xóa | PB10-07, PB10-08, PB10-10, PB10-11 | ✅ |
@@ -115,7 +115,7 @@ Nguồn: [PB-07 #58](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/58
 | PB07-14 | 5 | Token nhân viên không dùng được API cổng khách hàng | ✅ Đạt | 401 |
 | PB07-15 | 5 | Đăng ký: email trùng bị chặn; dữ liệu sai định dạng (MK yếu, MST sai, SĐT sai) trả lỗi theo trường | ✅ Đạt | trùng email=409; sai định dạng=400 {"title": "Thông tin đăng ký không hợp lệ", "detail": "Thông tin đăng ký không hợp lệ", "code": "customer_account.validation_failed", "errors": {"contactName": ["Vui lòng nhập họ tên người liên … |
 | UI-01 | 2 | Trang đăng nhập nhân viên: nhập mật khẩu sai -> hiện thông báo đỏ 'Tên đăng nhập hoặc mật khẩu không đúng.', giữ tên đăng nhập đã nhập | ✅ Đạt | Ảnh [login-wrong-password.jpg](login-wrong-password.jpg) |
-| UI-02 | 1 | Đăng nhập đúng trên giao diện: vào trang chính theo quyền (Kinh doanh -> /khach-hang; Pháp chế -> /ho-so-cho-duyet; Quản trị, Giám đốc, Kế toán -> /bang-gia) | ✅ Đạt | Quan sát 5 tài khoản; xem quan sát O1 về Kế toán |
+| UI-02 | 1 | Đăng nhập đúng trên giao diện: vào trang chính theo quyền (Kinh doanh -> /khach-hang; Pháp chế -> /ho-so-cho-duyet; Quản trị, Giám đốc, Kế toán -> /bang-gia) | ✅ Đạt | Chạy lại ngày 04/12/2026 trên `33c1e4b`, 5 tài khoản; xem quan sát O1 về Kế toán, Giám đốc, Quản trị |
 
 ### PB-08 · Tạo và sửa tài khoản nhân viên
 
@@ -145,10 +145,10 @@ Nguồn: [PB-09 #60](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/60
 | PB09-04 | 1 | Sửa vai trò: đổi tên và danh sách quyền, đọc lại đúng | ✅ Đạt | 200 quyền=['Customer.View', 'Customer.Create', 'PriceList.View'] |
 | PB09-05 | 1 | Quyền không có trong danh mục bị từ chối | ✅ Đạt | 400 {"title": "One or more validation errors occurred.", "errors": {"permissionCodes": ["Chọn ít nhất một Quyền hợp lệ từ danh sách."]}} |
 | PB09-06 | 2 | Kế toán (không có quyền) bị 403 ở các chức năng của Kinh doanh/Quản trị; /api/me không liệt kê quyền đó | ✅ Đạt | Tạo khách hàng=403, Danh sách người dùng=403, Tạo vai trò=403, Tạo dịch vụ=403, Nhật ký hệ thống=403; số quyền của Kế toán=6 |
-| PB09-07 | 2 | Gán vai trò tự tạo (Customer.View, PriceList.View...): dùng được chức năng được chọn, 403 chức năng ngoài vai trò | ✅ Đạt | GET customers=200, GET pricelists=403, POST services=403 |
+| PB09-07 | 2 | Gán vai trò tự tạo (Customer.View, PriceList.View...): dùng được chức năng được chọn, 403 chức năng ngoài vai trò | ❌ Lỗi | GET customers=200, **GET pricelists=403 (mong đợi 200)**, POST services=403. API Bảng giá kiểm tra cứng mã vai trò Kinh doanh (`PriceListAccess.IsSales`) thay vì quyền `PriceList.View`; xem O1 |
 | PB09-08 | 1 | Không cho gỡ quyền quản trị của vai trò Quản trị hệ thống (UC-09 A6.2) | ✅ Đạt | 409 {"title": "Conflict", "detail": "Không được gỡ Quyền của người quản trị cuối cùng."} |
 | PB09-09 | — | Quan sát: xóa vai trò (UC-09 A3.2) — không thuộc ô nghiệm thu PB-09 | ℹ️ Quan sát | DELETE /roles/{id} trả 405 (chưa có endpoint xóa vai trò) |
-| UI-03 | 2 | Menu theo vai trò: Quản trị thấy Danh mục dịch vụ, Người dùng, Vai trò và phân quyền, Nhật ký hệ thống; Kinh doanh chỉ thấy Khách hàng, Hợp đồng, Bảng giá, Yêu cầu đăng ký dịch vụ; Pháp chế chỉ thấy Hồ sơ chờ duyệt và Thẩm định & Phê duyệt; Giám đốc không thấy menu quản trị | ✅ Đạt | Đọc sidebar sau đăng nhập từng tài khoản (xem phần Kiểm tra giao diện) |
+| UI-03 | 2 | Menu theo vai trò: Quản trị thấy Danh mục dịch vụ, Người dùng, Vai trò và phân quyền, Nhật ký hệ thống; Kinh doanh chỉ thấy Khách hàng, Hợp đồng, Bảng giá, Yêu cầu đăng ký dịch vụ; Pháp chế chỉ thấy Hồ sơ chờ duyệt; Giám đốc chỉ thấy Bảng giá và Hồ sơ chờ duyệt, không thấy menu quản trị | ✅ Đạt | Chạy lại ngày 04/12/2026 trên `33c1e4b`: đọc sidebar sau đăng nhập từng tài khoản (xem phần Kiểm tra giao diện) |
 
 ### PB-10 · Quản lý danh mục dịch vụ và đơn vị tính
 
@@ -363,10 +363,10 @@ Chạy bằng trình duyệt tích hợp trên `http://localhost:3000` (backend 
 
 | Tài khoản (vai trò) | Trang vào sau đăng nhập | Menu |
 |---|---|---|
-| `admin` (Quản trị) | `/bang-gia` | Bảng giá, Hồ sơ chờ duyệt, Thẩm định & Phê duyệt, Danh mục dịch vụ, Người dùng, Vai trò và phân quyền, Nhật ký hệ thống |
+| `admin` (Quản trị) | `/bang-gia` | Bảng giá, Hồ sơ chờ duyệt, Danh mục dịch vụ, Người dùng, Vai trò và phân quyền, Nhật ký hệ thống |
 | `minhanh` (Nhân viên Kinh doanh) | `/khach-hang` | Khách hàng, Hợp đồng, Bảng giá, Yêu cầu đăng ký dịch vụ |
-| `duchung` (Giám đốc) | `/bang-gia` | Bảng giá, Hồ sơ chờ duyệt, Thẩm định & Phê duyệt |
-| `quocminh` (Pháp chế) | `/ho-so-cho-duyet` | Hồ sơ chờ duyệt, Thẩm định & Phê duyệt |
+| `duchung` (Giám đốc) | `/bang-gia` | Bảng giá, Hồ sơ chờ duyệt |
+| `quocminh` (Pháp chế) | `/ho-so-cho-duyet` | Hồ sơ chờ duyệt |
 | `thuhuong` (Nhân viên Kế toán) | `/bang-gia` | Bảng giá (trang báo 'Chức năng Bảng giá dành cho Kinh doanh') |
 
    ![Kế toán vào /bang-gia](accountant-menu-price-list.jpg)
@@ -376,16 +376,15 @@ Chạy bằng trình duyệt tích hợp trên `http://localhost:3000` (backend 
 
 ## Quan sát và ranh giới
 
-Các điểm dưới đây không làm sai ô nghiệm thu nào nên không tạo issue lỗi.
+Điểm O1 là lỗi PB09-07; các điểm còn lại là hành vi ghi nhận, không làm sai ô nghiệm thu nào.
 
-- **O1. Quyền xem Bảng giá và API Bảng giá lệch nhau.** Kế toán, Giám đốc và Quản trị có quyền `PriceList.View` nên thấy menu Bảng giá, nhưng `GET /api/v1/pricelists` chỉ cho vai trò Kinh doanh (403 với các vai trò còn lại). Kế toán đăng nhập xong vào thẳng `/bang-gia` và gặp thông báo từ chối (UI-02, ảnh ở phần giao diện). Đã được ghi nhận trong [docs/deferred.md](../../deferred.md), mục 'Vai trò tùy chỉnh cho Bảng giá và Yêu cầu đăng ký dịch vụ'.
+- **O1. Quyền xem Bảng giá và API Bảng giá lệch nhau (lỗi PB09-07).** Kế toán, Giám đốc, Quản trị (vai trò seed) và vai trò tự tạo có quyền `PriceList.View` thấy menu Bảng giá, nhưng `GET /api/v1/pricelists` chỉ cho vai trò Kinh doanh (`PriceListAccess.IsSales`), các vai trò còn lại nhận 403. Kế toán, Giám đốc, Quản trị đăng nhập xong được chuyển thẳng về `/bang-gia` và gặp thông báo 'Chức năng Bảng giá dành cho Kinh doanh' (UI-02, ảnh ở phần giao diện). [docs/deferred.md](../../deferred.md), mục 'Vai trò tùy chỉnh cho Bảng giá và Yêu cầu đăng ký dịch vụ', đã ghi nhận lệch này như nợ kỹ thuật và được sửa lại cho khớp kết quả kiểm thử.
 - **O2. Kích hoạt Bảng giá theo lượt chạy hằng giờ.** Duyệt xong, Bảng giá có ngày bắt đầu đã qua vẫn ở trạng thái Đã duyệt cho tới lượt chạy kế tiếp của `PriceListActivationJob` (khi khởi động rồi mỗi giờ; PB34-04b). Kịch bản dùng `POST /api/v1/pricelists/activate-due` thay cho lượt chạy này. Phù hợp UC-32 'khi đến ngày hiệu lực, hệ thống tự chuyển'; chỉ cần lưu ý khi demo.
 - **O3. Bảng thanh toán dựng bằng SQL.** Hệ thống chưa có chức năng lập Bảng thanh toán, nên PB32-10 và PB33-08 chèn trực tiếp một dòng `payment_sheets` và `payment_sheet_lines` vào database thử rồi kiểm tra hành vi thật của API Bảng giá. Khi có chức năng lập Bảng thanh toán, cần chạy lại hai kịch bản này qua giao diện.
-- **O4. Thông báo mặc định tiếng Anh ở API danh mục.** Gọi thẳng API với dữ liệu thiếu hoặc sai miền (`POST /api/v1/services` thiếu `code`, `POST /api/v1/tax-rates` với `rate` 1.5) trả thông báo như 'The Code field is required.' và 'The field Rate must be between 0 and 1.'. Giao diện chặn các trường hợp này trước (trường bắt buộc, tỷ lệ 0 đến 100%) nên người dùng cuối không gặp; mức độ thấp, chưa tạo issue. Xin ý kiến nhóm có muốn tạo issue không.
-- **O5. Mật khẩu tạm của tài khoản mới.** `POST /api/v1/users` không sinh mật khẩu tạm; tài khoản mới chỉ đăng nhập được sau khi Quản trị đặt lại mật khẩu (PB25-01). Đã ghi trong `docs/deferred.md` và [ADR 0011](../../adr/0011-mat-khau-tam-hien-mot-lan-cho-quan-tri.md).
-- **O6. Xóa Vai trò.** Chưa có endpoint xóa Vai trò (PB09-09, `DELETE` trả 405); UC-09 A3.2 nằm ngoài nghiệm thu PB-09 và đã được hoãn trong `docs/deferred.md`.
-- **O7. Yêu cầu đăng ký trùng.** Gửi lại cùng Mã số thuế hoặc Mã số thuế của Khách hàng đã có vẫn tạo yêu cầu mới (PB52-07, PB52-08). Nghiệm thu PB-52 không yêu cầu chặn; chi tiết yêu cầu có kèm Khách hàng trùng Mã số thuế để Kinh doanh tránh tạo trùng (UC-51, UC-01 A5).
-- **O8. Phiên làm việc.** Sau khi đổi mật khẩu, chỉ các phiên **khác** bị vô hiệu, phiên đang đổi vẫn dùng tiếp, đúng UC-24 ('vô hiệu các phiên đăng nhập khác').
+- **O4. Mật khẩu tạm của tài khoản mới.** `POST /api/v1/users` không sinh mật khẩu tạm; tài khoản mới chỉ đăng nhập được sau khi Quản trị đặt lại mật khẩu (PB25-01). Đã ghi trong `docs/deferred.md` và [ADR 0011](../../adr/0011-mat-khau-tam-hien-mot-lan-cho-quan-tri.md).
+- **O5. Xóa Vai trò.** Chưa có endpoint xóa Vai trò (PB09-09, `DELETE` trả 405); UC-09 A3.2 nằm ngoài nghiệm thu PB-09 và đã được hoãn trong `docs/deferred.md`.
+- **O6. Yêu cầu đăng ký trùng.** Gửi lại cùng Mã số thuế hoặc Mã số thuế của Khách hàng đã có vẫn tạo yêu cầu mới (PB52-07, PB52-08). Nghiệm thu PB-52 không yêu cầu chặn; chi tiết yêu cầu có kèm Khách hàng trùng Mã số thuế để Kinh doanh tránh tạo trùng (UC-51, UC-01 A5).
+- **O7. Phiên làm việc.** Sau khi đổi mật khẩu, chỉ các phiên **khác** bị vô hiệu, phiên đang đổi vẫn dùng tiếp, đúng UC-24 ('vô hiệu các phiên đăng nhập khác').
 - Ngoài phạm vi TASK-42 và không kiểm thử: Hợp đồng, Phê duyệt Hợp đồng, Phụ lục, Sản lượng, Bảng thanh toán, Ký điện tử (các PB khác). Hồi quy chung do bộ test tự động của repo đảm nhiệm.
 
 ## Chạy lại
