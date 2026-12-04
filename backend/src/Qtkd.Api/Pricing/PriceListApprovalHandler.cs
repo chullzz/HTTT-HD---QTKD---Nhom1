@@ -54,9 +54,14 @@ public sealed class PriceListApprovalHandler(AppDbContext db, PriceListOperation
         // PRC-03: khóa chung với tạo Bảng giá để hai lần duyệt chồng kỳ không cùng lọt qua bước kiểm tra.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(310031)", cancellationToken);
         var price = await FindAsync(documentId, cancellationToken);
+        var input = await operations.SubmissionInputAsync(price, cancellationToken);
+        var errors = await operations.ValidateAsync(input, cancellationToken);
+        if (errors.Count > 0)
+            throw new ApprovalConflictException("Bảng giá không còn hợp lệ. Hãy yêu cầu chỉnh sửa: "
+                + string.Join(" ", errors.Values.SelectMany(messages => messages)));
         var excludes = new List<Guid> { price.Id };
         if (price.PreviousVersionId.HasValue) excludes.Add(price.PreviousVersionId.Value);
-        var conflicts = await operations.ConflictsAsync(await operations.SubmissionInputAsync(price, cancellationToken), excludes, cancellationToken);
+        var conflicts = await operations.ConflictsAsync(input, excludes, cancellationToken);
         if (conflicts.Count > 0)
             throw new ApprovalConflictException($"Trùng thời gian hiệu lực với bảng giá {string.Join(", ", conflicts.Select(c => c.Code))} vừa được duyệt. "
                 + "Hãy chọn Yêu cầu sửa để Nhân viên kinh doanh cập nhật lại ngày hiệu lực.");

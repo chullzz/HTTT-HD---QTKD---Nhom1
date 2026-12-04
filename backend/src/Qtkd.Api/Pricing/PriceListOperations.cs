@@ -44,6 +44,7 @@ public sealed class UpdatePriceListRequest
 
 public sealed class CreatePriceListVersionRequest
 {
+    public bool IsRenewal { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public string? Note { get; set; }
@@ -59,10 +60,13 @@ public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? Cu
     IReadOnlyList<ApprovalAttachmentInfo> Attachments, Guid? ApprovalInstanceId,
     Guid? PreviousVersionId = null, string? PreviousVersionCode = null, int? PreviousVersionNumber = null,
     Guid? AddendumId = null, string? AddendumCode = null,
-    string? LastDecisionReason = null, bool UsedByPaymentSheet = false);
+    string? LastDecisionReason = null, bool UsedByPaymentSheet = false,
+    string? ContractStartDate = null, string? ContractEndDate = null);
 public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
 public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
+public record PriceListExpiryAlert(Guid Id, string Code, Guid CustomerId, Guid ContractId, string ContractCode,
+    string CustomerName, string EndDate, string ContractEndDate, int DaysRemaining, Guid? PendingVersionId);
 
 public static class PriceListAccess
 {
@@ -85,9 +89,19 @@ public sealed class PriceListOperations(AppDbContext db)
         var errors = new Dictionary<string, string[]>();
         if (request.CustomerId is null || !await db.Set<Customer>().AnyAsync(c => c.Id == request.CustomerId && c.Status == CustomerStatus.Active, ct))
             errors["customerId"] = ["Hãy chọn Khách hàng đang hoạt động."];
-        if (request.ContractId is { } contractId && !await db.Set<Contract>().AnyAsync(c => c.Id == contractId
-            && !c.IsAddendum && c.CustomerId == request.CustomerId && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active), ct))
-            errors["contractId"] = ["Hợp đồng phải thuộc Khách hàng đã chọn và đã duyệt hoặc có hiệu lực."];
+        var contract = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == request.ContractId, ct);
+        if (contract is null || contract.IsAddendum || contract.CustomerId != request.CustomerId
+            || contract.Status is not (ContractStatus.Approved or ContractStatus.Active))
+            errors["contractId"] = ["Hãy chọn Hợp đồng đã duyệt hoặc có hiệu lực thuộc Khách hàng đã chọn."];
+        else if (contract.EffectiveDate is null || contract.ExpiryDate is null)
+            errors["contractId"] = ["Hợp đồng chưa có đủ ngày bắt đầu và ngày kết thúc hiệu lực."];
+        else
+        {
+            if (request.StartDate is { } start && start < DateOnly.FromDateTime(contract.EffectiveDate.Value.UtcDateTime))
+                errors["startDate"] = ["Ngày bắt đầu Bảng giá phải từ ngày bắt đầu hiệu lực của Hợp đồng."];
+            if (request.EndDate is { } end && end > DateOnly.FromDateTime(contract.ExpiryDate.Value.UtcDateTime))
+                errors["endDate"] = ["Ngày kết thúc Bảng giá phải trong thời hạn Hợp đồng."];
+        }
         if (request.ServiceGroupId is { } group && !await db.Set<ServiceGroup>().AnyAsync(g => g.Id == group, ct))
             errors["serviceGroupId"] = ["Nhóm dịch vụ không tồn tại."];
         if (request.StartDate is null) errors["startDate"] = ["Hãy nhập ngày bắt đầu hiệu lực."];
@@ -127,6 +141,16 @@ public sealed class PriceListOperations(AppDbContext db)
             Lines = request.Lines,
         };
         var errors = await ValidateAsync(baseRequest, ct);
+        if (request.IsRenewal)
+        {
+            if (parent.EffectiveTo is not { } expiry || request.StartDate is not { } renewalStart
+                || renewalStart.DayNumber != DateOnly.FromDateTime(expiry.UtcDateTime).DayNumber + 1)
+                errors["startDate"] = ["Phiên bản gia hạn bắt đầu từ ngày tiếp theo ngày kết thúc Bảng giá cũ."];
+            var original = await SubmissionInputAsync(parent, ct);
+            if (request.Lines.Count != original.Lines.Count || original.Lines.Any(line =>
+                !request.Lines.Any(next => next.ServiceId == line.ServiceId && ParsePrice(next.UnitPrice) == ParsePrice(line.UnitPrice))))
+                errors["lines"] = ["Gia hạn giữ nguyên Dịch vụ và đơn giá. Hãy tạo phiên bản mới nếu cần đổi giá."];
+        }
         if (request.StartDate is { } start && start <= DateOnly.FromDateTime(parent.EffectiveFrom.UtcDateTime))
             errors["startDate"] = ["Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành."];
         if (request.AddendumId is { } addendumId)
@@ -140,6 +164,43 @@ public sealed class PriceListOperations(AppDbContext db)
             }
         }
         return errors;
+    }
+
+    public async Task<List<PriceListExpiryAlert>> ExpiryAlertsAsync(ICurrentUser user, DateOnly today, CancellationToken ct)
+    {
+        var cutoff = UtcDate(today.AddDays(14));
+        var dayStart = UtcDate(today);
+        var rows = await (from p in db.Set<PriceList>().AsNoTracking()
+                          join contract in db.Set<Contract>() on p.ContractId equals contract.Id
+                          join customer in db.Set<Customer>() on p.CustomerId equals customer.Id
+                          where (p.Status == "Approved" || p.Status == "Active" || p.Status == "Expired")
+                              && p.EffectiveTo != null && p.EffectiveTo <= cutoff
+                              && contract.ExpiryDate > p.EffectiveTo && contract.ExpiryDate >= dayStart
+                              && (contract.Status == ContractStatus.Approved || contract.Status == ContractStatus.Active)
+                              && (p.CreatedBy == user.Id || user.RoleCode == RoleCodes.TruongPhongKinhDoanh)
+                          orderby p.EffectiveTo, p.Code
+                          select new { Price = p, contract.Code, ContractEnd = contract.ExpiryDate!.Value, CustomerName = customer.Name })
+            .ToListAsync(ct);
+        var alerts = new List<PriceListExpiryAlert>();
+        foreach (var row in rows)
+        {
+            var p = row.Price;
+            var end = DateOnly.FromDateTime(p.EffectiveTo!.Value.UtcDateTime);
+            var nextDay = UtcDate(end.AddDays(1));
+            // Mọi Dịch vụ phải có giá kế tiếp đã duyệt, bắt đầu ngay sau kỳ cũ.
+            var uncovered = await db.Set<PriceListLine>().Where(line => line.PriceListId == p.Id)
+                .AnyAsync(line => !db.Set<PriceList>().Any(next => next.Id != p.Id && next.ContractId == p.ContractId
+                    && (next.Status == "Approved" || next.Status == "Active")
+                    && next.EffectiveFrom <= nextDay && next.EffectiveTo >= nextDay
+                    && db.Set<PriceListLine>().Any(nextLine => nextLine.PriceListId == next.Id && nextLine.ServiceId == line.ServiceId)), ct);
+            if (!uncovered) continue;
+            var pending = await db.Set<PriceList>().Where(next => next.PreviousVersionId == p.Id
+                    && (next.Status == "Draft" || next.Status == "PendingApproval" || next.Status == "RevisionRequested"))
+                .Select(next => (Guid?)next.Id).FirstOrDefaultAsync(ct);
+            alerts.Add(new(p.Id, p.Code, p.CustomerId!.Value, p.ContractId!.Value, row.Code, row.CustomerName, Date(p.EffectiveTo.Value),
+                Date(row.ContractEnd), end.DayNumber - today.DayNumber, pending));
+        }
+        return alerts;
     }
 
     public async Task<List<PriceListConflict>> ConflictsAsync(CreatePriceListRequest request, IEnumerable<Guid>? excludeIds, CancellationToken ct)
@@ -196,6 +257,8 @@ public sealed class PriceListOperations(AppDbContext db)
                              Price = price,
                              CustomerName = customer == null ? null : customer.Name,
                              ContractCode = contract == null ? null : contract.Code,
+                             ContractStart = contract == null ? null : contract.EffectiveDate,
+                             ContractEnd = contract == null ? null : contract.ExpiryDate,
                              PreviousVersionCode = prev == null ? null : prev.Code,
                              PreviousVersionNumber = prev == null ? (int?)null : prev.VersionNumber,
                              AddendumCode = addendum == null ? null : addendum.Code,
@@ -253,7 +316,9 @@ public sealed class PriceListOperations(AppDbContext db)
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
                 .Select(a => new ApprovalAttachmentInfo(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt)).ToList(), instance,
             p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode,
-            lastDecisionReason, usedByPaymentSheet);
+            lastDecisionReason, usedByPaymentSheet,
+            row.ContractStart is { } contractStart ? Date(contractStart) : null,
+            row.ContractEnd is { } contractEnd ? Date(contractEnd) : null);
     }
 
     public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct)
@@ -281,7 +346,7 @@ public sealed class PriceListOperations(AppDbContext db)
             if (p.PreviousVersionId is { } prevId)
             {
                 var prev = await db.Set<PriceList>().SingleOrDefaultAsync(x => x.Id == prevId, ct);
-                if (prev is not null && (prev.Status == "Active" || prev.Status == "Approved"))
+                if (prev is not null && (prev.Status == "Active" || prev.Status == "Approved" || prev.Status == "Expired"))
                 {
                     var oldStatus = prev.Status;
                     prev.Status = "Superseded";

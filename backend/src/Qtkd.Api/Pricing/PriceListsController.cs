@@ -46,7 +46,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         return Ok(new
         {
             Customers = await db.Set<Customer>().Where(c => c.Status == CustomerStatus.Active).OrderBy(c => c.Name).Select(c => new { c.Id, c.Code, c.Name }).ToListAsync(ct),
-            Contracts = await contracts.OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.CustomerId }).ToListAsync(ct),
+            Contracts = await contracts.OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.CustomerId, c.EffectiveDate, c.ExpiryDate }).ToListAsync(ct),
             Groups = await db.Set<ServiceGroup>().OrderBy(g => g.Name).Select(g => new { g.Id, g.Name }).ToListAsync(ct),
             Services = await (from s in db.Set<Service>()
                               join u in db.Set<UnitOfMeasure>() on s.UnitOfMeasureId equals u.Id
@@ -62,6 +62,15 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     {
         var p = await operations.DetailAsync(id, ct);
         return p is null || !PriceListAccess.CanRead(p.OwnerId, user) ? NotFound() : Ok(p);
+    }
+
+    [HttpGet("expiry-alerts")]
+    [RequirePermission(Permissions.PriceListView)]
+    public async Task<IActionResult> ExpiryAlerts(CancellationToken ct)
+    {
+        if (!PriceListAccess.IsSales(user)) return Forbid();
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        return Ok(await operations.ExpiryAlertsAsync(user, today, ct));
     }
 
     [HttpPost]
@@ -205,10 +214,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         {
             // Phiên bản mới giữ phạm vi và phụ lục kế thừa từ bản trước (UC-31); chỉ sửa ngày, ghi chú và Dòng giá.
             var parent = await db.Set<PriceList>().AsNoTracking().SingleAsync(x => x.Id == parentId, ct);
-            // UC-31 A3: mỗi Bảng giá gốc chỉ có một phiên bản mới đang xử lý; bản gốc phải còn Đã duyệt/Đang áp dụng.
-            if (parent.Status is not ("Approved" or "Active"))
-                return Conflict(new { title = "Bảng giá gốc không còn Đã duyệt hoặc Đang áp dụng, không sửa được phiên bản này." });
-            if (await db.Set<PriceList>().AnyAsync(c => c.PreviousVersionId == parentId && c.Id != id && UnfinishedVersionStatuses.Contains(c.Status), ct))
+            // UC-31, ADR 0012: phiên bản kế tiếp lấy nguồn đã duyệt, đang áp dụng hoặc hết hiệu lực.
+            if (parent.Status is not ("Approved" or "Active" or "Expired"))
+                return Conflict(new { title = "Bảng giá gốc không còn ở trạng thái cho phép tạo phiên bản kế tiếp." });
+            if (await db.Set<PriceList>().AnyAsync(c => c.PreviousVersionId == parentId && c.Id != id && ExistingVersionStatuses.Contains(c.Status), ct))
                 return Conflict(new { title = "Bảng giá gốc đã có phiên bản mới khác đang xử lý." });
             (input.CustomerId, input.ContractId, input.ServiceGroupId) = (parent.CustomerId, parent.ContractId, parent.ServiceGroupId);
             errors = await operations.ValidateVersionAsync(parent, new CreatePriceListVersionRequest
@@ -277,10 +286,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         if (!PriceListAccess.IsSales(user)) return Forbid();
         var p = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
         if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
-        if (p.Status != "Approved" && p.Status != "Active")
+        if (p.Status is not ("Approved" or "Active" or "Expired"))
             return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
         var draftChild = await db.Set<PriceList>().AsNoTracking()
-            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && ExistingVersionStatuses.Contains(c.Status), ct);
         if (draftChild is not null)
             return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
 
@@ -296,6 +305,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     }
 
     [HttpPost("{id:guid}/versions")]
+    [RequirePermission(Permissions.PriceListCreate)]
     [RequestSizeLimit(105906176)]
     [RequestFormLimits(MultipartBodyLengthLimit = 105906176, ValueCountLimit = 1500)]
     public async Task<IActionResult> CreateVersion(Guid id, [FromForm] CreatePriceListVersionRequest request,
@@ -330,16 +340,18 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
             Files = fileHashes,
         }))));
 
+        if (request.IsRenewal)
+            hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("Renewal:" + hash)));
         var existingQuick = await db.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(p => p.CreatedBy == user.Id && p.CreateKey == key, ct);
         if (existingQuick is not null)
             return existingQuick.CreateRequestHash == hash ? Ok(await operations.DetailAsync(existingQuick.Id, ct))
                 : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
 
-        if (parent.Status != "Approved" && parent.Status != "Active")
+        if (parent.Status is not ("Approved" or "Active" or "Expired"))
             return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
 
         var draftChild = await db.Set<PriceList>().AsNoTracking()
-            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
+            .FirstOrDefaultAsync(c => c.PreviousVersionId == id && ExistingVersionStatuses.Contains(c.Status), ct);
         if (draftChild is not null)
             return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = draftChild.Id });
 
@@ -366,10 +378,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                     : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
 
             var currentParent = await db.Set<PriceList>().SingleAsync(p => p.Id == id, ct);
-            if (currentParent.Status != "Approved" && currentParent.Status != "Active")
+            if (currentParent.Status is not ("Approved" or "Active" or "Expired"))
                 return BadRequest(new { title = "Bảng giá chưa được duyệt, vui lòng chỉnh sửa trực tiếp." });
             var childCheck = await db.Set<PriceList>().AsNoTracking()
-                .FirstOrDefaultAsync(c => c.PreviousVersionId == id && UnfinishedVersionStatuses.Contains(c.Status), ct);
+                .FirstOrDefaultAsync(c => c.PreviousVersionId == id && ExistingVersionStatuses.Contains(c.Status), ct);
             if (childCheck is not null)
                 return Conflict(new { title = "Đã tồn tại phiên bản mới đang chờ xử lý.", draftChildId = childCheck.Id });
 
@@ -438,7 +450,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
                 EntityType = "PriceList",
                 EntityId = p.Id,
                 EntityCode = p.Code,
-                Action = "CreatePriceListVersion",
+                Action = request.IsRenewal ? "RenewPriceList" : "CreatePriceListVersion",
                 StatusAfter = "Draft",
                 Note = $"Tạo phiên bản {p.VersionNumber} từ bảng giá {currentParent.Code} v{currentParent.VersionNumber}",
             });
@@ -455,19 +467,12 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     }
 
     [HttpPost("{id:guid}/activate")]
-    public async Task<IActionResult> Activate(Guid id, [FromQuery] string? asOf, CancellationToken ct)
+    public async Task<IActionResult> Activate(Guid id, CancellationToken ct)
     {
         if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
         var p = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.Id == id, ct);
         if (p is null || !PriceListAccess.CanRead(p.CreatedBy, user)) return NotFound();
-        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrWhiteSpace(asOf))
-        {
-            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
-                effectiveTime = parsed;
-            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
-                effectiveTime = plusParsed;
-        }
+        var effectiveTime = DateTimeOffset.UtcNow;
         if (p.Status != "Approved") return Conflict(new { title = "Chỉ Bảng giá Đã duyệt mới có thể kích hoạt." });
         if (p.EffectiveFrom > effectiveTime) return Conflict(new { title = "Chưa đến thời điểm hiệu lực của Bảng giá." });
         await operations.ActivateVersionAsync(id, effectiveTime, ct);
@@ -475,17 +480,10 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     }
 
     [HttpPost("activate-due")]
-    public async Task<IActionResult> ActivateDue([FromQuery] string? asOf, CancellationToken ct)
+    public async Task<IActionResult> ActivateDue(CancellationToken ct)
     {
         if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
-        DateTimeOffset effectiveTime = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrWhiteSpace(asOf))
-        {
-            if (DateTimeOffset.TryParse(asOf, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
-                effectiveTime = parsed;
-            else if (DateTimeOffset.TryParse(asOf.Replace(" ", "+"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var plusParsed))
-                effectiveTime = plusParsed;
-        }
+        var effectiveTime = DateTimeOffset.UtcNow;
         var activatedCount = await operations.ActivateDuePriceListsAsync(effectiveTime, ct);
         return Ok(new { activatedCount });
     }
@@ -549,7 +547,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         return File(bytes, "application/pdf", PriceListPdf.FileName(p));
     }
 
-    private static readonly string[] UnfinishedVersionStatuses = ["Draft", "PendingApproval", "RevisionRequested"];
+    private static readonly string[] ExistingVersionStatuses = ["Draft", "PendingApproval", "RevisionRequested", "Approved", "Active", "Expired", "Superseded"];
     private const string StaleMessage = "Bảng giá đã được cập nhật bởi người khác. Hãy tải lại dữ liệu mới nhất.";
     private const string ContractOutsideScopeMessage = "Không được lập Bảng giá cho Hợp đồng ngoài phạm vi phụ trách.";
 

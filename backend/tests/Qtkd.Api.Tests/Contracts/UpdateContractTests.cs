@@ -46,6 +46,25 @@ public class UpdateContractTests(RealContractApiFactory api) : IAsyncLifetime
 
     // N1: sửa được ở Nháp; trạng thái giữ nguyên, phiên bản nội dung và Version tăng 1.
     [Fact]
+    public async Task Draft_creation_and_edit_record_actor_and_content_changes()
+    {
+        var contract = await CreateDraftAsync();
+        using var response = await Client(MinhAnh).PutAsync($"/api/v1/contracts/{contract.Id}", UpdateForm(contract.Version, name: "Audited contract edit"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = Factory.Services.CreateScope();
+        var logs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Qtkd.Api.System.SystemAuditLog>()
+            .Where(log => log.EntityId == contract.Id).ToListAsync();
+        Assert.Contains(logs, log => log.Action == "CreateContract" && log.UserId == MinhAnh && log.EntityCode == contract.Code);
+        var edited = Assert.Single(logs, log => log.Action == "UpdateContract");
+        Assert.Equal(MinhAnh, edited.UserId);
+        Assert.Equal("Draft", edited.StatusBefore);
+        Assert.Equal("Draft", edited.StatusAfter);
+        using var changes = JsonDocument.Parse(edited.ChangesJson!);
+        Assert.Equal("Audited contract edit", changes.RootElement.GetProperty("after").GetProperty("name").GetString());
+        Assert.NotEqual("Audited contract edit", changes.RootElement.GetProperty("before").GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task Update_draft_saves_content_keeps_status_and_bumps_versions()
     {
         var contract = await CreateDraftAsync();

@@ -312,12 +312,13 @@ public partial class PriceListVersionTests
     private static async Task<PriceListDetail> Detail(HttpClient client, Guid id)
         => (await client.GetFromJsonAsync<PriceListDetail>($"/api/v1/pricelists/{id}"))!;
 
-    private static Task<HttpResponseMessage> Update(HttpClient client, Guid id, int version, Guid customer, Guid[] services,
+    private async Task<HttpResponseMessage> Update(HttpClient client, Guid id, int version, Guid customer, Guid[] services,
         string price, string start, string end, Guid? groupId = null, string? note = null)
-        => client.PutAsJsonAsync($"/api/v1/pricelists/{id}", new
+        => await client.PutAsJsonAsync($"/api/v1/pricelists/{id}", new
         {
             version,
             customerId = customer,
+            contractId = await PriceListTestData.ContractId(api, customer),
             serviceGroupId = groupId,
             startDate = start,
             endDate = end,

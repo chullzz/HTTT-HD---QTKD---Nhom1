@@ -9,7 +9,7 @@
     - Đang Chờ duyệt (`PendingApproval`): Bị khóa, không cho chỉnh sửa.
     - Đã duyệt (`Approved`) hoặc Đang áp dụng (`Active`): Không cho sửa trực tiếp, yêu cầu tạo phiên bản mới (UC-31, PRC-04).
     - Bị thay thế (`Superseded`) hoặc Hết hiệu lực (`Expired`): Chỉ được xem.
-  - Kiểm tra điều kiện dữ liệu (`PRC-01`, `PRC-02`, `PRC-03`).
+  - Kiểm tra điều kiện dữ liệu (`PRC-01`, `PRC-02`, `PRC-03`), Hợp đồng bắt buộc và thời hạn Bảng giá trong Hợp đồng theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md).
   - Kiểm soát xung đột đồng thời (**Optimistic Locking**): Sử dụng `RowVersion` để ngăn ghi đè mất mát dữ liệu (Lost Update).
   - Ghi nhật ký thao tác (`AuditLog`) kèm chi tiết các trường thay đổi (giá trị trước/sau).
 

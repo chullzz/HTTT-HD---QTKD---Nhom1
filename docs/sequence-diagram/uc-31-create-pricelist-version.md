@@ -1,13 +1,32 @@
 # [UC-31] Tạo phiên bản mới bảng giá (Sequence Diagram)
 
+Gia hạn theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md) dùng cùng API tạo phiên bản với `IsRenewal = true`, giữ nguyên Dịch vụ và đơn giá, bắt đầu ngày sau khi bản cũ hết hạn. Một phiên bản kế tiếp đã tồn tại sẽ được mở để tiếp tục xử lý.
+
+```mermaid
+sequenceDiagram
+    actor Sales as Nhân viên Kinh doanh
+    participant UI as Trang Bảng giá
+    participant API as API Bảng giá
+    participant DB as PostgreSQL
+    UI->>API: GET /pricelists/expiry-alerts khi mở trang và mỗi phút
+    API->>DB: Tìm bảng hết hạn trong 14 ngày hoặc đã quá hạn, Hợp đồng còn hạn dài hơn
+    API->>DB: Kiểm tra giá tiếp nối cho toàn bộ Dịch vụ và phiên bản đang xử lý
+    API-->>UI: Cảnh báo trong phạm vi phụ trách
+    Sales->>UI: Gia hạn bảng giá, chọn ngày kết thúc mới
+    UI->>API: POST /pricelists/{id}/versions với IsRenewal và Idempotency-Key
+    API->>DB: Khóa, kiểm Hợp đồng, ngày, giá và phiên bản kế tiếp
+    API->>DB: Lưu phiên bản Nháp, Dòng giá và Nhật ký gia hạn
+    API-->>UI: Chi tiết bản gia hạn để gửi Ban Giám đốc duyệt
+```
+
 - **Actor**: Nhân viên Kinh doanh (`SalesStaff`)
-- **Mục tiêu**: Tạo phiên bản mới của bảng giá từ bảng giá đang dùng (`Approved` hoặc `Active`) để điều chỉnh đơn giá hoặc bổ sung dịch vụ (theo nhu cầu kinh doanh hoặc theo Phụ lục hợp đồng thay đổi đơn giá), trong khi vẫn giữ nguyên bảng giá hiện hành áp dụng cho đến khi phiên bản mới có hiệu lực (PB-33, PRC-04).
+- **Mục tiêu**: Tạo phiên bản mới của bảng giá từ bảng giá đang dùng (`Approved`, `Active` hoặc `Expired`) để điều chỉnh đơn giá hoặc bổ sung dịch vụ (theo nhu cầu kinh doanh hoặc theo Phụ lục hợp đồng thay đổi đơn giá), trong khi vẫn giữ nguyên bảng giá hiện hành áp dụng cho đến khi phiên bản mới có hiệu lực (PB-33, PRC-04).
 - **Ràng buộc nghiệp vụ & kỹ thuật chính**:
-  - **Tiền điều kiện**: Bảng giá gốc phải ở trạng thái Đã phê duyệt (`Approved`) hoặc Đang áp dụng (`Active`). Nếu bảng giá đang ở trạng thái Nháp (`Draft`) hoặc Từ chối (`Rejected`), hệ thống từ chối và hướng dẫn chỉnh sửa trực tiếp qua [UC-30](uc-30-edit-pricelist.md).
-  - **Không tạo trùng phiên bản dở dang**: Bảng giá gốc chưa có phiên bản con nào đang ở trạng thái Nháp (`Draft`) hoặc Chờ duyệt (`PendingApproval`). Nếu có, hệ thống điều hướng mở phiên bản đang dở dang đó để tiếp tục.
+  - **Tiền điều kiện**: Bảng giá gốc phải ở trạng thái Đã phê duyệt (`Approved`), Đang áp dụng (`Active`) hoặc Hết hiệu lực (`Expired`), với Hợp đồng còn hợp lệ. Nếu bảng giá đang ở trạng thái Nháp (`Draft`) hoặc Từ chối (`Rejected`), hệ thống từ chối và hướng dẫn chỉnh sửa trực tiếp qua [UC-30](uc-30-edit-pricelist.md).
+  - **Phiên bản kế tiếp**: Mỗi phiên bản chỉ có một bản kế tiếp đang xử lý hoặc đã duyệt. Khi bản kế tiếp đã tồn tại, hệ thống dẫn tới bản đó. Bản bị Từ chối có thể được sửa lại nếu chưa có bản kế tiếp khác được xử lý.
   - **Kế thừa & Tăng phiên bản**: Phiên bản mới kế thừa toàn bộ phạm vi áp dụng (`Customer` / `Contract`), sao chép các dòng giá hiện tại; số phiên bản tự động tăng (`Version = ParentVersion + 1`), trạng thái ban đầu là Nháp (`Draft`), gắn liên kết `ParentPriceListId`.
   - **Ràng buộc thời gian hiệu lực**:
-    - Ngày bắt đầu không lớn hơn ngày kết thúc (`PRC-02`).
+    - Ngày bắt đầu không lớn hơn ngày kết thúc và cả kỳ nằm trong thời hạn Hợp đồng (`PRC-02`, [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md)).
     - Ngày bắt đầu của phiên bản mới phải sau ngày bắt đầu của phiên bản hiện hành.
     - Không chồng lấn thời gian hiệu lực với bảng giá khác ngoài phiên bản đang được thay thế (`PRC-03`).
     - Khi tạo theo Phụ lục hợp đồng (`UC-28`), hệ thống tự động điền ngày hiệu lực theo ngày hiệu lực của phụ lục (Luồng ngoại lệ A1).
@@ -34,7 +53,7 @@ sequenceDiagram
     else Bảng giá gốc đã có phiên bản con chưa hoàn tất (đang Draft hoặc PendingApproval)
         API-->>UI: 409 Conflict ("Đã tồn tại phiên bản mới đang chờ xử lý", draftChildId)
         UI-->>NVKD: Cảnh báo phiên bản mới đang dở dang, tự động mở phiên bản đó để tiếp tục
-    else Bảng giá gốc hợp lệ (Status = Approved hoặc Active)
+    else Bảng giá gốc hợp lệ (Status = Approved, Active hoặc Expired)
         API-->>UI: 200 OK (Thông tin Bảng giá gốc, Dòng giá hiện tại, Phiên bản kế tiếp, Phụ lục khả dụng)
         UI-->>NVKD: 2. Hiển thị Form tạo phiên bản mới (Kế thừa phạm vi & dòng giá cũ, Version = Current + 1)
         

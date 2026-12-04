@@ -1,4 +1,5 @@
 using Qtkd.Api.Approvals;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Qtkd.Api.Pricing;
 
@@ -10,6 +11,7 @@ public static class PricingModule
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         services.AddScoped<CatalogOperations>();
         services.AddScoped<PriceListOperations>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IDocumentApprovalHandler, PriceListApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, PriceListApprovalDocumentReader>();
         services.AddHostedService<PriceListActivationJob>();

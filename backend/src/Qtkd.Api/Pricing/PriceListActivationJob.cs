@@ -1,7 +1,8 @@
 namespace Qtkd.Api.Pricing;
 
 /// <summary>Chuyển Bảng giá đã duyệt sang Đang áp dụng khi tới ngày bắt đầu (PB-34). Chạy khi khởi động rồi mỗi giờ.</summary>
-public sealed class PriceListActivationJob(IServiceScopeFactory scopes, IConfiguration config, ILogger<PriceListActivationJob> logger) : BackgroundService
+public sealed class PriceListActivationJob(IServiceScopeFactory scopes, IConfiguration config, ILogger<PriceListActivationJob> logger,
+    TimeProvider clock) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -13,7 +14,7 @@ public sealed class PriceListActivationJob(IServiceScopeFactory scopes, IConfigu
             {
                 using var scope = scopes.CreateScope();
                 var count = await scope.ServiceProvider.GetRequiredService<PriceListOperations>()
-                    .ActivateDuePriceListsAsync(DateTimeOffset.UtcNow, stoppingToken);
+                    .ActivateDuePriceListsAsync(clock.GetUtcNow(), stoppingToken);
                 if (count > 0) logger.LogInformation("Đã kích hoạt {Count} Bảng giá tới ngày hiệu lực.", count);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
