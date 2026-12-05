@@ -372,6 +372,33 @@ public sealed class PriceListOperations(AppDbContext db)
         return false;
     }
 
+    /// <summary>Đang áp dụng (hoặc Đã duyệt chưa kịp kích hoạt) → Hết hiệu lực khi qua ngày kết thúc; ngày kết thúc vẫn áp dụng (ADR 0013).</summary>
+    public async Task<int> ExpireDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct)
+    {
+        var lastValidDay = asOf.AddDays(-1);
+        var due = await db.Set<PriceList>()
+            .Where(p => (p.Status == "Active" || p.Status == "Approved") && p.EffectiveTo <= lastValidDay)
+            .ToListAsync(ct);
+        foreach (var p in due)
+        {
+            db.Add(new Qtkd.Api.System.SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                EntityType = "PriceList",
+                EntityId = p.Id,
+                EntityCode = p.Code,
+                Action = "ExpirePriceList",
+                StatusBefore = p.Status,
+                StatusAfter = "Expired",
+            });
+            p.Status = "Expired";
+            p.Version++;
+            p.UpdatedAt = asOf;
+        }
+        await db.SaveChangesAsync(ct);
+        return due.Count;
+    }
+
     public async Task<int> ActivateDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct)
     {
         var dueIds = await db.Set<PriceList>()

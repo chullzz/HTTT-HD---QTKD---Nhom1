@@ -44,6 +44,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:Key", TestAuth.JwtKey);
         // Test tự gọi kích hoạt với mốc ngày cố định; job nền chạy chen vào sẽ làm kết quả không ổn định.
         builder.UseSetting("Pricing:ActivationJobEnabled", "false");
+        builder.UseSetting("Contracts:LifecycleJobEnabled", "false");
         builder.ConfigureServices(services =>
         {
             var contractRegistration = services.FirstOrDefault(
