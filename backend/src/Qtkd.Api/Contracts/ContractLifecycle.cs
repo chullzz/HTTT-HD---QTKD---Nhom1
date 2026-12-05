@@ -32,9 +32,10 @@ public sealed class ContractLifecycle(AppDbContext db)
     private async Task<int> MoveAsync(IQueryable<Contract> due, ContractStatus to, string action, DateTimeOffset asOf, CancellationToken ct)
     {
         var contracts = await due.ToListAsync(ct);
+        var count = 0;
         foreach (var contract in contracts)
         {
-            db.Add(new SystemAuditLog
+            var log = new SystemAuditLog
             {
                 Id = Guid.NewGuid(),
                 EntityType = nameof(Contract),
@@ -43,12 +44,20 @@ public sealed class ContractLifecycle(AppDbContext db)
                 Action = action,
                 StatusBefore = contract.Status.ToString(),
                 StatusAfter = to.ToString(),
-            });
+                CreatedAt = asOf,
+            };
+            db.Add(log);
             contract.Status = to;
             contract.Version++;
             contract.UpdatedAt = asOf;
+            // Lưu từng Hợp đồng cùng dòng nhật ký: bản ghi vừa bị sửa đồng thời được bỏ qua, lần chạy sau xử lý lại.
+            try { await db.SaveChangesAsync(ct); count++; }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.Entry(contract).State = EntityState.Detached;
+                db.Entry(log).State = EntityState.Detached;
+            }
         }
-        await db.SaveChangesAsync(ct);
-        return contracts.Count;
+        return count;
     }
 }
