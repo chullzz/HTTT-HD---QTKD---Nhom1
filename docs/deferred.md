@@ -34,6 +34,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 ## Hợp đồng
 
 - **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Hiện Hợp đồng dừng ở **Đã duyệt**.
+- **Liên kết Phụ lục với Đề nghị thay đổi hợp đồng** (UC-25 A1, UC-26 A1): ADR 0014 lưu đề nghị ở `customer_requests` nhưng chưa có cột nối Phụ lục về đề nghị để báo Khách hàng khi Phụ lục bị hủy. Chốt khi làm TASK-58.
 - **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.

@@ -99,7 +99,10 @@ Số lần nội dung Hợp đồng đã được lưu, bắt đầu từ 1 và 
 Mã nghiệp vụ do hệ thống sinh theo mẫu `HD-YYYY-NNNN`; người dùng không nhập tay.
 
 **Phụ lục** (`Contract.IsAddendum`, hợp đồng gốc ở `ParentContractId`):
-Văn bản thay đổi đơn giá, thời hạn, điều khoản thanh toán hoặc bổ sung dịch vụ của một Hợp đồng đã duyệt/hiệu lực, thay vì sửa trực tiếp hợp đồng gốc.
+Văn bản thay đổi đơn giá, thời hạn, điều khoản thanh toán hoặc bổ sung dịch vụ của một Hợp đồng đã duyệt/hiệu lực, thay vì sửa trực tiếp hợp đồng gốc. Mã `<mã HĐ gốc>-PLnn`, dùng chung trạng thái Hợp đồng và có Loại hồ sơ, Quy trình phê duyệt riêng. Hợp đồng gốc chỉ đổi khi Phụ lục chuyển Hiệu lực: nhận thời hạn và điều khoản thanh toán mới, có nhật ký trước/sau; đơn giá và dịch vụ bổ sung đi qua phiên bản Bảng giá mới gắn Phụ lục ([ADR 0014](docs/adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)).
+
+**Đề nghị thay đổi hợp đồng** (`CustomerRequest` với `RequestType = ContractChange`):
+Yêu cầu Khách hàng gửi trên Cổng khách hàng để Công ty lập Phụ lục (UC-56); không đổi trực tiếp Hợp đồng.
 _Avoid_: Bản sửa hợp đồng
 
 **Tệp đính kèm** (`Attachment`):
