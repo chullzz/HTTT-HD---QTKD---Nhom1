@@ -15,6 +15,8 @@ Mỗi module tự chuyển trạng thái của mình: Hợp đồng có `Contrac
 
 ## Hệ quả
 
+- Mỗi Hợp đồng hoặc Bảng giá được lưu riêng cùng dòng nhật ký của nó. Bản ghi vừa bị sửa đồng thời (`Version`) được bỏ qua và lần chạy sau xử lý lại. Không gói cả lượt chạy trong một transaction, vì một lỗi sẽ hủy cả transaction và chặn mọi bản ghi còn lại. Các bước chạy theo thứ tự (kích hoạt, hết hạn Hợp đồng, rồi hết hạn Phụ lục), nên trạng thái dở dang chỉ kéo dài tới lần chạy kế tiếp.
+- Kích hoạt Bảng giá do tác vụ chạy cũng ghi người thực hiện để trống; khi người dùng bấm kích hoạt thì ghi đúng người đó.
 - Hợp đồng có thể Hiệu lực khi chưa ký xong. Khi có ký điện tử, nhóm xem lại bằng một ADR khác, ví dụ chờ ký nếu Loại hồ sơ yêu cầu ký (UC-12).
 - Mốc 00:00 UTC chậm 7 giờ so với ngày Việt Nam. Hợp đồng chuyển trạng thái trễ tối đa 1 giờ sau mốc vì tác vụ chạy mỗi giờ.
 - Áp thay đổi của Phụ lục vào Hợp đồng gốc khi Phụ lục Hiệu lực chưa làm ở đây, vì cần ADR Phụ lục (TASK-47) và Phụ lục chưa có (TASK-58, TASK-61). Việc này ghi trong `docs/deferred.md`.
