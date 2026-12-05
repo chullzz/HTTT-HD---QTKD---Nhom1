@@ -29,6 +29,8 @@ const ACTION_LABELS = {
   ApproveContract: 'Phê duyệt hợp đồng',
   RejectContract: 'Từ chối hợp đồng',
   CancelContract: 'Hủy hợp đồng',
+  ActivateContract: 'Hợp đồng có hiệu lực',
+  ExpireContract: 'Hợp đồng hết hạn',
   ChangeContractStatus: 'Đổi trạng thái hợp đồng',
   DeleteContract: 'Xóa hợp đồng',
 
@@ -41,6 +43,7 @@ const ACTION_LABELS = {
   ChangePriceListStatus: 'Đổi trạng thái bảng giá',
   DeletePriceList: 'Xóa bảng giá',
   ExportPriceListPdf: 'Xuất PDF bảng giá',
+  ExpirePriceList: 'Bảng giá hết hiệu lực',
 
   // Phê duyệt
   SubmitApproval: 'Gửi phê duyệt hồ sơ',
