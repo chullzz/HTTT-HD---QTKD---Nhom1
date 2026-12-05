@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -24,6 +26,7 @@ public class ContractLifecycleTests(ApiFactory api)
         await Run("2019-02-28");
         Assert.Equal(ContractStatus.Approved, await Status(id));
         await Run("2019-03-01");
+        await Run("2019-03-01");
         Assert.Equal(ContractStatus.Active, await Status(id));
         await Run("2019-06-30");
         Assert.Equal(ContractStatus.Active, await Status(id));
@@ -34,9 +37,12 @@ public class ContractLifecycleTests(ApiFactory api)
         await Run("2019-07-02");
         using var scope = api.Services.CreateScope();
         var logs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
-            .Where(l => l.EntityId == id && (l.Action == "ActivateContract" || l.Action == "ExpireContract")).OrderBy(l => l.CreatedAt).Select(l => new { l.Action, l.StatusBefore, l.StatusAfter }).ToListAsync();
-        Assert.Equal([("ActivateContract", "Approved", "Active"), ("ExpireContract", "Active", "Expired")],
-            logs.Select(l => (l.Action, l.StatusBefore, l.StatusAfter)));
+            .Where(l => l.EntityId == id && (l.Action == "ActivateContract" || l.Action == "ExpireContract")).OrderBy(l => l.CreatedAt)
+            .Select(l => new { l.Action, l.StatusBefore, l.StatusAfter, l.UserId, l.CreatedAt }).ToListAsync();
+        Assert.Equal([("ActivateContract", "Approved", "Active", Day("2019-03-01")), ("ExpireContract", "Active", "Expired", Day("2019-07-01"))],
+            logs.Select(l => (l.Action, l.StatusBefore, l.StatusAfter, l.CreatedAt)));
+        Assert.All(logs, l => Assert.Null(l.UserId));
+        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Contract>().Where(c => c.Id == id).Select(c => c.Version).SingleAsync());
     }
 
     [Fact]
@@ -67,6 +73,18 @@ public class ContractLifecycleTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Addendum_expires_when_its_parent_is_cancelled()
+    {
+        var parent = await AddContract(ContractStatus.Cancelled, "2019-01-01", "2019-12-31");
+        var addendum = await AddContract(ContractStatus.Active, "2019-02-01", null, parent);
+
+        await Run("2019-03-01");
+
+        Assert.Equal(ContractStatus.Expired, await Status(addendum));
+        Assert.Equal(ContractStatus.Cancelled, await Status(parent));
+    }
+
+    [Fact]
     public async Task Price_list_expires_the_day_after_its_end_date_even_when_approved_late()
     {
         var contract = await AddContract(ContractStatus.Active, "2019-01-01", "2019-12-31");
@@ -80,11 +98,51 @@ public class ContractLifecycleTests(ApiFactory api)
             Assert.Equal("Active", await PriceListStatus(active));
             Assert.Equal("Expired", await PriceListStatus(late));
             await operations.ExpireDuePriceListsAsync(Day("2019-04-01"), default);
+            await operations.ExpireDuePriceListsAsync(Day("2019-04-01"), default);
         }
         Assert.Equal("Expired", await PriceListStatus(active));
         using var check = api.Services.CreateScope();
-        Assert.True(await check.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
-            .AnyAsync(l => l.EntityId == active && l.Action == "ExpirePriceList" && l.StatusBefore == "Active" && l.StatusAfter == "Expired"));
+        var log = await check.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
+            .SingleAsync(l => l.EntityId == active && l.Action == "ExpirePriceList");
+        Assert.Equal(("Active", "Expired", (Guid?)null, Day("2019-04-01")), (log.StatusBefore, log.StatusAfter, log.UserId, log.CreatedAt));
+    }
+
+    [Fact]
+    public async Task Hosted_jobs_move_due_records_with_the_system_as_actor()
+    {
+        var contract = await AddContract(ContractStatus.Approved, "2019-10-01", "2019-12-31");
+        var late = await AddPriceList(contract, "Approved", "2019-10-01", "2019-10-31");
+        var asOf = Day("2019-11-05");
+        var scopes = api.Services.GetRequiredService<IServiceScopeFactory>();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Contracts:LifecycleJobEnabled"] = "true",
+            ["Pricing:ActivationJobEnabled"] = "true",
+        }).Build();
+
+        using (var contractJob = new ContractLifecycleJob(scopes, config, NullLogger<ContractLifecycleJob>.Instance, new FixedClock(asOf)))
+        using (var priceJob = new PriceListActivationJob(scopes, config, NullLogger<PriceListActivationJob>.Instance, new FixedClock(asOf)))
+        {
+            await contractJob.StartAsync(default);
+            await priceJob.StartAsync(default);
+            await Task.Delay(500);
+            await contractJob.StopAsync(default);
+            await priceJob.StopAsync(default);
+        }
+
+        Assert.Equal(ContractStatus.Active, await Status(contract));
+        Assert.Equal("Expired", await PriceListStatus(late));
+        using var scope = api.Services.CreateScope();
+        var logs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>()
+            .Where(l => (l.EntityId == contract || l.EntityId == late) && l.Action != "CreateContract" && l.Action != "CreatePriceList")
+            .OrderBy(l => l.Action).Select(l => new { l.Action, l.UserId }).ToListAsync();
+        Assert.Equal(["ActivateContract", "ActivatePriceList", "ExpirePriceList"], logs.Select(l => l.Action));
+        Assert.All(logs, l => Assert.Null(l.UserId));
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private async Task Run(string date)
