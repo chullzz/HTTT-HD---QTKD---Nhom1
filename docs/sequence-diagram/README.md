@@ -4,7 +4,7 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 # Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Bảng giá, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
 ## Danh mục tài liệu
 
@@ -37,6 +37,8 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-30** | Chỉnh sửa bảng giá | [uc-30-edit-pricelist.md](uc-30-edit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra chưa lập bảng thanh toán (PRC-05), sửa Rejected/RevisionRequested về Draft |
 | **UC-31** | Tạo phiên bản mới bảng giá | [uc-31-create-pricelist-version.md](uc-31-create-pricelist-version.md) | Nhân viên Kinh doanh | Tạo Version mới từ bản Approved/Active, tăng Version + 1, giữ giá cũ cho bảng thanh toán (PB-33, PRC-04) |
 | **UC-32** | Phê duyệt bảng giá | [uc-32-approve-pricelist.md](uc-32-approve-pricelist.md) | Ban Giám đốc | Duyệt/Từ chối/Yêu cầu sửa; tác vụ tự động chuyển Active và Superseded bản cũ khi đến ngày hiệu lực (PB-34) |
+| **UC-33** | Ghi nhận sản lượng thực tế | [uc-33-record-production-volume.md](uc-33-record-production-volume.md) | Nhân viên Khai thác | Nhập tay & Import Excel theo dòng (Preview → Confirm), kiểm tra HĐ Hiệu lực (ADR 0014) và kỳ chưa khóa, hủy đối soát nếu đang đối soát/đã đồng ý (PB-35) |
+| **UC-34** | Điều chỉnh sản lượng (kỳ chưa khóa) | [uc-34-adjust-production-volume.md](uc-34-adjust-production-volume.md) | Nhân viên Khai thác | Chỉ sửa khi kỳ chưa khóa, bắt buộc lý do, lưu số cũ/mới và nhật ký bất biến, hủy đối soát nếu cần (PB-36) |
 | **UC-35** | Kiểm tra dữ liệu sản lượng | [uc-35-validate-production-volume.md](uc-35-validate-production-volume.md) | Nhân viên Khai thác | Thuật toán kiểm tra trùng chứng từ, ngoài hạn HĐ/Phụ lục (ADR 0014), dịch vụ ngoài phạm vi, dị thường % kỳ trước (PB-37) |
 | **UC-36** | Đối soát sản lượng với khách hàng | [uc-36-reconcile-production-volume.md](uc-36-reconcile-production-volume.md) | Nhân viên Khai thác, Khách hàng | Sinh bản kê PDF/Excel, gửi đối soát qua Cổng khách hàng (ADR 0010), ghi nhận Đồng ý/Báo sai (PB-38, PAY-02) |
 | **UC-37** | Khóa kỳ sản lượng | [uc-37-lock-production-period.md](uc-37-lock-production-period.md) | Trưởng phòng Khai thác | Chỉ khóa khi Khách hàng đã Đồng ý; chặn sửa luồng thường và báo Kế toán lập Bảng thanh toán (PB-38, PB-39, PAY-02) |

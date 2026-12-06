@@ -305,6 +305,16 @@ Lượng Dịch vụ thực tế đã thực hiện trong một Kỳ sản lư�
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 
+### Trạng thái đối soát kỳ sản lượng
+
+Lưu ở cột `ProductionPeriod.ReconciliationStatus`:
+
+**Chưa đối soát** (`PendingReconciliation`): trạng thái mặc định của Kỳ sản lượng mới tạo, chưa gửi bản kê cho Khách hàng.
+**Chờ khách hàng đối soát** (`PendingCustomerReconciliation`): đã gửi bản kê sản lượng cho Khách hàng (UC-36), đang chờ phản hồi.
+**Đã đồng ý** (`Agreed`): Khách hàng xác nhận khớp số liệu; kỳ chưa khóa đủ điều kiện Khóa kỳ (UC-37), kỳ đã khóa (sau UC-46) đủ điều kiện lập Bảng thanh toán.
+**Khách hàng báo sai** (`Disputed`): Khách hàng phản hồi sai lệch kèm minh chứng; phòng Khai thác điều chỉnh (UC-34 hoặc UC-46) rồi gửi lại đối soát.
+**Chờ đối soát lại** (`PendingReReconciliation`): số liệu sản lượng của kỳ bị thêm hoặc điều chỉnh sau khi đã gửi đối soát hoặc đã đồng ý (UC-33 A8, UC-34 A8, UC-46); bản kê cũ bị hủy và kỳ phải được đối soát lại (UC-36) trước khi khóa kỳ hoặc lập Bảng thanh toán.
+
 ## Bảng thanh toán và công nợ
 
 **Bảng thanh toán** (`PaymentSheet`):
