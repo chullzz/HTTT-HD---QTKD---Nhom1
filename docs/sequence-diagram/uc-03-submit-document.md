@@ -95,5 +95,5 @@ sequenceDiagram
     end
     deactivate Ctrl
 
-    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification): Thiết kế dự kiến phát sự kiện qua bảng outbox_events<br/>để Background Worker gửi thông báo tới Người duyệt Bước 1; hiện chưa triển khai worker (xem docs/deferred.md).
+    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification): Thiết kế dự kiến phát sự kiện qua bảng outbox_events<br/>để Background Worker gửi thông báo tới Người duyệt Bước 1 (hiện chưa triển khai worker, xem docs/deferred.md).
 ```

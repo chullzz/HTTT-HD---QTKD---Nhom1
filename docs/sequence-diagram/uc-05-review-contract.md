@@ -28,7 +28,7 @@ sequenceDiagram
     UI->>Ctrl: POST /api/v1/approvals/{instanceId}/decision<br/>{Decision, Reason}
     activate Ctrl
 
-    Note over Ctrl: Kiểm tra quyền ApprovalView & ApprovalReview;<br/>Decision phải là Approve, RequestRevision hoặc Reject
+    Note over Ctrl: Kiểm tra quyền ApprovalView & ApprovalReview<br/>Decision phải là Approve, RequestRevision hoặc Reject
 
     Ctrl->>Svc: ApproveAsync / RequestRevisionAsync / RejectAsync<br/>(instanceId, currentUser.Id, reason)
     activate Svc
@@ -102,5 +102,5 @@ sequenceDiagram
     deactivate Svc
     deactivate Ctrl
 
-    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification): Thiết kế dự kiến phát sự kiện qua outbox_events<br/>cho Người duyệt bước tiếp theo hoặc Người phụ trách; hiện chưa triển khai worker (xem docs/deferred.md).
+    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification): Thiết kế dự kiến phát sự kiện qua outbox_events<br/>cho Người duyệt bước tiếp theo hoặc Người phụ trách (hiện chưa triển khai worker, xem docs/deferred.md).
 ```

@@ -84,6 +84,6 @@ sequenceDiagram
     deactivate Svc
     deactivate Ctrl
 
-    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification & E-Sign): Dự kiến phát sự kiện qua outbox_events<br/>để thông báo NVKD và chuẩn bị ký điện tử (UC-16); hiện chưa triển khai worker (xem docs/deferred.md).
-    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): Theo thiết kế, tác vụ định kỳ sẽ tự chuyển Hợp đồng<br/>từ Approved sang Active khi tới ngày hiệu lực; hiện đang hoãn cùng sprint ký điện tử (xem docs/deferred.md).
+    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification & E-Sign): Dự kiến phát sự kiện qua outbox_events<br/>để thông báo NVKD và chuẩn bị ký điện tử (UC-16) (hiện chưa triển khai worker, xem docs/deferred.md).
+    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): Theo thiết kế, tác vụ định kỳ sẽ tự chuyển Hợp đồng<br/>từ Approved sang Active khi tới ngày hiệu lực (hiện đang hoãn cùng sprint ký điện tử, xem docs/deferred.md).
 ```
