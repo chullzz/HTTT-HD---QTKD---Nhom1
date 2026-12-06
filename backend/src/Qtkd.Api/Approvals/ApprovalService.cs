@@ -55,6 +55,7 @@ public sealed class ApprovalService(
             DocumentType = documentType,
             DocumentId = documentId,
             WorkflowDefinitionId = workflow.Id,
+            WorkflowVersionNumber = workflow.VersionNumber,
             Status = ApprovalInstanceStatus.Running,
             SubmittedByUserId = submittedByUserId,
             SubmittedAtUtc = DateTimeOffset.UtcNow,
@@ -143,6 +144,14 @@ public sealed class ApprovalService(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Tuần tự hóa các thao tác quyết định đồng thời trên cùng một Lượt duyệt (PB-12, APR-02).
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM approval_instances WHERE id = {approvalInstanceId} FOR UPDATE",
+                cancellationToken);
+        }
 
         var instance = await db.Set<ApprovalInstance>()
             .Include(i => i.Steps)
