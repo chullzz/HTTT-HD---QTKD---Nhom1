@@ -1,75 +1,99 @@
 # [UC-03] Gửi hồ sơ trình duyệt (Sequence Diagram)
 
 - **Actor**: Người phụ trách (`Owner` - Nhân viên Kinh doanh, Nhân viên Kế toán)
-- **Mục tiêu**: Khởi tạo Lượt duyệt (`ApprovalInstance`) mới theo phiên bản Quy trình phê duyệt đang kích hoạt, chuyển trạng thái hồ sơ sang Chờ duyệt (`PendingApproval`), khóa chỉnh sửa và thông báo cho Người duyệt bước 1.
-- **Ràng buộc chính**: CTR-02 (đủ điều kiện gửi duyệt), Idempotency-Key, kiểm tra không có lượt duyệt đang chạy, Transactional Outbox Pattern cho Notification Service (APR-07).
+- **Mục tiêu**: Khởi tạo một Lượt duyệt (`ApprovalInstance`) mới gắn với phiên bản Quy trình phê duyệt (`WorkflowDefinition`) đang kích hoạt (`IsActive = true`), chốt danh sách Người duyệt cho Bước 1 (trừ người gửi, [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md)), chuyển trạng thái Hồ sơ sang Chờ duyệt (`PendingApproval`) trong cùng transaction ([ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md)) và ghi Nhật ký thao tác.
+- **Ràng buộc chính**:
+  - Chỉ Người phụ trách (`CreatedBy`) được Gửi duyệt (`CONTEXT.md`).
+  - CTR-02 (Hợp đồng đủ khách hàng hợp lệ, thời gian hiệu lực, tệp/nội dung bắt buộc); PRC-01/02/03 (Bảng giá).
+  - Double submit (PB-03, ADR 0005): mỗi Hồ sơ có tối đa một `ApprovalInstance` đang `Running` (ràng buộc duy nhất có điều kiện `ux_approval_instances_running_document` ở PostgreSQL); cùng Người phụ trách gửi lại khi đang chạy thì trả về Lượt duyệt hiện có.
+  - Từ chối: Hợp đồng bị Từ chối không được gửi lại (`AllowsResubmitAfterRejection = false`, ADR 0004, CTR-04); Bảng giá bị Từ chối sau khi sửa về Nháp được gửi lại (`AllowsResubmitAfterRejection = true`, ADR 0009, PRC-06).
+  - Chốt Người duyệt bước 1 khi vào bước (ADR 0006): lấy theo `ApproverRoleCode` hoặc `ApproverUserId`, **loại trừ `SubmittedByUserId`**, kiểm tra còn ít nhất một Người dùng đang hoạt động (`!Locked`) và có quyền quyết định phê duyệt.
+- **Đặc tả & Thiết kế**: [UC-03 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs).
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Owner as Người phụ trách (NVKD / Kế toán)
     participant UI as Giao diện Web (Frontend)
-    participant API as Backend API
+    participant Ctrl as Document Controller<br/>(vd. ContractsController)
+    participant Svc as ApprovalService<br/>(Module Phê duyệt)
+    participant Handler as IDocumentApprovalHandler<br/>(vd. ContractApprovalHandler)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
-    participant Worker as Background Outbox Worker
-    participant NS as Notification Service
 
     Owner->>UI: 1. Mở chi tiết hồ sơ & nhấn "Gửi trình duyệt"
-    UI->>API: GET /api/v1/workflows/preview?documentType=Contract
-    API->>DB: Truy vấn quy trình phê duyệt đang kích hoạt (Active WorkflowDefinition)
-    DB-->>API: Danh sách các bước duyệt cấu hình
-    API-->>UI: 200 OK (Tóm tắt các bước duyệt sắp tới)
-    UI-->>Owner: 2. Hiển thị Popup xác nhận quy trình duyệt & ô ghi chú
+    UI-->>Owner: 2. Hiển thị hộp thoại xác nhận gửi duyệt
+    Owner->>UI: 3. Xác nhận gửi duyệt
+    UI->>Ctrl: POST /api/v1/contracts/{id}/submit<br/>(hoặc endpoint gửi duyệt của Loại hồ sơ)
+    activate Ctrl
 
-    Owner->>UI: 3. Nhập ghi chú (tùy chọn) & xác nhận gửi
-    UI->>API: POST /api/v1/contracts/{id}/submit (Notes + Idempotency-Key)
-    activate API
+    Ctrl->>DB: Đọc Hồ sơ (Contract) & kiểm tra tồn tại
+    alt Không tìm thấy Hồ sơ
+        Ctrl-->>UI: 404 Not Found
+    else Người dùng không phải Người phụ trách (CreatedBy != currentUser.Id)
+        Ctrl-->>UI: 403 Forbidden (Chỉ Người phụ trách mới được gửi duyệt)
+    else Hồ sơ đã bị Từ chối và không cho gửi lại (ADR 0004)
+        Ctrl-->>UI: 409 Conflict (Hồ sơ đã bị Từ chối, không gửi duyệt lại được)
+    else Trạng thái không hợp lệ (không phải Draft / RevisionRequested / PendingApproval)
+        Ctrl-->>UI: 400 Bad Request
+    else Kiểm tra điều kiện loại hồ sơ (vd. CTR-02: KH Active, ngày hợp lệ, có tệp/điều khoản)
+        Ctrl->>Ctrl: ContractSubmissionValidator.ValidateAsync(...)
+        alt Không đạt điều kiện gửi duyệt (UC-03 A4)
+            Ctrl-->>UI: 400 Bad Request (ValidationProblemDetails)
+            UI-->>Owner: Liệt kê các điều kiện bắt buộc còn thiếu
+        else Đạt điều kiện ở Controller → Gọi Engine phê duyệt dùng chung
+            Ctrl->>Svc: SubmitAsync(documentType, documentId, currentUser.Id)
+            activate Svc
 
-    API->>DB: SELECT Contract, Customer, Attachments, ActiveApprovalInstances
-    DB-->>API: Dữ liệu hồ sơ và trạng thái hiện tại
+            Svc->>DB: Tìm ApprovalInstance đang Running của Hồ sơ
+            alt Đã có Lượt duyệt đang chạy
+                alt SubmittedByUserId != currentUser.Id
+                    Svc-->>Ctrl: ApprovalForbiddenException → 403 Forbidden
+                else Cùng Người phụ trách gửi lại (Idempotent - PB-03)
+                    Svc-->>Ctrl: Trả về Lượt duyệt hiện có → 200 OK
+                end
+            else Chưa có Lượt duyệt đang chạy
+                Svc->>Handler: Kiểm tra AllowsResubmitAfterRejection & CanSubmitAsync(...)
+                Svc->>DB: SELECT WorkflowDefinition (Include Steps)<br/>WHERE DocumentType = @Type AND IsActive = true
+                alt Chưa có Quy trình phê duyệt kích hoạt hoặc chưa có bước (UC-03 A2)
+                    Svc-->>Ctrl: ApprovalValidationException → 400 Bad Request
+                    Ctrl-->>UI: Báo lỗi cấu hình quy trình
+                else Có phiên bản Quy trình đang kích hoạt (PB-22)
+                    rect rgb(240, 248, 255)
+                        Note over Svc,DB: Transaction (ADR 0005, ADR 0006):<br/>Chốt Người duyệt Bước 1 + Tạo Lượt duyệt + Đổi trạng thái Hồ sơ + Nhật ký
 
-    alt Hồ sơ không ở trạng thái "Draft" hoặc "RevisionRequested"
-        API-->>UI: 400 Bad Request (Hồ sơ không ở trạng thái được phép gửi duyệt)
-        UI-->>Owner: Báo lỗi và khóa nút gửi duyệt
-    else Đang có một Lượt duyệt (ApprovalInstance) khác đang chạy (Double submit)
-        API-->>UI: 409 Conflict (Hồ sơ đang trong tiến trình phê duyệt khác)
-        UI-->>Owner: Cảnh báo hồ sơ đã được gửi duyệt trước đó
-    else Chưa cấu hình quy trình phê duyệt kích hoạt cho loại hồ sơ
-        API-->>UI: 422 Unprocessable Entity (Chưa có quy trình duyệt đang kích hoạt)
-        UI-->>Owner: Thông báo liên hệ Quản trị hệ thống cấu hình quy trình
-    else Không đạt điều kiện gửi duyệt CTR-02 (Thiếu file bắt buộc / KH không hợp lệ / Hiệu lực sai)
-        API-->>UI: 400 Bad Request (Danh sách điều kiện CTR-02 chưa đạt)
-        UI-->>Owner: Liệt kê chi tiết các điều kiện bắt buộc còn thiếu
-    else Đạt toàn bộ điều kiện gửi duyệt
-        API->>API: Xác định Người duyệt đích danh ở Bước 1 (theo cấu hình quy trình)
-        alt Không xác định được người xử lý Bước 1 (Tài khoản bị khóa / xóa)
-            API-->>UI: 500 Internal Error (Lỗi phân bổ người xử lý Bước 1)
-            UI-->>Owner: Thông báo lỗi cấu hình phân quyền người duyệt
-        else Xác định được người xử lý Bước 1
-            rect rgb(240, 248, 255)
-                Note over API,DB: Transaction: Khởi tạo Lượt duyệt + Khóa hồ sơ + Outbox Event
-                API->>DB: INSERT INTO ApprovalInstances (DocumentId, Status='InProgress', CurrentStep=1)
-                API->>DB: INSERT INTO ApprovalSteps (InstanceId, StepOrder=1, ApproverId, Status='Pending')
-                API->>DB: UPDATE Contracts SET Status = 'PendingApproval' WHERE Id = @Id (Khóa chỉnh sửa)
-                API->>DB: INSERT INTO AuditLogs (UserId, Action='SubmitDocument', ...)
-                API->>DB: INSERT INTO OutboxEvents (EventType='DocumentSubmitted', Payload=..., Status='Ready')
-                DB-->>API: Giao dịch thành công (Commit)
-            end
+                        Svc->>DB: BeginTransaction
+                        Svc->>Svc: Khởi tạo ApprovalInstance (WorkflowDefinitionId = workflow.Id, Status = Running)<br/>+ các ApprovalInstanceStep (Bước 1 = InProgress, Bước sau = Pending)
+                        Svc->>DB: LockForApprovalAsync (giữ ổn định quyền vai trò)
+                        Svc->>DB: Truy vấn Users theo WorkflowStep[0] (RoleCode hoặc UserId)<br/>WHERE User.Id != SubmittedByUserId (ADR 0006: trừ người gửi)
 
-            API-->>UI: 200 OK (Trạng thái mới: PendingApproval + Tiến độ các bước)
-            deactivate API
-            UI-->>Owner: Thông báo gửi duyệt thành công, hiển thị người đang xử lý và tiến trình
-
-            par Xử lý gửi thông báo bất đồng bộ qua Outbox Pattern (APR-07)
-                Worker->>DB: Quét OutboxEvents chưa gửi
-                DB-->>Worker: Lấy sự kiện DocumentSubmitted
-                Worker->>NS: Gửi thông báo "Có hồ sơ cần xử lý" tới Người duyệt Bước 1
-                alt Notification Service phản hồi thành công
-                    Worker->>DB: Đánh dấu OutboxEvents = 'Processed'
-                else Notification Service gặp sự cố
-                    Worker->>Worker: Giữ sự kiện trong Outbox để Retry định kỳ sau
+                        alt Không còn Người duyệt hợp lệ ở Bước 1 (rỗng / bị khóa / thiếu quyền - UC-03 A5)
+                            Svc->>DB: Rollback
+                            Svc-->>Ctrl: ApprovalValidationException → 400 Bad Request
+                            Ctrl-->>UI: Báo lỗi "Bước duyệt không còn Người duyệt hợp lệ"
+                        else Có >= 1 Người duyệt hợp lệ
+                            Svc->>Svc: Tạo danh sách ApprovalStepApprover cho Bước 1
+                            Svc->>DB: INSERT approval_instances, approval_instance_steps, approval_step_approvers
+                            alt Vi phạm unique index ux_approval_instances_running_document (Double submit đồng thời)
+                                Svc->>DB: Rollback & đọc lại ApprovalInstance đang Running hiện có
+                                Svc-->>Ctrl: Trả về Lượt duyệt hiện có → 200 OK
+                            else Lưu Lượt duyệt thành công
+                                Svc->>Handler: OnSubmittedAsync(documentId)
+                                Handler->>DB: UPDATE trạng thái Hồ sơ = 'PendingApproval'
+                                Svc->>DB: INSERT system_audit_logs (Action = 'SubmitApproval',<br/>StatusBefore = 'Draft', StatusAfter = 'PendingApproval')
+                                Svc->>DB: SaveChanges & Commit
+                                Svc-->>Ctrl: Trả về ApprovalInstance
+                            end
+                        end
+                    end
+                    Ctrl->>DB: LoadDetailAsync(id)
+                    Ctrl-->>UI: 200 OK (Chi tiết Hồ sơ + trạng thái PendingApproval)
+                    UI-->>Owner: Thông báo gửi duyệt thành công
                 end
             end
+            deactivate Svc
         end
     end
+    deactivate Ctrl
+
+    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification): Thiết kế dự kiến phát sự kiện qua bảng outbox_events<br/>để Background Worker gửi thông báo tới Người duyệt Bước 1 (hiện chưa triển khai worker, xem docs/deferred.md).
 ```

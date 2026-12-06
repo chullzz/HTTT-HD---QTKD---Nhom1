@@ -1,74 +1,89 @@
 # [UC-06] Phê duyệt hợp đồng (Sequence Diagram)
 
-- **Actor**: Ban Giám đốc
-- **Mục tiêu**: Phê duyệt hợp đồng ở bước cuối quy trình duyệt nội bộ; chuyển hợp đồng sang trạng thái Đã phê duyệt (`Approved`), kích hoạt sự kiện chờ ký điện tử (UC-16). Đồng thời hỗ trợ tác vụ hằng ngày tự động chuyển sang trạng thái Hiệu lực (`Active`) khi tới ngày hiệu lực (CTR-05).
-- **Ràng buộc chính**: CTR-03 (chuyển sang Approved), CTR-05 (tác vụ tự động kích hoạt), APR-01, APR-02, APR-03, APR-05, APR-07.
+- **Actor**: Ban Giám đốc (Người duyệt ở bước cuối của quy trình phê duyệt Hợp đồng)
+- **Mục tiêu**: Thực hiện quyết định phê duyệt ở bước cuối: **Đồng ý** (`Approve` — hoàn thành Lượt duyệt, chuyển Hợp đồng sang `Approved`, sẵn sàng cho gửi ký điện tử UC-16), **Yêu cầu sửa** (`RequestRevision`), hoặc **Từ chối** (`Reject`).
+- **Ràng buộc chính**:
+  - **APR-01 & ADR 0006**: Chỉ thành viên Ban Giám đốc nằm trong `ApprovalStepApprover` đã chốt khi Lượt duyệt vào bước này (và không phải người đã Gửi duyệt) mới được xử lý.
+  - **APR-02 & PB-12 (Duyệt đồng thời)**: Nếu hai thành viên Ban Giám đốc cùng bấm duyệt đồng thời, chỉ yêu cầu đầu tiên được ghi nhận; yêu cầu thứ hai nhận `409 Conflict` ("Lượt duyệt đã kết thúc." hoặc "Bước duyệt này đã được xử lý.").
+  - **CTR-03, APR-05 & ADR 0005**: Hợp đồng chuyển `Approved` trong cùng transaction với việc đóng `ApprovalInstance` và ghi `SystemAuditLog`.
+  - **CTR-05**: Hợp đồng `Approved` chỉ chuyển `Active` khi đến ngày hiệu lực (tác vụ định kỳ — hiện đang hoãn cùng sprint ký điện tử, xem [docs/deferred.md](../deferred.md)).
+- **Đặc tả & Thiết kế**: [UC-06 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor BOD as Ban Giám đốc
+    actor BOD as Thành viên Ban Giám đốc
     participant UI as Giao diện Web (Frontend)
-    participant API as Backend API
+    participant Ctrl as ApprovalsController
+    participant Svc as ApprovalService
+    participant Handler as ContractApprovalHandler
     participant DB as Cơ sở dữ liệu (PostgreSQL)
-    participant Cron as Cron Daily Job
-    participant Worker as Background Outbox Worker
-    participant NS as Notification Service
 
-    BOD->>UI: 1. Mở chi tiết HĐ, xem nội dung, file đính kèm & nhận xét của NVKD, Pháp chế
-    BOD->>UI: 2. Chọn "Phê duyệt" (hoặc "Yêu cầu sửa" / "Từ chối") & nhập nhận xét
-    
-    alt Thiếu nhận xét / lý do
-        UI-->>BOD: Yêu cầu nhập nhận xét trước khi xác nhận
-    else Đã nhập đầy đủ
-        UI->>API: POST /api/v1/approvals/{instanceId}/steps/{stepId}/decision<br/>{Decision, Comments, RowVersion}
-        activate API
+    BOD->>UI: 1. Mở chi tiết HĐ từ danh sách chờ duyệt (UC-04), xem nội dung & ý kiến Pháp chế
+    UI->>Ctrl: GET /api/v1/approvals/{instanceId}
+    Ctrl-->>UI: 200 OK (Chi tiết hợp đồng, tệp đính kèm, lịch sử các bước)
 
-        API->>DB: Kiểm tra quyền BGĐ & Khóa dòng (Optimistic Check)
-        DB-->>API: Trạng thái bước hợp lệ
+    BOD->>UI: 2. Chọn "Đồng ý" (Approve) / "Yêu cầu sửa" (RequestRevision) / "Từ chối" (Reject)<br/>& nhập nhận xét/lý do → Xác nhận
+    UI->>Ctrl: POST /api/v1/approvals/{instanceId}/decision<br/>{Decision, Reason}
+    activate Ctrl
 
-        alt Race condition: Bước đã được xử lý bởi thành viên BGĐ khác (APR-02)
-            API-->>UI: 409 Conflict ("Hồ sơ đã được xử lý bởi người khác")
-            UI-->>BOD: Thông báo xung đột, cập nhật trạng thái mới nhất
-        else Hợp lệ
-            rect rgb(240, 248, 255)
-                Note over API,DB: Transaction hoàn tất phê duyệt cấp cao
-                
-                alt Quyết định = "Phê duyệt" (Approved)
-                    API->>DB: UPDATE ApprovalSteps SET Status='Approved', Comments=@Comments WHERE Id=@StepId
-                    API->>DB: UPDATE ApprovalInstances SET Status='Completed' (Đóng lượt duyệt)
-                    API->>DB: UPDATE Contracts SET Status='Approved' (CTR-03, APR-05)
-                    API->>DB: INSERT INTO OutboxEvents (EventType='ContractApproved_ReadyForEsign', ...)
-                else Quyết định = "Yêu cầu chỉnh sửa"
-                    API->>DB: UPDATE Contracts SET Status='RevisionRequested'
-                    API->>DB: UPDATE ApprovalInstances SET Status='Closed'
-                    API->>DB: INSERT INTO OutboxEvents (EventType='RevisionRequested_NotifyOwner', ...)
-                else Quyết định = "Từ chối"
-                    API->>DB: UPDATE Contracts SET Status='Rejected'
-                    API->>DB: UPDATE ApprovalInstances SET Status='Closed'
-                    API->>DB: INSERT INTO OutboxEvents (EventType='ContractRejected_NotifyOwner', ...)
+    Ctrl->>Svc: ApproveAsync / RequestRevisionAsync / RejectAsync<br/>(instanceId, currentUser.Id, reason)
+    activate Svc
+
+    alt Yêu cầu sửa hoặc Từ chối nhưng thiếu lý do, hoặc dài > 1000 ký tự (APR-03)
+        Svc-->>Ctrl: ApprovalValidationException → 400 Bad Request
+        Ctrl-->>UI: Yêu cầu nhập lý do hợp lệ
+    else Dữ liệu đầu vào hợp lệ
+        rect rgb(240, 248, 255)
+            Note over Svc,DB: Transaction (ADR 0005, ADR 0006, PB-12):<br/>Kiểm tra người duyệt đã chốt + Đóng lượt duyệt + Đổi trạng thái Hợp đồng + Nhật ký
+
+            Svc->>DB: BeginTransaction
+            Svc->>DB: SELECT ApprovalInstance (Include Steps.Approvers, WorkflowDefinition.Steps)<br/>WHERE Id = @InstanceId (đảm bảo tuần tự hóa khi duyệt đồng thời - PB-12)
+            DB-->>Svc: Trả về Lượt duyệt và danh sách Người duyệt đã chốt
+
+            alt Lượt duyệt đã kết thúc (Status != Running) — ví dụ thành viên BGĐ khác vừa duyệt xong (PB-12)
+                Svc->>DB: Rollback
+                Svc-->>Ctrl: ApprovalConflictException → 409 Conflict ("Lượt duyệt đã kết thúc.")
+                UI-->>BOD: Thông báo xung đột, làm mới danh sách chờ
+            else currentUser.Id không nằm trong currentStep.Approvers (ADR 0006)
+                alt Đã từng là Người duyệt của bước đã Completed (PB-12)
+                    Svc->>DB: Rollback
+                    Svc-->>Ctrl: ApprovalConflictException → 409 Conflict ("Bước duyệt này đã được xử lý.")
+                else Không có thẩm quyền ở bước hiện tại (APR-01)
+                    Svc->>DB: Rollback
+                    Svc-->>Ctrl: ApprovalForbiddenException → 403 Forbidden
+                end
+            else Hợp lệ (currentUser.Id thuộc currentStep.Approvers & bước đang InProgress)
+                Svc->>Svc: Cập nhật currentStep: Status = Completed,<br/>CompletedByUserId = currentUser.Id, Action, Reason, CompletedAtUtc
+
+                alt Decision = Approve (Không còn bước Pending → Bước cuối - APR-05)
+                    Svc->>Svc: instance.Status = Approved, CompletedAtUtc = now
+                    Svc->>DB: SaveChanges
+                    Svc->>Handler: OnApprovedAsync(documentId)
+                    Handler->>DB: UPDATE Contract SET Status = 'Approved' (CTR-03)
+                else Decision = RequestRevision (ADR 0004)
+                    Svc->>Svc: instance.Status = RevisionRequested, CompletedAtUtc = now
+                    Svc->>DB: SaveChanges
+                    Svc->>Handler: OnRevisionRequestedAsync(documentId)
+                    Handler->>DB: UPDATE Contract SET Status = 'RevisionRequested'
+                else Decision = Reject (CTR-04, APR-04)
+                    Svc->>Svc: instance.Status = Rejected, CompletedAtUtc = now
+                    Svc->>DB: SaveChanges
+                    Svc->>Handler: OnRejectedAsync(documentId)
+                    Handler->>DB: UPDATE Contract SET Status = 'Rejected'
                 end
 
-                API->>DB: INSERT INTO AuditLogs (UserId, Action=@Decision, Comments=@Comments, ...)
-                DB-->>API: Giao dịch thành công (Commit)
-            end
-
-            API-->>UI: 200 OK (Phê duyệt thành công)
-            deactivate API
-            UI-->>BOD: Thông báo thao tác thành công, làm mới danh sách chờ
-
-            par Đẩy thông báo bất đồng bộ
-                Worker->>DB: Lấy OutboxEvents
-                Worker->>NS: Gửi thông báo cho NVKD (sẵn sàng chuyển sang UC-16 Ký điện tử)
-                Worker->>DB: Đánh dấu hoàn tất Outbox
+                Svc->>DB: INSERT system_audit_logs (Action = Approve/RequestRevision/Reject,<br/>StatusBefore = 'Running', StatusAfter, Note)
+                Svc->>DB: SaveChanges & Commit
+                Svc-->>Ctrl: Thành công
+                Ctrl-->>UI: 204 No Content
+                UI-->>BOD: 7. Thông báo xử lý thành công & cập nhật danh sách chờ
             end
         end
     end
+    deactivate Svc
+    deactivate Ctrl
 
-    Note over Cron,DB: Tác vụ tự động kích hoạt hiệu lực hợp đồng (CTR-05)
-    Cron->>DB: Quét định kỳ hằng ngày (00:00):<br/>SELECT Id FROM Contracts WHERE Status = 'Approved' AND EffectiveDate <= CURRENT_DATE
-    alt Tìm thấy hợp đồng đủ điều kiện đến ngày hiệu lực
-        Cron->>DB: UPDATE Contracts SET Status = 'Active' WHERE Id = @ContractId
-        Cron->>DB: INSERT INTO AuditLogs (Action='AutoActivateContract', System='Scheduler', ...)
-    end
+    Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification & E-Sign): Dự kiến phát sự kiện qua outbox_events<br/>để thông báo NVKD và chuẩn bị ký điện tử (UC-16) (hiện chưa triển khai worker, xem docs/deferred.md).
+    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): Theo thiết kế, tác vụ định kỳ sẽ tự chuyển Hợp đồng<br/>từ Approved sang Active khi tới ngày hiệu lực (hiện đang hoãn cùng sprint ký điện tử, xem docs/deferred.md).
 ```

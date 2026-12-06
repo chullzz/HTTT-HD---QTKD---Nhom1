@@ -12,11 +12,11 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | :--- | :--- | :--- | :--- | :--- |
 | **UC-01** | Tạo hồ sơ khách hàng | [uc-01-create-customer.md](uc-01-create-customer.md) | Nhân viên Kinh doanh | Sinh mã `KH-YYYY-NNNN`, kiểm tra MST |
 | **UC-02** | Tạo hợp đồng | [uc-02-create-contract.md](uc-02-create-contract.md) | Nhân viên Kinh doanh | Lưu nháp, kiểm tra KH Active, hiệu lực, giá trị |
-| **UC-03** | Gửi hồ sơ trình duyệt (Hợp đồng) | [uc-03-submit-document.md](uc-03-submit-document.md) | Người phụ trách (NVKD / Kế toán) | Kiểm tra CTR-02, khởi tạo lượt duyệt |
+| **UC-03** | Gửi hồ sơ trình duyệt (Hợp đồng) | [uc-03-submit-document.md](uc-03-submit-document.md) | Người phụ trách (NVKD / Kế toán) | Kiểm tra CTR-02, khởi tạo lượt duyệt, chốt người duyệt Bước 1 trừ người gửi (ADR 0006) |
 | **UC-03** | Gửi hồ sơ trình duyệt (Bảng giá) | [uc-03-submit-pricelist.md](uc-03-submit-pricelist.md) | Người phụ trách (NVKD) | Kiểm tra PRC-01, PRC-02, PRC-03; giao Ban Giám đốc |
 | **UC-04** | Xem hồ sơ chờ xử lý | [uc-04-view-pending-documents.md](uc-04-view-pending-documents.md) | Người duyệt (Pháp chế, BGĐ, Kế toán) | APR-01 lọc theo người duyệt đích danh |
-| **UC-05** | Kiểm tra hợp đồng | [uc-05-review-contract.md](uc-05-review-contract.md) | Nhân viên Pháp chế | Đồng ý, Yêu cầu sửa, Từ chối |
-| **UC-06** | Phê duyệt hợp đồng | [uc-06-approve-contract.md](uc-06-approve-contract.md) | Ban Giám đốc | Bước cuối, chuyển Approved, tác vụ định kỳ chuyển Active (CTR-05) |
+| **UC-05** | Kiểm tra hợp đồng | [uc-05-review-contract.md](uc-05-review-contract.md) | Nhân viên Pháp chế | Đồng ý, Yêu cầu sửa, Từ chối; chốt bước kế tiếp trừ người gửi (ADR 0006), duyệt đồng thời (PB-12) |
+| **UC-06** | Phê duyệt hợp đồng | [uc-06-approve-contract.md](uc-06-approve-contract.md) | Ban Giám đốc | Bước cuối, chuyển Approved (CTR-03, APR-05), duyệt đồng thời (PB-12), tác vụ CTR-05 (hoãn) |
 | **UC-07.2** | Đăng nhập & Phiên làm việc JWT | [uc-07.2-login.md](uc-07.2-login.md) | Người dùng (Nội bộ / Khách hàng) | Tạm khóa 15 phút sau 5 lần sai, mật khẩu tạm, gia hạn Refresh Token |
 | **UC-07.3** | Đăng xuất | [uc-07.3-logout.md](uc-07.3-logout.md) | Người dùng (Nội bộ / Khách hàng) | Thu hồi token trên server, xóa token client, tự động đăng xuất sau 30 phút |
 | **UC-08** | Quản lý người dùng | [uc-08-manage-users.md](uc-08-manage-users.md) | Quản trị hệ thống | Tạo/sửa tài khoản, chặn trùng Email, tìm theo Phòng ban; không xóa cứng để giữ Nhật ký thao tác (PB-08) |
@@ -26,6 +26,7 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-11** | Cập nhật hồ sơ khách hàng | [uc-11-update-customer.md](uc-11-update-customer.md) | Nhân viên Kinh doanh | Không sửa mã KH, kiểm tra như UC-01, lưu trước/sau, optimistic locking (PB-11) |
 | **UC-14** | Khai báo bước duyệt và người xử lý | [uc-14-configure-approval-steps.md](uc-14-configure-approval-steps.md) | Quản trị hệ thống | Chỉ sửa phiên bản Nháp; mỗi bước chọn Vai trò hoặc Người dùng (ADR 0006); Từ chối theo Loại hồ sơ (PB-16) |
 | **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
+| **UC-20** | Kích hoạt phiên bản quy trình | [uc-20-activate-workflow-version.md](uc-20-activate-workflow-version.md) | Quản trị hệ thống | Kích hoạt bản Nháp, ngừng bản cũ cùng transaction; hồ sơ mới theo bản mới, đang duyệt giữ bản cũ (PB-22) |
 | **UC-21** | Tạm ngưng / kích hoạt lại khách hàng | [uc-21-suspend-reactivate-customer.md](uc-21-suspend-reactivate-customer.md) | Nhân viên Kinh doanh | Bắt buộc lý do, KH Tạm ngưng không chọn được khi tạo HĐ, kích hoạt lại dùng hồ sơ cũ (PB-23) |
 | **UC-22** | Khóa / Mở khóa tài khoản | [uc-22-lock-unlock-account.md](uc-22-lock-unlock-account.md) | Quản trị hệ thống | Kiểm tra hồ sơ chờ duyệt, chặn khóa Người duyệt hợp lệ cuối cùng, thu hồi phiên |
 | **UC-23** | Đặt lại mật khẩu | [uc-23-reset-password.md](uc-23-reset-password.md) | Quản trị hệ thống | Mật khẩu tạm dạng băm hiện một lần (ADR 0011), cờ bắt buộc đổi mật khẩu, thu hồi phiên |
