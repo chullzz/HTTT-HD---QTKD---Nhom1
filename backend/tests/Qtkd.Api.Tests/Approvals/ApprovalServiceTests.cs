@@ -21,6 +21,7 @@ public class ApprovalServiceTests
         _api = api;
         _api.ContractHandler.Reset();
         _api.NoApproverHandler.Reset();
+        _api.VersionedHandler.Reset();
     }
 
     [Fact]
@@ -352,7 +353,7 @@ public class ApprovalServiceTests
     [Fact]
     public async Task Submit_records_workflow_version_on_the_approval_instance()
     {
-        const string documentType = "ContractWithoutApprovers";
+        const string documentType = "VersionedContract";
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
         var v3Id = Guid.NewGuid();
@@ -384,7 +385,7 @@ public class ApprovalServiceTests
     [Fact]
     public async Task Activating_a_new_workflow_version_keeps_running_instances_on_the_submitted_version()
     {
-        const string documentType = "ContractWithoutApprovers";
+        const string documentType = "VersionedContract";
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
         var firstDocumentId = Guid.NewGuid();
@@ -459,7 +460,7 @@ public class ApprovalServiceTests
     [Fact]
     public async Task Database_allows_multiple_versions_per_document_type_but_at_most_one_active()
     {
-        const string documentType = "ContractWithoutApprovers";
+        const string documentType = "VersionedContract";
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
 
