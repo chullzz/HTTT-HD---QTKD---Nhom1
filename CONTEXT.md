@@ -118,7 +118,7 @@ _Avoid_: Hồ sơ (khi ý là tệp), file
 **Đã duyệt** (`Approved`): qua hết các Bước duyệt, chưa đến ngày hiệu lực.
 **Hiệu lực** (`Active`): đã duyệt và đã đến ngày hiệu lực; không được xóa. Tác vụ nền `ContractLifecycleJob` tự chuyển theo ngày, không chờ ký điện tử ([ADR 0013](docs/adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md)).
 **Hết hạn** (`Expired`): quá ngày kết thúc (ngày kết thúc vẫn còn hiệu lực); không hủy được. Tự chuyển bởi `ContractLifecycleJob`; Phụ lục hết hạn cùng Hợp đồng gốc (ADR 0013).
-**Đã hủy** (`Cancelled`): dừng hợp đồng, bắt buộc có lý do; chỉ từ Nháp, Yêu cầu sửa, Đã duyệt, Hiệu lực.
+**Đã hủy** (`Cancelled`): dừng hợp đồng, bắt buộc có lý do; từ Nháp, Chờ duyệt, Yêu cầu sửa, Đã duyệt, Hiệu lực. Hủy khi Chờ duyệt thì đóng Lượt duyệt đang chạy trong cùng transaction (ADR 0005). Đã hủy là trạng thái kết thúc, không quay về Nháp hoặc khôi phục (UC-19).
 
 ## Phê duyệt
 
