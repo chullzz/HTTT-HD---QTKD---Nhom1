@@ -321,7 +321,8 @@ public sealed class PriceListOperations(AppDbContext db)
             row.ContractEnd is { } contractEnd ? Date(contractEnd) : null);
     }
 
-    public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct)
+    /// <param name="actorUserId">Người kích hoạt; null khi tác vụ hệ thống chạy (ADR 0013).</param>
+    public async Task<bool> ActivateVersionAsync(Guid id, DateTimeOffset asOf, CancellationToken ct, Guid? actorUserId = null)
     {
         var p = await db.Set<PriceList>().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (p is null) return false;
@@ -333,7 +334,7 @@ public sealed class PriceListOperations(AppDbContext db)
             db.Add(new Qtkd.Api.System.SystemAuditLog
             {
                 Id = Guid.NewGuid(),
-                UserId = p.CreatedBy,
+                UserId = actorUserId,
                 EntityType = "PriceList",
                 EntityId = p.Id,
                 EntityCode = p.Code,
@@ -341,6 +342,7 @@ public sealed class PriceListOperations(AppDbContext db)
                 StatusBefore = "Approved",
                 StatusAfter = "Active",
                 Note = $"Kích hoạt bảng giá {p.Code} v{p.VersionNumber}",
+                CreatedAt = asOf,
             });
 
             if (p.PreviousVersionId is { } prevId)
@@ -355,7 +357,7 @@ public sealed class PriceListOperations(AppDbContext db)
                     db.Add(new Qtkd.Api.System.SystemAuditLog
                     {
                         Id = Guid.NewGuid(),
-                        UserId = p.CreatedBy,
+                        UserId = actorUserId,
                         EntityType = "PriceList",
                         EntityId = prev.Id,
                         EntityCode = prev.Code,
@@ -363,6 +365,7 @@ public sealed class PriceListOperations(AppDbContext db)
                         StatusBefore = oldStatus,
                         StatusAfter = "Superseded",
                         Note = $"Bảng giá {prev.Code} v{prev.VersionNumber} bị thay thế bởi {p.Code} v{p.VersionNumber}",
+                        CreatedAt = asOf,
                     });
                 }
             }
@@ -372,7 +375,43 @@ public sealed class PriceListOperations(AppDbContext db)
         return false;
     }
 
-    public async Task<int> ActivateDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct)
+    /// <summary>Đang áp dụng (hoặc Đã duyệt chưa kịp kích hoạt) → Hết hiệu lực khi qua ngày kết thúc; ngày kết thúc vẫn áp dụng (ADR 0013).</summary>
+    public async Task<int> ExpireDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct)
+    {
+        var lastValidDay = asOf.AddDays(-1);
+        var due = await db.Set<PriceList>()
+            .Where(p => (p.Status == "Active" || p.Status == "Approved") && p.EffectiveTo <= lastValidDay)
+            .ToListAsync(ct);
+        var count = 0;
+        foreach (var p in due)
+        {
+            var log = new Qtkd.Api.System.SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                EntityType = "PriceList",
+                EntityId = p.Id,
+                EntityCode = p.Code,
+                Action = "ExpirePriceList",
+                StatusBefore = p.Status,
+                StatusAfter = "Expired",
+                CreatedAt = asOf,
+            };
+            db.Add(log);
+            p.Status = "Expired";
+            p.Version++;
+            p.UpdatedAt = asOf;
+            // Lưu từng Bảng giá: bản ghi vừa bị sửa đồng thời được bỏ qua, lần chạy sau xử lý lại.
+            try { await db.SaveChangesAsync(ct); count++; }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.Entry(p).State = EntityState.Detached;
+                db.Entry(log).State = EntityState.Detached;
+            }
+        }
+        return count;
+    }
+
+    public async Task<int> ActivateDuePriceListsAsync(DateTimeOffset asOf, CancellationToken ct, Guid? actorUserId = null)
     {
         var dueIds = await db.Set<PriceList>()
             .Where(p => p.Status == "Approved" && p.EffectiveFrom <= asOf)
@@ -382,7 +421,7 @@ public sealed class PriceListOperations(AppDbContext db)
         var count = 0;
         foreach (var id in dueIds)
         {
-            if (await ActivateVersionAsync(id, asOf, ct)) count++;
+            if (await ActivateVersionAsync(id, asOf, ct, actorUserId)) count++;
         }
         return count;
     }

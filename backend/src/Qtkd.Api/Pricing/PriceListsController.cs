@@ -475,7 +475,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         var effectiveTime = DateTimeOffset.UtcNow;
         if (p.Status != "Approved") return Conflict(new { title = "Chỉ Bảng giá Đã duyệt mới có thể kích hoạt." });
         if (p.EffectiveFrom > effectiveTime) return Conflict(new { title = "Chưa đến thời điểm hiệu lực của Bảng giá." });
-        await operations.ActivateVersionAsync(id, effectiveTime, ct);
+        await operations.ActivateVersionAsync(id, effectiveTime, ct, user.Id);
         return Ok(await operations.DetailAsync(id, ct));
     }
 
@@ -484,7 +484,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
     {
         if (!PriceListAccess.IsSales(user) && user.RoleCode != Identity.IdentitySeed.Roles.GiamDoc.Code) return Forbid();
         var effectiveTime = DateTimeOffset.UtcNow;
-        var activatedCount = await operations.ActivateDuePriceListsAsync(effectiveTime, ct);
+        var activatedCount = await operations.ActivateDuePriceListsAsync(effectiveTime, ct, user.Id);
         return Ok(new { activatedCount });
     }
 

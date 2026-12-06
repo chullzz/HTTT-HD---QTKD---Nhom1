@@ -29,6 +29,8 @@ const ACTION_LABELS = {
   ApproveContract: 'Phê duyệt hợp đồng',
   RejectContract: 'Từ chối hợp đồng',
   CancelContract: 'Hủy hợp đồng',
+  ActivateContract: 'Hợp đồng có hiệu lực',
+  ExpireContract: 'Hợp đồng hết hạn',
   ChangeContractStatus: 'Đổi trạng thái hợp đồng',
   DeleteContract: 'Xóa hợp đồng',
 
@@ -41,6 +43,9 @@ const ACTION_LABELS = {
   ChangePriceListStatus: 'Đổi trạng thái bảng giá',
   DeletePriceList: 'Xóa bảng giá',
   ExportPriceListPdf: 'Xuất PDF bảng giá',
+  ExpirePriceList: 'Bảng giá hết hiệu lực',
+  ActivatePriceList: 'Bảng giá bắt đầu áp dụng',
+  SupersedePriceList: 'Bảng giá bị thay thế',
 
   // Phê duyệt
   SubmitApproval: 'Gửi phê duyệt hồ sơ',
@@ -90,6 +95,29 @@ const ENTITY_TYPE_LABELS = {
   TaxRate: 'Thuế suất',
   DocumentType: 'Loại hồ sơ'
 };
+
+// Trạng thái hiển thị theo thuật ngữ CONTEXT.md; cùng một mã có tên khác nhau theo loại đối tượng.
+const DOCUMENT_STATUS_LABELS = {
+  Draft: 'Nháp',
+  PendingApproval: 'Chờ duyệt',
+  RevisionRequested: 'Yêu cầu sửa',
+  Rejected: 'Từ chối',
+  Approved: 'Đã duyệt',
+  Cancelled: 'Đã hủy'
+};
+
+const STATUS_LABELS = {
+  Contract: { ...DOCUMENT_STATUS_LABELS, Active: 'Hiệu lực', Expired: 'Hết hạn' },
+  PriceList: { ...DOCUMENT_STATUS_LABELS, Active: 'Đang áp dụng', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' },
+  Customer: { Active: 'Đang hoạt động', Suspended: 'Tạm ngưng' },
+  User: { Active: 'Đang hoạt động', Locked: 'Đã khóa' },
+  ApprovalInstance: { Running: 'Đang duyệt', Approved: 'Đã duyệt', Rejected: 'Từ chối', RevisionRequested: 'Yêu cầu sửa' },
+  ApprovalInstanceStep: { Pending: 'Chờ tới lượt', InProgress: 'Đang xử lý', Completed: 'Đã xử lý' }
+};
+
+function formatStatus(entityType, status) {
+  return STATUS_LABELS[entityType]?.[status] || DOCUMENT_STATUS_LABELS[status] || status;
+}
 
 function formatEntityType(entityType) {
   if (!entityType) return '—';
@@ -546,7 +574,7 @@ export default function SystemAuditLogPage() {
                         <div className="flex items-center gap-1.5 text-xs">
                           {log.statusBefore ? (
                             <span className="px-1.5 py-0.5 bg-[#F1F5F9] text-[#475569] rounded border border-[#CBD5E1]">
-                              {log.statusBefore}
+                              {formatStatus(log.entityType, log.statusBefore)}
                             </span>
                           ) : (
                             <span className="text-[#94A3B8]">—</span>
@@ -554,7 +582,7 @@ export default function SystemAuditLogPage() {
                           <span className="text-[#94A3B8]">→</span>
                           {log.statusAfter ? (
                             <span className="px-1.5 py-0.5 bg-[#ECFDF5] text-[#047857] rounded border border-[#A7F3D0] font-semibold">
-                              {log.statusAfter}
+                              {formatStatus(log.entityType, log.statusAfter)}
                             </span>
                           ) : (
                             <span className="text-[#94A3B8]">—</span>
@@ -671,11 +699,11 @@ export default function SystemAuditLogPage() {
                 <span className="block text-xs font-semibold text-[#64748B] uppercase">Chuyển đổi trạng thái</span>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="px-2 py-0.5 bg-white border border-[#CBD5E1] rounded text-xs text-[#475569]">
-                    {selectedLog.statusBefore || 'None'}
+                    {selectedLog.statusBefore ? formatStatus(selectedLog.entityType, selectedLog.statusBefore) : '—'}
                   </span>
                   <span className="text-[#94A3B8]">→</span>
                   <span className="px-2 py-0.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded text-xs font-semibold text-[#047857]">
-                    {selectedLog.statusAfter || 'None'}
+                    {selectedLog.statusAfter ? formatStatus(selectedLog.entityType, selectedLog.statusAfter) : '—'}
                   </span>
                 </div>
               </div>

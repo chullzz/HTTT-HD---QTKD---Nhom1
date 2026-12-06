@@ -6,7 +6,7 @@
   - **APR-01 & ADR 0006**: Chỉ thành viên Ban Giám đốc nằm trong `ApprovalStepApprover` đã chốt khi Lượt duyệt vào bước này (và không phải người đã Gửi duyệt) mới được xử lý.
   - **APR-02 & PB-12 (Duyệt đồng thời)**: Nếu hai thành viên Ban Giám đốc cùng bấm duyệt đồng thời, chỉ yêu cầu đầu tiên được ghi nhận; yêu cầu thứ hai nhận `409 Conflict` ("Lượt duyệt đã kết thúc." hoặc "Bước duyệt này đã được xử lý.").
   - **CTR-03, APR-05 & ADR 0005**: Hợp đồng chuyển `Approved` trong cùng transaction với việc đóng `ApprovalInstance` và ghi `SystemAuditLog`.
-  - **CTR-05**: Hợp đồng `Approved` chỉ chuyển `Active` khi đến ngày hiệu lực (tác vụ định kỳ — hiện đang hoãn cùng sprint ký điện tử, xem [docs/deferred.md](../deferred.md)).
+  - **CTR-05**: Hợp đồng `Approved` chỉ chuyển `Active` khi đến ngày hiệu lực. Tác vụ nền `ContractLifecycleJob` chạy lúc khởi động rồi mỗi giờ, không chờ ký điện tử, lưu từng Hợp đồng và ghi `ActivateContract` với người thực hiện để trống ([ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), TASK-103).
 - **Đặc tả & Thiết kế**: [UC-06 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
 
 ```mermaid
@@ -85,5 +85,5 @@ sequenceDiagram
     deactivate Ctrl
 
     Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification & E-Sign): Dự kiến phát sự kiện qua outbox_events<br/>để thông báo NVKD và chuẩn bị ký điện tử (UC-16) (hiện chưa triển khai worker, xem docs/deferred.md).
-    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): Theo thiết kế, tác vụ định kỳ sẽ tự chuyển Hợp đồng<br/>từ Approved sang Active khi tới ngày hiệu lực (hiện đang hoãn cùng sprint ký điện tử, xem docs/deferred.md).
+    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): ContractLifecycleJob chạy lúc khởi động rồi mỗi giờ, chuyển Hợp đồng<br/>Approved sang Active khi tới ngày hiệu lực, không chờ ký điện tử (ADR 0013, TASK-103).
 ```

@@ -33,8 +33,8 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 ## Hợp đồng
 
-- **Đã duyệt → Hiệu lực** (CTR-05), và câu hỏi "phải ký xong mới được Hiệu lực không": làm cùng sprint ký điện tử. Hiện Hợp đồng dừng ở **Đã duyệt**.
 - **Liên kết Phụ lục với Đề nghị thay đổi hợp đồng** (UC-25 A1, UC-26 A1): ADR 0014 lưu đề nghị ở `customer_requests` nhưng chưa có cột nối Phụ lục về đề nghị để báo Khách hàng khi Phụ lục bị hủy. Chốt khi làm TASK-58.
+- **Áp thay đổi của Phụ lục vào Hợp đồng gốc khi Phụ lục Hiệu lực:** TASK-103 chỉ chuyển trạng thái Hợp đồng và Phụ lục theo ngày (ADR 0013). Áp thời hạn, điều khoản thanh toán của Phụ lục vào Hợp đồng gốc làm cùng TASK-58/TASK-61 theo ADR Phụ lục (TASK-47).
 - **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
@@ -47,7 +47,6 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task-31-pricelists.md).
 
-- **Hết hiệu lực (`Expired`) khi qua `EffectiveTo`:** chưa tự chuyển. Cảnh báo hết hạn tính theo ngày EffectiveTo, kể cả khi trạng thái vẫn Active/Approved; gia hạn đọc được trạng thái Expired đã có. Tác vụ tự chuyển trạng thái vẫn ngoài nghiệm thu TASK-34. Có thể bổ sung vào `PriceListActivationJob`. Trong lúc chờ, Xuất PDF (TASK-35) tự chặn Bảng giá Active đã qua `EffectiveTo`.
 - **Gửi Bảng giá cho Khách hàng (UC-49 nhánh gửi):** TASK-35 #97 chỉ làm Xuất PDF theo nghiệm thu PB-50. Chưa làm gửi qua Cổng khách hàng/Email, lịch sử gửi (`PriceListTransmissions`, trạng thái Sent/Failed), gửi lại khi lỗi và API `GET /customers/{id}/applicable-pricelists` trong [sequence UC-49](sequence-diagram/uc-49-send-pricelist.md). Nhóm cần chốt phạm vi UC-49 (câu hỏi mở trong PB-50 #74).
 - **Phiên bản mới gắn Phụ lục khi sửa (UC-31 A1):** tạo và sửa phiên bản đều chỉ kiểm ngày bắt đầu sau bản trước, chưa bắt buộc trùng ngày hiệu lực của Phụ lục; giao diện chỉ điền sẵn ngày đó.
 - **[Nợ kỹ thuật] Quyền động cho API Bảng giá:** sửa kiểm `PriceList.Update`, tạo phiên bản/gia hạn kiểm `PriceList.Create` và cảnh báo hết hạn kiểm `PriceList.View`. Tạo mới và gửi duyệt vẫn chỉ kiểm vai trò Kinh doanh qua `PriceListAccess`, chưa theo ma trận phân quyền (TASK-27).

@@ -116,8 +116,8 @@ _Avoid_: Hồ sơ (khi ý là tệp), file
 **Yêu cầu sửa** (`RevisionRequested`): người duyệt trả về; được sửa và gửi lại.
 **Từ chối** (`Rejected`): kết thúc, không gửi lại được.
 **Đã duyệt** (`Approved`): qua hết các Bước duyệt, chưa đến ngày hiệu lực.
-**Hiệu lực** (`Active`): đã duyệt và đã đến ngày hiệu lực; không được xóa.
-**Hết hạn** (`Expired`): quá ngày kết thúc; không hủy được.
+**Hiệu lực** (`Active`): đã duyệt và đã đến ngày hiệu lực; không được xóa. Tác vụ nền `ContractLifecycleJob` tự chuyển theo ngày, không chờ ký điện tử ([ADR 0013](docs/adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md)).
+**Hết hạn** (`Expired`): quá ngày kết thúc (ngày kết thúc vẫn còn hiệu lực); không hủy được. Tự chuyển bởi `ContractLifecycleJob`; Phụ lục hết hạn cùng Hợp đồng gốc (ADR 0013).
 **Đã hủy** (`Cancelled`): dừng hợp đồng, bắt buộc có lý do; chỉ từ Nháp, Yêu cầu sửa, Đã duyệt, Hiệu lực.
 
 ## Phê duyệt
@@ -272,7 +272,7 @@ Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp k
 **Đã duyệt** (`Approved`): Ban Giám đốc đã phê duyệt, chờ đến ngày hiệu lực. Phê duyệt luôn dừng ở trạng thái này, kể cả khi ngày bắt đầu đã tới.
 **Đang áp dụng** (`Active`): đã duyệt và đến ngày bắt đầu hiệu lực (`EffectiveFrom`), còn trong khoảng áp dụng; tương ứng `Effective` trong đề bài. **Kích hoạt hiệu lực** do tác vụ nền `PriceListActivationJob` chạy lúc khởi động rồi mỗi giờ: Bảng giá Đã duyệt có `EffectiveFrom` ≤ thời điểm hiện tại (UTC) chuyển sang Đang áp dụng.
 **Bị thay thế** (`Superseded`): phiên bản cũ tự động chuyển sang trạng thái này khi phiên bản mới chuyển sang Đang áp dụng (PRC-04). Các bảng thanh toán đã lập trước đó vẫn giữ nguyên đơn giá cũ (PAY-03).
-**Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`).
+**Hết hiệu lực** (`Expired`): đã qua ngày kết thúc áp dụng (`EffectiveTo`); `PriceListActivationJob` tự chuyển sau bước kích hoạt (ADR 0013).
 
 ## Ký điện tử
 
