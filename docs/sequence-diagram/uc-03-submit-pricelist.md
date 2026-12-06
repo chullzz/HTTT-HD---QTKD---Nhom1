@@ -29,7 +29,7 @@ sequenceDiagram
         API->>API: Kiểm trạng thái và liệt kê điều kiện chưa đạt
         API->>DB: Tái kiểm phạm vi/ngày/Dòng giá và trùng kỳ
         alt Không đủ điều kiện
-            API-->>UI: Lỗi chi tiết; giữ nguyên Hồ sơ
+            API-->>UI: Lỗi chi tiết, giữ nguyên Hồ sơ
         else Đủ điều kiện
             API->>Engine: SubmitAsync(PriceList, id, currentUser.Id)
             Engine->>Handler: CanSubmitAsync(id, userId)
@@ -37,7 +37,7 @@ sequenceDiagram
             Engine->>DB: Đọc definition PriceList và các bước từ seed
             Engine->>DB: Snapshot người duyệt bước BGĐ, loại người gửi
             alt Thiếu quy trình/bước hoặc không có Người duyệt
-                Engine-->>API: Lỗi cấu hình; không ghi Lượt duyệt
+                Engine-->>API: Lỗi cấu hình, không ghi Lượt duyệt
                 API-->>UI: Báo lỗi có thể xử lý, không đổi trạng thái
             else Cấu hình hợp lệ
                 rect rgb(240,248,255)
