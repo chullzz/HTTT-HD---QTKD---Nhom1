@@ -4,7 +4,7 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 # Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Bảng thanh toán, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Cổng khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Bảng thanh toán, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
 ## Danh mục tài liệu
 
@@ -54,6 +54,10 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-46** | Điều chỉnh sản lượng sau khóa kỳ | [uc-46-adjust-locked-production-volume.md](uc-46-adjust-locked-production-volume.md) | Trưởng phòng Khai thác | Quyền đặc biệt sửa kỳ đã khóa, lưu số cũ/lý do, chuyển Chờ đối soát lại và cảnh báo Bảng thanh toán (PB-48, PAY-02, PAY-05) |
 | **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
 | **UC-51** | Gửi yêu cầu đăng ký sử dụng dịch vụ | [uc-51-submit-service-registration.md](uc-51-submit-service-registration.md) | Khách hàng / Nhân viên Kinh doanh | Khách hàng gửi yêu cầu trực tuyến, kiểm tra trường bắt buộc, cấp mã tiếp nhận và chuyển NVKD xử lý (PB-52) |
+| **UC-52** | Xem hồ sơ chờ khách hàng xử lý | [uc-52-view-customer-pending-documents.md](uc-52-view-customer-pending-documents.md) | Khách hàng | Tổng hợp hồ sơ chờ xác nhận/phản hồi/ký theo `ICurrentCustomer`, phân biệt `customer_portal.not_linked` và danh sách trống (PB-53, ADR 0010) |
+| **UC-53** | Xác nhận hồ sơ | [uc-53-confirm-document.md](uc-53-confirm-document.md) | Khách hàng | Xác nhận Hợp đồng, Phụ lục, Sản lượng (`Agreed`) và Bảng thanh toán (`CustomerAgreed`), kiểm tra phiên bản & `Idempotency-Key` (PB-54, PAY-02) |
+| **UC-54** | Phản hồi / đề nghị chỉnh sửa hồ sơ | [uc-54-submit-document-feedback.md](uc-54-submit-document-feedback.md) | Khách hàng | Lưu phản hồi riêng trong `customer_requests` (`DocumentFeedback`, mã `YC-YYYY-NNNN`), không sửa trực tiếp hồ sơ đã duyệt/ký (PB-55, PAY-05) |
+| **UC-55** | Tra cứu hợp đồng và phụ lục của tôi | [uc-55-view-customer-contracts.md](uc-55-view-customer-contracts.md) | Khách hàng | Tra cứu Hợp đồng và Phụ lục (`IsAddendum`, `ParentContractId`) thuộc Khách hàng, xem/tải tệp được phép xem (PB-56, ADR 0010, ADR 0014) |
 | **UC-56** | Gửi đề nghị thay đổi hợp đồng | [uc-56-request-contract-change.md](uc-56-request-contract-change.md) | Khách hàng / Nhân viên Kinh doanh | Lưu Yêu cầu `ContractChange` mã `YC-YYYY-NNNN`, báo Người phụ trách HĐ, HĐ không đổi (PB-57, ADR 0014) |
 | **UC-57** | Xem bảng giá đang áp dụng và lịch sử phiên bản | [uc-57-view-customer-pricelists.md](uc-57-view-customer-pricelists.md) | Khách hàng | Tra cứu bảng giá hiệu lực và lịch sử phiên bản trên Cổng khách hàng, cô lập dữ liệu theo `customer_id` (PB-58) |
 | **UC-60** | Khách hàng ký điện tử hồ sơ | [uc-60-customer-electronic-signing.md](uc-60-customer-electronic-signing.md) | Người ký phía Khách hàng | Xem PDF, xác thực OTP/token và ghi nhận kết quả ký theo đúng phiên bản (PB-61) |
