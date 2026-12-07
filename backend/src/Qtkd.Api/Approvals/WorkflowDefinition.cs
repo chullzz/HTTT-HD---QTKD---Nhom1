@@ -19,8 +19,6 @@ public class WorkflowDefinition
     /// <summary>Trạng thái phiên bản quy trình (UC-20).</summary>
     public WorkflowDefinitionStatus Status { get; set; } = WorkflowDefinitionStatus.Active;
 
-    public bool IsActive { get; set; }
-
     /// <summary>Phiên bản chống sửa đè khi cấu hình hoặc kích hoạt quy trình (UC-14, UC-20).</summary>
     public int Version { get; set; } = 1;
 

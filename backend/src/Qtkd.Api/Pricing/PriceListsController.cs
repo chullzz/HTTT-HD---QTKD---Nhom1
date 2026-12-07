@@ -41,7 +41,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         var contracts = db.Set<Contract>().Where(c => !c.IsAddendum && customerIds.Contains(c.CustomerId)
             && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active));
         if (user.RoleCode != Identity.IdentitySeed.Roles.TruongPhongKinhDoanh.Code) contracts = contracts.Where(c => c.CreatedBy == user.Id);
-        var workflow = await db.Set<WorkflowDefinition>().AsNoTracking().Where(w => w.DocumentType == ApprovalSeed.PriceListDocumentType && w.IsActive)
+        var workflow = await db.Set<WorkflowDefinition>().AsNoTracking().Where(w => w.DocumentType == ApprovalSeed.PriceListDocumentType && w.Status == WorkflowDefinitionStatus.Active)
             .Select(w => new { w.Name, Steps = w.Steps.OrderBy(s => s.OrderNo).Select(s => s.Name).ToArray() }).SingleOrDefaultAsync(ct);
         return Ok(new
         {

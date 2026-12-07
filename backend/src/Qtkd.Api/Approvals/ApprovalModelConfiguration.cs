@@ -12,7 +12,7 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
         builder.Property(d => d.Name).HasMaxLength(200);
         builder.Property(d => d.DocumentType).HasMaxLength(50);
         builder.Property(d => d.VersionNumber).HasDefaultValue(1);
-        builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowDefinitionStatus.Active);
+        builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowDefinitionStatus.Active).HasSentinel((WorkflowDefinitionStatus)0);
         builder.Property(d => d.Version).IsConcurrencyToken().HasDefaultValue(1);
 
         // Mỗi Loại hồ sơ có thể có nhiều phiên bản theo VersionNumber; tối đa một phiên bản đang kích hoạt tại một thời điểm (UC-20, PB-22).
@@ -22,7 +22,7 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
 
         builder.HasIndex(d => d.DocumentType)
             .IsUnique()
-            .HasFilter("is_active = true")
+            .HasFilter("status = 'Active'")
             .HasDatabaseName("ux_workflow_definitions_active_document_type");
 
         builder.HasData(new
@@ -32,7 +32,6 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
             DocumentType = ApprovalSeed.PriceListDocumentType,
             VersionNumber = 1,
             Status = WorkflowDefinitionStatus.Active,
-            IsActive = true,
             Version = 1,
         });
 
@@ -43,7 +42,6 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
             DocumentType = ApprovalSeed.ContractDocumentType,
             VersionNumber = 1,
             Status = WorkflowDefinitionStatus.Active,
-            IsActive = true,
             Version = 1,
         });
     }

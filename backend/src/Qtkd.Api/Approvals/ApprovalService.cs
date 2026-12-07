@@ -39,7 +39,7 @@ public sealed class ApprovalService(
 
         var workflow = await db.Set<WorkflowDefinition>()
             .Include(d => d.Steps)
-            .SingleOrDefaultAsync(d => d.DocumentType == documentType && d.IsActive, cancellationToken)
+            .SingleOrDefaultAsync(d => d.DocumentType == documentType && d.Status == WorkflowDefinitionStatus.Active, cancellationToken)
             ?? throw new ApprovalValidationException($"Loại hồ sơ '{documentType}' chưa có Quy trình phê duyệt đang hoạt động.");
 
         var workflowSteps = workflow.Steps.OrderBy(s => s.OrderNo).ToList();

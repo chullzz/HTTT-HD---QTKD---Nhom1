@@ -30,9 +30,8 @@ public class ApprovalServiceTests
         var workflow = await WithServicesAsync((_, db) => db.Set<WorkflowDefinition>()
             .AsNoTracking()
             .Include(d => d.Steps)
-            .SingleAsync(d => d.DocumentType == ApprovalSeed.ContractDocumentType && d.IsActive));
+            .SingleAsync(d => d.DocumentType == ApprovalSeed.ContractDocumentType && d.Status == WorkflowDefinitionStatus.Active));
 
-        Assert.True(workflow.IsActive);
         Assert.Equal(1, workflow.VersionNumber);
         Assert.Equal(WorkflowDefinitionStatus.Active, workflow.Status);
         Assert.Equal(ApprovalSeed.ContractDefinitionName, workflow.Name);
@@ -364,9 +363,9 @@ public class ApprovalServiceTests
             await WithServicesAsync(async (_, db) =>
             {
                 db.Set<WorkflowDefinition>().AddRange(
-                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Inactive, isActive: false),
-                    CreateTwoStepWorkflow(v2Id, documentType, versionNumber: 2, WorkflowDefinitionStatus.Active, isActive: true),
-                    CreateTwoStepWorkflow(v3Id, documentType, versionNumber: 3, WorkflowDefinitionStatus.Draft, isActive: false));
+                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Inactive),
+                    CreateTwoStepWorkflow(v2Id, documentType, versionNumber: 2, WorkflowDefinitionStatus.Active),
+                    CreateTwoStepWorkflow(v3Id, documentType, versionNumber: 3, WorkflowDefinitionStatus.Draft));
                 await db.SaveChangesAsync();
                 return true;
             });
@@ -396,7 +395,7 @@ public class ApprovalServiceTests
             await WithServicesAsync(async (_, db) =>
             {
                 db.Set<WorkflowDefinition>().Add(
-                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Active, isActive: true));
+                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Active));
                 await db.SaveChangesAsync();
                 return true;
             });
@@ -411,7 +410,6 @@ public class ApprovalServiceTests
                 await db.Set<WorkflowDefinition>()
                     .Where(w => w.Id == v1Id)
                     .ExecuteUpdateAsync(s => s
-                        .SetProperty(w => w.IsActive, false)
                         .SetProperty(w => w.Status, WorkflowDefinitionStatus.Inactive));
 
                 var v2 = new WorkflowDefinition
@@ -421,7 +419,6 @@ public class ApprovalServiceTests
                     DocumentType = documentType,
                     VersionNumber = 2,
                     Status = WorkflowDefinitionStatus.Active,
-                    IsActive = true,
                 };
                 v2.Steps.Add(new WorkflowStep
                 {
@@ -475,7 +472,6 @@ public class ApprovalServiceTests
                     DocumentType = documentType,
                     VersionNumber = 1,
                     Status = WorkflowDefinitionStatus.Active,
-                    IsActive = true,
                 });
                 await db.SaveChangesAsync();
                 return true;
@@ -490,7 +486,6 @@ public class ApprovalServiceTests
                     DocumentType = documentType,
                     VersionNumber = 2,
                     Status = WorkflowDefinitionStatus.Active,
-                    IsActive = true,
                 });
                 await db.SaveChangesAsync();
                 return true;
@@ -593,7 +588,7 @@ public class ApprovalServiceTests
                 Id = Guid.NewGuid(),
                 Name = "Quy trình không còn Người duyệt (test)",
                 DocumentType = "ContractWithoutApprovers",
-                IsActive = true,
+                Status = WorkflowDefinitionStatus.Active,
             };
             definition.Steps.Add(new WorkflowStep
             {
@@ -626,8 +621,7 @@ public class ApprovalServiceTests
         Guid workflowId,
         string documentType,
         int versionNumber,
-        WorkflowDefinitionStatus status,
-        bool isActive)
+        WorkflowDefinitionStatus status)
     {
         var definition = new WorkflowDefinition
         {
@@ -636,7 +630,6 @@ public class ApprovalServiceTests
             DocumentType = documentType,
             VersionNumber = versionNumber,
             Status = status,
-            IsActive = isActive,
         };
         definition.Steps.Add(new WorkflowStep
         {

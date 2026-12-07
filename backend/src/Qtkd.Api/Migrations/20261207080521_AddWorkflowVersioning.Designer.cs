@@ -12,7 +12,7 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261206072253_AddWorkflowVersioning")]
+    [Migration("20261207080521_AddWorkflowVersioning")]
     partial class AddWorkflowVersioning
     {
         /// <inheritdoc />
@@ -184,10 +184,6 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("document_type");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_active");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -221,7 +217,7 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("DocumentType")
                         .IsUnique()
                         .HasDatabaseName("ux_workflow_definitions_active_document_type")
-                        .HasFilter("is_active = true");
+                        .HasFilter("status = 'Active'");
 
                     b.HasIndex("DocumentType", "VersionNumber")
                         .IsUnique()
@@ -234,7 +230,6 @@ namespace Qtkd.Api.Migrations
                         {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000002"),
                             DocumentType = "PriceList",
-                            IsActive = true,
                             Name = "Quy trình phê duyệt Bảng giá",
                             Status = "Active",
                             Version = 1,
@@ -244,7 +239,6 @@ namespace Qtkd.Api.Migrations
                         {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001"),
                             DocumentType = "Contract",
-                            IsActive = true,
                             Name = "Quy trình phê duyệt Hợp đồng",
                             Status = "Active",
                             Version = 1,

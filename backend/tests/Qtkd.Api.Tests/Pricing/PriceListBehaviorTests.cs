@@ -229,14 +229,14 @@ public partial class PriceListTests
         {
             if (emptyApprovers)
                 await db.Set<WorkflowStep>().Where(s => s.Id == ApprovalSeed.PriceListDirectorStepId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ApproverRoleCode, (string?)null).SetProperty(x => x.ApproverUserId, IdentitySeed.Users.MinhAnh.Id));
-            else await db.Set<WorkflowDefinition>().Where(w => w.Id == ApprovalSeed.PriceListDefinitionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false));
+            else await db.Set<WorkflowDefinition>().Where(w => w.Id == ApprovalSeed.PriceListDefinitionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, WorkflowDefinitionStatus.Inactive));
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/v1/pricelists/{id}/submit", null)).StatusCode);
             Assert.False(await db.Set<ApprovalInstance>().AnyAsync(i => i.DocumentId == id));
             Assert.Equal("Draft", (await client.GetFromJsonAsync<PriceListDetail>($"/api/v1/pricelists/{id}"))!.Status);
         }
         finally
         {
-            await db.Set<WorkflowDefinition>().Where(w => w.Id == ApprovalSeed.PriceListDefinitionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true));
+            await db.Set<WorkflowDefinition>().Where(w => w.Id == ApprovalSeed.PriceListDefinitionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, WorkflowDefinitionStatus.Active));
             await db.Set<WorkflowStep>().Where(s => s.Id == ApprovalSeed.PriceListDirectorStepId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ApproverRoleCode, IdentitySeed.Roles.GiamDoc.Code).SetProperty(x => x.ApproverUserId, (Guid?)null));
         }
     }
