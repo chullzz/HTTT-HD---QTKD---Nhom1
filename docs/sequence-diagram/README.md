@@ -26,6 +26,9 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-11** | Cập nhật hồ sơ khách hàng | [uc-11-update-customer.md](uc-11-update-customer.md) | Nhân viên Kinh doanh | Không sửa mã KH, kiểm tra như UC-01, lưu trước/sau, optimistic locking (PB-11) |
 | **UC-14** | Khai báo bước duyệt và người xử lý | [uc-14-configure-approval-steps.md](uc-14-configure-approval-steps.md) | Quản trị hệ thống | Chỉ sửa phiên bản Nháp; mỗi bước chọn Vai trò hoặc Người dùng (ADR 0006); Từ chối theo Loại hồ sơ (PB-16) |
 | **UC-15** | Chỉnh sửa hợp đồng | [uc-15-update-contract.md](uc-15-update-contract.md) | Nhân viên Kinh doanh | Chỉ người phụ trách sửa khi Draft hoặc RevisionRequested (CTR-01, PB-17) |
+| **UC-16** | Gửi hồ sơ ký điện tử | [uc-16-send-for-electronic-signing.md](uc-16-send-for-electronic-signing.md) | Nhân viên Kinh doanh, Nhân viên Kế toán | Hồ sơ Đã duyệt, chọn người ký, PDF cố định và gửi qua Outbox (PB-18, APR-05, PAY-06) |
+| **UC-17** | Ban Giám đốc ký điện tử hồ sơ | [uc-17-director-electronic-signing.md](uc-17-director-electronic-signing.md) | Ban Giám đốc | Đúng người và Lượt ký, xem PDF trước khi ký, nhận kết quả qua callback (PB-19, APR-06) |
+| **UC-18** | Hủy / gửi lại phiên ký | [uc-18-cancel-resend-signing-session.md](uc-18-cancel-resend-signing-session.md) | Nhân viên Kinh doanh, Nhân viên Kế toán | Hủy có lý do, đổi người ký và tạo phiên mới liên kết phiên cũ (PB-20, PAY-07) |
 | **UC-19** | Hủy hợp đồng | [uc-19-cancel-contract.md](uc-19-cancel-contract.md) | Nhân viên Kinh doanh | Chuyển `Cancelled` (không xóa cứng), bắt buộc lý do, đóng Lượt duyệt nếu đang Chờ duyệt, optimistic locking (CTR-06, PB-21) |
 | **UC-20** | Kích hoạt phiên bản quy trình | [uc-20-activate-workflow-version.md](uc-20-activate-workflow-version.md) | Quản trị hệ thống | Kích hoạt bản Nháp, ngừng bản cũ cùng transaction; hồ sơ mới theo bản mới, đang duyệt giữ bản cũ (PB-22) |
 | **UC-21** | Tạm ngưng / kích hoạt lại khách hàng | [uc-21-suspend-reactivate-customer.md](uc-21-suspend-reactivate-customer.md) | Nhân viên Kinh doanh | Bắt buộc lý do, KH Tạm ngưng không chọn được khi tạo HĐ, kích hoạt lại dùng hồ sơ cũ (PB-23) |
@@ -52,6 +55,7 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-57** | Xem bảng giá đang áp dụng và lịch sử phiên bản | [uc-57-view-customer-pricelists.md](uc-57-view-customer-pricelists.md) | Khách hàng | Tra cứu bảng giá hiệu lực và lịch sử phiên bản trên Cổng khách hàng, cô lập dữ liệu theo `customer_id` (PB-58) |
 | **PB-13** | Tự động ghi nhật ký hệ thống | [audit-log-interceptor.md](audit-log-interceptor.md) | Hệ thống / Mọi Actor | Bắt vết tự động qua DbContext Interceptor, cùng transaction, bất biến không sửa/xóa (PB-13) |
 | **UC-48** | Tra cứu nhật ký hệ thống | [uc-48-search-audit-logs.md](uc-48-search-audit-logs.md) | Quản trị hệ thống | Lọc đa tiêu chí, phân trang, xem chi tiết trước/sau ở chế độ chỉ đọc (PB-49) |
+| **Outbox** | Tác vụ nền cho ký điện tử | [signing-outbox-worker.md](signing-outbox-worker.md) | Hệ thống | Gửi sự kiện sau commit, retry có giãn cách, chống xử lý trùng (APR-07) |
 
 ## Ràng buộc kỹ thuật chung áp dụng
 
