@@ -37,9 +37,11 @@ sequenceDiagram
 
     alt Chưa đăng nhập, token hết hạn, phiên đã bị thu hồi hoặc token Người dùng nội bộ (Luồng phụ A1)
         Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập không hợp lệ hoặc không thuộc Cổng khách hàng")
+        deactivate Guard
         UI-->>KH: Chuyển hướng về trang Đăng nhập Cổng khách hàng (quay lại bước 1)
     else Tài khoản khách hàng chưa liên kết Hồ sơ Khách hàng (ICurrentCustomer.CustomerId IS NULL)
         Guard-->>UI: 403 Forbidden {code: "customer_portal.not_linked"}
+        deactivate Guard
         UI-->>KH: Thông báo tài khoản chưa liên kết Hồ sơ Khách hàng, hướng dẫn liên hệ Bộ phận Kinh doanh
     else Phiên Cổng khách hàng hợp lệ và đã liên kết (@customerId = ICurrentCustomer.CustomerId)
         Guard->>API: Cho qua kèm @customerId và @customerAccountId
@@ -51,6 +53,7 @@ sequenceDiagram
 
         alt Không có Hồ sơ nào đang chờ Khách hàng xử lý (Luồng phụ A2)
             API-->>UI: 200 OK {items: [], totalCount: 0}
+            deactivate API
             UI-->>KH: Hiển thị thông báo "Hiện không có hồ sơ nào đang chờ quý khách xử lý", kết thúc Use Case
         else Có ít nhất một Hồ sơ chờ xử lý
             API-->>UI: 200 OK {items: [{documentType, documentId, documentCode, title, sentAt, status, dueDate, allowedActions}]}
@@ -82,6 +85,7 @@ sequenceDiagram
 
     alt Hồ sơ đã bị thu hồi, đã hoàn tất xử lý, không còn chờ KH hoặc không thuộc @customerId (Luồng phụ A3)
         API-->>UI: 404 Not Found / 409 Conflict ("Hồ sơ không còn khả dụng hoặc không thuộc quyền truy cập")
+        deactivate API
         UI-->>KH: Thông báo không thể mở hồ sơ và tự động tải lại danh sách Hồ sơ chờ xử lý (quay lại bước 3)
     else Hồ sơ hợp lệ và đang chờ Khách hàng xử lý
         API-->>UI: 200 OK {documentType, documentId, documentCode, version, status, dueDate,<br/>content, attachments[], allowedActions: [Confirm, Feedback, Sign]}
@@ -92,7 +96,7 @@ sequenceDiagram
             KH->>UI: Chọn xem / tải Tệp đính kèm
             UI->>API: GET /api/v1/customer-portal/pending-documents/{documentType}/{id}/attachments/{attachmentId}
             activate API
-            API->>DB: Xác minh Hồ sơ thuộc @customerId, trạng thái vẫn đang chờ KH xử lý<br/>(loại trừ Draft / PendingApproval / RevisionRequested / Rejected) và attachmentId nằm trong attachments (JSONB)
+            API->>DB: Xác minh Hồ sơ thuộc @customerId, trạng thái vẫn đang chờ KH xử lý<br/>(loại trừ Draft / PendingApproval / RevisionRequested / Rejected) và đối chiếu tệp:<br/>- Contract / Addendum / PaymentSheet: tìm attachmentId trong attachments (JSONB)<br/>- ProductionPeriod: lấy tệp bảng kê đối soát từ reconciliation_log / StatementVersion (UC-36)
             DB-->>API: Metadata tệp (storagePath, fileName, contentType) hoặc null
             alt Hồ sơ không thuộc @customerId, không còn chờ xử lý hoặc attachmentId không hợp lệ
                 API-->>UI: 404 Not Found ("Tệp đính kèm không còn khả dụng")

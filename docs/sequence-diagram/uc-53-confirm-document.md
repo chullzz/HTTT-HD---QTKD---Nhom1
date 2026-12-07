@@ -55,20 +55,29 @@ sequenceDiagram
 
         alt Chưa đăng nhập / phiên hết hạn / token nội bộ hoặc chưa liên kết Khách hàng
             Guard-->>UI: 401 Unauthorized hoặc 403 Forbidden (customer_portal.not_linked)
+            deactivate Guard
             UI-->>KH: Yêu cầu đăng nhập lại hoặc thông báo tài khoản chưa liên kết
         else Phiên hợp lệ (@customerId, @customerAccountId)
             Guard->>API: Cho qua
             deactivate Guard
             activate API
 
-            API->>DB: 5. Đọc Hồ sơ theo id = @id (với ProductionPeriod phải JOIN contracts ON contract_id = contracts.id)<br/>kiểm tra customer_id = @customerId, trạng thái còn chờ KH xác nhận, hiệu lực<br/>và khớp expectedVersion (cùng contentVersion với Hợp đồng/Phụ lục)
-            DB-->>API: Trạng thái & phiên bản hiện hành của Hồ sơ (hoặc null)
+            API->>DB: Kiểm tra Idempotency-Key đã xử lý cho ConfirmDocument (@customerAccountId, @id) chưa
+            DB-->>API: Kết quả đã lưu trước đó (nếu trùng) hoặc null
 
-            alt Hồ sơ không thuộc @customerId, đã thu hồi, hết hiệu lực, không còn chờ xác nhận<br/>hoặc phiên bản đã thay đổi (lệch expectedVersion / bản kê cũ bị hủy) (Luồng phụ A3)
-                API-->>UI: 409 Conflict / 404 Not Found ("Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận")
-                UI-->>KH: Thông báo từ chối xác nhận (giữ nguyên dữ liệu) và yêu cầu tải lại phiên bản mới (quay lại bước 2)
-            else Điều kiện hợp lệ, khớp phiên bản
-                Note over API,DB: Chuyển sang Sơ đồ 2 để kiểm tra Idempotency-Key và ghi nhận xác nhận trong 1 transaction (bước 6–8)
+            alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+                API-->>UI: 200 OK (replay kết quả đã lưu: {documentType, documentId, confirmedVersion, confirmedAt, result: 'Confirmed', nextStep})
+                UI-->>KH: Hiển thị lại kết quả xác nhận thành công trước đó (không ghi trùng)
+            else Idempotency-Key mới
+                API->>DB: 5. Đọc Hồ sơ theo id = @id (với ProductionPeriod phải JOIN contracts ON contract_id = contracts.id)<br/>kiểm tra customer_id = @customerId, trạng thái còn chờ KH xác nhận, hiệu lực<br/>và khớp expectedVersion (cùng contentVersion với Hợp đồng/Phụ lục)
+                DB-->>API: Trạng thái & phiên bản hiện hành của Hồ sơ (hoặc null)
+
+                alt Hồ sơ không thuộc @customerId, đã thu hồi, hết hiệu lực, không còn chờ xác nhận<br/>hoặc phiên bản đã thay đổi (lệch expectedVersion / bản kê cũ bị hủy) (Luồng phụ A3)
+                    API-->>UI: 409 Conflict / 404 Not Found ("Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận")
+                    UI-->>KH: Thông báo từ chối xác nhận (giữ nguyên dữ liệu) và yêu cầu tải lại phiên bản mới (quay lại bước 2)
+                else Điều kiện hợp lệ, khớp phiên bản
+                    Note over API,DB: Chuyển sang Sơ đồ 2 để ghi nhận xác nhận kèm unique constraint Idempotency-Key trong 1 transaction (bước 6–8)
+                end
             end
             deactivate API
         end
@@ -100,7 +109,7 @@ sequenceDiagram
             API->>DB: 6. Ghi nhận kết quả xác nhận:<br/>ConfirmedBy = @customerAccountId, ConfirmedAt = UTC_NOW,<br/>ConfirmedVersion = @contentVersion / @expectedVersion, Result = 'Confirmed'
 
             alt 7a. Hợp đồng hoặc Phụ lục (Contract / Addendum — bảng contracts, ADR 0014)
-                API->>DB: Cập nhật dấu xác nhận của Khách hàng WHERE id = @id AND customer_id = @customerId<br/>AND version = @expectedVersion AND content_version = @contentVersion;<br/>giữ nguyên trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng bước ký (UC-16 / UC-60)
+                API->>DB: Cập nhật dấu xác nhận của Khách hàng và version = version + 1<br/>WHERE id = @id AND customer_id = @customerId AND version = @expectedVersion AND content_version = @contentVersion;<br/>giữ nguyên trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng bước ký (UC-16 / UC-60)
                 API->>DB: INSERT notifications / outbox_events tới Nhân viên Kinh doanh (Contract.CreatedBy)
             else 7b. Kỳ sản lượng (ProductionPeriod — PB-38, PAY-02, UC-36)
                 API->>DB: SELECT ... FROM production_periods JOIN contracts ON contract_id = contracts.id<br/>WHERE production_periods.id = @id AND contracts.customer_id = @customerId FOR UPDATE<br/>(Xác minh reconciliation_status = 'PendingCustomerReconciliation' và khớp StatementVersion hiện hành)

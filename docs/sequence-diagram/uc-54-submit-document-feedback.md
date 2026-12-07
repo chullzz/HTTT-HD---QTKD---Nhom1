@@ -45,6 +45,7 @@ sequenceDiagram
     activate Guard
     alt Chưa đăng nhập / phiên hết hạn / token nội bộ hoặc chưa liên kết Khách hàng
         Guard-->>UI: 401 Unauthorized hoặc 403 Forbidden (customer_portal.not_linked)
+        deactivate Guard
         UI-->>KH: Yêu cầu đăng nhập lại hoặc thông báo tài khoản chưa liên kết
     else Phiên hợp lệ (@customerId, @customerAccountId)
         Guard->>API: Cho qua

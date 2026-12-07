@@ -35,9 +35,11 @@ sequenceDiagram
 
     alt Chưa đăng nhập, token hết hạn, phiên đã bị thu hồi hoặc token Người dùng nội bộ (Luồng phụ A1)
         Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập đã hết hạn hoặc không thuộc Cổng khách hàng")
+        deactivate Guard
         UI-->>KH: Chuyển hướng về trang Đăng nhập Cổng khách hàng (quay lại bước 1)
     else Tài khoản khách hàng chưa liên kết Hồ sơ Khách hàng (ICurrentCustomer.CustomerId IS NULL)
         Guard-->>UI: 403 Forbidden {code: "customer_portal.not_linked"}
+        deactivate Guard
         UI-->>KH: Thông báo tài khoản chưa liên kết Hồ sơ Khách hàng, hướng dẫn liên hệ Bộ phận Kinh doanh
     else Phiên Cổng khách hàng hợp lệ và đã liên kết (@customerId = ICurrentCustomer.CustomerId)
         Guard->>API: Cho qua kèm @customerId
@@ -49,6 +51,7 @@ sequenceDiagram
 
         alt Không có Hợp đồng / Phụ lục nào thuộc Khách hàng (Luồng phụ A2)
             API-->>UI: 200 OK [] (danh sách rỗng)
+            deactivate API
             UI-->>KH: Hiển thị thông báo "Quý khách chưa có hợp đồng hoặc phụ lục nào", kết thúc Use Case
         else Có dữ liệu Hợp đồng / Phụ lục
             API-->>UI: 200 OK [{id, code, name, status, effectiveDate, expiryDate, contractValue, currency,<br/>addenda: [{id, code, name, parentContractId, status, effectiveDate, expiryDate, changeTypes}]}]
@@ -91,6 +94,7 @@ sequenceDiagram
 
     alt Hồ sơ không tồn tại, thuộc Khách hàng khác hoặc đang ở trạng thái nội bộ chưa được xem (Luồng phụ A3)
         API-->>UI: 404 Not Found / 403 Forbidden ("Hồ sơ không khả dụng hoặc bạn không có quyền truy cập")
+        deactivate API
         UI-->>KH: Hiển thị thông báo không thể mở hồ sơ và không cung cấp tài liệu
     else Hồ sơ hợp lệ và thuộc Khách hàng đang đăng nhập
         alt Là Phụ lục (IsAddendum = true)
@@ -110,13 +114,13 @@ sequenceDiagram
             UI->>API: GET /api/v1/customer-portal/contracts/{id}/attachments/{attachmentId}
             activate API
             API->>DB: Xác minh contracts.id = @id thuộc @customerId, trạng thái cho phép xem,<br/>và attachmentId nằm trong cột attachments (JSONB) được phép cung cấp
-            DB-->>API: Metadata tệp (storedPath, fileName, contentType) hoặc null
+            DB-->>API: Metadata tệp (storagePath, fileName, contentType) hoặc null
 
             alt Tệp không còn khả dụng, bị gỡ hoặc Khách hàng không có quyền truy cập (Luồng phụ A3)
                 API-->>UI: 404 Not Found / 403 Forbidden ("Tài liệu không còn khả dụng hoặc không có quyền truy cập")
                 UI-->>KH: Hiển thị thông báo và không cung cấp tài liệu
             else Tệp hợp lệ và tồn tại trong kho lưu trữ
-                API->>Storage: Đọc luồng tệp theo storedPath
+                API->>Storage: Đọc luồng tệp theo storagePath
                 alt Tệp vật lý không tồn tại trên lưu trữ (Luồng phụ A3)
                     Storage-->>API: FileNotFound
                     API-->>UI: 404 Not Found ("Tài liệu không còn khả dụng")
