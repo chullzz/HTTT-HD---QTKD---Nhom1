@@ -18,7 +18,7 @@ using CustomerAuditLog = Qtkd.Api.Customers.AuditLog;
 namespace Qtkd.Api.Tests.Shared;
 
 /// <summary>
-/// Kiểm thử tích hợp cho bộ seed dữ liệu nghiệp vụ dùng chung (TASK-102, ADR 0015).
+/// Kiểm thử tích hợp cho bộ seed dữ liệu nghiệp vụ dùng chung (TASK-102, ADR 0016).
 /// Dùng database PostgreSQL tạm riêng (tách khỏi <c>qtkd_test</c> của <see cref="ApiCollection"/>)
 /// để kiểm tra luồng khởi động thật của <c>Program.cs</c> mà không ảnh hưởng các test chạy song song.
 /// </summary>

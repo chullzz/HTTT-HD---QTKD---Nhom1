@@ -63,7 +63,7 @@ Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phò
 
 ### Bộ dữ liệu nghiệp vụ mẫu (Development)
 
-Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp bộ dữ liệu nghiệp vụ dùng chung (`DevBusinessSeedRunner`, [ADR 0015](docs/adr/0015-giu-postgresql-local-cho-moi-truong-phat-trien.md)) — chạy lại nhiều lần không sinh trùng, và không chạy ở `Test` hoặc `Production`:
+Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp bộ dữ liệu nghiệp vụ dùng chung (`DevBusinessSeedRunner`, [ADR 0016](docs/adr/0016-giu-postgresql-local-cho-moi-truong-phat-trien.md)) — chạy lại nhiều lần không sinh trùng, và không chạy ở `Test` hoặc `Production`:
 
 - **Danh mục dịch vụ:** 4 Đơn vị tính, 2 Thuế suất (`VAT 8%`, `VAT 10%`) và 4 Dịch vụ đang hoạt động (`DV-BX-01`, `DV-BX-02`, `DV-LK-01`, `DV-VC-01`).
 - **Khách hàng:** `KH-2025-0001` (Tân Cảng — Đang hoạt động), `KH-2025-0002` (Hải An — Đang hoạt động) và `KH-2025-0003` (Mê Kông — Tạm ngưng).
