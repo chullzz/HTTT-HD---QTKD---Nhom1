@@ -232,6 +232,7 @@ public sealed class PriceListDevSeed(
             var createdAt = now.AddDays(-92);
             var attachments = await DevSeedAttachment.CreatePdfJsonAsync(
                 storage,
+                clock,
                 ActivePriceListAttachmentId,
                 "bang-gia-tan-cang-2025.pdf",
                 "Bang gia dich vu cang Tan Cang BG-2025-0001",
@@ -302,6 +303,7 @@ public sealed class PriceListDevSeed(
             var createdAt = now.AddDays(-5);
             var attachments = await DevSeedAttachment.CreatePdfJsonAsync(
                 storage,
+                clock,
                 ApprovedPriceListAttachmentId,
                 "bang-gia-hai-an-2025.pdf",
                 "Bang gia boc xep Hai An BG-2025-0002",

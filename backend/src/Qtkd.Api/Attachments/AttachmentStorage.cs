@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 
 namespace Qtkd.Api.Attachments;
@@ -40,12 +41,13 @@ public interface IAttachmentStorage
     Stream? OpenRead(string storagePath);
 }
 
-public sealed class DiskAttachmentStorage(string rootPath) : IAttachmentStorage
+public sealed class DiskAttachmentStorage(string rootPath, TimeProvider? clock = null) : IAttachmentStorage
 {
     public async Task<StoredFile> SaveAsync(Guid attachmentId, IFormFile file, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var relativePath = Path.Combine(DateTime.UtcNow.ToString("yyyy-MM"), attachmentId.ToString("N") + extension);
+        var utcNow = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var relativePath = Path.Combine(utcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture), attachmentId.ToString("N") + extension);
         var fullPath = Path.Combine(rootPath, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 

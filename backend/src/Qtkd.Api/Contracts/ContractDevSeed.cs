@@ -204,6 +204,7 @@ public sealed class ContractDevSeed(
 
             var attachments = await DevSeedAttachment.CreatePdfJsonAsync(
                 storage,
+                clock,
                 spec.AttachmentId,
                 $"{spec.Code.ToLowerInvariant()}.pdf",
                 $"Ho so hop dong mau {spec.Code}",

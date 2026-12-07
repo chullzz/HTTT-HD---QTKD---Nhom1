@@ -11,6 +11,7 @@ public static class DevSeedAttachment
 {
     public static async Task<string> CreatePdfJsonAsync(
         IAttachmentStorage storage,
+        TimeProvider clock,
         Guid attachmentId,
         string fileName,
         string documentTitle,
@@ -18,7 +19,8 @@ public static class DevSeedAttachment
         DateTimeOffset uploadedAt,
         CancellationToken cancellationToken)
     {
-        var expectedPath = $"{DateTime.UtcNow:yyyy-MM}/{attachmentId:N}.pdf";
+        var monthFolder = clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var expectedPath = $"{monthFolder}/{attachmentId:N}.pdf";
         if (storage.OpenRead(expectedPath) is { } existing)
         {
             await existing.DisposeAsync();
