@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Approvals;
+using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Contracts;
 
@@ -13,6 +14,7 @@ public static class ContractsModule
         services.AddScoped<IDocumentApprovalHandler, ContractApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, ContractApprovalDocumentReader>();
         services.AddScoped<ContractLifecycle>();
+        services.AddScoped<IDevBusinessSeeder, ContractDevSeed>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHostedService<ContractLifecycleJob>();
         return services;
