@@ -61,6 +61,12 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("workflow_definition_id");
 
+                    b.Property<int>("WorkflowVersionNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("workflow_version_number");
+
                     b.HasKey("Id")
                         .HasName("pk_approval_instances");
 
@@ -175,22 +181,44 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("document_type");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_active");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Active")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.Property<int>("VersionNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version_number");
+
                     b.HasKey("Id")
                         .HasName("pk_workflow_definitions");
 
                     b.HasIndex("DocumentType")
                         .IsUnique()
-                        .HasDatabaseName("ix_workflow_definitions_document_type");
+                        .HasDatabaseName("ux_workflow_definitions_active_document_type")
+                        .HasFilter("status = 'Active'");
+
+                    b.HasIndex("DocumentType", "VersionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_workflow_definitions_document_type_version");
 
                     b.ToTable("workflow_definitions", (string)null);
 
@@ -199,15 +227,19 @@ namespace Qtkd.Api.Migrations
                         {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000002"),
                             DocumentType = "PriceList",
-                            IsActive = true,
-                            Name = "Quy trình phê duyệt Bảng giá"
+                            Name = "Quy trình phê duyệt Bảng giá",
+                            Status = "Active",
+                            Version = 1,
+                            VersionNumber = 1
                         },
                         new
                         {
                             Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001"),
                             DocumentType = "Contract",
-                            IsActive = true,
-                            Name = "Quy trình phê duyệt Hợp đồng"
+                            Name = "Quy trình phê duyệt Hợp đồng",
+                            Status = "Active",
+                            Version = 1,
+                            VersionNumber = 1
                         });
                 });
 

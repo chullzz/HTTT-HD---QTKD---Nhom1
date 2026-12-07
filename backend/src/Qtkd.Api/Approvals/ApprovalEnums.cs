@@ -1,5 +1,18 @@
 namespace Qtkd.Api.Approvals;
 
+/// <summary>Trạng thái phiên bản Quy trình phê duyệt (UC-20).</summary>
+public enum WorkflowDefinitionStatus
+{
+    /// <summary>Đang soạn thảo; được phép chỉnh sửa bước duyệt (UC-14).</summary>
+    Draft = 1,
+
+    /// <summary>Đang kích hoạt; hồ sơ gửi duyệt mới sẽ dùng phiên bản này (UC-03, UC-20).</summary>
+    Active = 2,
+
+    /// <summary>Đã ngừng sử dụng; lượt duyệt cũ vẫn chạy hết theo phiên bản này (PB-22).</summary>
+    Inactive = 3,
+}
+
 /// <summary>Trạng thái của Lượt duyệt (CONTEXT.md).</summary>
 public enum ApprovalInstanceStatus
 {

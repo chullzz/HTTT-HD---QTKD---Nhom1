@@ -128,6 +128,21 @@ public class ApprovalDecisionTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(ApprovalInstanceStatus.Running, (await LoadInstanceAsync(instanceId)).Status);
     }
 
+    [Fact]
+    public async Task Concurrent_decisions_on_the_same_step_return_one_no_content_and_one_conflict()
+    {
+        var (_, instanceId) = await CreateAndSubmitAsync();
+
+        var responses = await Task.WhenAll(
+            DecideAsync(instanceId, QuocMinh, "Approve", reason: null),
+            DecideAsync(instanceId, ThiTrang, "Approve", reason: null));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.NoContent);
+        var conflict = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        var body = await conflict.Content.ReadAsStringAsync();
+        Assert.Contains("Bước duyệt này đã được xử lý.", body);
+    }
+
     [Theory]
     [MemberData(nameof(NonApproversOfTheLegalStep))]
     public async Task Users_who_are_not_approvers_of_the_legal_step_are_forbidden(Guid userId)

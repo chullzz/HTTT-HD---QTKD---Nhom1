@@ -207,7 +207,8 @@ public sealed class ApprovalQueryService(
                     s.CompletedAtUtc,
                     s.Action?.ToString(),
                     s.Reason))
-                .ToList());
+                .ToList(),
+            instance.WorkflowVersionNumber);
 
     private IApprovalDocumentReader? FindReader(string documentType) =>
         readers.SingleOrDefault(r => r.DocumentType == documentType);

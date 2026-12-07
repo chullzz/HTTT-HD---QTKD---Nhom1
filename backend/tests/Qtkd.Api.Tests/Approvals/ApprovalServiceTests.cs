@@ -21,6 +21,7 @@ public class ApprovalServiceTests
         _api = api;
         _api.ContractHandler.Reset();
         _api.NoApproverHandler.Reset();
+        _api.VersionedHandler.Reset();
     }
 
     [Fact]
@@ -29,9 +30,10 @@ public class ApprovalServiceTests
         var workflow = await WithServicesAsync((_, db) => db.Set<WorkflowDefinition>()
             .AsNoTracking()
             .Include(d => d.Steps)
-            .SingleAsync(d => d.DocumentType == ApprovalSeed.ContractDocumentType));
+            .SingleAsync(d => d.DocumentType == ApprovalSeed.ContractDocumentType && d.Status == WorkflowDefinitionStatus.Active));
 
-        Assert.True(workflow.IsActive);
+        Assert.Equal(1, workflow.VersionNumber);
+        Assert.Equal(WorkflowDefinitionStatus.Active, workflow.Status);
         Assert.Equal(ApprovalSeed.ContractDefinitionName, workflow.Name);
 
         var steps = workflow.Steps.OrderBy(s => s.OrderNo).ToList();
@@ -347,6 +349,203 @@ public class ApprovalServiceTests
         Assert.Null(secondStep.CompletedAtUtc);
     }
 
+    [Fact]
+    public async Task Submit_records_workflow_version_on_the_approval_instance()
+    {
+        const string documentType = "VersionedContract";
+        var v1Id = Guid.NewGuid();
+        var v2Id = Guid.NewGuid();
+        var v3Id = Guid.NewGuid();
+        var documentId = Guid.NewGuid();
+
+        try
+        {
+            await WithServicesAsync(async (_, db) =>
+            {
+                db.Set<WorkflowDefinition>().AddRange(
+                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Inactive),
+                    CreateTwoStepWorkflow(v2Id, documentType, versionNumber: 2, WorkflowDefinitionStatus.Active),
+                    CreateTwoStepWorkflow(v3Id, documentType, versionNumber: 3, WorkflowDefinitionStatus.Draft));
+                await db.SaveChangesAsync();
+                return true;
+            });
+
+            var instance = await SubmitAsync(documentType, documentId, IdentitySeed.Users.MinhAnh.Id);
+
+            Assert.Equal(v2Id, instance.WorkflowDefinitionId);
+            Assert.Equal(2, instance.WorkflowVersionNumber);
+        }
+        finally
+        {
+            await CleanupDocumentTypeAsync(documentType, [v1Id, v2Id, v3Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Activating_a_new_workflow_version_keeps_running_instances_on_the_submitted_version()
+    {
+        const string documentType = "VersionedContract";
+        var v1Id = Guid.NewGuid();
+        var v2Id = Guid.NewGuid();
+        var firstDocumentId = Guid.NewGuid();
+        var secondDocumentId = Guid.NewGuid();
+
+        try
+        {
+            await WithServicesAsync(async (_, db) =>
+            {
+                db.Set<WorkflowDefinition>().Add(
+                    CreateTwoStepWorkflow(v1Id, documentType, versionNumber: 1, WorkflowDefinitionStatus.Active));
+                await db.SaveChangesAsync();
+                return true;
+            });
+
+            var runningOnV1 = await SubmitAsync(documentType, firstDocumentId, IdentitySeed.Users.MinhAnh.Id);
+            Assert.Equal(v1Id, runningOnV1.WorkflowDefinitionId);
+            Assert.Equal(1, runningOnV1.WorkflowVersionNumber);
+
+            // Chuyển sang phiên bản 2 chỉ còn 1 bước (Ban Giám đốc); hồ sơ mới chạy v2, hồ sơ cũ vẫn giữ v1.
+            await WithServicesAsync(async (_, db) =>
+            {
+                await db.Set<WorkflowDefinition>()
+                    .Where(w => w.Id == v1Id)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(w => w.Status, WorkflowDefinitionStatus.Inactive));
+
+                var v2 = new WorkflowDefinition
+                {
+                    Id = v2Id,
+                    Name = "Quy trình v2 (test)",
+                    DocumentType = documentType,
+                    VersionNumber = 2,
+                    Status = WorkflowDefinitionStatus.Active,
+                };
+                v2.Steps.Add(new WorkflowStep
+                {
+                    Id = Guid.NewGuid(),
+                    WorkflowDefinitionId = v2Id,
+                    OrderNo = 1,
+                    Name = "Ban Giám đốc",
+                    ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
+                });
+                db.Set<WorkflowDefinition>().Add(v2);
+                await db.SaveChangesAsync();
+                return true;
+            });
+
+            var runningOnV2 = await SubmitAsync(documentType, secondDocumentId, IdentitySeed.Users.MinhAnh.Id);
+            Assert.Equal(v2Id, runningOnV2.WorkflowDefinitionId);
+            Assert.Equal(2, runningOnV2.WorkflowVersionNumber);
+            Assert.Single(runningOnV2.Steps);
+
+            // Hồ sơ cũ vẫn phải đi qua Pháp chế (bước 1 của v1) rồi mới tới Ban Giám đốc (bước 2 của v1).
+            var afterStep1 = await ApproveAsync(runningOnV1.Id, IdentitySeed.Users.QuocMinh.Id);
+            Assert.Equal(ApprovalInstanceStatus.Running, afterStep1.Status);
+            Assert.Equal(ApprovalStepStatus.InProgress, afterStep1.Steps.Single(s => s.OrderNo == 2).Status);
+
+            var completedV1 = await ApproveAsync(runningOnV1.Id, IdentitySeed.Users.DucHung.Id);
+            Assert.Equal(ApprovalInstanceStatus.Approved, completedV1.Status);
+            Assert.Equal(v1Id, completedV1.WorkflowDefinitionId);
+            Assert.Equal(1, completedV1.WorkflowVersionNumber);
+        }
+        finally
+        {
+            await CleanupDocumentTypeAsync(documentType, [v1Id, v2Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Database_allows_multiple_versions_per_document_type_but_at_most_one_active()
+    {
+        const string documentType = "VersionedContract";
+        var v1Id = Guid.NewGuid();
+        var v2Id = Guid.NewGuid();
+
+        try
+        {
+            await WithServicesAsync(async (_, db) =>
+            {
+                db.Set<WorkflowDefinition>().Add(new WorkflowDefinition
+                {
+                    Id = v1Id,
+                    Name = "Phiên bản 1",
+                    DocumentType = documentType,
+                    VersionNumber = 1,
+                    Status = WorkflowDefinitionStatus.Active,
+                });
+                await db.SaveChangesAsync();
+                return true;
+            });
+
+            var duplicateActive = await Assert.ThrowsAsync<DbUpdateException>(() => WithServicesAsync(async (_, db) =>
+            {
+                db.Set<WorkflowDefinition>().Add(new WorkflowDefinition
+                {
+                    Id = v2Id,
+                    Name = "Phiên bản 2 cùng kích hoạt",
+                    DocumentType = documentType,
+                    VersionNumber = 2,
+                    Status = WorkflowDefinitionStatus.Active,
+                });
+                await db.SaveChangesAsync();
+                return true;
+            }));
+
+            var postgres = Assert.IsType<PostgresException>(duplicateActive.InnerException);
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        }
+        finally
+        {
+            await CleanupDocumentTypeAsync(documentType, [v1Id, v2Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Submitter_cannot_approve_or_act_on_their_own_submitted_instance()
+    {
+        var submitterId = IdentitySeed.Users.QuocMinh.Id;
+        var instance = await SubmitAsync(Guid.NewGuid(), submitterId);
+
+        var currentStep = instance.Steps.Single(s => s.Status == ApprovalStepStatus.InProgress);
+        Assert.DoesNotContain(currentStep.Approvers, a => a.UserId == submitterId);
+
+        await Assert.ThrowsAsync<ApprovalForbiddenException>(() => ApproveAsync(instance.Id, submitterId));
+        await Assert.ThrowsAsync<ApprovalForbiddenException>(() => RequestRevisionAsync(instance.Id, submitterId, "Tự trả về."));
+        await Assert.ThrowsAsync<ApprovalForbiddenException>(() => RejectAsync(instance.Id, submitterId, "Tự từ chối."));
+    }
+
+    [Fact]
+    public async Task Concurrent_approvals_on_the_same_step_record_only_the_first_and_reject_the_second_with_step_already_processed()
+    {
+        var documentId = Guid.NewGuid();
+        var instance = await SubmitAsync(documentId, IdentitySeed.Users.MinhAnh.Id);
+
+        var firstTask = Task.Run(() => ApproveAsync(instance.Id, IdentitySeed.Users.QuocMinh.Id));
+        var secondTask = Task.Run(() => ApproveAsync(instance.Id, IdentitySeed.Users.ThiTrang.Id));
+
+        var results = await Task.WhenAll(
+            WrapOutcomeAsync(firstTask, IdentitySeed.Users.QuocMinh.Id),
+            WrapOutcomeAsync(secondTask, IdentitySeed.Users.ThiTrang.Id));
+
+        var succeeded = Assert.Single(results, r => r.Exception is null);
+        var conflicted = Assert.Single(results, r => r.Exception is not null);
+
+        var conflictException = Assert.IsType<ApprovalConflictException>(conflicted.Exception);
+        Assert.Contains("Bước duyệt này đã được xử lý.", conflictException.Message);
+
+        var reloaded = await LoadInstanceAsync(instance.Id);
+        var firstStep = reloaded.Steps.Single(s => s.OrderNo == 1);
+        Assert.Equal(ApprovalStepStatus.Completed, firstStep.Status);
+        Assert.Equal(succeeded.UserId, firstStep.CompletedByUserId);
+        Assert.Equal(ApprovalStepStatus.InProgress, reloaded.Steps.Single(s => s.OrderNo == 2).Status);
+
+        var approveLogCount = await WithServicesAsync((_, db) => db.Set<Qtkd.Api.System.SystemAuditLog>()
+            .CountAsync(l => l.EntityType == ApprovalSeed.ContractDocumentType
+                && l.EntityId == documentId
+                && l.Action == "Approve"));
+        Assert.Equal(1, approveLogCount);
+    }
+
     private async Task<T> WithServicesAsync<T>(Func<IApprovalService, AppDbContext, Task<T>> action)
     {
         using var scope = _api.Services.CreateScope();
@@ -389,7 +588,7 @@ public class ApprovalServiceTests
                 Id = Guid.NewGuid(),
                 Name = "Quy trình không còn Người duyệt (test)",
                 DocumentType = "ContractWithoutApprovers",
-                IsActive = true,
+                Status = WorkflowDefinitionStatus.Active,
             };
             definition.Steps.Add(new WorkflowStep
             {
@@ -402,6 +601,60 @@ public class ApprovalServiceTests
 
             db.Set<WorkflowDefinition>().Add(definition);
             await db.SaveChangesAsync();
+            return true;
+        });
+
+    private static async Task<(Guid UserId, Exception? Exception)> WrapOutcomeAsync(Task<ApprovalInstance> task, Guid userId)
+    {
+        try
+        {
+            await task;
+            return (userId, null);
+        }
+        catch (Exception ex)
+        {
+            return (userId, ex);
+        }
+    }
+
+    private static WorkflowDefinition CreateTwoStepWorkflow(
+        Guid workflowId,
+        string documentType,
+        int versionNumber,
+        WorkflowDefinitionStatus status)
+    {
+        var definition = new WorkflowDefinition
+        {
+            Id = workflowId,
+            Name = $"Quy trình {documentType} v{versionNumber}",
+            DocumentType = documentType,
+            VersionNumber = versionNumber,
+            Status = status,
+        };
+        definition.Steps.Add(new WorkflowStep
+        {
+            Id = Guid.NewGuid(),
+            WorkflowDefinitionId = workflowId,
+            OrderNo = 1,
+            Name = "Pháp chế",
+            ApproverRoleCode = IdentitySeed.Roles.NhanVienPhapChe.Code,
+        });
+        definition.Steps.Add(new WorkflowStep
+        {
+            Id = Guid.NewGuid(),
+            WorkflowDefinitionId = workflowId,
+            OrderNo = 2,
+            Name = "Ban Giám đốc",
+            ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
+        });
+        return definition;
+    }
+
+    private Task CleanupDocumentTypeAsync(string documentType, Guid[] workflowIds) =>
+        WithServicesAsync(async (_, db) =>
+        {
+            await db.Set<ApprovalInstance>().Where(i => i.DocumentType == documentType).ExecuteDeleteAsync();
+            await db.Set<WorkflowDefinition>().Where(w => workflowIds.Contains(w.Id)).ExecuteDeleteAsync();
             return true;
         });
 

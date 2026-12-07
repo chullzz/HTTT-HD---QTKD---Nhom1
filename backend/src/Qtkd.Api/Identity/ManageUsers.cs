@@ -185,7 +185,7 @@ public class ManageUsers(
 
         var pending = await approvalImpact.FindForUserAsync(id, cancellationToken);
         var steps = await db.Set<WorkflowStep>().AsNoTracking()
-            .Where(s => s.ApproverUserId == id && s.WorkflowDefinition.IsActive)
+            .Where(s => s.ApproverUserId == id && s.WorkflowDefinition.Status == WorkflowDefinitionStatus.Active)
             .OrderBy(s => s.Name)
             .Select(s => s.Name)
             .ToArrayAsync(cancellationToken);

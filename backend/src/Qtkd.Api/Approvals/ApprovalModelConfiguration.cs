@@ -11,16 +11,28 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
         builder.ToTable("workflow_definitions");
         builder.Property(d => d.Name).HasMaxLength(200);
         builder.Property(d => d.DocumentType).HasMaxLength(50);
+        builder.Property(d => d.VersionNumber).HasDefaultValue(1);
+        builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowDefinitionStatus.Active).HasSentinel((WorkflowDefinitionStatus)0);
+        builder.Property(d => d.Version).IsConcurrencyToken().HasDefaultValue(1);
 
-        // Sprint 1: mỗi Loại hồ sơ có đúng một Quy trình. Phiên bản quy trình để Sprint 2 (docs/deferred.md).
-        builder.HasIndex(d => d.DocumentType).IsUnique();
+        // Mỗi Loại hồ sơ có thể có nhiều phiên bản theo VersionNumber; tối đa một phiên bản đang kích hoạt tại một thời điểm (UC-20, PB-22).
+        builder.HasIndex(d => new { d.DocumentType, d.VersionNumber })
+            .IsUnique()
+            .HasDatabaseName("ux_workflow_definitions_document_type_version");
+
+        builder.HasIndex(d => d.DocumentType)
+            .IsUnique()
+            .HasFilter("status = 'Active'")
+            .HasDatabaseName("ux_workflow_definitions_active_document_type");
 
         builder.HasData(new
         {
             Id = ApprovalSeed.PriceListDefinitionId,
             Name = "Quy trình phê duyệt Bảng giá",
             DocumentType = ApprovalSeed.PriceListDocumentType,
-            IsActive = true,
+            VersionNumber = 1,
+            Status = WorkflowDefinitionStatus.Active,
+            Version = 1,
         });
 
         builder.HasData(new
@@ -28,7 +40,9 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
             Id = ApprovalSeed.ContractDefinitionId,
             Name = ApprovalSeed.ContractDefinitionName,
             DocumentType = ApprovalSeed.ContractDocumentType,
-            IsActive = true,
+            VersionNumber = 1,
+            Status = WorkflowDefinitionStatus.Active,
+            Version = 1,
         });
     }
 }
@@ -83,6 +97,7 @@ public class ApprovalInstanceConfiguration : IEntityTypeConfiguration<ApprovalIn
     {
         builder.ToTable("approval_instances");
         builder.Property(i => i.DocumentType).HasMaxLength(50);
+        builder.Property(i => i.WorkflowVersionNumber).HasDefaultValue(1);
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(30);
 
         // Mỗi Hồ sơ chỉ có tối đa một Lượt duyệt đang chạy (ADR 0005), chặn ngay ở DB bằng

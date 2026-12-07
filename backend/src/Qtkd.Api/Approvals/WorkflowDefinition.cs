@@ -13,7 +13,14 @@ public class WorkflowDefinition
     /// <summary>Mã Loại hồ sơ, ví dụ <c>Contract</c>. Mỗi Loại hồ sơ cắm vào module qua interface riêng (ADR 0005).</summary>
     public required string DocumentType { get; set; }
 
-    public bool IsActive { get; set; }
+    /// <summary>Số thứ tự phiên bản quy trình của cùng một Loại hồ sơ, tăng dần từ 1 (UC-20, PB-22).</summary>
+    public int VersionNumber { get; set; } = 1;
+
+    /// <summary>Trạng thái phiên bản quy trình (UC-20).</summary>
+    public WorkflowDefinitionStatus Status { get; set; } = WorkflowDefinitionStatus.Active;
+
+    /// <summary>Phiên bản chống sửa đè khi cấu hình hoặc kích hoạt quy trình (UC-14, UC-20).</summary>
+    public int Version { get; set; } = 1;
 
     public List<WorkflowStep> Steps { get; set; } = [];
 }

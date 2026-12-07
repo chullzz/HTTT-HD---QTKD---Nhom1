@@ -37,6 +37,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Loại hồ sơ giả thứ hai, dùng cho trường hợp Quy trình không còn Người duyệt nào.</summary>
     public FakeApprovalHandler NoApproverHandler { get; } = new("ContractWithoutApprovers");
 
+    /// <summary>Loại hồ sơ giả thứ ba, dùng cho test nhiều phiên bản Quy trình phê duyệt.</summary>
+    public FakeApprovalHandler VersionedHandler { get; } = new("VersionedContract");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -62,6 +65,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                     ? sp.GetRequiredService<ContractApprovalHandler>()
                     : ContractHandler);
             services.AddSingleton<IDocumentApprovalHandler>(NoApproverHandler);
+            services.AddSingleton<IDocumentApprovalHandler>(VersionedHandler);
         });
     }
 

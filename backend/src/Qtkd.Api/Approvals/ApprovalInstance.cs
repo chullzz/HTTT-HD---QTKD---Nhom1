@@ -17,6 +17,9 @@ public class ApprovalInstance
 
     public Guid WorkflowDefinitionId { get; set; }
 
+    /// <summary>Số phiên bản của Quy trình phê duyệt được ghi nhận tại thời điểm Gửi duyệt (PB-12, PB-22).</summary>
+    public int WorkflowVersionNumber { get; set; } = 1;
+
     public WorkflowDefinition WorkflowDefinition { get; set; } = null!;
 
     public ApprovalInstanceStatus Status { get; set; }

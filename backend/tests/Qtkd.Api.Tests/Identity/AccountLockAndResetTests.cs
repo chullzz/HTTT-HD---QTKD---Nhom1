@@ -790,7 +790,7 @@ public class AccountLockAndResetTests(ApiFactory api) : IAsyncLifetime
             Id = workflowId,
             Name = "Quy trình thử nghiệm khóa",
             DocumentType = documentType,
-            IsActive = false,
+            Status = WorkflowDefinitionStatus.Inactive,
             Steps = [step1, step2]
         });
         _workflowDefinitions.Add(workflowId);

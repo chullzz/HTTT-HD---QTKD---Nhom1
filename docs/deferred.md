@@ -23,8 +23,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 ## Phê duyệt
 
 - Màn hình cấu hình quy trình và loại hồ sơ (PB-14/15/16). Hiện quy trình được nạp bằng seed.
-- Phiên bản quy trình (PB-15/22). Hiện chỉ có phiên bản 1.
-- Hai người bấm duyệt cùng lúc (PB-12): kiểm ở Sprint 3.
+- Màn hình tạo/sửa và kích hoạt phiên bản quy trình mới (PB-15/22, TASK-54/57); engine đã hỗ trợ nhiều phiên bản trên mỗi Loại hồ sơ.
 - **Đặc tả UC-14 lệch ADR 0006:** UC-14 cho chọn "một người dùng cụ thể hoặc người đứng đầu phòng ban", mỗi bước đúng một người; ADR 0006 và code chọn Vai trò hoặc Người dùng, ai trong danh sách xử lý trước thì bước xong. Sequence UC-14 (TASK-45) theo ADR 0006; nhóm cần sửa UC-14 cho khớp. UC-14 cũng ghi hành vi khi Từ chối không phải tùy chọn, trong khi PB-16 yêu cầu chọn được: đặt ở Loại hồ sơ theo TASK-44.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Hiện kiểm tra cứng theo CTR-02.
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): hiện chỉ có lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.

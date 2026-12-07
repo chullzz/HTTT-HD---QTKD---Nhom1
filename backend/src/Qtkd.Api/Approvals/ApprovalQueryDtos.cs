@@ -36,7 +36,8 @@ public record ApprovalRound(
     string SubmittedByName,
     DateTimeOffset SubmittedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<ApprovalStepProgress> Steps);
+    IReadOnlyList<ApprovalStepProgress> Steps,
+    int WorkflowVersionNumber = 1);
 
 /// <summary>Chi tiết Hồ sơ theo một Lượt duyệt: nội dung, tệp đính kèm, tiến độ và lịch sử (UC-04 bước 6).</summary>
 public record ApprovalInstanceDetail(
