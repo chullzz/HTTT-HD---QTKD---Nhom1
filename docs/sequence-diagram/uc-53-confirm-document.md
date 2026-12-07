@@ -8,8 +8,9 @@
     - Dùng scheme `CustomerPortal` và `ICurrentCustomer`. Chưa đăng nhập/phiên hết hạn → `401 Unauthorized`; tài khoản chưa liên kết Khách hàng → `403 Forbidden (customer_portal.not_linked)`.
     - Chỉ cho phép xác nhận Hồ sơ thuộc `@customerId` và đang ở trạng thái chờ Khách hàng xác nhận.
   - **Kiểm tra phiên bản & Chống double submit (UC-53 bước 5, A3, mục 5.5)**:
-    - Yêu cầu xác nhận mang `expectedVersion` (cột chống sửa đè `Contract.Version` / `PaymentSheet.Version` hoặc `StatementVersion` đối với `ProductionPeriod`), kèm `contentVersion` (với Hợp đồng/Phụ lục, theo `CONTEXT.md`: `Contract.ContentVersion` chỉ tăng khi sửa nội dung, khác `Contract.Version` tăng cả khi đổi trạng thái) và header `Idempotency-Key`.
-    - Kiểm tra và lưu `Idempotency-Key` (unique constraint) nằm **trong cùng transaction** để chống race condition khi bấm đúp đồng thời.
+    - Yêu cầu xác nhận mang `expectedVersion` (cột chống sửa đè/optimistic locking `Contract.Version` / `PaymentSheet.Version`, hoặc `StatementVersion` đối với `ProductionPeriod`), kèm `contentVersion` (với Hợp đồng/Phụ lục) và header `Idempotency-Key`.
+    - Theo `CONTEXT.md` và `ContractModelConfiguration.cs`, `Contract.Version` là EF Core concurrency token (`IsConcurrencyToken()`), tăng `+ 1` cả khi đổi trạng thái/xác nhận để chống sửa đè đồng thời; còn `Contract.ContentVersion` chỉ tăng khi sửa nội dung nên **giữ nguyên** khi Khách hàng xác nhận.
+    - `Idempotency-Key` được định phạm vi theo khóa tổng hợp `(CustomerAccountId, ActionType = 'ConfirmDocument', DocumentType, DocumentId, IdempotencyKey)` kèm `RequestHash` (băm `expectedVersion`, `contentVersion`, `note`) và ràng buộc `UNIQUE` trong CSDL: nếu trùng khóa và khớp `RequestHash` thì replay kết quả `200 OK` đã lưu; nếu trùng khóa nhưng khác `RequestHash` (hoặc dùng cho hồ sơ/thao tác khác) thì từ chối `409 Conflict` để chống replay sai kết quả.
     - Nếu Hồ sơ đã đổi phiên bản, bản kê sản lượng cũ đã bị hủy do chỉnh sửa (UC-33/34/46), đã thu hồi hoặc không còn chờ xác nhận → từ chối bằng `409 Conflict`, giữ nguyên dữ liệu và yêu cầu tải lại phiên bản mới (A3).
   - **Xử lý theo 4 loại Hồ sơ trong cùng giao dịch nguyên tử (UC-53 bước 7, ADR 0005)**:
     - **Hợp đồng / Phụ lục** (`Contract` / `Addendum`, bảng `contracts` theo ADR 0014): ghi nhận xác nhận của Khách hàng, **không đổi** trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng chuyển sang bước ký điện tử và thông báo Nhân viên Kinh doanh phụ trách (`Contract.CreatedBy`, UC-16 / UC-60).
@@ -62,10 +63,13 @@ sequenceDiagram
             deactivate Guard
             activate API
 
-            API->>DB: Kiểm tra Idempotency-Key đã xử lý cho ConfirmDocument (@customerAccountId, @id) chưa
-            DB-->>API: Kết quả đã lưu trước đó (nếu trùng) hoặc null
+            API->>DB: Kiểm tra Idempotency-Key theo scope (@customerAccountId, ActionType='ConfirmDocument', @documentType, @id, @idempotencyKey) và RequestHash
+            DB-->>API: Bản ghi đã lưu (nếu trùng) hoặc null
 
-            alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+            alt Trùng khóa Idempotency-Key nhưng khác RequestHash (payload/phiên bản khác)
+                API-->>UI: 409 Conflict ("Idempotency-Key đã được dùng cho yêu cầu khác")
+                UI-->>KH: Thông báo xung đột yêu cầu, không ghi nhận xác nhận
+            else Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công và khớp RequestHash (chống double submit)
                 API-->>UI: 200 OK (replay kết quả đã lưu: {documentType, documentId, confirmedVersion, confirmedAt, result: 'Confirmed', nextStep})
                 UI-->>KH: Hiển thị lại kết quả xác nhận thành công trước đó (không ghi trùng)
             else Idempotency-Key mới
@@ -100,16 +104,16 @@ sequenceDiagram
 
     activate API
     rect rgb(240, 248, 255)
-        Note over API,DB: Transaction nguyên tử (ADR 0005): Kiểm tra Idempotency-Key + Lưu xác nhận + Cập nhật theo loại Hồ sơ + Nhật ký + Outbox
-        API->>DB: Kiểm tra / chèn Idempotency-Key (unique constraint) cho thao tác ConfirmDocument
+        Note over API,DB: Transaction nguyên tử (ADR 0005): Khóa Idempotency-Key theo scope + Lưu xác nhận + Cập nhật theo loại Hồ sơ + Nhật ký + Outbox
+        API->>DB: Kiểm tra / chèn Idempotency-Key theo UNIQUE (CustomerAccountId, ActionType='ConfirmDocument', DocumentType, DocumentId, IdempotencyKey) kèm RequestHash
 
-        alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+        alt Yêu cầu lặp lại (race đồng thời vừa commit) khớp RequestHash
             DB-->>API: Bản ghi kết quả đã lưu trước đó
         else Yêu cầu mới
             API->>DB: 6. Ghi nhận kết quả xác nhận:<br/>ConfirmedBy = @customerAccountId, ConfirmedAt = UTC_NOW,<br/>ConfirmedVersion = @contentVersion / @expectedVersion, Result = 'Confirmed'
 
             alt 7a. Hợp đồng hoặc Phụ lục (Contract / Addendum — bảng contracts, ADR 0014)
-                API->>DB: Cập nhật dấu xác nhận của Khách hàng và version = version + 1<br/>WHERE id = @id AND customer_id = @customerId AND version = @expectedVersion AND content_version = @contentVersion;<br/>giữ nguyên trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng bước ký (UC-16 / UC-60)
+                API->>DB: Cập nhật dấu xác nhận của Khách hàng và tăng concurrency token version = version + 1 (giữ nguyên content_version)<br/>WHERE id = @id AND customer_id = @customerId AND version = @expectedVersion AND content_version = @contentVersion;<br/>giữ nguyên trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng bước ký (UC-16 / UC-60)
                 API->>DB: INSERT notifications / outbox_events tới Nhân viên Kinh doanh (Contract.CreatedBy)
             else 7b. Kỳ sản lượng (ProductionPeriod — PB-38, PAY-02, UC-36)
                 API->>DB: SELECT ... FROM production_periods JOIN contracts ON contract_id = contracts.id<br/>WHERE production_periods.id = @id AND contracts.customer_id = @customerId FOR UPDATE<br/>(Xác minh reconciliation_status = 'PendingCustomerReconciliation' và khớp StatementVersion hiện hành)
@@ -156,6 +160,9 @@ sequenceDiagram
 
 - **Thống nhất đường dẫn API Cổng khách hàng**:
   - Sơ đồ dùng prefix `/api/v1/customer-portal/...` khớp với `CustomerAccountsController.cs` trên `main` và [UC-56](uc-56-request-contract-change.md). Ở nhánh Kỳ sản lượng (`ProductionPeriod`), hành động xác nhận `Agreed` tương ứng trực tiếp với nhánh Khách hàng Đồng ý trong [UC-36](uc-36-reconcile-production-volume.md).
+- **Tách `Contract.Version` và `Contract.ContentVersion` & Đối chiếu trạng thái**:
+  - `Contract.Version` là EF Core concurrency token (`ContractModelConfiguration.cs`), luôn tăng `+ 1` khi đổi trạng thái hoặc xác nhận để bảo vệ optimistic locking (giống `ContractApprovalHandler.cs`), còn `Contract.ContentVersion` giữ nguyên vì xác nhận không sửa nội dung.
+  - `PaymentSheet.Status` (`WaitingCustomer` → `CustomerAgreed`) khớp danh sách trạng thái trong `Billing/PaymentSheet.cs`; `PaymentSheet.ReconciliationStatus` hiện là `string?` tự do trong code, giá trị `'Agreed'` là đề xuất đồng bộ với `ProductionPeriod.ReconciliationStatus` khi triển khai Sprint 4.
 - **Tách trạng thái ký và trạng thái hiệu lực (ADR 0003, ADR 0013)**:
   - Xác nhận Hợp đồng/Phụ lục ở bước 7a ghi nhận sự thống nhất của Khách hàng để chuyển sang bước ký điện tử (UC-16 / UC-60), không làm thay đổi kết quả phê duyệt nội bộ (`Approved`) hay cơ chế tự động chuyển `Active` theo ngày của `ContractLifecycleJob`.
 - **Bổ sung schema khi triển khai (ADR 0002)**:

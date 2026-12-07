@@ -8,9 +8,10 @@
     - Mọi truy vấn lọc cứng theo `contracts.customer_id = @customerId` từ phiên đăng nhập, tuyệt đối không nhận `customerId` từ query string hay request body.
   - **Mô hình Hợp đồng gốc và Phụ lục (ADR 0014)**:
     - Phụ lục là dòng trong bảng `contracts` với `IsAddendum = true`, `ParentContractId` trỏ về Hợp đồng gốc, mã `<mã HĐ gốc>-PLnn`, lưu loại thay đổi ở `ChangeTypes`. Không tách bảng riêng.
-  - **Lọc trạng thái được phép hiển thị cho Khách hàng (PB-56, ADR 0003, ADR 0013)**:
+  - **Lọc trạng thái và phạm vi Tệp đính kèm được phép hiển thị cho Khách hàng (PB-56, ADR 0003, ADR 0013)**:
     - Mặc định chỉ hiển thị Hợp đồng và Phụ lục ở các trạng thái cho phép Khách hàng tra cứu khớp với triển khai TASK-24.1 (`CustomerAccountsController.Contracts` & `CustomerAccountTests`): **Đã duyệt** (`Approved`), **Hiệu lực** (`Active`), **Hết hạn** (`Expired`).
     - Tuyệt đối không lộ các bản nháp, đang trình duyệt nội bộ hoặc đã bị loại bỏ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Cancelled`). Mọi bộ lọc theo `status` từ giao diện đều phải giao với whitelist trạng thái cho phép.
+    - **Phạm vi Tệp đính kèm được phép xem/tải**: chỉ cung cấp nhóm tệp dành cho Khách hàng của các Hợp đồng/Phụ lục ở trạng thái cho phép (tệp hợp đồng/phụ lục chính thức đã phát hành hoặc bản PDF đã ký điện tử từ `esign_sessions`); loại trừ hoàn toàn tài liệu nội bộ, tệp thẩm định/ghi chú nội bộ hoặc tệp chưa được đánh dấu phát hành cho Khách hàng.
   - **Chỉ đọc & Bảo toàn dữ liệu**: Toàn bộ truy vấn dùng `AsNoTracking`; thao tác tra cứu và tải Tệp đính kèm không làm thay đổi dữ liệu Hợp đồng hay Phụ lục.
   - **Kế thừa API sẵn có**: Mở rộng trực tiếp từ endpoint `GET /api/v1/customer-portal/contracts` đã triển khai trong `CustomerAccountsController.cs` (TASK-24.1).
 - **Đặc tả**: [UC-55 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-56](uc-56-request-contract-change.md), [UC-57](uc-57-view-customer-pricelists.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), PB-56 (#154).
@@ -105,7 +106,7 @@ sequenceDiagram
             DB-->>API: Danh sách Phụ lục gắn với Hợp đồng gốc
         end
 
-        API-->>UI: 200 OK {id, code, name, isAddendum, parentContract?, addenda[], status,<br/>effectiveDate, expiryDate, contractValue, currency, paymentTerms, serviceTerms,<br/>changeTypes, attachments[]}
+        API-->>UI: 200 OK {id, code, name, isAddendum, parentContract?, addenda[], status,<br/>effectiveDate, expiryDate, contractValue, currency, paymentTerms, serviceTerms,<br/>changeTypes, attachments: [chỉ tệp phạm vi Customer / bản đã ký]}
         deactivate API
         UI-->>KH: 6. Hiển thị chi tiết ở chế độ chỉ đọc kèm danh sách Tệp đính kèm được phép xem/tải:<br/>- Nếu là Phụ lục: hiển thị rõ khối liên kết Hợp đồng gốc và loại thay đổi (ChangeTypes)<br/>- Nếu là Hợp đồng gốc (Approved/Active): hiển thị danh sách Phụ lục con và lối tắt "Đề nghị thay đổi" (UC-56)
 
@@ -113,7 +114,7 @@ sequenceDiagram
             KH->>UI: Chọn xem trước hoặc tải xuống Tệp đính kèm
             UI->>API: GET /api/v1/customer-portal/contracts/{id}/attachments/{attachmentId}
             activate API
-            API->>DB: Xác minh contracts.id = @id thuộc @customerId, trạng thái cho phép xem,<br/>và attachmentId nằm trong cột attachments (JSONB) được phép cung cấp
+            API->>DB: Xác minh contracts.id = @id thuộc @customerId, status IN ('Approved','Active','Expired'),<br/>và attachmentId thuộc nhóm tệp phạm vi Customer trong attachments (JSONB) hoặc bản PDF đã ký (esign_sessions)
             DB-->>API: Metadata tệp (storagePath, fileName, contentType) hoặc null
 
             alt Tệp không còn khả dụng, bị gỡ hoặc Khách hàng không có quyền truy cập (Luồng phụ A3)
@@ -142,6 +143,7 @@ sequenceDiagram
 
 - **Khớp nối với code hiện hữu trên `main` và các ADR**:
   - Endpoint `GET /api/v1/customer-portal/contracts` đã có bản nền từ TASK-24.1 (`CustomerAccountsController.cs`, đang trả mảng JSON cho trạng thái `Approved`/`Active`/`Expired` và được khóa bằng integration test `CustomerAccountTests.Linked_account_sees_only_its_own_contracts`). Khi triển khai TASK-70 (PB-56) sẽ mở rộng hỗ trợ tìm kiếm/lọc (`q`, `status`), gom nhóm Phụ lục (`IsAddendum`, `ParentContractId` theo [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)), xem chi tiết và tải Tệp đính kèm mà vẫn giữ tương thích ngược với test hiện hữu (nếu nhóm quyết định hiển thị thêm trạng thái `Cancelled` hoặc bọc response `{items, totalCount}` thì cần cập nhật kèm `CustomerAccountTests`).
+  - **Phân loại phạm vi Tệp đính kèm khi triển khai TASK-70**: `StoredAttachment` (`Attachments/StoredAttachment.cs`) hiện chưa có trường phân biệt tệp nội bộ và tệp cung cấp cho Khách hàng. Khi triển khai PB-56, bổ sung thuộc tính phân loại phạm vi (ví dụ `Visibility = Customer | Internal` hoặc cờ `IsCustomerVisible`, không trả tệp nội bộ ra Cổng khách hàng) và lọc cứng ngay tại cả API chi tiết lẫn API tải tệp.
   - Từ chi tiết Hợp đồng ở trạng thái `Approved` hoặc `Active`, Khách hàng có thể chuyển trực tiếp sang [UC-56 Gửi đề nghị thay đổi hợp đồng](uc-56-request-contract-change.md).
 - **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-56 (#154) & UC-55**:
   1. Chỉ xem được Hợp đồng và Phụ lục thuộc Khách hàng đang đăng nhập (`ICurrentCustomer.CustomerId`); tách biệt lỗi chưa liên kết (`customer_portal.not_linked`) với trạng thái chưa có dữ liệu (A2) và chặn lộ các bản nội bộ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`).

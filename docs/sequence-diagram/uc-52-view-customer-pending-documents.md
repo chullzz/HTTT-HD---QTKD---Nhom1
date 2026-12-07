@@ -11,9 +11,9 @@
     - Mọi truy vấn đọc `@customerId` trực tiếp từ `ICurrentCustomer.CustomerId`, tuyệt đối không nhận `customerId` từ query string hay request body.
     - Loại bỏ hoàn toàn các Hồ sơ ở trạng thái nội bộ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`).
   - **Phạm vi Hồ sơ chờ Khách hàng xử lý**:
-    - **Hợp đồng / Phụ lục** (`contracts`, `IsAddendum = false/true`): đang chờ Khách hàng xác nhận trước khi ký hoặc có Phiên ký (`esign_sessions`) ở trạng thái `InProgress` đang tới lượt Khách hàng ký (ADR 0003, UC-60).
+    - **Hợp đồng / Phụ lục** (`contracts`, `IsAddendum = false/true`): đang chờ Khách hàng xác nhận trước khi ký hoặc có Phiên ký (`esign_sessions`) ở trạng thái `InProgress` (trạng thái đề xuất tương ứng "Đang ký" trong `CONTEXT.md`) đang tới lượt Khách hàng ký (ADR 0003, UC-60).
     - **Kỳ sản lượng** (`production_periods` JOIN `contracts`): có `ReconciliationStatus = 'PendingCustomerReconciliation'` đang chờ đối soát (UC-36).
-    - **Bảng thanh toán** (`payment_sheets`): có `Status = 'WaitingCustomer'` đang chờ đối soát (UC-40) hoặc có Phiên ký (`esign_sessions`) ở trạng thái `InProgress` đang tới lượt Khách hàng ký.
+    - **Bảng thanh toán** (`payment_sheets`): có `Status = 'WaitingCustomer'` đang chờ đối soát (UC-40) hoặc có Phiên ký (`esign_sessions`) ở trạng thái `InProgress` (trạng thái đề xuất tương ứng "Đang ký") đang tới lượt Khách hàng ký.
   - **Chỉ đọc & Bảo toàn dữ liệu**: Toàn bộ truy vấn dùng `AsNoTracking`; việc xem danh sách hay mở chi tiết không làm thay đổi nội dung hoặc trạng thái Hồ sơ.
 - **Đặc tả**: [UC-52 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), PB-53 (#151).
 
@@ -126,6 +126,11 @@ sequenceDiagram
   - Sử dụng đúng các khái niệm: **Khách hàng** (`Customer`), **Tài khoản khách hàng** (`CustomerAccount`), **Cổng khách hàng**, **Phiên Cổng khách hàng** (`UserSession`, `UserType = CustomerPortal`), **Hồ sơ** (`Document`), **Hợp đồng** (`Contract`), **Phụ lục** (`Contract.IsAddendum`, `ParentContractId`), **Kỳ sản lượng** (`ProductionPeriod`), **Bảng thanh toán** (`PaymentSheet`), **Phiên ký** (`EsignSession`) và **Tệp đính kèm** (`Attachment`).
 - **Phân biệt `customer_portal.not_linked` và danh sách trống (A2)**:
   - Theo [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md) và `CustomerAccountsController.cs`, Tài khoản khách hàng đã kích hoạt nhưng chưa gắn `customer_id` luôn nhận `403 Forbidden` mã `customer_portal.not_linked`; chỉ tài khoản đã liên kết nhưng chưa phát sinh hồ sơ chờ xử lý mới nhận `200 OK` danh sách rỗng theo luồng phụ A2.
+- **Đối chiếu trạng thái với code hiện tại**:
+  - `ContractStatus` (`Contracts/Contract.cs`): `Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Approved`, `Active`, `Expired`, `Cancelled` — khớp enum hiện có.
+  - `PaymentSheet.Status` (`Billing/PaymentSheet.cs`): `WaitingCustomer` khớp danh sách trạng thái trong comment của `PaymentSheet.cs` (`Draft | WaitingCustomer | CustomerAgreed | CustomerDisputed | Reconciled | PendingApproval | Approved | SigningComplete | Published | Expired`); hiện là `string` chưa có enum riêng và sẽ hoàn thiện ở Sprint 4.
+  - `ProductionPeriod.ReconciliationStatus` (`Operations/ProductionPeriod.cs`, `CONTEXT.md`): `PendingCustomerReconciliation` khớp `CONTEXT.md`; code hiện mới gán mặc định `"PendingReconciliation"`, các giá trị còn lại triển khai ở TASK-86.
+  - `EsignSession.Status` (`System/EsignSession.cs`, `CONTEXT.md`): code hiện mới có giá trị mặc định `"PendingSend"`, còn `CONTEXT.md` mô tả các trạng thái tiếng Việt (`Chờ gửi ký`, `Đang ký`, `Ký thành công`, `Ký thất bại`, `Hủy ký`); giá trị `'InProgress'` trong sơ đồ là đề xuất cho trạng thái "Đang ký" khi triển khai module `Signing/` (Sprint 3).
 - **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-53 (#151) & UC-52**:
   1. Chỉ hiển thị Hồ sơ thuộc Khách hàng đang đăng nhập (`ICurrentCustomer.CustomerId`) và đang ở trạng thái chờ Khách hàng xử lý; loại bỏ hồ sơ nội bộ và hồ sơ của Khách hàng khác.
   2. Hiển thị đầy đủ loại hồ sơ, mã hồ sơ, ngày gửi, trạng thái, hạn xử lý (nếu có) và hành động cần làm (`Confirm` / `Feedback` / `Sign`).

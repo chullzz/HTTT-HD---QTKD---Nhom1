@@ -12,10 +12,10 @@
     - Tệp đính kèm minh chứng (tùy chọn) phải đạt định dạng cho phép (PDF, PNG, JPG, XLSX, DOCX) và không vượt giới hạn dung lượng (A2).
   - **Lưu phản hồi thành bản ghi riêng & Bảo vệ bất biến Hồ sơ đã duyệt/đã ký (PB-55, PAY-05, ADR 0003, ADR 0014)**:
     - Phản hồi được lưu trong bảng `customer_requests` với `RequestType = 'DocumentFeedback'`, `RelatedEntityType`, `RelatedEntityId`, `CustomerAccountId`, `CustomerId`, `Reason` (loại phản hồi/mục cần sửa), `Content`, `Attachments` (JSONB), `Status = 'Submitted'`, và mã tiếp nhận duy nhất `YC-YYYY-NNNN` (dùng chung chuỗi mã với [UC-51](uc-51-submit-service-registration.md) và [UC-56](uc-56-request-contract-change.md)).
-    - **Với Hồ sơ đã duyệt hoặc đã ký** (`Contract`/`Addendum` ở `Approved`/`Active`, `PaymentSheet` ở `Approved`/`SigningComplete`/`Published`): tuyệt đối **không** sửa trực tiếp nội dung và **không** thay đổi trạng thái Hồ sơ gốc; bộ phận phụ trách căn cứ bản ghi phản hồi để xử lý theo đúng quy trình (lập Phụ lục ở UC-25, lập Hồ sơ điều chỉnh ở UC-43, hoặc xử lý phiên ký ở UC-18).
-    - **Với Hồ sơ chưa duyệt, đang ở bước đối soát chờ Khách hàng**: `ProductionPeriod` (`PendingCustomerReconciliation`) chuyển `ReconciliationStatus = 'Disputed'` kèm ghi `ReconciliationLog` (khớp [UC-36](uc-36-reconcile-production-volume.md) A5a); `PaymentSheet` (`WaitingCustomer`) chuyển `Status = 'CustomerDisputed'`, `ReconciliationStatus = 'Disputed'` (khớp UC-40 A9 và `PaymentSheet.cs`).
+    - **Với Hồ sơ đã trình duyệt, đã duyệt hoặc đã ký** (`Contract`/`Addendum` ở `Approved`/`Active`, `PaymentSheet` ở `PendingApproval`/`Approved`/`SigningComplete`/`Published`): tuyệt đối **không** sửa trực tiếp nội dung và **không** thay đổi trạng thái Hồ sơ gốc (tuyệt đối không đưa về `CustomerDisputed`); bộ phận phụ trách căn cứ bản ghi phản hồi để xử lý theo đúng quy trình (lập Phụ lục ở UC-25, lập Hồ sơ điều chỉnh ở UC-43, hoặc xử lý phiên ký ở UC-18).
+    - **Với Hồ sơ chưa duyệt, đang ở bước đối soát chờ Khách hàng**: `ProductionPeriod` (`PendingCustomerReconciliation`) chuyển `ReconciliationStatus = 'Disputed'` kèm ghi `ReconciliationLog` (khớp [UC-36](uc-36-reconcile-production-volume.md) A5a); `PaymentSheet` **chỉ** chuyển `Status = 'CustomerDisputed'`, `ReconciliationStatus = 'Disputed'` khi đang ở `Status = 'WaitingCustomer'` (bước đối soát trước trình duyệt theo UC-40 bước 7 & A9, khớp `PaymentSheet.cs`).
   - **Chống double submit, Nhật ký & Outbox (ADR 0005, APR-07, mục 5.5)**:
-    - Gửi phản hồi kèm header `Idempotency-Key`; lưu `customer_requests` + `system_audit_logs` (`Action = 'SubmitDocumentFeedback'`) + `notifications`/`outbox_events` trong cùng transaction.
+    - Gửi phản hồi kèm header `Idempotency-Key` theo scope khóa tổng hợp `(CustomerAccountId, ActionType = 'SubmitDocumentFeedback', DocumentType, DocumentId, IdempotencyKey)` và `RequestHash` (băm `feedbackType`, `targetSection`, `content`, `expectedVersion`, hash/metadata `files`); trùng khóa nhưng khác `RequestHash` thì trả `409 Conflict`. Lưu `customer_requests` + `system_audit_logs` (`Action = 'SubmitDocumentFeedback'`) + `notifications`/`outbox_events` trong cùng transaction.
 - **Đặc tả**: [UC-54 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-52](uc-52-view-customer-pending-documents.md), [UC-36](uc-36-reconcile-production-volume.md), [UC-56](uc-56-request-contract-change.md), [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), PB-55 (#153), PAY-05.
 
 ---
@@ -61,10 +61,13 @@ sequenceDiagram
             API-->>UI: 400 Bad Request ("Định dạng tệp không hỗ trợ hoặc vượt dung lượng cho phép")
             UI-->>KH: Thông báo lỗi Tệp đính kèm và yêu cầu thay tệp khác (quay lại bước 4)
         else Dữ liệu đầu vào và tệp hợp lệ
-            API->>DB: 6b. Kiểm tra Idempotency-Key đã tồn tại chưa và xác minh Hồ sơ thuộc @customerId<br/>(với ProductionPeriod phải JOIN contracts), chưa hoàn tất / chưa thu hồi và còn cho phép phản hồi
+            API->>DB: 6b. Kiểm tra Idempotency-Key theo scope (@customerAccountId, ActionType='SubmitDocumentFeedback', @documentType, @id, @idempotencyKey) & RequestHash;<br/>đồng thời xác minh Hồ sơ thuộc @customerId (ProductionPeriod JOIN contracts), chưa hoàn tất / chưa thu hồi và còn cho phép phản hồi<br/>(loại trừ Draft / RevisionRequested / Rejected / Expired / Cancelled)
             DB-->>API: Kết quả Idempotency-Key (nếu trùng) hoặc trạng thái hiện tại của Hồ sơ (hoặc null)
 
-            alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+            alt Trùng khóa Idempotency-Key nhưng khác RequestHash (payload/tệp khác)
+                API-->>UI: 409 Conflict ("Idempotency-Key đã được dùng cho yêu cầu khác")
+                UI-->>KH: Thông báo xung đột yêu cầu, không lưu phản hồi
+            else Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công và khớp RequestHash (chống double submit)
                 API-->>UI: 201 Created / 200 OK (trả lại requestCode & kết quả đã lưu, không tạo bản ghi trùng)
                 UI-->>KH: Hiển thị mã tiếp nhận (YC-YYYY-NNNN) và trạng thái tiếp nhận
             else Hồ sơ không thuộc @customerId, đã hoàn tất, đã thu hồi hoặc không còn cho phép phản hồi (Luồng phụ A3)
@@ -77,16 +80,16 @@ sequenceDiagram
                 end
 
                 rect rgb(240, 248, 255)
-                    Note over API,DB: 7. Transaction nguyên tử (ADR 0005): Khóa Idempotency-Key + Cấp mã + Lưu phản hồi riêng + Bảo vệ bất biến + Nhật ký + Outbox
-                    API->>DB: Ghi nhận Idempotency-Key (unique constraint) chống race khi bấm đúp đồng thời
+                    Note over API,DB: 7. Transaction nguyên tử (ADR 0005): Khóa Idempotency-Key theo scope + Cấp mã + Lưu phản hồi riêng + Bảo vệ bất biến + Nhật ký + Outbox
+                    API->>DB: Ghi nhận Idempotency-Key theo UNIQUE (CustomerAccountId, ActionType='SubmitDocumentFeedback', DocumentType, DocumentId, IdempotencyKey) kèm RequestHash
                     API->>DB: Khóa chuỗi mã (advisory lock dùng chung với UC-51/UC-56), sinh RequestCode (YC-YYYY-NNNN)
                     API->>DB: INSERT INTO customer_requests<br/>(RequestCode, RequestType='DocumentFeedback', CustomerAccountId=@customerAccountId,<br/>CustomerId=@customerId, RelatedEntityType=@documentType, RelatedEntityId=@id,<br/>Reason=feedbackType/targetSection, Content=content, Attachments=attachmentsJson, Status='Submitted')
 
-                    alt Hồ sơ đã được duyệt hoặc đã ký (Approved / Active / SigningComplete / Published)
-                        Note over API,DB: PB-55 & PAY-05: KHÔNG chỉnh sửa trực tiếp nội dung và KHÔNG thay đổi trạng thái Hồ sơ gốc.<br/>Chỉ lưu bản ghi phản hồi riêng để bộ phận phụ trách xem xét lập Phụ lục / Hồ sơ điều chỉnh.
+                    alt Hồ sơ đã trình duyệt, đã duyệt hoặc đã ký (Contract/Addendum: Approved/Active; PaymentSheet: PendingApproval/Approved/SigningComplete/Published)
+                        Note over API,DB: PB-55 & PAY-05: KHÔNG chỉnh sửa trực tiếp nội dung và KHÔNG thay đổi trạng thái Hồ sơ gốc<br/>(không chuyển về CustomerDisputed). Chỉ lưu bản ghi phản hồi riêng để bộ phận phụ trách xử lý theo quy trình.
                     else Kỳ sản lượng đang chờ đối soát (ProductionPeriod.ReconciliationStatus = 'PendingCustomerReconciliation')
                         API->>DB: UPDATE production_periods SET reconciliation_status = 'Disputed',<br/>reconciliation_log = append({action:'Disputed', requestCode, by:@customerAccountId, at:UTC_NOW})<br/>WHERE id = @id AND reconciliation_status = 'PendingCustomerReconciliation' (UC-36 A5a)
-                    else Bảng thanh toán đang chờ đối soát (PaymentSheet.Status = 'WaitingCustomer')
+                    else Bảng thanh toán đang ở bước đối soát chờ KH (PaymentSheet.Status = 'WaitingCustomer', trước trình duyệt)
                         API->>DB: UPDATE payment_sheets SET status = 'CustomerDisputed', reconciliation_status = 'Disputed',<br/>version = version + 1 WHERE id = @id AND customer_id = @customerId<br/>AND status = 'WaitingCustomer' AND version = @expectedVersion (UC-40 A9)
                     end
 
@@ -147,8 +150,11 @@ sequenceDiagram
 - **Phân biệt UC-54 và UC-56**:
   - **UC-54** xử lý phản hồi / đề nghị chỉnh sửa trên Hồ sơ đang chờ Khách hàng xử lý (bao gồm đối soát Sản lượng/Bảng thanh toán hoặc phản hồi nội dung trước/trong quá trình ký), lưu ở `customer_requests` với `RequestType = 'DocumentFeedback'`.
   - [UC-56](uc-56-request-contract-change.md) xử lý riêng yêu cầu thay đổi điều khoản Hợp đồng Đã duyệt/Hiệu lực để Kinh doanh lập Phụ lục (`RequestType = 'ContractChange'`). Cả hai đều dùng chung bảng `customer_requests` và chuỗi mã `YC-YYYY-NNNN` để truy vết tập trung.
+- **Đối chiếu trạng thái `PaymentSheet` và bảo vệ bất biến (UC-40, PB-55, PAY-05)**:
+  - `PaymentSheet.Status` (`WaitingCustomer`, `CustomerDisputed`, `PendingApproval`, `Approved`, `SigningComplete`, `Published`) khớp danh sách trạng thái trong `Billing/PaymentSheet.cs`; chuyển sang `CustomerDisputed` **chỉ** xảy ra khi Bảng thanh toán đang ở bước đối soát trước trình duyệt (`WaitingCustomer`, theo UC-40 bước 7 & A9). Khi Bảng thanh toán đã vào trình duyệt (`PendingApproval`), đã duyệt (`Approved`) hoặc đã ký/phát hành (`SigningComplete`/`Published`), phản hồi chỉ tạo bản ghi riêng trong `customer_requests` và giữ nguyên trạng thái Bảng thanh toán (PB-55, PAY-05).
+  - `PaymentSheet.ReconciliationStatus` hiện là `string?` chưa có enum cố định trong `PaymentSheet.cs`; `'Disputed'` là giá trị đề xuất đồng bộ với `ProductionPeriod.ReconciliationStatus` cho Sprint 4.
 - **Bổ sung schema khi triển khai (ADR 0002)**:
-  - `CustomerRequest.cs` hiện chưa có cột `IdempotencyKey`; khi triển khai TASK-70 bổ sung cột/bảng lưu `Idempotency-Key` (unique constraint) qua EF Core migration theo [ADR 0002](../adr/0002-ef-core-migrations-la-nguon-chuan-schema.md).
+  - `CustomerRequest.cs` hiện chưa có cột `IdempotencyKey`; khi triển khai TASK-70 bổ sung bảng/cột lưu `Idempotency-Key` với `UNIQUE (CustomerAccountId, ActionType, DocumentType, DocumentId, IdempotencyKey)` và `RequestHash` qua EF Core migration theo [ADR 0002](../adr/0002-ef-core-migrations-la-nguon-chuan-schema.md).
 - **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-55 (#153), UC-54 & PAY-05**:
   1. Chỉ cho phép phản hồi Hồ sơ thuộc Khách hàng đang đăng nhập và đang còn chờ Khách hàng xử lý; từ chối khi hồ sơ đã hoàn tất/thu hồi (A3).
   2. Bắt buộc nhập loại phản hồi và nội dung/lý do (A1); hỗ trợ đính kèm chứng từ kèm kiểm tra định dạng/dung lượng (A2).
