@@ -48,6 +48,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Test tự gọi kích hoạt với mốc ngày cố định; job nền chạy chen vào sẽ làm kết quả không ổn định.
         builder.UseSetting("Pricing:ActivationJobEnabled", "false");
         builder.UseSetting("Contracts:LifecycleJobEnabled", "false");
+        // Bộ seed dữ liệu nghiệp vụ chỉ dùng khi chạy dev, không đổ sẵn vào database test dùng chung (TASK-102).
+        builder.UseSetting(DevBusinessSeedRunner.EnabledConfigKey, "false");
         builder.ConfigureServices(services =>
         {
             var contractRegistration = services.FirstOrDefault(
