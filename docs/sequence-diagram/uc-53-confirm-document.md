@@ -1,0 +1,151 @@
+# [UC-53] Xác nhận hồ sơ (Sequence Diagram)
+
+- **Actor**: Khách hàng (đã đăng nhập trên Cổng khách hàng)
+- **Quan hệ**: `«include»` [UC-52 Xem hồ sơ chờ khách hàng xử lý](uc-52-view-customer-pending-documents.md)
+- **Mục tiêu**: Cho phép Khách hàng kiểm tra nội dung, Tệp đính kèm và xác nhận đúng phiên bản của các Hồ sơ đang chờ xác nhận (**Hợp đồng**, **Phụ lục**, **Kỳ sản lượng**, **Bảng thanh toán**); hệ thống lưu vết người xác nhận, thời điểm, phiên bản và kết quả, đồng thời chuyển sang bước xử lý tiếp theo và thông báo cho bộ phận phụ trách tương ứng (PB-54, PAY-02).
+- **Ràng buộc chính**:
+  - **Xác thực & Cô lập dữ liệu (ADR 0010, PB-54)**:
+    - Dùng scheme `CustomerPortal` và `ICurrentCustomer`. Chưa đăng nhập/phiên hết hạn → `401 Unauthorized`; tài khoản chưa liên kết Khách hàng → `403 Forbidden (customer_portal.not_linked)`.
+    - Chỉ cho phép xác nhận Hồ sơ thuộc `@customerId` và đang ở trạng thái chờ Khách hàng xác nhận.
+  - **Kiểm tra phiên bản & Chống double submit (UC-53 bước 5, A3, mục 5.5)**:
+    - Yêu cầu xác nhận mang `expectedVersion` (`ContentVersion` / `Version` / `StatementVersion`) và header `Idempotency-Key`.
+    - Nếu Hồ sơ đã đổi phiên bản, bản kê sản lượng cũ đã bị hủy do chỉnh sửa (UC-33/34/46), đã thu hồi hoặc không còn chờ xác nhận → từ chối bằng `409 Conflict`, giữ nguyên dữ liệu và yêu cầu tải lại phiên bản mới (A3).
+  - **Xử lý theo 4 loại Hồ sơ trong cùng giao dịch nguyên tử (UC-53 bước 7, ADR 0005)**:
+    - **Hợp đồng / Phụ lục** (`Contract` / `Addendum`, bảng `contracts` theo ADR 0014): ghi nhận xác nhận của Khách hàng, **không đổi** trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng chuyển sang bước ký điện tử và thông báo Nhân viên Kinh doanh phụ trách (`Contract.CreatedBy`, UC-16 / UC-60).
+    - **Kỳ sản lượng** (`ProductionPeriod`): cập nhật `ReconciliationStatus = 'Agreed'`, bổ sung `ReconciliationLog` (khớp [UC-36](uc-36-reconcile-production-volume.md)); nếu kỳ chưa khóa thì đánh dấu đủ căn cứ để Trưởng phòng Khai thác Khóa kỳ ([UC-37](uc-37-lock-production-period.md), PB-38, PAY-02); nếu kỳ đã khóa (đối soát lại sau [UC-46](uc-46-adjust-locked-production-volume.md)) thì thông báo Nhân viên Kế toán lập Bảng thanh toán.
+    - **Bảng thanh toán** (`PaymentSheet`): cập nhật `Status = 'CustomerAgreed'`, `ReconciliationStatus = 'Agreed'` (khớp UC-40 và `PaymentSheet.cs`), thông báo Nhân viên Kế toán trình duyệt Ban Giám đốc (UC-64).
+  - **Nhật ký thao tác & Thông báo tin cậy (ADR 0005, APR-07)**:
+    - Ghi `system_audit_logs` (`Action = 'ConfirmDocument'`, `CustomerAccountId`, phiên bản, kết quả) và chèn `notifications`/`outbox_events` trong cùng transaction. Lỗi gửi thông báo/email bất đồng bộ không làm hỏng kết quả xác nhận đã lưu.
+- **Đặc tả**: [UC-53 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-52](uc-52-view-customer-pending-documents.md), [UC-36](uc-36-reconcile-production-volume.md), [UC-37](uc-37-lock-production-period.md), [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), PB-54 (#152), PAY-02.
+
+---
+
+## 1. Kiểm tra nội dung, điều kiện xác nhận và các nhánh ngoại lệ (Luồng chính bước 1–5 & Ngoại lệ A1, A2, A3)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor KH as Khách hàng
+    participant UI as Cổng khách hàng (Frontend)
+    participant Guard as Auth & Portal Guard
+    participant API as Customer Portal API
+    participant DB as Cơ sở dữ liệu (PostgreSQL)
+
+    KH->>UI: 1. Mở Hồ sơ cần xác nhận từ danh sách Hồ sơ chờ xử lý («include» UC-52)
+    UI->>API: GET /api/v1/customer-portal/pending-documents/{documentType}/{id}
+    API->>DB: Truy vấn chỉ đọc (AsNoTracking) nội dung, Tệp đính kèm và phiên bản hiện hành
+    DB-->>API: Chi tiết Hồ sơ (expectedVersion, status, attachments[])
+    API-->>UI: 200 OK
+    UI-->>KH: 2. Hiển thị loại Hồ sơ, nội dung chi tiết, Tệp đính kèm và phiên bản hiện hành
+
+    KH->>UI: 3. Kiểm tra nội dung Hồ sơ và Tệp đính kèm
+
+    alt Khách hàng phát hiện thông tin chưa đúng (Luồng phụ A1)
+        KH->>UI: Không xác nhận, chọn "Phản hồi / Đề nghị chỉnh sửa"
+        UI-->>KH: Chuyển sang luồng [UC-54] Phản hồi / đề nghị chỉnh sửa hồ sơ, kết thúc UC-53
+    else Khách hàng chọn "Xác nhận" nhưng nhấn "Hủy" ở hộp thoại xác nhận lại (Luồng phụ A2)
+        KH->>UI: Nhấn "Xác nhận" -> Chọn "Hủy" trên hộp thoại xác nhận
+        UI-->>KH: Đóng hộp thoại, giữ nguyên trạng thái Hồ sơ (không gọi API ghi), kết thúc UC-53
+    else Khách hàng chọn "Xác nhận" và xác nhận lại thao tác (Bước 4)
+        KH->>UI: 4. Xác nhận thao tác (UI khóa nút gửi chống bấm đúp)
+        UI->>API: POST /api/v1/customer-portal/pending-documents/{documentType}/{id}/confirm<br/>Headers: Authorization Bearer, Idempotency-Key<br/>Body: {expectedVersion, note?}
+        API->>Guard: Kiểm tra phiên CustomerPortal và ICurrentCustomer
+        activate Guard
+
+        alt Chưa đăng nhập / phiên hết hạn hoặc chưa liên kết Khách hàng
+            Guard-->>UI: 401 Unauthorized hoặc 403 Forbidden (customer_portal.not_linked)
+            UI-->>KH: Yêu cầu đăng nhập lại hoặc thông báo tài khoản chưa liên kết
+        else Phiên hợp lệ (@customerId, @customerAccountId)
+            Guard->>API: Cho qua
+            deactivate Guard
+            activate API
+
+            API->>DB: Kiểm tra Idempotency-Key cho thao tác ConfirmDocument
+            alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+                DB-->>API: Bản ghi kết quả đã lưu trước đó
+                API-->>UI: 200 OK (trả kết quả cũ, không ghi trùng)
+                UI-->>KH: Hiển thị trạng thái đã xác nhận thành công
+            else Yêu cầu mới
+                API->>DB: 5. Đọc Hồ sơ theo id = @id (kiểm tra customer_id = @customerId,<br/>trạng thái còn chờ KH xác nhận, hiệu lực và khớp expectedVersion)
+                DB-->>API: Trạng thái & phiên bản hiện hành của Hồ sơ (hoặc null)
+
+                alt Hồ sơ không thuộc @customerId, đã thu hồi, hết hiệu lực, không còn chờ xác nhận<br/>hoặc phiên bản đã thay đổi (lệch expectedVersion / bản kê cũ bị hủy) (Luồng phụ A3)
+                    API-->>UI: 409 Conflict / 404 Not Found ("Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận")
+                    UI-->>KH: Thông báo từ chối xác nhận (giữ nguyên dữ liệu) và yêu cầu tải lại phiên bản mới (quay lại bước 2)
+                else Điều kiện hợp lệ, khớp phiên bản
+                    Note over API,DB: Chuyển sang Sơ đồ 2 để ghi nhận xác nhận và xử lý theo loại Hồ sơ (bước 6–8)
+                end
+            end
+            deactivate API
+        end
+    end
+```
+
+---
+
+## 2. Ghi nhận xác nhận và xử lý kết quả theo từng loại Hồ sơ (Luồng chính bước 6–8)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor KH as Khách hàng
+    participant UI as Cổng khách hàng (Frontend)
+    participant API as Customer Portal API
+    participant DB as Cơ sở dữ liệu (PostgreSQL)
+    participant Worker as Outbox / Notification Worker
+    actor Dept as Bộ phận phụ trách (KD / KT / KT-TC)
+
+    activate API
+    rect rgb(240, 248, 255)
+        Note over API,DB: Transaction nguyên tử (ADR 0005): Lưu xác nhận + Cập nhật theo loại Hồ sơ + Nhật ký + Outbox
+        API->>DB: 6. Ghi nhận kết quả xác nhận:<br/>ConfirmedBy = @customerAccountId, ConfirmedAt = UTC_NOW,<br/>ConfirmedVersion = @expectedVersion, Result = 'Confirmed'
+
+        alt 7a. Hợp đồng hoặc Phụ lục (Contract / Addendum — bảng contracts, ADR 0014)
+            API->>DB: Cập nhật dấu xác nhận của Khách hàng (Optimistic Lock theo Version);<br/>giữ nguyên trạng thái phê duyệt nội bộ (ADR 0003), đánh dấu sẵn sàng bước ký (UC-16 / UC-60)
+            API->>DB: INSERT notifications / outbox_events tới Nhân viên Kinh doanh (Contract.CreatedBy)
+        else 7b. Kỳ sản lượng (ProductionPeriod — PB-38, PAY-02, UC-36)
+            API->>DB: UPDATE production_periods<br/>SET reconciliation_status = 'Agreed',<br/>reconciliation_log = append({action:'Confirmed', by:@customerAccountId, version:@expectedVersion, at:UTC_NOW})
+            alt Kỳ chưa khóa (IsLocked = false)
+                API->>DB: INSERT notifications / outbox_events tới NV Khai thác & TP Khai thác<br/>("KH đã đồng ý sản lượng — đủ điều kiện Khóa kỳ theo UC-37")
+            else Kỳ đã khóa, đối soát lại sau UC-46 (IsLocked = true)
+                API->>DB: INSERT notifications / outbox_events tới Nhân viên Kế toán<br/>("KH đã đồng ý sản lượng sau điều chỉnh — đủ điều kiện lập Bảng thanh toán")
+            end
+        else 7c. Bảng thanh toán (PaymentSheet — UC-40, UC-64)
+            API->>DB: UPDATE payment_sheets<br/>SET status = 'CustomerAgreed', reconciliation_status = 'Agreed', version = version + 1<br/>WHERE id = @id AND version = @expectedVersion
+            API->>DB: INSERT notifications / outbox_events tới Nhân viên Kế toán (AssignedTo / CreatedBy)<br/>("KH đã xác nhận đối soát Bảng thanh toán — đủ điều kiện trình duyệt UC-64")
+        end
+
+        API->>DB: INSERT INTO system_audit_logs (qua AuditLogInterceptor):<br/>Action = 'ConfirmDocument', CustomerAccountId = @customerAccountId,<br/>EntityType = @documentType, EntityId = @id, ChangesJson = {Before, After, ConfirmedVersion}
+        API->>DB: Lưu Idempotency-Key kèm phản hồi thành công
+        DB-->>API: Commit
+    end
+
+    alt Xung đột ghi đồng thời (Optimistic Lock 0 dòng cập nhật) hoặc lỗi CSDL
+        DB-->>API: Rollback toàn bộ transaction
+        API-->>UI: 409 Conflict ("Hồ sơ vừa được cập nhật đồng thời, vui lòng tải lại")
+        UI-->>KH: Thông báo không ghi nhận xác nhận, giữ nguyên trạng thái Hồ sơ và yêu cầu tải lại
+    else Commit thành công
+        API-->>UI: 200 OK {documentType, documentId, confirmedVersion, confirmedAt, result: 'Confirmed', nextStep}
+        deactivate API
+        UI-->>KH: 8. Hiển thị thông báo xác nhận thành công kèm thời điểm, phiên bản và bước tiếp theo
+
+        par Thông báo bất đồng bộ tới Bộ phận phụ trách (APR-07)
+            Worker->>DB: Đọc sự kiện DocumentConfirmed từ outbox_events
+            Worker-->>Dept: Gửi thông báo kết quả xác nhận tương ứng với loại Hồ sơ
+            Worker->>DB: Cập nhật outbox_events.status = 'Processed'
+            Note over Worker,Dept: Nếu dịch vụ thông báo/email tạm lỗi, retry theo lịch;<br/>không làm hỏng kết quả xác nhận đã lưu trong CSDL (APR-07).
+        end
+    end
+```
+
+## Ghi chú đối chiếu đặc tả
+
+- **Thống nhất đường dẫn API Cổng khách hàng**:
+  - Sơ đồ dùng prefix `/api/v1/customer-portal/...` khớp với `CustomerAccountsController.cs` trên `main` và [UC-56](uc-56-request-contract-change.md). Ở nhánh Kỳ sản lượng (`ProductionPeriod`), hành động xác nhận `Agreed` tương ứng trực tiếp với nhánh Khách hàng Đồng ý trong [UC-36](uc-36-reconcile-production-volume.md).
+- **Tách trạng thái ký và trạng thái hiệu lực (ADR 0003, ADR 0013)**:
+  - Xác nhận Hợp đồng/Phụ lục ở bước 7a ghi nhận sự thống nhất của Khách hàng để chuyển sang bước ký điện tử (UC-16 / UC-60), không làm thay đổi kết quả phê duyệt nội bộ (`Approved`) hay cơ chế tự động chuyển `Active` theo ngày của `ContractLifecycleJob`.
+- **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-54 (#152) & UC-53**:
+  1. Chỉ xác nhận được Hồ sơ thuộc Khách hàng đang đăng nhập và đang ở trạng thái chờ Khách hàng xác nhận; kiểm tra khớp phiên bản và từ chối nếu hồ sơ thay đổi/hết hiệu lực (A3).
+  2. Khách hàng xem được đầy đủ nội dung và Tệp đính kèm qua `«include» UC-52` trước khi xác nhận; có thể hủy (A2) hoặc chuyển sang UC-54 nếu phát hiện sai sót (A1).
+  3. Lưu đầy đủ người xác nhận (`CustomerAccountId`), thời điểm, phiên bản hồ sơ và kết quả trong cùng transaction kèm `system_audit_logs`.
+  4. Xác nhận Kỳ sản lượng (`Agreed`) mở điều kiện Khóa kỳ (UC-37, PAY-02) và xác nhận Bảng thanh toán (`CustomerAgreed`) mở điều kiện gửi duyệt Ban Giám đốc (UC-64), đồng thời thông báo đúng bộ phận phụ trách.
