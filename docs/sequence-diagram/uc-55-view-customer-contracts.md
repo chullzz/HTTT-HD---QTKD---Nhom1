@@ -9,8 +9,8 @@
   - **Mô hình Hợp đồng gốc và Phụ lục (ADR 0014)**:
     - Phụ lục là dòng trong bảng `contracts` với `IsAddendum = true`, `ParentContractId` trỏ về Hợp đồng gốc, mã `<mã HĐ gốc>-PLnn`, lưu loại thay đổi ở `ChangeTypes`. Không tách bảng riêng.
   - **Lọc trạng thái được phép hiển thị cho Khách hàng (PB-56, ADR 0003, ADR 0013)**:
-    - Chỉ hiển thị Hợp đồng và Phụ lục ở các trạng thái đã qua phê duyệt nội bộ được phép tra cứu: **Đã duyệt** (`Approved`), **Hiệu lực** (`Active`), **Hết hạn** (`Expired`), **Đã hủy** (`Cancelled`).
-    - Tuyệt đối không lộ các bản nháp hoặc đang trình duyệt nội bộ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`).
+    - Mặc định chỉ hiển thị Hợp đồng và Phụ lục ở các trạng thái cho phép Khách hàng tra cứu khớp với triển khai TASK-24.1 (`CustomerAccountsController.Contracts` & `CustomerAccountTests`): **Đã duyệt** (`Approved`), **Hiệu lực** (`Active`), **Hết hạn** (`Expired`).
+    - Tuyệt đối không lộ các bản nháp, đang trình duyệt nội bộ hoặc đã bị loại bỏ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Cancelled`). Mọi bộ lọc theo `status` từ giao diện đều phải giao với whitelist trạng thái cho phép.
   - **Chỉ đọc & Bảo toàn dữ liệu**: Toàn bộ truy vấn dùng `AsNoTracking`; thao tác tra cứu và tải Tệp đính kèm không làm thay đổi dữ liệu Hợp đồng hay Phụ lục.
   - **Kế thừa API sẵn có**: Mở rộng trực tiếp từ endpoint `GET /api/v1/customer-portal/contracts` đã triển khai trong `CustomerAccountsController.cs` (TASK-24.1).
 - **Đặc tả**: [UC-55 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-56](uc-56-request-contract-change.md), [UC-57](uc-57-view-customer-pricelists.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), PB-56 (#154).
@@ -33,10 +33,10 @@ sequenceDiagram
     API->>Guard: Xác thực scheme CustomerPortal, kiểm tra user_sessions và ICurrentCustomer
     activate Guard
 
-    alt Chưa đăng nhập, token hết hạn hoặc phiên đã bị thu hồi (Luồng phụ A1)
-        Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập đã hết hạn")
+    alt Chưa đăng nhập, token hết hạn, phiên đã bị thu hồi hoặc token Người dùng nội bộ (Luồng phụ A1)
+        Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập đã hết hạn hoặc không thuộc Cổng khách hàng")
         UI-->>KH: Chuyển hướng về trang Đăng nhập Cổng khách hàng (quay lại bước 1)
-    else Token nội bộ hoặc Tài khoản chưa liên kết Khách hàng (ICurrentCustomer.CustomerId IS NULL)
+    else Tài khoản khách hàng chưa liên kết Hồ sơ Khách hàng (ICurrentCustomer.CustomerId IS NULL)
         Guard-->>UI: 403 Forbidden {code: "customer_portal.not_linked"}
         UI-->>KH: Thông báo tài khoản chưa liên kết Hồ sơ Khách hàng, hướng dẫn liên hệ Bộ phận Kinh doanh
     else Phiên Cổng khách hàng hợp lệ và đã liên kết (@customerId = ICurrentCustomer.CustomerId)
@@ -44,22 +44,22 @@ sequenceDiagram
         deactivate Guard
         activate API
 
-        API->>DB: 2. Truy vấn chỉ đọc (AsNoTracking) trên bảng contracts:<br/>SELECT id, code, name, is_addendum, parent_contract_id, status,<br/>effective_date, expiry_date, contract_value, currency, change_types<br/>FROM contracts<br/>WHERE customer_id = @customerId<br/>AND status IN ('Approved', 'Active', 'Expired', 'Cancelled')<br/>ORDER BY created_at DESC<br/>(Gom các Phụ lục IsAddendum = true gắn với Hợp đồng gốc qua ParentContractId — ADR 0014)
+        API->>DB: 2. Truy vấn chỉ đọc (AsNoTracking) trên bảng contracts:<br/>SELECT id, code, name, is_addendum, parent_contract_id, status,<br/>effective_date, expiry_date, contract_value, currency, change_types<br/>FROM contracts<br/>WHERE customer_id = @customerId<br/>AND status IN ('Approved', 'Active', 'Expired')<br/>ORDER BY created_at DESC<br/>(Gom các Phụ lục IsAddendum = true gắn với Hợp đồng gốc qua ParentContractId — ADR 0014)
         DB-->>API: Danh sách Hợp đồng gốc kèm danh sách Phụ lục liên kết
 
         alt Không có Hợp đồng / Phụ lục nào thuộc Khách hàng (Luồng phụ A2)
-            API-->>UI: 200 OK {items: [], totalCount: 0}
+            API-->>UI: 200 OK [] (danh sách rỗng)
             UI-->>KH: Hiển thị thông báo "Quý khách chưa có hợp đồng hoặc phụ lục nào", kết thúc Use Case
         else Có dữ liệu Hợp đồng / Phụ lục
-            API-->>UI: 200 OK {items: [{id, code, name, status, effectiveDate, expiryDate, contractValue, currency,<br/>addenda: [{id, code, name, parentContractId, status, effectiveDate, expiryDate, changeTypes}]}]}
+            API-->>UI: 200 OK [{id, code, name, status, effectiveDate, expiryDate, contractValue, currency,<br/>addenda: [{id, code, name, parentContractId, status, effectiveDate, expiryDate, changeTypes}]}]
             deactivate API
             UI-->>KH: 3. Hiển thị danh sách Hợp đồng (mã HD-YYYY-NNNN, trạng thái, thời gian hiệu lực, thông tin chính)<br/>cùng các Phụ lục (<mã HĐ gốc>-PLnn) thể hiện gắn trực tiếp với Hợp đồng gốc tương ứng
 
             opt 4. Khách hàng tìm kiếm theo mã/tên hoặc lọc theo trạng thái
-                KH->>UI: Nhập từ khóa (q) hoặc chọn trạng thái lọc (Approved / Active / Expired / Cancelled)
+                KH->>UI: Nhập từ khóa (q) hoặc chọn trạng thái lọc (Approved / Active / Expired)
                 UI->>API: GET /api/v1/customer-portal/contracts?q=...&status=...&includeAddenda=true
                 activate API
-                API->>DB: Truy vấn lại bảng contracts (AsNoTracking) với customer_id = @customerId và điều kiện lọc
+                API->>DB: Truy vấn lại bảng contracts (AsNoTracking) với customer_id = @customerId,<br/>khóa cứng whitelist status IN ('Approved', 'Active', 'Expired') giao với bộ lọc q / status<br/>(từ chối hoặc trả rỗng nếu status nằm ngoài whitelist như Draft / PendingApproval)
                 DB-->>API: Danh sách khớp điều kiện (giữ nguyên liên kết Phụ lục -> Hợp đồng gốc)
                 API-->>UI: 200 OK (danh sách đã lọc hoặc rỗng nếu không có kết quả phù hợp)
                 deactivate API
@@ -86,7 +86,7 @@ sequenceDiagram
     UI->>API: GET /api/v1/customer-portal/contracts/{id}<br/>(kèm Bearer Access Token; dùng chung cho cả Hợp đồng gốc và Phụ lục theo ADR 0014)
     activate API
 
-    API->>DB: Truy vấn chỉ đọc (AsNoTracking) bản ghi contracts WHERE id = @id<br/>AND customer_id = @customerId AND status IN ('Approved', 'Active', 'Expired', 'Cancelled')
+    API->>DB: Truy vấn chỉ đọc (AsNoTracking) bản ghi contracts WHERE id = @id<br/>AND customer_id = @customerId AND status IN ('Approved', 'Active', 'Expired')
     DB-->>API: Bản ghi Hợp đồng / Phụ lục (hoặc null)
 
     alt Hồ sơ không tồn tại, thuộc Khách hàng khác hoặc đang ở trạng thái nội bộ chưa được xem (Luồng phụ A3)
@@ -94,10 +94,10 @@ sequenceDiagram
         UI-->>KH: Hiển thị thông báo không thể mở hồ sơ và không cung cấp tài liệu
     else Hồ sơ hợp lệ và thuộc Khách hàng đang đăng nhập
         alt Là Phụ lục (IsAddendum = true)
-            API->>DB: Truy vấn kèm thông tin Hợp đồng gốc theo ParentContractId (mã, tên, thời hạn, trạng thái)
+            API->>DB: Truy vấn kèm thông tin Hợp đồng gốc theo id = ParentContractId AND customer_id = @customerId
             DB-->>API: Thông tin Hợp đồng gốc liên quan
         else Là Hợp đồng gốc (IsAddendum = false)
-            API->>DB: Truy vấn danh sách Phụ lục con theo ParentContractId = @id<br/>AND status IN ('Approved', 'Active', 'Expired', 'Cancelled')
+            API->>DB: Truy vấn danh sách Phụ lục con theo ParentContractId = @id AND customer_id = @customerId<br/>AND status IN ('Approved', 'Active', 'Expired')
             DB-->>API: Danh sách Phụ lục gắn với Hợp đồng gốc
         end
 
@@ -137,7 +137,7 @@ sequenceDiagram
 ## Ghi chú đối chiếu đặc tả
 
 - **Khớp nối với code hiện hữu trên `main` và các ADR**:
-  - Endpoint `GET /api/v1/customer-portal/contracts` đã có bản nền tối thiểu từ TASK-24.1 (`CustomerAccountsController.cs`, đang trả danh sách `Approved`/`Active`/`Expired`); khi triển khai TASK-70 (PB-56) sẽ mở rộng hỗ trợ tìm kiếm/lọc (`q`, `status`), gom nhóm Phụ lục (`IsAddendum`, `ParentContractId` theo [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)), xem chi tiết và tải Tệp đính kèm.
+  - Endpoint `GET /api/v1/customer-portal/contracts` đã có bản nền từ TASK-24.1 (`CustomerAccountsController.cs`, đang trả mảng JSON cho trạng thái `Approved`/`Active`/`Expired` và được khóa bằng integration test `CustomerAccountTests.Linked_account_sees_only_its_own_contracts`). Khi triển khai TASK-70 (PB-56) sẽ mở rộng hỗ trợ tìm kiếm/lọc (`q`, `status`), gom nhóm Phụ lục (`IsAddendum`, `ParentContractId` theo [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)), xem chi tiết và tải Tệp đính kèm mà vẫn giữ tương thích ngược với test hiện hữu (nếu nhóm quyết định hiển thị thêm trạng thái `Cancelled` hoặc bọc response `{items, totalCount}` thì cần cập nhật kèm `CustomerAccountTests`).
   - Từ chi tiết Hợp đồng ở trạng thái `Approved` hoặc `Active`, Khách hàng có thể chuyển trực tiếp sang [UC-56 Gửi đề nghị thay đổi hợp đồng](uc-56-request-contract-change.md).
 - **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-56 (#154) & UC-55**:
   1. Chỉ xem được Hợp đồng và Phụ lục thuộc Khách hàng đang đăng nhập (`ICurrentCustomer.CustomerId`); tách biệt lỗi chưa liên kết (`customer_portal.not_linked`) với trạng thái chưa có dữ liệu (A2) và chặn lộ các bản nội bộ (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`).

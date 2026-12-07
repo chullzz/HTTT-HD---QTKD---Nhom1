@@ -39,11 +39,11 @@ sequenceDiagram
 
     KH->>UI: 3-4. Chọn loại phản hồi, nhập nội dung/phần cần giải thích hoặc chỉnh sửa,<br/>đính kèm chứng từ (nếu cần)
     KH->>UI: 5. Nhấn "Gửi phản hồi" (UI khóa nút gửi chống double submit)
-    UI->>API: POST /api/v1/customer-portal/pending-documents/{documentType}/{id}/feedback<br/>Headers: Authorization Bearer, Idempotency-Key<br/>Body (multipart/form-data): {feedbackType, targetSection?, content, files[]}
+    UI->>API: POST /api/v1/customer-portal/pending-documents/{documentType}/{id}/feedback<br/>Headers: Authorization Bearer, Idempotency-Key<br/>Body (multipart/form-data): {feedbackType, targetSection?, content, expectedVersion?, files[]}
 
     API->>Guard: Kiểm tra phiên CustomerPortal và ICurrentCustomer
     activate Guard
-    alt Chưa đăng nhập / phiên hết hạn hoặc chưa liên kết Khách hàng
+    alt Chưa đăng nhập / phiên hết hạn / token nội bộ hoặc chưa liên kết Khách hàng
         Guard-->>UI: 401 Unauthorized hoặc 403 Forbidden (customer_portal.not_linked)
         UI-->>KH: Yêu cầu đăng nhập lại hoặc thông báo tài khoản chưa liên kết
     else Phiên hợp lệ (@customerId, @customerAccountId)
@@ -60,46 +60,59 @@ sequenceDiagram
             API-->>UI: 400 Bad Request ("Định dạng tệp không hỗ trợ hoặc vượt dung lượng cho phép")
             UI-->>KH: Thông báo lỗi Tệp đính kèm và yêu cầu thay tệp khác (quay lại bước 4)
         else Dữ liệu đầu vào và tệp hợp lệ
-            API->>DB: 6b. Kiểm tra Idempotency-Key, xác minh Hồ sơ thuộc @customerId,<br/>chưa hoàn tất / chưa thu hồi và còn cho phép gửi phản hồi
-            DB-->>API: Trạng thái hiện tại của Hồ sơ (hoặc null)
+            API->>DB: 6b. Kiểm tra Idempotency-Key đã tồn tại chưa và xác minh Hồ sơ thuộc @customerId<br/>(với ProductionPeriod phải JOIN contracts), chưa hoàn tất / chưa thu hồi và còn cho phép phản hồi
+            DB-->>API: Kết quả Idempotency-Key (nếu trùng) hoặc trạng thái hiện tại của Hồ sơ (hoặc null)
 
-            alt Hồ sơ không thuộc @customerId, đã hoàn tất, đã thu hồi hoặc không còn cho phép phản hồi (Luồng phụ A3)
+            alt Yêu cầu lặp lại với Idempotency-Key đã xử lý thành công (chống double submit)
+                API-->>UI: 201 Created / 200 OK (trả lại requestCode & kết quả đã lưu, không tạo bản ghi trùng)
+                UI-->>KH: Hiển thị mã tiếp nhận (YC-YYYY-NNNN) và trạng thái tiếp nhận
+            else Hồ sơ không thuộc @customerId, đã hoàn tất, đã thu hồi hoặc không còn cho phép phản hồi (Luồng phụ A3)
                 API-->>UI: 409 Conflict / 404 Not Found ("Hồ sơ không còn cho phép gửi phản hồi")
                 UI-->>KH: Thông báo trạng thái hiện tại, không lưu phản hồi, kết thúc Use Case
             else Hồ sơ hợp lệ để gửi phản hồi
                 opt Khách hàng có đính kèm chứng từ
-                    API->>Storage: Lưu Tệp đính kèm minh chứng và tạo metadata (id, fileName, contentType, size, storedPath)
+                    API->>Storage: Lưu Tệp đính kèm minh chứng và tạo metadata (id, fileName, contentType, sizeBytes, storagePath)
                     Storage-->>API: Danh sách metadata attachments JSONB
                 end
 
                 rect rgb(240, 248, 255)
-                    Note over API,DB: 7. Transaction nguyên tử (ADR 0005): Cấp mã + Lưu phản hồi riêng + Bảo vệ bất biến + Nhật ký + Outbox
-                    API->>DB: Khóa chuỗi mã, sinh RequestCode duy nhất (YC-YYYY-NNNN)
+                    Note over API,DB: 7. Transaction nguyên tử (ADR 0005): Khóa Idempotency-Key + Cấp mã + Lưu phản hồi riêng + Bảo vệ bất biến + Nhật ký + Outbox
+                    API->>DB: Ghi nhận Idempotency-Key (unique constraint) chống race khi bấm đúp đồng thời
+                    API->>DB: Khóa chuỗi mã (advisory lock dùng chung với UC-51/UC-56), sinh RequestCode (YC-YYYY-NNNN)
                     API->>DB: INSERT INTO customer_requests<br/>(RequestCode, RequestType='DocumentFeedback', CustomerAccountId=@customerAccountId,<br/>CustomerId=@customerId, RelatedEntityType=@documentType, RelatedEntityId=@id,<br/>Reason=feedbackType/targetSection, Content=content, Attachments=attachmentsJson, Status='Submitted')
 
                     alt Hồ sơ đã được duyệt hoặc đã ký (Approved / Active / SigningComplete / Published)
                         Note over API,DB: PB-55 & PAY-05: KHÔNG chỉnh sửa trực tiếp nội dung và KHÔNG thay đổi trạng thái Hồ sơ gốc.<br/>Chỉ lưu bản ghi phản hồi riêng để bộ phận phụ trách xem xét lập Phụ lục / Hồ sơ điều chỉnh.
                     else Kỳ sản lượng đang chờ đối soát (ProductionPeriod.ReconciliationStatus = 'PendingCustomerReconciliation')
-                        API->>DB: UPDATE production_periods SET reconciliation_status = 'Disputed',<br/>reconciliation_log = append({action:'Disputed', requestCode, by:@customerAccountId, at:UTC_NOW}) (UC-36 A5a)
+                        API->>DB: UPDATE production_periods SET reconciliation_status = 'Disputed',<br/>reconciliation_log = append({action:'Disputed', requestCode, by:@customerAccountId, at:UTC_NOW})<br/>WHERE id = @id AND reconciliation_status = 'PendingCustomerReconciliation' (UC-36 A5a)
                     else Bảng thanh toán đang chờ đối soát (PaymentSheet.Status = 'WaitingCustomer')
-                        API->>DB: UPDATE payment_sheets SET status = 'CustomerDisputed', reconciliation_status = 'Disputed',<br/>version = version + 1 WHERE id = @id (UC-40 A9)
+                        API->>DB: UPDATE payment_sheets SET status = 'CustomerDisputed', reconciliation_status = 'Disputed',<br/>version = version + 1 WHERE id = @id AND customer_id = @customerId<br/>AND status = 'WaitingCustomer' AND version = @expectedVersion (UC-40 A9)
                     end
 
-                    API->>DB: INSERT INTO system_audit_logs (qua AuditLogInterceptor):<br/>Action = 'SubmitDocumentFeedback', CustomerAccountId = @customerAccountId,<br/>EntityType = 'CustomerRequest', EntityId = @requestId, ChangesJson = {After}
+                    API->>DB: INSERT INTO system_audit_logs (bản ghi thủ công để AuditLogInterceptor không sinh trùng):<br/>Action = 'SubmitDocumentFeedback', CustomerAccountId = @customerAccountId,<br/>EntityType = 'CustomerRequest', EntityId = @requestId, ChangesJson = {After}
                     API->>DB: INSERT INTO notifications / outbox_events tới bộ phận phụ trách tương ứng:<br/>(HĐ/Phụ lục -> NV Kinh doanh CreatedBy; Sản lượng -> phòng Khai thác; BTT -> NV Kế toán AssignedTo/CreatedBy)
                     DB-->>API: Commit
                 end
 
-                API-->>UI: 201 Created {id, requestCode, status: 'Submitted', createdAt, attachments[]}
-                deactivate API
-                UI-->>KH: 8. Hiển thị thông báo gửi phản hồi thành công kèm Mã tiếp nhận (YC-YYYY-NNNN)<br/>và trạng thái "Đã tiếp nhận — Chờ bộ phận phụ trách xử lý"
+                alt Xung đột ghi đồng thời (0 dòng cập nhật trên ProductionPeriod/PaymentSheet) hoặc lỗi CSDL
+                    DB-->>API: Rollback toàn bộ transaction
+                    opt Đã ghi tệp lên AttachmentStorage ở bước trên
+                        API->>Storage: DeleteFiles (dọn tệp rác tránh lưu thừa khi rollback)
+                    end
+                    API-->>UI: 409 Conflict / 500 Internal Server Error ("Hồ sơ vừa đổi trạng thái, vui lòng tải lại")
+                    UI-->>KH: Thông báo không lưu được phản hồi và yêu cầu tải lại hồ sơ
+                else Commit thành công
+                    API-->>UI: 201 Created {id, requestCode, status: 'Submitted', createdAt, attachments[]}
+                    UI-->>KH: 8. Hiển thị thông báo gửi phản hồi thành công kèm Mã tiếp nhận (YC-YYYY-NNNN)<br/>và trạng thái "Đã tiếp nhận — Chờ bộ phận phụ trách xử lý"
 
-                par Thông báo bất đồng bộ tới Bộ phận phụ trách (APR-07)
-                    Worker->>DB: Đọc sự kiện DocumentFeedbackSubmitted từ outbox_events
-                    Worker-->>Dept: Gửi thông báo kèm Mã tiếp nhận (YC-YYYY-NNNN) và liên kết tới Hồ sơ
-                    Worker->>DB: Cập nhật outbox_events.status = 'Processed'
+                    par Thông báo bất đồng bộ tới Bộ phận phụ trách (APR-07)
+                        Worker->>DB: Đọc sự kiện DocumentFeedbackSubmitted từ outbox_events
+                        Worker-->>Dept: Gửi thông báo kèm Mã tiếp nhận (YC-YYYY-NNNN) và liên kết tới Hồ sơ
+                        Worker->>DB: Cập nhật outbox_events.status = 'Processed'
+                    end
                 end
             end
+            deactivate API
         end
     end
 ```
@@ -133,6 +146,8 @@ sequenceDiagram
 - **Phân biệt UC-54 và UC-56**:
   - **UC-54** xử lý phản hồi / đề nghị chỉnh sửa trên Hồ sơ đang chờ Khách hàng xử lý (bao gồm đối soát Sản lượng/Bảng thanh toán hoặc phản hồi nội dung trước/trong quá trình ký), lưu ở `customer_requests` với `RequestType = 'DocumentFeedback'`.
   - [UC-56](uc-56-request-contract-change.md) xử lý riêng yêu cầu thay đổi điều khoản Hợp đồng Đã duyệt/Hiệu lực để Kinh doanh lập Phụ lục (`RequestType = 'ContractChange'`). Cả hai đều dùng chung bảng `customer_requests` và chuỗi mã `YC-YYYY-NNNN` để truy vết tập trung.
+- **Bổ sung schema khi triển khai (ADR 0002)**:
+  - `CustomerRequest.cs` hiện chưa có cột `IdempotencyKey`; khi triển khai TASK-70 bổ sung cột/bảng lưu `Idempotency-Key` (unique constraint) qua EF Core migration theo [ADR 0002](../adr/0002-ef-core-migrations-la-nguon-chuan-schema.md).
 - **Đáp ứng đủ 4 điều kiện nghiệm thu của PB-55 (#153), UC-54 & PAY-05**:
   1. Chỉ cho phép phản hồi Hồ sơ thuộc Khách hàng đang đăng nhập và đang còn chờ Khách hàng xử lý; từ chối khi hồ sơ đã hoàn tất/thu hồi (A3).
   2. Bắt buộc nhập loại phản hồi và nội dung/lý do (A1); hỗ trợ đính kèm chứng từ kèm kiểm tra định dạng/dung lượng (A2).

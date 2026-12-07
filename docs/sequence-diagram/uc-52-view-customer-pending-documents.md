@@ -35,10 +35,10 @@ sequenceDiagram
     API->>Guard: Xác thực scheme CustomerPortal, kiểm tra user_sessions và ICurrentCustomer
     activate Guard
 
-    alt Chưa đăng nhập, token hết hạn hoặc phiên đã bị thu hồi (Luồng phụ A1)
-        Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập không hợp lệ hoặc đã hết hạn")
+    alt Chưa đăng nhập, token hết hạn, phiên đã bị thu hồi hoặc token Người dùng nội bộ (Luồng phụ A1)
+        Guard-->>UI: 401 Unauthorized ("Phiên đăng nhập không hợp lệ hoặc không thuộc Cổng khách hàng")
         UI-->>KH: Chuyển hướng về trang Đăng nhập Cổng khách hàng (quay lại bước 1)
-    else Token nội bộ hoặc Tài khoản chưa liên kết Khách hàng (ICurrentCustomer.CustomerId IS NULL)
+    else Tài khoản khách hàng chưa liên kết Hồ sơ Khách hàng (ICurrentCustomer.CustomerId IS NULL)
         Guard-->>UI: 403 Forbidden {code: "customer_portal.not_linked"}
         UI-->>KH: Thông báo tài khoản chưa liên kết Hồ sơ Khách hàng, hướng dẫn liên hệ Bộ phận Kinh doanh
     else Phiên Cổng khách hàng hợp lệ và đã liên kết (@customerId = ICurrentCustomer.CustomerId)
@@ -92,16 +92,22 @@ sequenceDiagram
             KH->>UI: Chọn xem / tải Tệp đính kèm
             UI->>API: GET /api/v1/customer-portal/pending-documents/{documentType}/{id}/attachments/{attachmentId}
             activate API
-            API->>DB: Xác minh Hồ sơ thuộc @customerId và attachmentId nằm trong cột attachments (JSONB)
-            DB-->>API: Metadata tệp (storedPath, fileName, contentType) hoặc null
-            alt Tệp không thuộc Hồ sơ của @customerId hoặc tệp vật lý không còn tồn tại
+            API->>DB: Xác minh Hồ sơ thuộc @customerId, trạng thái vẫn đang chờ KH xử lý<br/>(loại trừ Draft / PendingApproval / RevisionRequested / Rejected) và attachmentId nằm trong attachments (JSONB)
+            DB-->>API: Metadata tệp (storagePath, fileName, contentType) hoặc null
+            alt Hồ sơ không thuộc @customerId, không còn chờ xử lý hoặc attachmentId không hợp lệ
                 API-->>UI: 404 Not Found ("Tệp đính kèm không còn khả dụng")
                 UI-->>KH: Hiển thị thông báo không thể mở Tệp đính kèm
-            else Tệp hợp lệ
-                API->>Storage: Đọc luồng tệp theo storedPath
-                Storage-->>API: Nội dung tệp
-                API-->>UI: 200 OK (stream nội dung tệp kèm Content-Type)
-                UI-->>KH: Mở xem trước hoặc tải xuống Tệp đính kèm
+            else Metadata hợp lệ
+                API->>Storage: Đọc luồng tệp theo storagePath
+                alt Tệp vật lý không tồn tại trên kho lưu trữ
+                    Storage-->>API: FileNotFound
+                    API-->>UI: 404 Not Found ("Tệp đính kèm không còn khả dụng")
+                    UI-->>KH: Hiển thị thông báo không thể mở Tệp đính kèm
+                else Đọc tệp thành công
+                    Storage-->>API: Nội dung tệp
+                    API-->>UI: 200 OK (stream nội dung tệp kèm Content-Type)
+                    UI-->>KH: Mở xem trước hoặc tải xuống Tệp đính kèm
+                end
             end
             deactivate API
         end
