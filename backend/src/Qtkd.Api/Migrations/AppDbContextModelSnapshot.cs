@@ -240,15 +240,6 @@ namespace Qtkd.Api.Migrations
                             Status = "Active",
                             Version = 1,
                             VersionNumber = 1
-                        },
-                        new
-                        {
-                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000003"),
-                            DocumentType = "Addendum",
-                            Name = "Quy trình phê duyệt Phụ lục hợp đồng",
-                            Status = "Active",
-                            Version = 1,
-                            VersionNumber = 1
                         });
                 });
 
@@ -318,22 +309,6 @@ namespace Qtkd.Api.Migrations
                             Name = "Ban Giám đốc",
                             OrderNo = 2,
                             WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000001")
-                        },
-                        new
-                        {
-                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000031"),
-                            ApproverRoleCode = "NV_PHAP_CHE",
-                            Name = "Pháp chế",
-                            OrderNo = 1,
-                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000003")
-                        },
-                        new
-                        {
-                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000032"),
-                            ApproverRoleCode = "GIAM_DOC",
-                            Name = "Ban Giám đốc",
-                            OrderNo = 2,
-                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000003")
                         });
                 });
 
@@ -1628,16 +1603,6 @@ namespace Qtkd.Api.Migrations
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Name = "Bảng giá",
                             NumberPrefix = "BG",
-                            RequiresEsign = false,
-                            Status = "Active"
-                        },
-                        new
-                        {
-                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000003"),
-                            Code = "Addendum",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            Name = "Phụ lục hợp đồng",
-                            NumberPrefix = "PL",
                             RequiresEsign = false,
                             Status = "Active"
                         });
