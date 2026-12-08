@@ -27,12 +27,9 @@ public interface IDocumentApprovalHandler
     /// <summary>Yêu cầu sửa: trả Hồ sơ về Người phụ trách (ADR 0004).</summary>
     Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken);
 
-    /// <summary>Từ chối: kết thúc Hồ sơ vĩnh viễn (ADR 0004), trừ khi Loại hồ sơ cho gửi lại (ADR 0009).</summary>
-    Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken);
-
     /// <summary>
-    /// Hồ sơ đã bị Từ chối có được sửa và Gửi duyệt lại không (PRC-06, ADR 0009). Mặc định là không (ADR 0004, CTR-04);
-    /// gửi lại tạo một Lượt duyệt mới chạy từ bước đầu.
+    /// Từ chối: kết thúc Hồ sơ (ADR 0004). Được sửa và Gửi duyệt lại hay không do
+    /// <see cref="DocumentType.RejectionBehavior"/> quyết định (ADR 0016).
     /// </summary>
-    bool AllowsResubmitAfterRejection => false;
+    Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken);
 }

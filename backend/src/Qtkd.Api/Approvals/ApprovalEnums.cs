@@ -42,6 +42,16 @@ public enum ApprovalStepStatus
     Completed,
 }
 
+/// <summary>Hành vi khi Hồ sơ bị Từ chối, cấu hình trên Loại hồ sơ (ADR 0016).</summary>
+public enum RejectionBehavior
+{
+    /// <summary>Kết thúc vĩnh viễn, không sửa hay Gửi duyệt lại (ADR 0004).</summary>
+    Terminate,
+
+    /// <summary>Người phụ trách sửa về Nháp rồi Gửi duyệt lại; Lượt duyệt mới chạy từ bước đầu (ADR 0009).</summary>
+    AllowResubmit,
+}
+
 /// <summary>Hành động kết thúc một Bước duyệt.</summary>
 public enum ApprovalAction
 {

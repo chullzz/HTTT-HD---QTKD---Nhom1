@@ -27,7 +27,10 @@ public sealed class ApprovalService(
         }
 
         var handler = FindHandler(documentType);
-        if (!handler.AllowsResubmitAfterRejection && await HasRejectedInstanceAsync(documentType, documentId, cancellationToken))
+        // ADR 0016: đọc cấu hình hiện hành của Loại hồ sơ; không khai báo thì coi như Kết thúc (ADR 0004).
+        var allowsResubmit = await db.Set<DocumentType>()
+            .AnyAsync(t => t.Code == documentType && t.RejectionBehavior == RejectionBehavior.AllowResubmit, cancellationToken);
+        if (!allowsResubmit && await HasRejectedInstanceAsync(documentType, documentId, cancellationToken))
         {
             throw new ApprovalConflictException("Hồ sơ đã bị Từ chối, không gửi duyệt lại được (ADR 0004).");
         }
