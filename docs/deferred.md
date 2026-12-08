@@ -53,10 +53,6 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **[Nợ kỹ thuật] `Down` của migration `AddPriceListSubmission`** xóa seed Loại hồ sơ/Quy trình đang được `price_lists` và `approval_instances` tham chiếu, nên rollback lỗi khi đã có dữ liệu.
 - **[Nợ kỹ thuật] Giao diện:** định dạng ngày `dd/MM/yyyy` ở banner trùng kỳ và reader Ban Giám đốc (API đang trả `yyyy-MM-dd`); cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ; ô đơn giá nhận `.` làm dấu thập phân trong khi hiển thị dùng `.` làm dấu nghìn.
 
-## Kế toán
-
-- **Phân công** (PB-51): Trưởng phòng Kế toán chọn nhân viên Kế toán làm Người phụ trách bảng thanh toán. Nhân viên Kế toán không tự chọn Hồ sơ và chỉ thấy Hồ sơ mình phụ trách.
-
 ## Người dùng, vai trò và phân quyền
 
 - **Sinh mật khẩu tạm và gửi email cho tài khoản mới** (UC-08 bước 7, A7): TASK-25 tạo tài khoản ở trạng thái Đang hoạt động với `must_change_password = true` nhưng chưa sinh mật khẩu tạm, nên tài khoản mới chưa đăng nhập được. Trong lúc chờ email, Quản trị hệ thống dùng Đặt lại mật khẩu (TASK-28) để cấp mật khẩu tạm cho tài khoản mới. Sinh mật khẩu tạm và gửi email làm cùng Outbox/Notification.
