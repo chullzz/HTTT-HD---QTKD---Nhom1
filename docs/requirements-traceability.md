@@ -100,7 +100,7 @@ Cập nhật lần cuối: 03/12/2026, theo `main` tại commit `e35e1fa` (sau T
 
 | Yêu cầu | Cách đáp ứng | Trạng thái |
 |---|---|---|
-| 6.1 Web API, .NET Core, C#, PostgreSQL | [ADR 0001](adr/0001-modular-monolith.md), [ADR 0002](adr/0002-ef-core-migrations-la-nguon-chuan-schema.md), [README.md](../README.md) | Đáp ứng |
+| 6.1 Web API, .NET Core, C#, PostgreSQL | [ADR 0001](adr/0001-modular-monolith.md), [ADR 0002](adr/0002-ef-core-migrations-la-nguon-chuan-schema.md), [ADR 0017](adr/0017-giu-postgresql-local-cho-moi-truong-phat-trien.md), [README.md](../README.md) | Đáp ứng |
 | 6.2 AI Agent | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md) | Đáp ứng |
 | 6.3 Gitlab | Nhóm dùng GitHub. Sprint Plan (TASK-01) ghi lý do GitLab giới hạn số thành viên | Lệch đề bài, **chưa có ADR** ghi lý do |
 | 6.4 UML: Use case, class diagram, sequence diagram | Đặc tả Use Case ở `docs/suc/`; sequence diagram ở [docs/sequence-diagram/](sequence-diagram/README.md); ERD trên Drive; migration là nguồn chuẩn schema ([ADR 0002](adr/0002-ef-core-migrations-la-nguon-chuan-schema.md)). Các đề xuất sửa ERD của Sprint 1 (bảng `departments`, `roles`, bảng phê duyệt, cột của `customers` và `contracts`, khóa UUID, mã `KH-`/`HD-` do hệ thống sinh, Mã số thuế duy nhất) đã nằm trong schema. Hai chỗ schema chọn khác ERD đề xuất: quyền lưu ở cột `roles.permissions` thay vì bảng `ROLE_PERMISSION`; Tệp đính kèm là cột JSONB `attachments` của từng Hồ sơ thay vì bảng riêng. ERD trên Drive nếu còn khác schema thì lấy schema làm chuẩn | Một phần: **chưa có class diagram trong repo** |

@@ -61,6 +61,23 @@ npm run dev
 
 Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Mở http://localhost:3000 sẽ vào trang **đăng nhập** (từ TASK-24, không còn ô "Đang đóng vai"). Dùng tài khoản mẫu: tên đăng nhập `admin`, `minhanh`, `vanbinh`, `thuha`, `quocminh`, `thitrang`, `duchung`, `hainam`, `minhhoang`, `thuhuong`, `baongoc` (hoặc email `<tên>@abc.local`), mật khẩu chung `Admin@123`. Muốn đóng vai phòng ban khác thì **Đăng xuất** rồi đăng nhập tài khoản khác. Danh sách tài khoản mẫu và vai trò nằm ở `backend/src/Qtkd.Api/Identity/IdentitySeed.cs`; chỉ dùng cho dev, không dùng ở môi trường thật.
 
+### Bộ dữ liệu nghiệp vụ mẫu (Development)
+
+Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp bộ dữ liệu nghiệp vụ dùng chung (`DevBusinessSeedRunner`, [ADR 0017](docs/adr/0017-giu-postgresql-local-cho-moi-truong-phat-trien.md)) — chạy lại nhiều lần không sinh trùng, và không chạy ở `Test` hoặc `Production`:
+
+- **Danh mục dịch vụ:** 4 Đơn vị tính, 2 Thuế suất (`VAT 8%`, `VAT 10%`) và 4 Dịch vụ đang hoạt động (`DV-BX-01`, `DV-BX-02`, `DV-LK-01`, `DV-VC-01`).
+- **Khách hàng:** `KH-2025-0001` (Tân Cảng — Đang hoạt động), `KH-2025-0002` (Hải An — Đang hoạt động) và `KH-2025-0003` (Mê Kông — Tạm ngưng).
+- **Hợp đồng:** `HD-2025-0001` → `HD-2025-0008` phủ đủ 8 trạng thái (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Approved`, `Active` — Hiệu lực, `Expired`, `Cancelled`) kèm tệp PDF đính kèm và Lượt duyệt tương ứng (`minhanh`, `vanbinh` phụ trách; `thuha` xem toàn bộ; `quocminh`/`thitrang` thấy ngay `HD-2025-0002` trong danh sách chờ duyệt).
+- **Bảng giá đã duyệt:** `BG-2025-0001` (`Active` — Đang áp dụng cho Hợp đồng Hiệu lực `HD-2025-0006`) và `BG-2025-0002` (`Approved` — Đã duyệt chờ ngày hiệu lực cho Hợp đồng `HD-2025-0005`).
+
+Muốn tắt tự nạp dữ liệu nghiệp vụ mẫu trên máy cá nhân, thêm `Seed__BusinessDataEnabled=false` vào `backend/.env`. Muốn làm mới `qtkd_dev` về đúng dữ liệu mẫu gốc:
+
+```powershell
+cd backend
+dotnet ef database drop --project src/Qtkd.Api --force
+dotnet run --project src/Qtkd.Api
+```
+
 Khóa ký JWT lấy từ `Jwt__Key` trong `backend/.env`. Để trống khi chạy dev: app tự sinh khóa mỗi lần chạy (restart backend thì phiên tự làm mới). Gọi API bằng tay/script thì đăng nhập `POST /api/v1/auth/login` lấy `accessToken`, rồi gửi header `Authorization: Bearer <token>`; header `X-Dev-User` đã bị bỏ.
 
 ## Kiểm tra trước khi mở PR

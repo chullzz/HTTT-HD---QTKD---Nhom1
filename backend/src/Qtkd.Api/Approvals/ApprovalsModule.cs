@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Qtkd.Api.Shared;
+
 namespace Qtkd.Api.Approvals;
 
 /// <summary>
@@ -8,9 +11,11 @@ public static class ApprovalsModule
 {
     public static IServiceCollection AddApprovalsModule(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IApprovalService, ApprovalService>();
         services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
         services.AddScoped<ApprovalPermissionImpact>();
+        services.AddScoped<IDevBusinessSeeder, ApprovalDevSeed>();
         return services;
     }
 }

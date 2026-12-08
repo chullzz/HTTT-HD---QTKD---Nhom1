@@ -40,6 +40,7 @@ builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
 builder.Services.AddSystemModule();
 builder.Services.AddCustomerPortalModule();
+builder.Services.AddScoped<DevBusinessSeedRunner>();
 
 var app = builder.Build();
 
@@ -48,9 +49,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi().AllowAnonymous();
     app.MapScalarApiReference().AllowAnonymous();
 
-    // Development: tự áp migration và seed lúc khởi động (ADR 0002).
+    // Development: tự áp migration và nạp dữ liệu nghiệp vụ mẫu lúc khởi động (ADR 0002, TASK-102).
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    await scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>().RunAsync();
 }
 
 app.UseAuthentication();
