@@ -4,7 +4,7 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 # Danh sách Sequence Diagram
 
-Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
+Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Bảng thanh toán, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
 ## Danh mục tài liệu
 
@@ -50,6 +50,7 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-35** | Kiểm tra dữ liệu sản lượng | [uc-35-validate-production-volume.md](uc-35-validate-production-volume.md) | Nhân viên Khai thác | Thuật toán kiểm tra trùng chứng từ, ngoài hạn HĐ/Phụ lục (ADR 0014), dịch vụ ngoài phạm vi, dị thường % kỳ trước (PB-37) |
 | **UC-36** | Đối soát sản lượng với khách hàng | [uc-36-reconcile-production-volume.md](uc-36-reconcile-production-volume.md) | Nhân viên Khai thác, Khách hàng | Sinh bản kê PDF/Excel, gửi đối soát qua Cổng khách hàng (ADR 0010), ghi nhận Đồng ý/Báo sai (PB-38, PAY-02) |
 | **UC-37** | Khóa kỳ sản lượng | [uc-37-lock-production-period.md](uc-37-lock-production-period.md) | Trưởng phòng Khai thác | Chỉ khóa khi Khách hàng đã Đồng ý; chặn sửa luồng thường và báo Kế toán lập Bảng thanh toán (PB-38, PB-39, PAY-02) |
+| **UC-38** | Lập bảng thanh toán | [uc-38-create-payment-sheet.md](uc-38-create-payment-sheet.md) | Nhân viên Kế toán | Động cơ tính tiền từ HĐ Hiệu lực, nhiều Bảng giá theo `OccurrenceDate` và Sản lượng đã khóa/đồng ý; lưu cứng đơn giá/thuế trên từng dòng (PB-40, PAY-01, PAY-02, PAY-03, ADR 0017 đề xuất; UC-50 đóng ngoài hệ thống) |
 | **UC-46** | Điều chỉnh sản lượng sau khóa kỳ | [uc-46-adjust-locked-production-volume.md](uc-46-adjust-locked-production-volume.md) | Trưởng phòng Khai thác | Quyền đặc biệt sửa kỳ đã khóa, lưu số cũ/lý do, chuyển Chờ đối soát lại và cảnh báo Bảng thanh toán (PB-48, PAY-02, PAY-05) |
 | **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
 | **UC-51** | Gửi yêu cầu đăng ký sử dụng dịch vụ | [uc-51-submit-service-registration.md](uc-51-submit-service-registration.md) | Khách hàng / Nhân viên Kinh doanh | Khách hàng gửi yêu cầu trực tuyến, kiểm tra trường bắt buộc, cấp mã tiếp nhận và chuyển NVKD xử lý (PB-52) |
