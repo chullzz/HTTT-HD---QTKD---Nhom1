@@ -16,6 +16,7 @@ export default function DocumentTypePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+  const [warning, setWarning] = useState('');
   const [editor, setEditor] = useState(null);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
@@ -39,7 +40,7 @@ export default function DocumentTypePage() {
   }, [load]);
 
   function open(row = null) {
-    setErrors({}); setFormError(''); setNotice('');
+    setErrors({}); setFormError(''); setNotice(''); setWarning('');
     setEditor(row ?? {});
     setForm(row
       ? { ...row, requiredFields: row.requiredFields.join('\n'), requiredAttachments: row.requiredAttachments.join('\n') }
@@ -56,8 +57,13 @@ export default function DocumentTypePage() {
       rejectionBehavior: form.rejectionBehavior, status: form.status, version: editor.version ?? null,
     };
     try {
-      await apiFetch(editor.id ? `${url}/${editor.id}` : url, { method: editor.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
-      setEditor(null); setNotice('Đã lưu Loại hồ sơ.'); await load();
+      const saved = await apiFetch(editor.id ? `${url}/${editor.id}` : url, { method: editor.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+      setEditor(null);
+      setNotice('Đã lưu Loại hồ sơ.');
+      setWarning(saved && !saved.activeWorkflow
+        ? 'Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này.'
+        : '');
+      await load();
     } catch (err) {
       setFormError(err.message); setErrors(err.errors ?? {});
       // Người khác vừa sửa: tải lại để lấy phiên bản mới, giữ form để người dùng xem lại.
@@ -85,6 +91,7 @@ export default function DocumentTypePage() {
     </div>
     {error && <AlertBanner type="error" title="Không tải được Loại hồ sơ" message={error} />}
     {notice && <p role="status" className="text-sm text-[#15803D]">{notice}</p>}
+    {warning && <AlertBanner type="warning" message={warning} />}
     <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-x-auto"><table className="w-full text-sm text-left">
       <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]"><tr>{['Mã / Tên', 'Tiền tố', 'Khi bị Từ chối', 'Quy trình đang áp dụng', 'Trạng thái', 'Thao tác'].map(label => <th className="px-4 py-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
       <tbody className="divide-y divide-[#E2E8F0]">
@@ -102,7 +109,7 @@ export default function DocumentTypePage() {
     <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Sửa Loại hồ sơ' : 'Thêm Loại hồ sơ'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="document-type-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       <form id="document-type-form" onSubmit={save} className="space-y-4">
         {formError && <p role="alert" className="text-sm text-[#BE123C]">{formError}</p>}
-        {editor && !editor.activeWorkflow && <AlertBanner type="warning" message="Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này." />}
+        {editor?.id && !editor.activeWorkflow && <AlertBanner type="warning" message="Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này." />}
         {field('code', 'Mã loại', { required: true, maxLength: 30, disabled: editor?.isCodeLocked })}
         {editor?.isCodeLocked && <p className="text-xs text-[#475569]">Loại hồ sơ đã được sử dụng: không thể đổi mã.</p>}
         {field('name', 'Tên loại', { required: true, maxLength: 150 })}

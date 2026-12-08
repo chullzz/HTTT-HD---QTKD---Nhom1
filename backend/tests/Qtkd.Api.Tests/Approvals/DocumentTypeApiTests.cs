@@ -61,6 +61,7 @@ public class DocumentTypeApiTests(ApiFactory api)
 
         var changed = input with
         {
+            Code = $"{input.Code}_V2",
             Name = "Phụ lục",
             RequiredAttachments = ["Bản scan phụ lục", "Biên bản thỏa thuận"],
             RejectionBehavior = RejectionBehavior.AllowResubmit,
@@ -71,8 +72,8 @@ public class DocumentTypeApiTests(ApiFactory api)
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         var saved = (await client.GetFromJsonAsync<DocumentTypeDetails>($"{Url}/{type.Id}"))!;
-        Assert.Equal(("Phụ lục", RejectionBehavior.AllowResubmit, "Inactive", type.Version + 1),
-            (saved.Name, saved.RejectionBehavior, saved.Status, saved.Version));
+        Assert.Equal((changed.Code, "Phụ lục", RejectionBehavior.AllowResubmit, "Inactive", type.Version + 1),
+            (saved.Code, saved.Name, saved.RejectionBehavior, saved.Status, saved.Version));
         Assert.Equal(["Bản scan phụ lục", "Biên bản thỏa thuận"], saved.RequiredAttachments);
 
         // Sửa bằng phiên bản cũ: người khác vừa cập nhật.

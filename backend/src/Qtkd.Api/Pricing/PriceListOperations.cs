@@ -61,7 +61,8 @@ public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? Cu
     Guid? PreviousVersionId = null, string? PreviousVersionCode = null, int? PreviousVersionNumber = null,
     Guid? AddendumId = null, string? AddendumCode = null,
     string? LastDecisionReason = null, bool UsedByPaymentSheet = false,
-    string? ContractStartDate = null, string? ContractEndDate = null);
+    string? ContractStartDate = null, string? ContractEndDate = null,
+    bool AllowsResubmitAfterRejection = true);
 public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
 public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);
@@ -311,6 +312,8 @@ public sealed class PriceListOperations(AppDbContext db)
             : null;
         // UC-30 bước 2, PRC-05: báo trước khi mở form sửa.
         var usedByPaymentSheet = await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct);
+        var allowsResubmitAfterRejection = await db.Set<DocumentType>()
+            .AnyAsync(t => t.Id == p.DocumentTypeId && t.RejectionBehavior == RejectionBehavior.AllowResubmit, ct);
         return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
             p.Status, p.VersionNumber, p.Version, Date(p.EffectiveFrom), p.EffectiveTo is { } end ? Date(end) : null,
             p.Note, p.CreatedBy, lines, StoredAttachments.FromJson(p.Attachments)
@@ -318,7 +321,8 @@ public sealed class PriceListOperations(AppDbContext db)
             p.PreviousVersionId, row.PreviousVersionCode, row.PreviousVersionNumber, p.AddendumId, row.AddendumCode,
             lastDecisionReason, usedByPaymentSheet,
             row.ContractStart is { } contractStart ? Date(contractStart) : null,
-            row.ContractEnd is { } contractEnd ? Date(contractEnd) : null);
+            row.ContractEnd is { } contractEnd ? Date(contractEnd) : null,
+            allowsResubmitAfterRejection);
     }
 
     /// <param name="actorUserId">Người kích hoạt; null khi tác vụ hệ thống chạy (ADR 0013).</param>

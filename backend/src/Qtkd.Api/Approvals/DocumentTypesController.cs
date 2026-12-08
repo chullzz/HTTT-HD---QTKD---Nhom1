@@ -82,9 +82,11 @@ public class DocumentTypesController(AppDbContext db) : ControllerBase
         {
             return StaleConflict();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
-            return Duplicate("code", "Mã loại hoặc tiền tố đánh số đã tồn tại.");
+            return pg.ConstraintName?.Contains("number_prefix", StringComparison.OrdinalIgnoreCase) == true
+                ? Duplicate("numberPrefix", "Tiền tố đánh số đã được Loại hồ sơ khác sử dụng.")
+                : Duplicate("code", "Mã loại đã tồn tại.");
         }
 
         var saved = await Details.SingleAsync(t => t.Id == type.Id, ct);
