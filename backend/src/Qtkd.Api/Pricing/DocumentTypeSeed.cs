@@ -26,4 +26,15 @@ public static class DocumentTypeSeed
         Status = "Active",
         CreatedAt = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
     };
+
+    public static readonly DocumentType Addendum = new()
+    {
+        Id = Guid.Parse("d0c7e000-5b2e-4e8a-9f61-000000000003"),
+        Code = ApprovalSeed.AddendumDocumentType,
+        Name = "Phụ lục hợp đồng",
+        NumberPrefix = "PL",
+        RequiresEsign = false,
+        Status = "Active",
+        CreatedAt = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
+    };
 }
