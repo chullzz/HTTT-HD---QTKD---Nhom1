@@ -83,6 +83,37 @@ public partial class PriceListVersionTests
         Assert.Equal(ApprovalInstanceStatus.Running, rounds.Single(i => i.Id == secondRound).Status);
     }
 
+    [Fact]
+    public async Task Rejected_price_list_cannot_be_edited_when_its_document_type_terminates_on_rejection()
+    {
+        var (customer, services) = await Fixture();
+        using var sales = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var director = api.CreateClientAs(IdentitySeed.Users.DucHung.Id);
+        var id = await CreatedId(await Create(sales, customer, services, start: "2027-10-01", end: "2027-10-31"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Decide(director, await Submit(sales, id), "Reject", "Không đạt")).StatusCode);
+
+        await SetPriceListRejectionBehavior(RejectionBehavior.Terminate);
+        try
+        {
+            using var response = await Update(sales, id, (await Detail(sales, id)).Version, customer, services, "120.00", "2027-10-01", "2027-10-31");
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            await AssertUnchanged(sales, id, "Rejected");
+        }
+        finally
+        {
+            await SetPriceListRejectionBehavior(RejectionBehavior.AllowResubmit);
+        }
+    }
+
+    private async Task SetPriceListRejectionBehavior(RejectionBehavior behavior)
+    {
+        using var scope = api.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<DocumentType>()
+            .Where(t => t.Id == DocumentTypeSeed.PriceList.Id)
+            .ExecuteUpdateAsync(t => t.SetProperty(x => x.RejectionBehavior, behavior));
+    }
+
     [Theory]
     [InlineData("PendingApproval", HttpStatusCode.Forbidden)]
     [InlineData("Approved", HttpStatusCode.BadRequest)]

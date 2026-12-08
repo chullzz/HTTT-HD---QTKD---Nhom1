@@ -22,10 +22,14 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 ## Phê duyệt
 
-- Màn hình cấu hình quy trình và loại hồ sơ (PB-14/15/16). Hiện quy trình được nạp bằng seed.
+- Màn hình cấu hình quy trình (PB-15/16). Hiện quy trình được nạp bằng seed. Loại hồ sơ đã có màn hình ở TASK-53.
 - Màn hình tạo/sửa và kích hoạt phiên bản quy trình mới (PB-15/22, TASK-54/57); engine đã hỗ trợ nhiều phiên bản trên mỗi Loại hồ sơ.
 - **Đặc tả UC-14 lệch ADR 0006:** UC-14 cho chọn "một người dùng cụ thể hoặc người đứng đầu phòng ban", mỗi bước đúng một người; ADR 0006 và code chọn Vai trò hoặc Người dùng, ai trong danh sách xử lý trước thì bước xong. Sequence UC-14 (TASK-45) theo ADR 0006; nhóm cần sửa UC-14 cho khớp. UC-14 cũng ghi hành vi khi Từ chối không phải tùy chọn, trong khi PB-16 yêu cầu chọn được: đặt ở Loại hồ sơ theo TASK-44.
-- Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14). Hiện kiểm tra cứng theo CTR-02.
+- Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14): TASK-53 đã khai báo được nhưng chưa áp dụng khi Gửi duyệt; hiện vẫn kiểm tra cứng theo CTR-02.
+- **Xóa cứng Loại hồ sơ** (UC-12 A3): chưa có; chỉ chuyển Ngừng sử dụng qua PUT.
+- **Chặn tạo Hồ sơ thuộc Loại hồ sơ Ngừng sử dụng** (UC-12 A3): `Status = Inactive` lưu được nhưng các module chưa kiểm tra.
+- **Khai báo ký điện tử và lượt ký trên Loại hồ sơ** (UC-12 bước 4, ADR 0015): cột `requires_esign`, `sign_rounds` đã có, chưa có giao diện và API.
+- **Sửa Hợp đồng, Phụ lục, Bảng thanh toán sau khi bị Từ chối:** ADR 0016 cho đặt `AllowResubmit` theo Loại hồ sơ, nhưng chỉ Bảng giá có luồng sửa về Nháp; đặt cho các loại khác chưa có tác dụng.
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): hiện chỉ có lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
 - **Outbox, Notification:** đã có bảng `outbox_events` và `notifications`, chưa có tác vụ nền gửi đi và chưa có màn hình đọc thông báo.

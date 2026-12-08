@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Qtkd.Api.Approvals;
 
 /// <summary>Trạng thái phiên bản Quy trình phê duyệt (UC-20).</summary>
@@ -40,6 +42,17 @@ public enum ApprovalStepStatus
 
     /// <summary>Đã có người xử lý.</summary>
     Completed,
+}
+
+/// <summary>Hành vi khi Hồ sơ bị Từ chối, cấu hình trên Loại hồ sơ (ADR 0016).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RejectionBehavior>))]
+public enum RejectionBehavior
+{
+    /// <summary>Kết thúc vĩnh viễn, không sửa hay Gửi duyệt lại (ADR 0004).</summary>
+    Terminate,
+
+    /// <summary>Người phụ trách sửa về Nháp rồi Gửi duyệt lại; Lượt duyệt mới chạy từ bước đầu (ADR 0009).</summary>
+    AllowResubmit,
 }
 
 /// <summary>Hành động kết thúc một Bước duyệt.</summary>

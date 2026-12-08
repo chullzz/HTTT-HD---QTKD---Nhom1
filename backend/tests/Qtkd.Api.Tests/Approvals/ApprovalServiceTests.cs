@@ -302,6 +302,40 @@ public class ApprovalServiceTests
     }
 
     [Fact]
+    public async Task Seed_document_types_configure_rejection_behavior()
+    {
+        var behaviors = await WithServicesAsync((_, db) => db.Set<DocumentType>().AsNoTracking()
+            .ToDictionaryAsync(t => t.Code, t => t.RejectionBehavior));
+
+        Assert.Equal(RejectionBehavior.Terminate, behaviors[ApprovalSeed.ContractDocumentType]);
+        Assert.Equal(RejectionBehavior.Terminate, behaviors[DocumentTypeSeed.PaymentSheet.Code]);
+        Assert.Equal(RejectionBehavior.AllowResubmit, behaviors[ApprovalSeed.PriceListDocumentType]);
+    }
+
+    [Fact]
+    public async Task A_rejected_document_is_submitted_again_when_its_document_type_allows_resubmit()
+    {
+        var documentId = Guid.NewGuid();
+        var first = await SubmitAsync(documentId, IdentitySeed.Users.MinhAnh.Id);
+        await RejectAsync(first.Id, IdentitySeed.Users.QuocMinh.Id, "Không đạt yêu cầu.");
+
+        // ADR 0016: kiểm theo cấu hình hiện hành lúc gửi lại, kể cả khi đổi sau khi đã bị Từ chối.
+        await SetContractRejectionBehaviorAsync(RejectionBehavior.AllowResubmit);
+        try
+        {
+            var second = await SubmitAsync(documentId, IdentitySeed.Users.MinhAnh.Id);
+
+            Assert.NotEqual(first.Id, second.Id);
+            Assert.Equal(ApprovalInstanceStatus.Running, second.Status);
+            Assert.Equal(ApprovalInstanceStatus.Rejected, (await LoadInstanceAsync(first.Id)).Status);
+        }
+        finally
+        {
+            await SetContractRejectionBehaviorAsync(RejectionBehavior.Terminate);
+        }
+    }
+
+    [Fact]
     public async Task Resubmit_after_request_revision_starts_a_new_instance_from_the_first_step()
     {
         var documentId = Guid.NewGuid();
@@ -572,6 +606,11 @@ public class ApprovalServiceTests
     private Task<ApprovalInstance> RejectAsync(Guid approvalInstanceId, Guid approverUserId, string reason) =>
         WithServicesAsync((approvals, _) =>
             approvals.RejectAsync(approvalInstanceId, approverUserId, reason, CancellationToken.None));
+
+    private Task<int> SetContractRejectionBehaviorAsync(RejectionBehavior behavior) =>
+        WithServicesAsync((_, db) => db.Set<DocumentType>()
+            .Where(t => t.Code == ApprovalSeed.ContractDocumentType)
+            .ExecuteUpdateAsync(t => t.SetProperty(x => x.RejectionBehavior, behavior)));
 
     private Task<ApprovalInstance> LoadInstanceAsync(Guid approvalInstanceId) =>
         WithServicesAsync((_, db) => db.Set<ApprovalInstance>()
