@@ -1,9 +1,8 @@
 namespace Qtkd.Api.Approvals;
 
 /// <summary>
-/// Dữ liệu mẫu quy trình phê duyệt theo từng Loại hồ sơ (ADR 0005, ADR 0014):
-/// Hợp đồng và Phụ lục hợp đồng gồm hai Bước duyệt Pháp chế → Ban Giám đốc; Bảng giá gồm một Bước duyệt Ban Giám đốc.
-/// Quy trình là dữ liệu, nên thêm Loại hồ sơ khác chỉ cần seed thêm, không sửa code engine.
+/// Dữ liệu mẫu cho Sprint 1: Quy trình phê duyệt Hợp đồng gồm hai Bước duyệt Pháp chế → Ban Giám đốc
+/// (ADR 0005). Quy trình là dữ liệu, nên thêm Loại hồ sơ khác chỉ cần seed thêm, không sửa code engine.
 /// Id cố định để migration và test luôn ra cùng một dữ liệu.
 /// </summary>
 public static class ApprovalSeed
@@ -21,14 +20,4 @@ public static class ApprovalSeed
     public static readonly Guid PhapCheStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000011");
 
     public static readonly Guid BanGiamDocStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000012");
-
-    public const string AddendumDocumentType = "Addendum";
-
-    public const string AddendumDefinitionName = "Quy trình phê duyệt Phụ lục hợp đồng";
-
-    public static readonly Guid AddendumDefinitionId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000003");
-
-    public static readonly Guid AddendumPhapCheStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000031");
-
-    public static readonly Guid AddendumBanGiamDocStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000032");
 }

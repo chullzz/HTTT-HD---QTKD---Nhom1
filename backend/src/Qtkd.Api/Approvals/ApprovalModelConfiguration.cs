@@ -44,16 +44,6 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
             Status = WorkflowDefinitionStatus.Active,
             Version = 1,
         });
-
-        builder.HasData(new
-        {
-            Id = ApprovalSeed.AddendumDefinitionId,
-            Name = ApprovalSeed.AddendumDefinitionName,
-            DocumentType = ApprovalSeed.AddendumDocumentType,
-            VersionNumber = 1,
-            Status = WorkflowDefinitionStatus.Active,
-            Version = 1,
-        });
     }
 }
 
@@ -94,22 +84,6 @@ public class WorkflowStepConfiguration : IEntityTypeConfiguration<WorkflowStep>
             {
                 Id = ApprovalSeed.BanGiamDocStepId,
                 WorkflowDefinitionId = ApprovalSeed.ContractDefinitionId,
-                OrderNo = 2,
-                Name = "Ban Giám đốc",
-                ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
-            },
-            new
-            {
-                Id = ApprovalSeed.AddendumPhapCheStepId,
-                WorkflowDefinitionId = ApprovalSeed.AddendumDefinitionId,
-                OrderNo = 1,
-                Name = "Pháp chế",
-                ApproverRoleCode = IdentitySeed.Roles.NhanVienPhapChe.Code,
-            },
-            new
-            {
-                Id = ApprovalSeed.AddendumBanGiamDocStepId,
-                WorkflowDefinitionId = ApprovalSeed.AddendumDefinitionId,
                 OrderNo = 2,
                 Name = "Ban Giám đốc",
                 ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
