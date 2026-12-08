@@ -57,7 +57,7 @@ sequenceDiagram
         API->>DB: 3. SELECT ProductionVolumes của PeriodId,<br/>PriceLists & PriceListLines đã duyệt của ContractId,<br/>Services & TaxRates
         DB-->>API: Dữ liệu Sản lượng (kèm OccurrenceDate), các Bảng giá của Hợp đồng, Thuế suất
 
-        Note over API: Động cơ đối chiếu từng bản ghi ProductionVolume(ServiceId, OccurrenceDate):<br/>tìm Bảng giá (Active/Superseded/Expired/Approved đã tới hạn) có EffectiveFrom <= OccurrenceDate <= EffectiveTo;<br/>nếu nhiều phiên bản cùng phủ ngày đó → chọn phiên bản có EffectiveFrom lớn nhất <= OccurrenceDate (ADR 0017)
+        Note over API: Động cơ đối chiếu từng bản ghi ProductionVolume(ServiceId, OccurrenceDate):<br/>tìm Bảng giá (Active/Superseded/Expired/Approved đã tới hạn) có EffectiveFrom ≤ OccurrenceDate ≤ EffectiveTo,<br/>nếu nhiều phiên bản cùng phủ ngày đó → chọn phiên bản có EffectiveFrom lớn nhất ≤ OccurrenceDate (ADR 0017)
 
         alt Kỳ không có sản lượng hoặc có Dịch vụ/ngày phát sinh thiếu Bảng giá phù hợp (UC-38 A2b, PAY-01)
             API-->>UI: 400 Bad Request (Danh sách Dịch vụ & ngày phát sinh thiếu đơn giá)
@@ -103,7 +103,7 @@ sequenceDiagram
         end
     end
 
-    Note over KT,DB: Đơn giá, đơn vị tính, thuế suất và nguồn PriceListId được lưu cứng trên từng PaymentSheetLine (PAY-03).<br/>Phiên bản Bảng giá mới tạo sau không ảnh hưởng Bảng thanh toán đã lập; các Bảng giá đã dùng bị khóa sửa trực tiếp (PRC-05).
+    Note over KT,DB: Đơn giá, đơn vị tính, thuế suất và nguồn PriceListId được lưu cứng trên từng PaymentSheetLine (PAY-03).<br/>Phiên bản Bảng giá mới tạo sau không ảnh hưởng Bảng thanh toán đã lập, các Bảng giá đã dùng bị khóa sửa trực tiếp (PRC-05).
 ```
 
 ## Ghi chú đối chiếu đặc tả
