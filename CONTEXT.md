@@ -135,7 +135,10 @@ Trưởng phòng chọn Người phụ trách cho một Hồ sơ (ví dụ Trư�
 _Avoid_: Giao (dùng một mình)
 
 **Loại hồ sơ** (`DocumentType`):
-Phân loại Hồ sơ; mỗi loại gắn với một Quy trình phê duyệt.
+Phân loại Hồ sơ; mỗi loại gắn với một Quy trình phê duyệt. Thuộc module Phê duyệt; Quản trị hệ thống khai báo mã, tên, tiền tố đánh số (duy nhất), **thông tin bắt buộc** (`RequiredFields`), **tệp bắt buộc** (`RequiredAttachments`) và trạng thái Đang sử dụng / Ngừng sử dụng (`Active` / `Inactive`). Mã của loại đã được dùng thì không đổi được.
+
+**Hành vi khi bị Từ chối** (`RejectionBehavior`):
+Thuộc tính của Loại hồ sơ: **Kết thúc** (`Terminate`, mặc định, ADR 0004) hoặc **Cho sửa và gửi lại** (`AllowResubmit`, Bảng giá theo ADR 0009) ([ADR 0016](docs/adr/0016-cau-hinh-tu-choi-theo-loai-ho-so.md)).
 
 **Quy trình phê duyệt** (`WorkflowDefinition`):
 Cấu hình danh sách Bước duyệt theo thứ tự cho một Loại hồ sơ; là dữ liệu, không phải code.

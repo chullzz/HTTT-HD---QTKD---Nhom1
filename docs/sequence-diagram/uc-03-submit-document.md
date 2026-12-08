@@ -6,7 +6,7 @@
   - Chỉ Người phụ trách (`CreatedBy`) được Gửi duyệt (`CONTEXT.md`).
   - CTR-02 (Hợp đồng đủ khách hàng hợp lệ, thời gian hiệu lực, tệp/nội dung bắt buộc); PRC-01/02/03 (Bảng giá).
   - Double submit (PB-03, ADR 0005): mỗi Hồ sơ có tối đa một `ApprovalInstance` đang `Running` (ràng buộc duy nhất có điều kiện `ux_approval_instances_running_document` ở PostgreSQL); cùng Người phụ trách gửi lại khi đang chạy thì trả về Lượt duyệt hiện có.
-  - Từ chối: Hợp đồng bị Từ chối không được gửi lại (`AllowsResubmitAfterRejection = false`, ADR 0004, CTR-04); Bảng giá bị Từ chối sau khi sửa về Nháp được gửi lại (`AllowsResubmitAfterRejection = true`, ADR 0009, PRC-06).
+  - Từ chối: đọc `RejectionBehavior` của Loại hồ sơ ([ADR 0016](../adr/0016-cau-hinh-tu-choi-theo-loai-ho-so.md)). Hợp đồng (`Terminate`) bị Từ chối không được gửi lại (ADR 0004, CTR-04); Bảng giá (`AllowResubmit`) bị Từ chối sau khi sửa về Nháp được gửi lại (ADR 0009, PRC-06).
   - Chốt Người duyệt bước 1 khi vào bước (ADR 0006): lấy theo `ApproverRoleCode` hoặc `ApproverUserId`, **loại trừ `SubmittedByUserId`**, kiểm tra còn ít nhất một Người dùng đang hoạt động (`!Locked`) và có quyền quyết định phê duyệt.
 - **Đặc tả & Thiết kế**: [UC-03 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs).
 
@@ -52,7 +52,8 @@ sequenceDiagram
                     Svc-->>Ctrl: Trả về Lượt duyệt hiện có → 200 OK
                 end
             else Chưa có Lượt duyệt đang chạy
-                Svc->>Handler: Kiểm tra AllowsResubmitAfterRejection & CanSubmitAsync(...)
+                Svc->>DB: Đọc RejectionBehavior của Loại hồ sơ (bị Từ chối mà Terminate → 409)
+                Svc->>Handler: CanSubmitAsync(...)
                 Svc->>DB: SELECT WorkflowDefinition (Include Steps)<br/>WHERE DocumentType = @Type AND IsActive = true
                 alt Chưa có Quy trình phê duyệt kích hoạt hoặc chưa có bước (UC-03 A2)
                     Svc-->>Ctrl: ApprovalValidationException → 400 Bad Request
