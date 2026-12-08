@@ -62,7 +62,7 @@ public record PriceListDetail(Guid Id, string Code, Guid? CustomerId, string? Cu
     Guid? AddendumId = null, string? AddendumCode = null,
     string? LastDecisionReason = null, bool UsedByPaymentSheet = false,
     string? ContractStartDate = null, string? ContractEndDate = null,
-    bool AllowsResubmitAfterRejection = true);
+    bool AllowsResubmitAfterRejection = false);
 public record AvailableAddendumDto(Guid Id, string Code, string Name, string? EffectiveDate);
 public record PriceListVersionContextDto(PriceListDetail ParentPriceList, int NextVersionNumber, IReadOnlyList<AvailableAddendumDto> AvailableAddenda);
 public record PriceListConflict(Guid Id, string Code, Guid? CustomerId, Guid? ContractId, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);

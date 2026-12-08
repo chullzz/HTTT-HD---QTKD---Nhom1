@@ -66,10 +66,10 @@ export default function DocumentTypePage() {
       await load();
     } catch (err) {
       setFormError(err.message); setErrors(err.errors ?? {});
-      // Người khác vừa sửa: tải lại để lấy phiên bản mới, giữ form để người dùng xem lại.
+      // Người khác vừa sửa: nạp lại cả editor lẫn form theo dữ liệu mới, tránh lưu đè bằng dữ liệu cũ.
       if (err.payload?.code === 'document_type.stale') {
         const fresh = (await load())?.find(row => row.id === editor.id);
-        if (fresh) setEditor(fresh);
+        if (fresh) { open(fresh); setFormError(err.message); }
       }
     } finally { setBusy(false); }
   }

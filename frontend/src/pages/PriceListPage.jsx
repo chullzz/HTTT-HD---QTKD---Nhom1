@@ -643,7 +643,7 @@ function PriceListWorkspace({ id, creating }) {
           {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && detail.usedByPaymentSheet && (
             <p className="text-sm text-slate-600 py-2">Bảng giá đã dùng để lập Bảng thanh toán nên không sửa được.</p>
           )}
-          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && !detail.usedByPaymentSheet && (detail.status !== 'Rejected' || detail.allowsResubmitAfterRejection !== false) && (
+          {canUpdatePriceList && EDITABLE_STATUSES.includes(detail.status) && detail.ownerId === user?.id && !detail.usedByPaymentSheet && (detail.status !== 'Rejected' || detail.allowsResubmitAfterRejection === true) && (
             <Button variant="secondary" icon={Pencil} disabled={busy || !lookup} onClick={startEdit}>
               Chỉnh sửa
             </Button>
