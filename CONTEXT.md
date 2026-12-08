@@ -76,6 +76,12 @@ _Avoid_: Người dùng, tài khoản nội bộ, tài khoản khách (khi ý l�
 Khu vực giao diện và API riêng cho Tài khoản khách hàng, tách khỏi ứng dụng nội bộ: đăng ký, kích hoạt qua email, đăng nhập và xem dữ liệu của Khách hàng đã liên kết. Dữ liệu trả về luôn lọc theo Khách hàng gắn với phiên đăng nhập (`ICurrentCustomer`), không nhận mã khách hàng từ tham số yêu cầu. Phiên của Cổng khách hàng dùng chung bảng `user_sessions` với `UserType = CustomerPortal` nhưng khác scheme xác thực, nên token khách hàng không gọi được API nội bộ và ngược lại. Xem [ADR 0010](docs/adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md).
 _Avoid_: Ứng dụng khách hàng, portal khách hàng (khi viết tài liệu tiếng Việt)
 
+**Phản hồi hồ sơ** (`CustomerRequest` với `RequestType = DocumentFeedback`):
+Phản hồi hoặc đề nghị chỉnh sửa mà Khách hàng gửi trên Cổng khách hàng đối với Hồ sơ đang chờ Khách hàng xử lý (UC-54), lưu thành bản ghi riêng gắn mã tiếp nhận `YC-YYYY-NNNN` (dùng chung chuỗi với UC-51 và UC-56) và tra cứu độc lập qua `/api/v1/customer-portal/feedbacks`; không sửa trực tiếp nội dung hay trạng thái phê duyệt/hiệu lực của Hồ sơ đã duyệt hoặc đã ký (PB-55, PAY-05).
+
+**Xác nhận hồ sơ trước khi ký** (`CustomerConfirmationStatus`):
+Trạng thái phối hợp riêng trên Hợp đồng/Phụ lục (`None`, `PendingConfirmation`, `Confirmed`, `FeedbackSubmitted`), tách khỏi trạng thái phê duyệt nội bộ (`ContractStatus`, [ADR 0003](docs/adr/0003-gop-submitted-va-under-review.md), [ADR 0013](docs/adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md)). Nhân viên Kinh doanh phụ trách gửi xác nhận sau khi Hồ sơ Đã duyệt; Khách hàng xác nhận đúng phiên bản (UC-53) để sẵn sàng gửi ký điện tử (UC-16), hoặc gửi phản hồi (UC-54) làm chuyển `FeedbackSubmitted` và chặn xác nhận cho tới khi phản hồi được xử lý.
+
 ## Nhật ký
 
 **Nhật ký thao tác** (`SystemAuditLog`, bảng `system_audit_logs`):
@@ -329,6 +335,9 @@ Tiền của một Dịch vụ theo từng nguồn Bảng giá (`PriceListId`) t
 
 **Hồ sơ điều chỉnh** (`PaymentSheet.IsAdjustment`):
 Bảng thanh toán lập để sửa một bảng đã duyệt hoặc đã ký, liên kết với bảng gốc thay vì sửa trực tiếp (PAY-05).
+
+**Trạng thái đối soát bảng thanh toán** (`PaymentSheet.ReconciliationStatus`):
+Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước khi trình duyệt (`Agreed`, `Disputed`), tương ứng các trạng thái Bảng thanh toán `WaitingCustomer`, `CustomerAgreed`, `CustomerDisputed` (UC-40, UC-53, UC-54).
 
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
