@@ -1,6 +1,5 @@
-using Qtkd.Api.Approvals;
 
-namespace Qtkd.Api.Pricing;
+namespace Qtkd.Api.Approvals;
 
 /// <summary>Loại hồ sơ có sẵn. Id cố định để migration và test luôn ra cùng dữ liệu.</summary>
 public static class DocumentTypeSeed

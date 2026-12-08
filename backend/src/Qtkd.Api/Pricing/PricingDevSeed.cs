@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;

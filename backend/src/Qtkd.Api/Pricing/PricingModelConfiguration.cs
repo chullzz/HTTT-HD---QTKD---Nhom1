@@ -1,27 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 
 namespace Qtkd.Api.Pricing;
-
-public class DocumentTypeConfiguration : IEntityTypeConfiguration<DocumentType>
-{
-    public void Configure(EntityTypeBuilder<DocumentType> builder)
-    {
-        builder.ToTable("document_types");
-        builder.HasKey(dt => dt.Id);
-        builder.Property(dt => dt.Code).HasMaxLength(30).IsRequired();
-        builder.HasIndex(dt => dt.Code).IsUnique();
-        builder.Property(dt => dt.Name).HasMaxLength(150).IsRequired();
-        builder.Property(dt => dt.NumberPrefix).HasMaxLength(10).IsRequired();
-        builder.Property(dt => dt.RequiredItems).HasColumnType("jsonb");
-        builder.Property(dt => dt.SignRounds).HasColumnType("jsonb");
-        builder.Property(dt => dt.Status).HasMaxLength(20).HasDefaultValue("Active");
-        builder.HasData(DocumentTypeSeed.Contract, DocumentTypeSeed.PriceList);
-    }
-}
 
 public class ServiceGroupConfiguration : IEntityTypeConfiguration<ServiceGroup>
 {

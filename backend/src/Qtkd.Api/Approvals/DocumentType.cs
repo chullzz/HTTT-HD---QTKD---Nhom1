@@ -1,4 +1,4 @@
-namespace Qtkd.Api.Pricing;
+namespace Qtkd.Api.Approvals;
 
 /// <summary>
 /// Loại hồ sơ (DocumentType): phân loại Hồ sơ (hợp đồng, phụ lục, bảng giá, bảng thanh toán),
