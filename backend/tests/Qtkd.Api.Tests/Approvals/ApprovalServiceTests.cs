@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.Tests.Approvals;
@@ -41,6 +42,67 @@ public class ApprovalServiceTests
         Assert.Equal(
             new[] { IdentitySeed.Roles.NhanVienPhapChe.Code, IdentitySeed.Roles.GiamDoc.Code },
             steps.Select(s => s.ApproverRoleCode));
+    }
+
+    [Fact]
+    public async Task Seed_addendum_document_type_and_workflow_are_data_with_two_steps_in_order()
+    {
+        var (documentTypes, workflow) = await WithServicesAsync(async (_, db) =>
+        {
+            var types = await db.Set<DocumentType>()
+                .AsNoTracking()
+                .Where(d => d.Code == ApprovalSeed.ContractDocumentType
+                    || d.Code == ApprovalSeed.PriceListDocumentType
+                    || d.Code == ApprovalSeed.AddendumDocumentType)
+                .ToListAsync();
+
+            var def = await db.Set<WorkflowDefinition>()
+                .AsNoTracking()
+                .Include(d => d.Steps)
+                .SingleAsync(d => d.DocumentType == ApprovalSeed.AddendumDocumentType
+                    && d.Status == WorkflowDefinitionStatus.Active);
+
+            return (types, def);
+        });
+
+        Assert.Equal(3, documentTypes.Count);
+        var addendumType = Assert.Single(documentTypes, d => d.Code == ApprovalSeed.AddendumDocumentType);
+        Assert.Equal(DocumentTypeSeed.Addendum.Id, addendumType.Id);
+        Assert.Equal("Phụ lục hợp đồng", addendumType.Name);
+        Assert.Equal("PL", addendumType.NumberPrefix);
+        Assert.Equal("Active", addendumType.Status);
+
+        Assert.Equal(ApprovalSeed.AddendumDefinitionId, workflow.Id);
+        Assert.Equal(1, workflow.VersionNumber);
+        Assert.Equal(WorkflowDefinitionStatus.Active, workflow.Status);
+        Assert.Equal(ApprovalSeed.AddendumDefinitionName, workflow.Name);
+
+        var steps = workflow.Steps.OrderBy(s => s.OrderNo).ToList();
+        Assert.Equal(new[] { 1, 2 }, steps.Select(s => s.OrderNo));
+        Assert.Equal(new[] { "Pháp chế", "Ban Giám đốc" }, steps.Select(s => s.Name));
+        Assert.Equal(
+            new[] { IdentitySeed.Roles.NhanVienPhapChe.Code, IdentitySeed.Roles.GiamDoc.Code },
+            steps.Select(s => s.ApproverRoleCode));
+    }
+
+    [Fact]
+    public async Task Reapplying_migrations_does_not_duplicate_seeded_document_types_or_workflows()
+    {
+        await WithServicesAsync(async (_, db) =>
+        {
+            await db.Database.MigrateAsync();
+            return true;
+        });
+
+        var (addendumTypeCount, addendumWorkflowCount, addendumStepCount) = await WithServicesAsync(async (_, db) => (
+            await db.Set<DocumentType>().CountAsync(d => d.Code == ApprovalSeed.AddendumDocumentType),
+            await db.Set<WorkflowDefinition>().CountAsync(w => w.DocumentType == ApprovalSeed.AddendumDocumentType),
+            await db.Set<WorkflowStep>().CountAsync(s => s.WorkflowDefinitionId == ApprovalSeed.AddendumDefinitionId)
+        ));
+
+        Assert.Equal(1, addendumTypeCount);
+        Assert.Equal(1, addendumWorkflowCount);
+        Assert.Equal(2, addendumStepCount);
     }
 
     [Fact]
