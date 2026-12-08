@@ -131,7 +131,7 @@ Người dùng lập và giữ một Hồ sơ: duy nhất người này được
 _Avoid_: Người được giao, người tạo (khi ý là trách nhiệm)
 
 **Phân công** (`AssignOwner`):
-Trưởng phòng chọn Người phụ trách cho một Hồ sơ (ví dụ Trưởng phòng Kế toán chọn nhân viên lập bảng thanh toán).
+Trưởng phòng chọn Người phụ trách cho một Hồ sơ (khác với Người duyệt trong quy trình phê duyệt).
 _Avoid_: Giao (dùng một mình)
 
 **Loại hồ sơ** (`DocumentType`):
@@ -318,11 +318,11 @@ Lưu ở cột `ProductionPeriod.ReconciliationStatus`:
 ## Bảng thanh toán và công nợ
 
 **Bảng thanh toán** (`PaymentSheet`):
-Hồ sơ tính tiền một Kỳ sản lượng từ Hợp đồng, Bảng giá và Sản lượng.
+Hồ sơ tính tiền một Kỳ sản lượng từ Hợp đồng Hiệu lực, các Bảng giá phù hợp và Sản lượng đã khóa/được Khách hàng đồng ý (PAY-01, PAY-02). Người lập (`CreatedBy`) là Người phụ trách; một Bảng thanh toán có thể sử dụng nhiều Bảng giá thông qua liên kết `PriceListId` trên từng Dòng thanh toán ([ADR 0018 (đề xuất)](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
 _Avoid_: Hóa đơn, quyết toán
 
 **Dòng thanh toán** (`PaymentSheetLine`):
-Tiền của một Dịch vụ trong Bảng thanh toán; giữ đơn giá và thuế tại thời điểm tính (PAY-03).
+Tiền của một Dịch vụ theo từng nguồn Bảng giá (`PriceListId`) trong Bảng thanh toán, gom theo `(ServiceId, PriceListId)` căn cứ ngày phát sinh sản lượng (`OccurrenceDate`); giữ cứng đơn vị tính, đơn giá và thuế suất tại thời điểm tính (PAY-03, [ADR 0018 (đề xuất)](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
 
 **Hồ sơ điều chỉnh** (`PaymentSheet.IsAdjustment`):
 Bảng thanh toán lập để sửa một bảng đã duyệt hoặc đã ký, liên kết với bảng gốc thay vì sửa trực tiếp (PAY-05).
