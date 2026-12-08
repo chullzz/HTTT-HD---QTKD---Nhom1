@@ -58,7 +58,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 **Kiến trúc**
 - Backend là **một app duy nhất** trong `backend/`, chia thư mục theo nghiệp vụ (`Identity/`, `Customers/`, `Contracts/`, `Approvals/`…). Không tách microservice. (ADR 0001)
-- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0016), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu (Khách hàng, Hợp đồng đủ 8 trạng thái, Bảng giá đã duyệt) tự nạp khi chạy `Development`, xem chi tiết và cách làm mới tại `README.md`, mục "Bộ dữ liệu nghiệp vụ mẫu (Development)".
+- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0017), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu (Khách hàng, Hợp đồng đủ 8 trạng thái, Bảng giá đã duyệt) tự nạp khi chạy `Development`, xem chi tiết và cách làm mới tại `README.md`, mục "Bộ dữ liệu nghiệp vụ mẫu (Development)".
 - Viết API kiểu **Controller**. Mọi endpoint mặc định yêu cầu đăng nhập.
 - Thêm module backend: tạo `<Module>Module.cs`, thêm **1 dòng** trong `Program.cs`, không sửa `AppDbContext.cs`.
 - Thêm trang frontend: thêm **1 mục** trong `frontend/src/routes.jsx`.
