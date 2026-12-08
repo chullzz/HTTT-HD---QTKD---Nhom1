@@ -131,7 +131,7 @@ Người dùng lập và giữ một Hồ sơ: duy nhất người này được
 _Avoid_: Người được giao, người tạo (khi ý là trách nhiệm)
 
 **Phân công** (`AssignOwner`):
-Trưởng phòng chọn Người phụ trách cho một Hồ sơ (khác với Người duyệt trong quy trình phê duyệt). Riêng luồng Trưởng phòng Kế toán phân công lập Bảng thanh toán (UC-50, PB-51) được chốt thực hiện ngoài hệ thống ([ADR 0017 (đề xuất)](docs/adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
+Trưởng phòng chọn Người phụ trách cho một Hồ sơ (khác với Người duyệt trong quy trình phê duyệt).
 _Avoid_: Giao (dùng một mình)
 
 **Loại hồ sơ** (`DocumentType`):

@@ -1,6 +1,6 @@
 # [UC-38] Lập bảng thanh toán (Sequence Diagram)
 
-- **Actor**: Nhân viên Kế toán (có quyền `Settlement.Create`; việc Trưởng phòng Kế toán phân công nhân viên lập bảng thực hiện ngoài hệ thống theo [ADR 0017](../adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md))
+- **Actor**: Nhân viên Kế toán (có quyền `Settlement.Create`)
 - **Mục tiêu**: Tự động tổng hợp dữ liệu từ Hợp đồng, các Bảng giá phù hợp theo ngày phát sinh (`OccurrenceDate`) và Sản lượng của Kỳ sản lượng đã khóa để tạo **Bảng thanh toán** (`PaymentSheet`) ở trạng thái **Nháp** (`Draft`), chụp cứng (snapshot) đơn giá, đơn vị tính và thuế suất tại thời điểm tính (`PAY-01`, `PAY-02`, `PAY-03`, `PB-40`).
 - **Ràng buộc chính**:
   - **Quyền & Người phụ trách**: Cần quyền `Settlement.Create` (`Identity/Permissions.cs`); người lập (`PaymentSheet.CreatedBy`) đồng thời là **Người phụ trách** (`Owner`) của Bảng thanh toán ([ADR 0017](../adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
@@ -108,7 +108,7 @@ sequenceDiagram
 
 ## Ghi chú đối chiếu đặc tả
 
-- **Phân công Kế toán (`UC-50`, `PB-51`)**: Theo [ADR 0017 (đề xuất)](../adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), việc Trưởng phòng Kế toán phân công nhân viên lập Bảng thanh toán thực hiện ngoài hệ thống; `UC-50` được đánh dấu đóng trong [docs/suc/suc49-66.md](../suc/suc49-66.md) và không có màn hình/API phân công trên hệ thống. Nhân viên Kế toán có quyền `Settlement.Create` trực tiếp chọn Hợp đồng và Kỳ sản lượng đã khóa để thực hiện `UC-38`.
+- **Đóng `UC-50` (`PB-51`)**: Theo [ADR 0017 (đề xuất)](../adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), `UC-50` được đánh dấu đóng trong [docs/suc/suc49-66.md](../suc/suc49-66.md); Nhân viên Kế toán có quyền `Settlement.Create` trực tiếp chọn Hợp đồng và Kỳ sản lượng đã khóa để thực hiện `UC-38`.
 - **Nhiều Bảng giá và đổi giá giữa kỳ**: Sơ đồ thiết kế theo [ADR 0017 (đề xuất)](../adr/0017-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md): dời `PriceListId` xuống `PaymentSheetLine`, đổi unique index thành `(PaymentSheetId, ServiceId, PriceListId)` và tra Bảng giá theo `OccurrenceDate` của từng bản ghi Sản lượng.
 - **Kỳ sản lượng điều chỉnh sau khóa kỳ (`UC-46`)**: Khi kỳ đã khóa nhưng vừa bị điều chỉnh ở `UC-46`, trạng thái đối soát chuyển sang `PendingReReconciliation`; bước 2 của `UC-38` chặn lập mới cho tới khi Khách hàng đồng ý lại (`ReconciliationStatus = 'Agreed'` qua `UC-36`, khớp `PAY-02`).
 - **Tái tính từ nguồn khi bấm Lưu**: Bước `POST /api/v1/payment-sheets` không tin tưởng số tiền/đơn giá gửi từ client mà đọc lại Sản lượng, Bảng giá và Thuế suất trong transaction để đảm bảo toàn vẹn số liệu và tránh sai lệch nếu dữ liệu vừa thay đổi giữa bước xem trước và bước lưu.

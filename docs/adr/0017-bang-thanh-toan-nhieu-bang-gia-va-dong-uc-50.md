@@ -1,11 +1,11 @@
-# Bảng thanh toán gắn nhiều Bảng giá theo Dòng thanh toán và đóng UC-50 phân công Kế toán trên hệ thống
+# Bảng thanh toán gắn nhiều Bảng giá theo Dòng thanh toán và đóng UC-50
 
 **Trạng thái — Đề xuất.** Nhóm duyệt ADR này trước khi bắt đầu TASK-89 (Sprint 4).
 
 ## Bối cảnh
 
 1. **Một Bảng thanh toán cần dùng nhiều Bảng giá:** Theo [ADR 0012](0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), một Hợp đồng có thể có nhiều Bảng giá (chẳng hạn tách theo Nhóm dịch vụ) và nhiều phiên bản nối tiếp nhau. Theo đề bài mục 4.3 và [ADR 0014](0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), khi một phiên bản Bảng giá mới có hiệu lực giữa Kỳ sản lượng (ví dụ từ ngày 15/12 áp dụng giá mới, còn ngày 01–14/12 áp dụng giá cũ), sản lượng phát sinh ở mỗi giai đoạn phải tính theo đúng đơn giá có hiệu lực tại ngày phát sinh (`ProductionVolume.OccurrenceDate`). Tuy nhiên, schema hiện tại (`PaymentSheet.cs`, `BillingModelConfiguration.cs`) chỉ có một cột `PriceListId` bắt buộc trên header `payment_sheets`, chưa có `PriceListId` trên `payment_sheet_lines`, và ràng buộc duy nhất `(payment_sheet_id, service_id)` chỉ cho phép mỗi Dịch vụ tối đa một dòng. Đồng thời module Bảng giá đang kiểm tra `PRC-05` bằng `PaymentSheet.PriceListId`.
-2. **Phân công Kế toán (`UC-50`, `PB-51`):** Đặc tả `UC-50` trước đây và ghi chú `PB-51` trong `docs/deferred.md` mô tả màn hình để Trưởng phòng Kế toán phân công hồ sơ/kỳ cho Nhân viên Kế toán trên hệ thống. Khi chốt thiết kế ở TASK-76 (#172), nhóm thống nhất việc phân công nhân viên lập Bảng thanh toán là bước điều phối nghiệp vụ ngoài hệ thống (trao đổi trực tiếp); Nhân viên Kế toán chủ động mở chức năng lập Bảng thanh toán (`UC-38`) và nhập/chọn Hợp đồng, Kỳ sản lượng đã khóa.
+2. **Đóng `UC-50` (`PB-51`):** Khi chốt thiết kế ở TASK-76 (#172), nhóm thống nhất không triển khai `UC-50` trên hệ thống; Nhân viên Kế toán chủ động mở chức năng lập Bảng thanh toán (`UC-38`) và nhập/chọn Hợp đồng, Kỳ sản lượng đã khóa.
 
 ## Quyết định đề xuất
 
@@ -27,10 +27,10 @@
 
 ### 3. Đóng `UC-50` trên hệ thống (`PB-51`)
 
-- Không xây dựng màn hình, API hay bảng dữ liệu phân công cho `UC-50`. Việc Trưởng phòng Kế toán phân công nhân viên lập Bảng thanh toán thực hiện ngoài hệ thống.
+- Không xây dựng màn hình, API hay bảng dữ liệu cho `UC-50`.
 - Trong `UC-38`, Nhân viên Kế toán có quyền `Settlement.Create` trực tiếp chọn Khách hàng, Hợp đồng và Kỳ sản lượng đã khóa (và đã được Khách hàng đồng ý — `PAY-02`) để lập Bảng thanh toán; người lập (`PaymentSheet.CreatedBy`) đồng thời là **Người phụ trách** (`Owner`) của Bảng thanh toán.
 - Cột `PaymentSheet.AssignedTo` (`Guid?`, nullable) sẵn có trong bảng `payment_sheets` được giữ nguyên ở mức schema để tránh phát sinh thay đổi không cần thiết, không bắt buộc gán trong luồng lập mới.
-- Đặc tả `UC-50` trong [docs/suc/suc49-66.md](../suc/suc49-66.md) được đánh dấu **Đóng (ngoài hệ thống)** và không vẽ Sequence Diagram hệ thống.
+- Đặc tả `UC-50` trong [docs/suc/suc49-66.md](../suc/suc49-66.md) được đánh dấu **Đóng** và không vẽ Sequence Diagram hệ thống.
 
 ## Hệ quả
 
@@ -44,7 +44,7 @@
 - **Giữ `PaymentSheet.PriceListId` (nullable) song song với `PaymentSheetLine.PriceListId`:** tạo hai nguồn sự thật giữa bảng cha và bảng dòng, dễ lệch dữ liệu và làm phức tạp mọi truy vấn `PRC-05`.
 - **Giữ unique `(PaymentSheetId, ServiceId)` (mỗi Dịch vụ tối đa một dòng trên Bảng thanh toán):** không tách được hai mức đơn giá khi Bảng giá mới có hiệu lực giữa kỳ, trái yêu cầu áp dụng thông tin mới từ ngày hiệu lực của đề bài mục 4.3.
 - **Tạo bảng nối N-N `payment_sheet_price_lists` nhưng không gắn `PriceListId` vào dòng:** không truy vết được từng Dòng thanh toán lấy đơn giá từ Bảng giá nào.
-- **Xây màn hình phân công `UC-50` kèm bảng `payment_sheet_assignments` trong module `Billing`:** tăng phạm vi UI/API/migration ở Sprint 4 trong khi quy trình nghiệp vụ của nhóm điều phối phân công trực tiếp ngoài hệ thống.
+- **Xây màn hình riêng cho `UC-50` kèm bảng dữ liệu mới trong module `Billing`:** tăng phạm vi UI/API/migration ở Sprint 4 không cần thiết vì Nhân viên Kế toán trực tiếp lập Bảng thanh toán theo Hợp đồng và Kỳ sản lượng tại `UC-38`.
 
 ## Tài liệu liên quan
 
