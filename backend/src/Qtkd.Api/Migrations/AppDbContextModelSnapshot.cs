@@ -168,6 +168,132 @@ namespace Qtkd.Api.Migrations
                     b.ToTable("approval_step_approvers", (string)null);
                 });
 
+            modelBuilder.Entity("Qtkd.Api.Approvals.DocumentType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NumberPrefix")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("number_prefix");
+
+                    b.Property<string>("RejectionBehavior")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rejection_behavior");
+
+                    b.PrimitiveCollection<string[]>("RequiredAttachments")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("required_attachments");
+
+                    b.PrimitiveCollection<string[]>("RequiredFields")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("required_fields");
+
+                    b.Property<bool>("RequiresEsign")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_esign");
+
+                    b.Property<string>("SignRounds")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sign_rounds");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Active")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_document_types");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_document_types_code");
+
+                    b.HasIndex("NumberPrefix")
+                        .IsUnique()
+                        .HasDatabaseName("ix_document_types_number_prefix");
+
+                    b.ToTable("document_types", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000001"),
+                            Code = "Contract",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Hợp đồng",
+                            NumberPrefix = "HD",
+                            RejectionBehavior = "Terminate",
+                            RequiredAttachments = new string[0],
+                            RequiredFields = new string[0],
+                            RequiresEsign = false,
+                            Status = "Active",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000002"),
+                            Code = "PriceList",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Bảng giá",
+                            NumberPrefix = "BG",
+                            RejectionBehavior = "AllowResubmit",
+                            RequiredAttachments = new string[0],
+                            RequiredFields = new string[0],
+                            RequiresEsign = false,
+                            Status = "Active",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000003"),
+                            Code = "PaymentSheet",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Bảng thanh toán",
+                            NumberPrefix = "TT",
+                            RejectionBehavior = "Terminate",
+                            RequiredAttachments = new string[0],
+                            RequiredFields = new string[0],
+                            RequiresEsign = false,
+                            Status = "Active",
+                            Version = 1
+                        });
+                });
+
             modelBuilder.Entity("Qtkd.Api.Approvals.WorkflowDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1527,87 +1653,6 @@ namespace Qtkd.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Qtkd.Api.Pricing.DocumentType", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("code");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)")
-                        .HasColumnName("name");
-
-                    b.Property<string>("NumberPrefix")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
-                        .HasColumnName("number_prefix");
-
-                    b.Property<string>("RequiredItems")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("required_items");
-
-                    b.Property<bool>("RequiresEsign")
-                        .HasColumnType("boolean")
-                        .HasColumnName("requires_esign");
-
-                    b.Property<string>("SignRounds")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("sign_rounds");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasDefaultValue("Active")
-                        .HasColumnName("status");
-
-                    b.HasKey("Id")
-                        .HasName("pk_document_types");
-
-                    b.HasIndex("Code")
-                        .IsUnique()
-                        .HasDatabaseName("ix_document_types_code");
-
-                    b.ToTable("document_types", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000001"),
-                            Code = "Contract",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            Name = "Hợp đồng",
-                            NumberPrefix = "HD",
-                            RequiresEsign = false,
-                            Status = "Active"
-                        },
-                        new
-                        {
-                            Id = new Guid("d0c7e000-5b2e-4e8a-9f61-000000000002"),
-                            Code = "PriceList",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            Name = "Bảng giá",
-                            NumberPrefix = "BG",
-                            RequiresEsign = false,
-                            Status = "Active"
-                        });
-                });
-
             modelBuilder.Entity("Qtkd.Api.Pricing.PriceList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2632,12 +2677,12 @@ namespace Qtkd.Api.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_payment_sheets_customer_customer_id");
 
-                    b.HasOne("Qtkd.Api.Pricing.DocumentType", null)
+                    b.HasOne("Qtkd.Api.Approvals.DocumentType", null)
                         .WithMany()
                         .HasForeignKey("DocumentTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_payment_sheets_document_type_document_type_id");
+                        .HasConstraintName("fk_payment_sheets_document_types_document_type_id");
 
                     b.HasOne("Qtkd.Api.Billing.PaymentSheet", null)
                         .WithMany()
@@ -2855,7 +2900,7 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_price_lists_customers_customer_id");
 
-                    b.HasOne("Qtkd.Api.Pricing.DocumentType", null)
+                    b.HasOne("Qtkd.Api.Approvals.DocumentType", null)
                         .WithMany()
                         .HasForeignKey("DocumentTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
