@@ -1,0 +1,45 @@
+name: Auto-assign reviewer
+
+# Khi PR Ready for review mà chưa có reviewer, request một thành viên trong .github/reviewers.txt
+# (người đang có ít review chờ nhất, không phải chủ PR). PR đã có reviewer thì không đổi gì.
+#
+# Dùng pull_request_target để token có quyền ghi cả với PR từ branch của người khác. Workflow này
+# KHÔNG checkout hay chạy code của PR: checkout mặc định của pull_request_target là `main`, nên
+# script và danh sách thành viên đều lấy từ `main`. Thay đổi trong PR chỉ có hiệu lực sau khi merge.
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: auto-assign-reviewer-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  assign:
+    name: Request a reviewer
+    # PR Draft chờ tới khi chủ PR chuyển sang Ready (sự kiện ready_for_review).
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Self-test the script
+        run: node --test ".github/scripts/auto-assign-reviewer.test.mjs"
+      - name: Request a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node .github/scripts/auto-assign-reviewer.mjs
