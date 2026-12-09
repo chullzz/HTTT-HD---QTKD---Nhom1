@@ -3,15 +3,20 @@ import { useNavigate, useParams } from 'react-router';
 import { EsignWorkspace } from '../components/signing';
 import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../data/signingStatus';
 import useAuthUser from '../hooks/useAuthUser';
+import { PERMISSIONS, hasPermission } from '../services/permissions';
 import {
   DEMO_SIGNING_SCENARIOS,
+  PREVIEW_DIRECTOR_USER_ID,
   declineDirectorSign,
   fetchInternalSigningPdfBlobUrl,
   fetchInternalSigningSession,
   getDemoScenarioByKey,
   initiateDirectorSign,
 } from '../services/signingApi';
-import { createSamplePdfBlobUrl } from '../services/signingHelpers';
+import {
+  createSamplePdfBlobUrl,
+  shouldClearAwaitingCallback,
+} from '../services/signingHelpers';
 
 function cloneSession(session) {
   return session
@@ -30,6 +35,8 @@ export default function SigningSessionPage({ previewMode = false }) {
   const { user } = useAuthUser();
 
   const isPreview = previewMode || !sessionId || sessionId === 'xem-truoc';
+  const liveActorMode = hasPermission(user, PERMISSIONS.ApprovalApprove) ? 'director' : 'viewer';
+
   const [scenarioKey, setScenarioKey] = useState(DEMO_SIGNING_SCENARIOS[0].key);
   const [previewActorMode, setPreviewActorMode] = useState('director');
 
@@ -48,6 +55,9 @@ export default function SigningSessionPage({ previewMode = false }) {
 
   const blobUrlRef = useRef(null);
   const callbackTimerRef = useRef(null);
+  const activeControllerRef = useRef(null);
+  const pdfControllerRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const replacePdfBlobUrl = useCallback((nextUrl) => {
     if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
@@ -57,75 +67,122 @@ export default function SigningSessionPage({ previewMode = false }) {
     setPdfUrl(nextUrl);
   }, []);
 
-  useEffect(
-    () => () => {
+  const abortInFlightRequests = useCallback(() => {
+    activeControllerRef.current?.abort();
+    activeControllerRef.current = null;
+    pdfControllerRef.current?.abort();
+    pdfControllerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      abortInFlightRequests();
       if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
       if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
         URL.revokeObjectURL(blobUrlRef.current);
       }
-    },
-    [],
-  );
+    };
+  }, [abortInFlightRequests]);
 
   const loadPdfFromServer = useCallback(
-    async (targetSessionId, signal) => {
+    async (targetSessionId, parentSignal = null) => {
+      pdfControllerRef.current?.abort();
+      const controller = new AbortController();
+      pdfControllerRef.current = controller;
+
+      const onParentAbort = () => controller.abort();
+      if (parentSignal) {
+        if (parentSignal.aborted) {
+          controller.abort();
+          return;
+        }
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+      }
+
       setPdfLoading(true);
       setPdfError(null);
       try {
-        const nextUrl = await fetchInternalSigningPdfBlobUrl(targetSessionId, { signal });
-        if (signal?.aborted) {
+        const nextUrl = await fetchInternalSigningPdfBlobUrl(targetSessionId, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || !isMountedRef.current) {
           URL.revokeObjectURL(nextUrl);
           return;
         }
         replacePdfBlobUrl(nextUrl);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (controller.signal.aborted || !isMountedRef.current) return;
         setPdfError(err);
       } finally {
-        if (!signal?.aborted) setPdfLoading(false);
+        parentSignal?.removeEventListener('abort', onParentAbort);
+        if (!controller.signal.aborted && isMountedRef.current) {
+          setPdfLoading(false);
+        }
       }
     },
     [replacePdfBlobUrl],
   );
 
   const loadLiveSession = useCallback(
-    async ({ silent = false, signal } = {}) => {
+    async ({ silent = false } = {}) => {
       if (!sessionId || isPreview) return;
+      abortInFlightRequests();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+
       if (silent) {
         setRefreshing(true);
       } else {
         setLoading(true);
       }
       setError(null);
+
       try {
-        const loaded = await fetchInternalSigningSession(sessionId, { signal });
-        if (signal?.aborted) return;
+        const loaded = await fetchInternalSigningSession(sessionId, { signal: controller.signal });
+        if (controller.signal.aborted || !isMountedRef.current) return;
         setSession(loaded);
-        if (loaded?.status && loaded.status !== ESIGN_SESSION_STATUSES.InProgress) {
+        if (
+          shouldClearAwaitingCallback(loaded, {
+            actorMode: liveActorMode,
+            currentUserId: user?.id,
+          })
+        ) {
           setAwaitingCallback(false);
         }
-        await loadPdfFromServer(sessionId, signal);
+        await loadPdfFromServer(sessionId, controller.signal);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (controller.signal.aborted || !isMountedRef.current) return;
         setError(err);
-        if (!silent) setSession(null);
+        if (!silent) {
+          setSession(null);
+          replacePdfBlobUrl(null);
+        }
       } finally {
-        if (!signal?.aborted) {
+        if (!controller.signal.aborted && isMountedRef.current) {
           setLoading(false);
           setRefreshing(false);
         }
       }
     },
-    [isPreview, loadPdfFromServer, sessionId],
+    [abortInFlightRequests, isPreview, liveActorMode, loadPdfFromServer, replacePdfBlobUrl, sessionId, user?.id],
   );
 
   // Chế độ xem trước: tạo PDF Blob hợp lệ tại bộ nhớ cho kịch bản đang chọn
   useEffect(() => {
     if (!isPreview) return undefined;
+    abortInFlightRequests();
+    if (callbackTimerRef.current) {
+      clearTimeout(callbackTimerRef.current);
+      callbackTimerRef.current = null;
+    }
+
     const scenario = getDemoScenarioByKey(scenarioKey);
     const cloned = cloneSession(scenario.session);
     setSession(cloned);
     setPreviewActorMode(scenario.defaultActorMode === 'customer' ? 'viewer' : 'director');
+    setLoading(false);
     setError(null);
     setPdfError(null);
     setAwaitingCallback(false);
@@ -133,16 +190,27 @@ export default function SigningSessionPage({ previewMode = false }) {
 
     const sampleUrl = createSamplePdfBlobUrl(cloned);
     replacePdfBlobUrl(sampleUrl);
-    return undefined;
-  }, [isPreview, replacePdfBlobUrl, scenarioKey]);
 
-  // Chế độ thực tế: tải dữ liệu Phiên ký + tệp PDF có xác thực
+    return () => {
+      if (callbackTimerRef.current) {
+        clearTimeout(callbackTimerRef.current);
+        callbackTimerRef.current = null;
+      }
+    };
+  }, [abortInFlightRequests, isPreview, replacePdfBlobUrl, scenarioKey]);
+
+  // Chế độ thực tế: xóa trạng thái phiên cũ khi đổi sessionId rồi tải Phiên ký + PDF mới
   useEffect(() => {
     if (isPreview) return undefined;
-    const controller = new AbortController();
-    loadLiveSession({ silent: false, signal: controller.signal });
-    return () => controller.abort();
-  }, [isPreview, loadLiveSession]);
+    setSession(null);
+    replacePdfBlobUrl(null);
+    setError(null);
+    setPdfError(null);
+    setAwaitingCallback(false);
+    setActionFeedback(null);
+    loadLiveSession({ silent: false });
+    return () => abortInFlightRequests();
+  }, [abortInFlightRequests, isPreview, loadLiveSession, replacePdfBlobUrl, sessionId]);
 
   const handleConfirmSign = async (payload) => {
     setSubmitting(true);
@@ -153,6 +221,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       setAwaitingCallback(true);
       if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
       callbackTimerRef.current = setTimeout(() => {
+        if (!isMountedRef.current) return;
         setSession((prev) => {
           if (!prev) return prev;
           const nowIso = new Date().toISOString();
@@ -179,7 +248,7 @@ export default function SigningSessionPage({ previewMode = false }) {
             ...prev,
             status: allSigned ? ESIGN_SESSION_STATUSES.Completed : ESIGN_SESSION_STATUSES.InProgress,
             documentStatus:
-              allSigned && prev.documentType === 'PaymentSheet' ? 'SignedCompleted' : prev.documentStatus,
+              allSigned && prev.documentType === 'PaymentSheet' ? 'SigningComplete' : prev.documentStatus,
             completedAtUtc: allSigned ? nowIso : prev.completedAtUtc,
             signRounds: updatedRounds,
           };
@@ -213,7 +282,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       });
       await loadLiveSession({ silent: true });
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) setSubmitting(false);
     }
   };
 
@@ -267,7 +336,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       });
       throw err;
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) setSubmitting(false);
     }
   };
 
@@ -325,8 +394,8 @@ export default function SigningSessionPage({ previewMode = false }) {
 
       <EsignWorkspace
         session={session}
-        actorMode={isPreview ? previewActorMode : 'director'}
-        currentUserId={isPreview ? null : user?.id}
+        actorMode={isPreview ? previewActorMode : liveActorMode}
+        currentUserId={isPreview ? PREVIEW_DIRECTOR_USER_ID : user?.id}
         verificationMode="redirect"
         pdfUrl={pdfUrl}
         pdfLoading={pdfLoading}

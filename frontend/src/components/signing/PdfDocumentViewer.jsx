@@ -48,6 +48,7 @@ export default function PdfDocumentViewer({
   const safeViewerSrc = buildPdfViewerSrc(pdfUrl, zoom);
   const safeDirectUrl = safeViewerSrc ? safeViewerSrc.split('#')[0] : null;
   const hasUnsafeUrl = Boolean(pdfUrl && !safeViewerSrc);
+  const viewerInteractive = Boolean(safeViewerSrc && !loading && !error);
 
   const handleStepZoom = (direction) => {
     const idx = ZOOM_LEVELS.indexOf(zoom);
@@ -129,7 +130,7 @@ export default function PdfDocumentViewer({
             <button
               type="button"
               onClick={() => handleStepZoom(-1)}
-              disabled={zoom <= ZOOM_LEVELS[0] || !safeViewerSrc}
+              disabled={zoom <= ZOOM_LEVELS[0] || !viewerInteractive}
               aria-label="Thu nhỏ PDF"
               className="h-8 w-8 flex items-center justify-center text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-40 disabled:pointer-events-none rounded-l"
             >
@@ -139,7 +140,7 @@ export default function PdfDocumentViewer({
               aria-label="Tỷ lệ hiển thị PDF"
               value={zoom}
               onChange={(e) => setZoom(clampZoomLevel(e.target.value))}
-              disabled={!safeViewerSrc}
+              disabled={!viewerInteractive}
               className="h-8 px-2 text-xs font-medium text-[#0F172A] tabular-nums border-x border-[#E2E8F0] bg-white focus:outline-none disabled:opacity-50"
             >
               {ZOOM_LEVELS.map((level) => (
@@ -151,7 +152,7 @@ export default function PdfDocumentViewer({
             <button
               type="button"
               onClick={() => handleStepZoom(1)}
-              disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] || !safeViewerSrc}
+              disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1] || !viewerInteractive}
               aria-label="Phóng to PDF"
               className="h-8 w-8 flex items-center justify-center text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-40 disabled:pointer-events-none rounded-r"
             >
@@ -159,7 +160,7 @@ export default function PdfDocumentViewer({
             </button>
           </div>
 
-          {safeDirectUrl && (
+          {viewerInteractive && safeDirectUrl && (
             <a
               href={safeDirectUrl}
               target="_blank"
@@ -177,7 +178,7 @@ export default function PdfDocumentViewer({
             size="sm"
             icon={Download}
             onClick={handleDownloadClick}
-            disabled={!safeDirectUrl && !onDownload}
+            disabled={!viewerInteractive && !(onDownload && !loading && !error)}
           >
             Tải PDF
           </Button>

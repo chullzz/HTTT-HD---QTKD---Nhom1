@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eraser, PenTool } from 'lucide-react';
 import Button from '../ui/Button';
+import { shouldResetCanvasOnValueChange } from '../../services/signingHelpers';
 
 /**
  * Khung vẽ chữ ký tay gọn nhẹ bằng HTML5 Canvas (hỗ trợ chuột và màn hình cảm ứng).
@@ -13,6 +14,8 @@ export default function SignaturePadCanvas({
 }) {
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
+  const hasStrokeRef = useRef(Boolean(value));
+  const prevValueRef = useRef(value);
   const [hasStroke, setHasStroke] = useState(Boolean(value));
 
   useEffect(() => {
@@ -34,23 +37,29 @@ export default function SignaturePadCanvas({
     ctx.strokeStyle = '#0F172A';
   }, []);
 
+  // Chỉ xóa canvas khi prop `value` chuyển từ có dữ liệu sang rỗng (không xóa giữa nét vẽ).
   useEffect(() => {
-    if (!value && hasStroke) {
+    if (shouldResetCanvasOnValueChange(prevValueRef.current, value)) {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
+      hasStrokeRef.current = false;
       setHasStroke(false);
     }
-  }, [value, hasStroke]);
+    prevValueRef.current = value;
+  }, [value]);
 
   const getPoint = (event) => {
     const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const logicalWidth = canvas.width / dpr;
+    const logicalHeight = canvas.height / dpr;
     return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
+      x: ((event.clientX - rect.left) / (rect.width || 1)) * logicalWidth,
+      y: ((event.clientY - rect.top) / (rect.height || 1)) * logicalHeight,
     };
   };
 
@@ -65,6 +74,10 @@ export default function SignaturePadCanvas({
     const pt = getPoint(event);
     ctx.beginPath();
     ctx.moveTo(pt.x, pt.y);
+    ctx.lineTo(pt.x + 0.01, pt.y + 0.01);
+    ctx.stroke();
+    hasStrokeRef.current = true;
+    setHasStroke(true);
   };
 
   const handlePointerMove = (event) => {
@@ -76,14 +89,20 @@ export default function SignaturePadCanvas({
     const pt = getPoint(event);
     ctx.lineTo(pt.x, pt.y);
     ctx.stroke();
-    if (!hasStroke) setHasStroke(true);
+    if (!hasStrokeRef.current) {
+      hasStrokeRef.current = true;
+      setHasStroke(true);
+    }
   };
 
-  const finishStroke = () => {
+  const finishStroke = (event) => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
     const canvas = canvasRef.current;
-    if (canvas && hasStroke) {
+    if (event?.pointerId != null) {
+      canvas?.releasePointerCapture?.(event.pointerId);
+    }
+    if (canvas && hasStrokeRef.current) {
       onChange?.(canvas.toDataURL('image/png'));
     }
   };
@@ -94,6 +113,7 @@ export default function SignaturePadCanvas({
     if (canvas && ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
+    hasStrokeRef.current = false;
     setHasStroke(false);
     onChange?.(null);
   };
@@ -107,7 +127,6 @@ export default function SignaturePadCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
-          onPointerLeave={finishStroke}
           className={`w-full h-[136px] block touch-none ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-crosshair'}`}
         />
         {!hasStroke && (

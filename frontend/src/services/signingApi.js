@@ -1,7 +1,10 @@
-import { apiFetch, getAccessToken } from './api.js';
+import { apiFetch, apiFetchWithRefresh } from './api.js';
 import { toApiError } from './authClient.js';
-import { customerFetch, getCustomerAccessToken } from './customerApi.js';
+import { customerFetch, customerFetchWithRefresh } from './customerApi.js';
 import { normalizeEsignSession } from './signingHelpers.js';
+
+export const PREVIEW_DIRECTOR_USER_ID = 'preview-director';
+export const PREVIEW_CUSTOMER_EMAIL = 'khoi.tran@tancang.vn';
 
 // Adapter API dùng chung cho Ban Giám đốc (TASK-67) và Cổng khách hàng / liên kết ký (TASK-68).
 // Khi backend module Signing/ sẵn sàng, chỉ cần khớp đường dẫn tại một nơi duy nhất này.
@@ -11,12 +14,19 @@ function buildCustomerQuery(linkToken) {
   return `?token=${encodeURIComponent(linkToken)}`;
 }
 
-async function fetchPdfBlobUrl(url, { bearerToken = null, linkToken = null, signal } = {}) {
-  const headers = { Accept: 'application/pdf' };
-  if (bearerToken) headers.Authorization = `Bearer ${bearerToken}`;
-  if (linkToken) headers['X-Signing-Token'] = linkToken;
+async function fetchPdfBlobUrl(url, { fetchWithRefresh = null, linkToken = null, signal } = {}) {
+  let response;
+  if (fetchWithRefresh && !linkToken) {
+    response = await fetchWithRefresh(url, { signal }, { Accept: 'application/pdf' });
+    if (!response) {
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    }
+  } else {
+    const headers = { Accept: 'application/pdf' };
+    if (linkToken) headers['X-Signing-Token'] = linkToken;
+    response = await fetch(url, { headers, signal });
+  }
 
-  const response = await fetch(url, { headers, signal });
   if (!response.ok) {
     throw await toApiError(response);
   }
@@ -58,7 +68,7 @@ export async function fetchInternalSigningSession(sessionId, options = {}) {
 
 export async function fetchInternalSigningPdfBlobUrl(sessionId, { signal } = {}) {
   return fetchPdfBlobUrl(`/api/v1/signing-sessions/${encodeURIComponent(sessionId)}/pdf`, {
-    bearerToken: getAccessToken(),
+    fetchWithRefresh: apiFetchWithRefresh,
     signal,
   });
 }
@@ -91,7 +101,7 @@ export async function fetchCustomerSigningPdfBlobUrl(sessionId, { linkToken = nu
   return fetchPdfBlobUrl(
     `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/pdf${buildCustomerQuery(linkToken)}`,
     {
-      bearerToken: linkToken ? null : getCustomerAccessToken(),
+      fetchWithRefresh: linkToken ? null : customerFetchWithRefresh,
       linkToken,
       signal,
     },
@@ -157,7 +167,7 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
           orderNo: 1,
           party: 'Director',
           partyLabel: 'Ban Giám đốc',
-          signerUserId: null,
+          signerUserId: PREVIEW_DIRECTOR_USER_ID,
           signerName: 'Nguyễn Quốc Minh',
           signerTitle: 'Giám đốc Công ty ABC',
           signerEmail: 'quocminh@abc.local',
@@ -248,7 +258,7 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
           orderNo: 1,
           party: 'Director',
           partyLabel: 'Ban Giám đốc',
-          signerUserId: null,
+          signerUserId: PREVIEW_DIRECTOR_USER_ID,
           signerName: 'Nguyễn Quốc Minh',
           signerTitle: 'Giám đốc Công ty ABC',
           signerEmail: 'quocminh@abc.local',

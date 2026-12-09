@@ -59,6 +59,7 @@ export const getCurrentUser = internalClient.getUser;
 export const setAuthSession = internalClient.setSession;
 export const clearAuthSession = internalClient.clearSession;
 export const isAuthenticated = internalClient.isAuthenticated;
+export const apiFetchWithRefresh = internalClient.fetchWithRefresh;
 
 // Tương thích ngược với các component Sprint 1 (CustomerPage, useDevUserId...)
 export function getDevUserId() {

@@ -154,7 +154,7 @@ export default function EsignWorkspace({
           {/* Cột trái: Trình xem PDF cố định kèm mã băm và dấu xác thực chữ ký */}
           <div className="lg:col-span-8 min-w-0">
             <PdfDocumentViewer
-              pdfUrl={pdfUrl ?? session.pdfUrl}
+              pdfUrl={pdfLoading || pdfError ? null : (pdfUrl ?? session.pdfUrl)}
               fileName={session.pdfFileName}
               documentVersion={session.documentVersion}
               pdfHash={session.pdfHash}
@@ -174,6 +174,8 @@ export default function EsignWorkspace({
               actorMode={actorMode}
               verificationMode={verificationMode}
               locked={locked}
+              refreshing={refreshing}
+              submitting={submitting}
               awaitingCallback={awaitingCallback}
               otpSent={otpSent}
               otpCooldownSeconds={otpCooldownSeconds}
@@ -187,10 +189,7 @@ export default function EsignWorkspace({
 
             <SigningRoundTimeline
               rounds={session.signRounds}
-              currentRoundOrderNo={session.currentRound?.orderNo ?? null}
-              actorMode={actorMode}
-              currentUserId={currentUserId}
-              currentSignerEmail={currentSignerEmail}
+              canSignActiveRound={capabilities.canSign}
             />
           </div>
         </div>

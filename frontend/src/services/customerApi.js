@@ -25,6 +25,7 @@ export function setCustomerSession({ accessToken, refreshToken, account }) {
 
 export const clearCustomerSession = customerClient.clearSession;
 export const customerFetch = customerClient.fetchJson;
+export const customerFetchWithRefresh = customerClient.fetchWithRefresh;
 
 export function getCustomerPriceLists(
   { includeHistory = false, contractId = '', serviceGroupId = '' } = {},

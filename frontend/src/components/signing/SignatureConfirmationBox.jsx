@@ -28,6 +28,8 @@ export default function SignatureConfirmationBox({
   actorMode = 'director',
   verificationMode = 'redirect', // 'redirect' | 'otp'
   locked = false,
+  refreshing = false,
+  submitting = false,
   awaitingCallback = false,
   otpSent = false,
   otpCooldownSeconds = 0,
@@ -100,9 +102,10 @@ export default function SignatureConfirmationBox({
               size="sm"
               icon={RefreshCw}
               onClick={onRefresh}
+              disabled={refreshing || submitting}
               className="w-full"
             >
-              Kiểm tra lại trạng thái
+              {refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
             </Button>
           )}
         </div>
@@ -151,8 +154,15 @@ export default function SignatureConfirmationBox({
           )}
 
           {capabilities.blockReasonCode === 'version_stale' && onRefresh && (
-            <Button variant="primary" size="sm" icon={RefreshCw} onClick={onRefresh} className="w-full">
-              Tải lại phiên bản mới nhất
+            <Button
+              variant="primary"
+              size="sm"
+              icon={RefreshCw}
+              onClick={onRefresh}
+              disabled={locked}
+              className="w-full"
+            >
+              {refreshing ? 'Đang tải lại…' : 'Tải lại phiên bản mới nhất'}
             </Button>
           )}
 

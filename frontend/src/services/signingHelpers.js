@@ -99,6 +99,8 @@ export function normalizeEsignSession(raw) {
     isVersionStale: Boolean(pick(raw, 'isVersionStale', 'IsVersionStale')),
     isDocumentRevoked: Boolean(pick(raw, 'isDocumentRevoked', 'IsDocumentRevoked')),
     isExpired: explicitExpired || computedExpired,
+    canSignOverride: pick(raw, 'canSign', 'CanSign'),
+    canDeclineOverride: pick(raw, 'canDecline', 'CanDecline'),
     canRequestResendOverride: pick(raw, 'canRequestResend', 'CanRequestResend'),
     resendRequestStatus: pick(raw, 'resendRequestStatus', 'ResendRequestStatus') ?? null,
     signRounds,
@@ -241,12 +243,29 @@ export function evaluateSigningCapabilities(session, context = {}) {
     );
   }
 
-  if (actorMode === 'director' && activeRound.signerUserId && currentUserId && activeRound.signerUserId !== currentUserId) {
+  if (session.canSignOverride === false) {
     return blocked(
       'not_designated_signer',
-      `Lượt ký hiện tại được chỉ định cho ${activeRound.signerName}. Bạn chỉ có thể xem văn bản và theo dõi tiến độ.`,
-      { allowResend: false },
+      'Tài khoản hiện tại không được chỉ định ký ở lượt này. Bạn chỉ có thể xem văn bản và theo dõi tiến độ.',
+      { allowResend: actorMode === 'customer' ? canRequestResend : false },
     );
+  }
+
+  if (actorMode === 'director') {
+    const normalizedSignerId = String(activeRound.signerUserId ?? '').trim().toLowerCase();
+    const normalizedCurrentId = String(currentUserId ?? '').trim().toLowerCase();
+    const serverExplicitlyAllowed = session.canSignOverride === true;
+    const designatedMatch = Boolean(
+      normalizedSignerId && normalizedCurrentId && normalizedSignerId === normalizedCurrentId,
+    );
+
+    if (!serverExplicitlyAllowed && !designatedMatch) {
+      return blocked(
+        'not_designated_signer',
+        `Lượt ký hiện tại được chỉ định cho ${activeRound.signerName}. Bạn chỉ có thể xem văn bản và theo dõi tiến độ.`,
+        { allowResend: false },
+      );
+    }
   }
 
   if (
@@ -265,12 +284,22 @@ export function evaluateSigningCapabilities(session, context = {}) {
   return {
     canView: true,
     canSign: true,
-    canDecline: true,
+    canDecline: session.canDeclineOverride !== false,
     canRequestResend,
     activeRound,
     blockReasonCode: null,
     blockReason: null,
   };
+}
+
+export function shouldClearAwaitingCallback(loadedSession, context = {}) {
+  if (!loadedSession) return true;
+  if (loadedSession.status !== ESIGN_SESSION_STATUSES.InProgress) return true;
+  return !evaluateSigningCapabilities(loadedSession, context).canSign;
+}
+
+export function shouldResetCanvasOnValueChange(prevValue, nextValue) {
+  return Boolean(prevValue) && !nextValue;
 }
 
 export function isWorkspaceActionLocked({ submitting = false, refreshing = false, awaitingCallback = false } = {}) {
@@ -351,8 +380,8 @@ export function buildPdfViewerSrc(pdfUrl, zoom = 100) {
   const raw = String(pdfUrl ?? '').trim();
   if (!raw) return null;
 
-  const isSafeRelative = raw.startsWith('/') && !raw.startsWith('//');
-  const isSafeScheme = /^blob:|^https?:\/\//i.test(raw);
+  const isSafeRelative = raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\');
+  const isSafeScheme = /^blob:https?:\/\/|^https?:\/\//i.test(raw);
   if (!isSafeRelative && !isSafeScheme) {
     return null;
   }

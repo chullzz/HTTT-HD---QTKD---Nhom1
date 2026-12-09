@@ -18,6 +18,8 @@ import {
   formatSigningDateTime,
   isWorkspaceActionLocked,
   normalizeEsignSession,
+  shouldClearAwaitingCallback,
+  shouldResetCanvasOnValueChange,
   validateSignSubmission,
   validateSigningReason,
 } from '../src/services/signingHelpers.js';
@@ -311,4 +313,66 @@ test('getSigningReasonModalConfig warns PaymentSheet returns to RevisionRequeste
     documentCode: 'HD-2026-0005',
   });
   assert.equal(resend.confirmLabel, 'Gửi đề nghị gửi lại');
+});
+
+test('shouldClearAwaitingCallback clears waiting state after round 1 completes even while session stays InProgress', () => {
+  const afterDirectorSigned = normalizeEsignSession({
+    ...BASE_SESSION,
+    status: 'InProgress',
+    signRounds: [
+      { orderNo: 1, party: 'Director', signerUserId: 'dir-1', signerName: 'Nguyễn Quốc Minh', status: 'Signed', signedAtUtc: '2026-12-09T02:00:00Z' },
+      { orderNo: 2, party: 'Customer', signerName: 'Trần Minh Khôi', signerEmail: 'khoi@tancang.vn', status: 'Waiting' },
+    ],
+  });
+  assert.equal(
+    shouldClearAwaitingCallback(afterDirectorSigned, { actorMode: 'director', currentUserId: 'dir-1' }),
+    true,
+  );
+  // Still awaiting when director's own round is still Waiting
+  assert.equal(
+    shouldClearAwaitingCallback(normalizeEsignSession(BASE_SESSION), { actorMode: 'director', currentUserId: 'dir-1' }),
+    false,
+  );
+});
+
+test('evaluateSigningCapabilities fails closed for director when identity or designation is missing, and respects server canSign', () => {
+  const sessionNoSignerId = normalizeEsignSession({
+    ...BASE_SESSION,
+    signRounds: [
+      { orderNo: 1, party: 'Director', signerUserId: null, signerName: 'Nguyễn Quốc Minh', status: 'Waiting' },
+    ],
+  });
+  assert.equal(
+    evaluateSigningCapabilities(sessionNoSignerId, { actorMode: 'director', currentUserId: 'dir-1' }).canSign,
+    false,
+  );
+  assert.equal(
+    evaluateSigningCapabilities(normalizeEsignSession(BASE_SESSION), { actorMode: 'director', currentUserId: null }).canSign,
+    false,
+  );
+  // Case-insensitive GUID match works
+  assert.equal(
+    evaluateSigningCapabilities(normalizeEsignSession(BASE_SESSION), { actorMode: 'director', currentUserId: 'DIR-1' }).canSign,
+    true,
+  );
+  // Server-authoritative canSign=false blocks even if IDs match
+  const serverDenied = normalizeEsignSession({ ...BASE_SESSION, canSign: false });
+  assert.equal(
+    evaluateSigningCapabilities(serverDenied, { actorMode: 'director', currentUserId: 'dir-1' }).canSign,
+    false,
+  );
+});
+
+test('buildPdfViewerSrc rejects blob:javascript and backslash-prefixed paths, and PaymentSheet statuses are mapped', () => {
+  assert.equal(buildPdfViewerSrc('blob:javascript:alert(1)', 100), null);
+  assert.equal(buildPdfViewerSrc('/\\evil.example/doc.pdf', 100), null);
+  assert.equal(DOCUMENT_APPROVAL_STATUS_LABELS.SigningComplete, 'Ký hoàn tất');
+  assert.equal(DOCUMENT_APPROVAL_STATUS_LABELS.Published, 'Đã phát hành');
+});
+
+test('shouldResetCanvasOnValueChange clears only on truthy-to-falsy transitions, never mid-stroke', () => {
+  assert.equal(shouldResetCanvasOnValueChange(null, null), false);
+  assert.equal(shouldResetCanvasOnValueChange(null, 'data:image/png;base64,abc'), false);
+  assert.equal(shouldResetCanvasOnValueChange('data:image/png;base64,abc', null), true);
+  assert.equal(shouldResetCanvasOnValueChange('data:image/png;base64,abc', ''), true);
 });

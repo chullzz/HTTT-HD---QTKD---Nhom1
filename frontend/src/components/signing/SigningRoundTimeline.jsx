@@ -26,28 +26,9 @@ function RoundStatusIcon({ status }) {
   return <Circle size={18} className="text-[#CBD5E1] shrink-0 mt-0.5" />;
 }
 
-function isCurrentActorRound(round, { actorMode, currentUserId, currentSignerEmail }) {
-  if (round.status !== SIGN_ROUND_STATUSES.Waiting) return false;
-  if (actorMode === 'director' && round.party === 'Director') {
-    return !round.signerUserId || !currentUserId || round.signerUserId === currentUserId;
-  }
-  if (actorMode === 'customer' && round.party === 'Customer') {
-    return !round.signerEmail
-      || !currentSignerEmail
-      || round.signerEmail.trim().toLowerCase() === currentSignerEmail.trim().toLowerCase();
-  }
-  return false;
-}
-
-/**
- * Hiển thị danh sách Lượt ký theo thứ tự (ví dụ: Lượt 1 Ban Giám đốc -> Lượt 2 Khách hàng).
- */
 export default function SigningRoundTimeline({
   rounds = [],
-  currentRoundOrderNo = null,
-  actorMode = 'viewer',
-  currentUserId = null,
-  currentSignerEmail = null,
+  canSignActiveRound = false,
 }) {
   const signedCount = rounds.filter((r) => r.status === SIGN_ROUND_STATUSES.Signed).length;
 
@@ -63,9 +44,8 @@ export default function SigningRoundTimeline({
       ) : (
         <ol className="space-y-3">
           {rounds.map((round) => {
-            const isActive = round.status === SIGN_ROUND_STATUSES.Waiting
-              || (currentRoundOrderNo != null && round.orderNo === currentRoundOrderNo && round.status === SIGN_ROUND_STATUSES.Waiting);
-            const isMine = isCurrentActorRound(round, { actorMode, currentUserId, currentSignerEmail });
+            const isActive = round.status === SIGN_ROUND_STATUSES.Waiting;
+            const isMine = canSignActiveRound && isActive;
             const statusLabel = SIGN_ROUND_STATUS_LABELS[round.status] ?? round.status;
             const statusBadge = SIGN_ROUND_STATUS_BADGES[round.status] ?? 'draft';
 

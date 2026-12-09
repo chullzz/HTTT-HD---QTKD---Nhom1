@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LogIn } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import { EsignWorkspace } from '../../components/signing';
@@ -9,6 +9,7 @@ import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../../data/signingS
 import { getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 import {
   DEMO_SIGNING_SCENARIOS,
+  PREVIEW_CUSTOMER_EMAIL,
   declineCustomerSign,
   fetchCustomerSigningPdfBlobUrl,
   fetchCustomerSigningSession,
@@ -17,7 +18,10 @@ import {
   requestCustomerSigningOtp,
   submitCustomerSign,
 } from '../../services/signingApi';
-import { createSamplePdfBlobUrl } from '../../services/signingHelpers';
+import {
+  createSamplePdfBlobUrl,
+  shouldClearAwaitingCallback,
+} from '../../services/signingHelpers';
 
 const CUSTOMER_PREVIEW_KEYS = ['customer_ready', 'director_ready', 'failed', 'completed', 'cancelled'];
 
@@ -33,6 +37,7 @@ function cloneSession(session) {
  */
 export default function CustomerSigningPage({ previewMode = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { sessionId } = useParams();
   const [searchParams] = useSearchParams();
   const linkToken = searchParams.get('token');
@@ -64,6 +69,9 @@ export default function CustomerSigningPage({ previewMode = false }) {
 
   const blobUrlRef = useRef(null);
   const callbackTimerRef = useRef(null);
+  const activeControllerRef = useRef(null);
+  const pdfControllerRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const replacePdfBlobUrl = useCallback((nextUrl) => {
     if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
@@ -73,15 +81,24 @@ export default function CustomerSigningPage({ previewMode = false }) {
     setPdfUrl(nextUrl);
   }, []);
 
-  useEffect(
-    () => () => {
+  const abortInFlightRequests = useCallback(() => {
+    activeControllerRef.current?.abort();
+    activeControllerRef.current = null;
+    pdfControllerRef.current?.abort();
+    pdfControllerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      abortInFlightRequests();
       if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
       if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
         URL.revokeObjectURL(blobUrlRef.current);
       }
-    },
-    [],
-  );
+    };
+  }, [abortInFlightRequests]);
 
   useEffect(() => {
     if (otpCooldownSeconds <= 0) return undefined;
@@ -92,66 +109,109 @@ export default function CustomerSigningPage({ previewMode = false }) {
   }, [otpCooldownSeconds]);
 
   const loadPdfFromServer = useCallback(
-    async (targetSessionId, signal) => {
+    async (targetSessionId, parentSignal = null) => {
+      pdfControllerRef.current?.abort();
+      const controller = new AbortController();
+      pdfControllerRef.current = controller;
+
+      const onParentAbort = () => controller.abort();
+      if (parentSignal) {
+        if (parentSignal.aborted) {
+          controller.abort();
+          return;
+        }
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+      }
+
       setPdfLoading(true);
       setPdfError(null);
       try {
-        const nextUrl = await fetchCustomerSigningPdfBlobUrl(targetSessionId, { linkToken, signal });
-        if (signal?.aborted) {
+        const nextUrl = await fetchCustomerSigningPdfBlobUrl(targetSessionId, {
+          linkToken,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || !isMountedRef.current) {
           URL.revokeObjectURL(nextUrl);
           return;
         }
         replacePdfBlobUrl(nextUrl);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (controller.signal.aborted || !isMountedRef.current) return;
         setPdfError(err);
       } finally {
-        if (!signal?.aborted) setPdfLoading(false);
+        parentSignal?.removeEventListener('abort', onParentAbort);
+        if (!controller.signal.aborted && isMountedRef.current) {
+          setPdfLoading(false);
+        }
       }
     },
     [linkToken, replacePdfBlobUrl],
   );
 
   const loadLiveSession = useCallback(
-    async ({ silent = false, signal } = {}) => {
+    async ({ silent = false } = {}) => {
       if (!sessionId || isPreview || requiresLogin) return;
+      abortInFlightRequests();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+
       if (silent) {
         setRefreshing(true);
       } else {
         setLoading(true);
       }
       setError(null);
+
       try {
-        const loaded = await fetchCustomerSigningSession(sessionId, { linkToken, signal });
-        if (signal?.aborted) return;
+        const loaded = await fetchCustomerSigningSession(sessionId, {
+          linkToken,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || !isMountedRef.current) return;
         setLinkTokenValid(true);
         setSession(loaded);
-        if (loaded?.status && loaded.status !== ESIGN_SESSION_STATUSES.InProgress) {
+        if (
+          shouldClearAwaitingCallback(loaded, {
+            actorMode: 'customer',
+            currentSignerEmail: account?.email,
+            linkTokenValid: true,
+          })
+        ) {
           setAwaitingCallback(false);
         }
-        await loadPdfFromServer(sessionId, signal);
+        await loadPdfFromServer(sessionId, controller.signal);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (controller.signal.aborted || !isMountedRef.current) return;
         if (linkToken && (err?.status === 401 || err?.status === 403 || err?.status === 410)) {
           setLinkTokenValid(false);
         }
         setError(err);
-        if (!silent) setSession(null);
+        if (!silent) {
+          setSession(null);
+          replacePdfBlobUrl(null);
+        }
       } finally {
-        if (!signal?.aborted) {
+        if (!controller.signal.aborted && isMountedRef.current) {
           setLoading(false);
           setRefreshing(false);
         }
       }
     },
-    [isPreview, linkToken, loadPdfFromServer, requiresLogin, sessionId],
+    [abortInFlightRequests, account?.email, isPreview, linkToken, loadPdfFromServer, replacePdfBlobUrl, requiresLogin, sessionId],
   );
 
   useEffect(() => {
     if (!isPreview) return undefined;
+    abortInFlightRequests();
+    if (callbackTimerRef.current) {
+      clearTimeout(callbackTimerRef.current);
+      callbackTimerRef.current = null;
+    }
+
     const scenario = getDemoScenarioByKey(scenarioKey);
     const cloned = cloneSession(scenario.session);
     setSession(cloned);
+    setLoading(false);
     setError(null);
     setPdfError(null);
     setLinkTokenValid(true);
@@ -162,15 +222,29 @@ export default function CustomerSigningPage({ previewMode = false }) {
 
     const sampleUrl = createSamplePdfBlobUrl(cloned);
     replacePdfBlobUrl(sampleUrl);
-    return undefined;
-  }, [isPreview, replacePdfBlobUrl, scenarioKey]);
+
+    return () => {
+      if (callbackTimerRef.current) {
+        clearTimeout(callbackTimerRef.current);
+        callbackTimerRef.current = null;
+      }
+    };
+  }, [abortInFlightRequests, isPreview, replacePdfBlobUrl, scenarioKey]);
 
   useEffect(() => {
     if (isPreview || requiresLogin) return undefined;
-    const controller = new AbortController();
-    loadLiveSession({ silent: false, signal: controller.signal });
-    return () => controller.abort();
-  }, [isPreview, loadLiveSession, requiresLogin]);
+    setSession(null);
+    replacePdfBlobUrl(null);
+    setError(null);
+    setPdfError(null);
+    setLinkTokenValid(true);
+    setAwaitingCallback(false);
+    setActionFeedback(null);
+    setOtpSent(false);
+    setOtpCooldownSeconds(0);
+    loadLiveSession({ silent: false });
+    return () => abortInFlightRequests();
+  }, [abortInFlightRequests, isPreview, linkToken, loadLiveSession, replacePdfBlobUrl, requiresLogin, sessionId]);
 
   const handleRequestOtp = async () => {
     setOtpSending(true);
@@ -198,7 +272,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
         message: err?.message || 'Vui lòng thử lại sau ít phút.',
       });
     } finally {
-      setOtpSending(false);
+      if (isMountedRef.current) setOtpSending(false);
     }
   };
 
@@ -211,6 +285,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       setAwaitingCallback(true);
       if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
       callbackTimerRef.current = setTimeout(() => {
+        if (!isMountedRef.current) return;
         setSession((prev) => {
           if (!prev) return prev;
           const nowIso = new Date().toISOString();
@@ -258,7 +333,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
         message: err?.message || 'Vui lòng kiểm tra mã OTP và thử lại hoặc liên hệ bộ phận phụ trách.',
       });
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) setSubmitting(false);
     }
   };
 
@@ -306,7 +381,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       });
       throw err;
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) setSubmitting(false);
     }
   };
 
@@ -348,13 +423,16 @@ export default function CustomerSigningPage({ previewMode = false }) {
       });
       throw err;
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) setSubmitting(false);
     }
   };
 
   const previewScenarios = DEMO_SIGNING_SCENARIOS.filter((item) =>
     CUSTOMER_PREVIEW_KEYS.includes(item.key),
   );
+
+  const hasInvalidLinkError = Boolean(!isPreview && linkToken && !linkTokenValid && !session);
+  const loginRedirectTarget = encodeURIComponent(location.pathname);
 
   return (
     <CustomerPortalLayout
@@ -372,7 +450,24 @@ export default function CustomerSigningPage({ previewMode = false }) {
               variant="primary"
               size="sm"
               icon={LogIn}
-              onClick={() => navigate('/cong-khach-hang/dang-nhap')}
+              onClick={() => navigate(`/cong-khach-hang/dang-nhap?redirect=${loginRedirectTarget}`)}
+            >
+              Đăng nhập Cổng khách hàng
+            </Button>
+          </div>
+        </AlertBanner>
+      ) : hasInvalidLinkError ? (
+        <AlertBanner
+          type="error"
+          title="Liên kết ký không hợp lệ hoặc đã hết hiệu lực"
+          message="Vui lòng đăng nhập Cổng khách hàng để xác minh quyền truy cập Phiên ký hoặc gửi đề nghị gửi lại phiên ký cho bộ phận phụ trách."
+        >
+          <div className="mt-3">
+            <Button
+              variant="primary"
+              size="sm"
+              icon={LogIn}
+              onClick={() => navigate(`/cong-khach-hang/dang-nhap?redirect=${loginRedirectTarget}`)}
             >
               Đăng nhập Cổng khách hàng
             </Button>
@@ -408,7 +503,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
           <EsignWorkspace
             session={session}
             actorMode="customer"
-            currentSignerEmail={isPreview ? null : account?.email}
+            currentSignerEmail={isPreview ? PREVIEW_CUSTOMER_EMAIL : account?.email}
             linkTokenValid={linkTokenValid}
             verificationMode="otp"
             pdfUrl={pdfUrl}

@@ -67,10 +67,22 @@ export const SIGNING_PARTY_LABELS = Object.freeze({
 // Tách riêng trạng thái phê duyệt/hiệu lực nội bộ của Hồ sơ (ADR 0003, ADR 0015).
 export const DOCUMENT_APPROVAL_STATUS_LABELS = Object.freeze({
   ...CONTRACT_STATUS_LABELS,
+  WaitingCustomer: 'Chờ khách hàng đối soát',
+  CustomerAgreed: 'Khách hàng đã đồng ý',
+  CustomerDisputed: 'Khách hàng báo sai',
+  Reconciled: 'Đã đối soát',
+  SigningComplete: 'Ký hoàn tất',
   SignedCompleted: 'Ký hoàn tất',
+  Published: 'Đã phát hành',
 });
 
 export const DOCUMENT_APPROVAL_STATUS_BADGES = Object.freeze({
   ...CONTRACT_STATUS_BADGES,
+  WaitingCustomer: 'warning',
+  CustomerAgreed: 'active',
+  CustomerDisputed: 'error',
+  Reconciled: 'active',
+  SigningComplete: 'active',
   SignedCompleted: 'active',
+  Published: 'active',
 });
