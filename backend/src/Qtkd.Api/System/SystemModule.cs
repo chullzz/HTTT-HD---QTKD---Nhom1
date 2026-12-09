@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Shared;
 
 namespace Qtkd.Api.System;
@@ -10,6 +11,7 @@ public static class SystemModule
         IHostEnvironment environment,
         IConfiguration configuration)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<AuditLogInterceptor>();
         services.AddScoped<IDevBusinessSeeder, EsignDevSeed>();
         services.AddSingleton<MockWebhookReceiptStore>();
