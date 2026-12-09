@@ -21,6 +21,10 @@ import {
   validateSignSubmission,
   validateSigningReason,
 } from '../src/services/signingHelpers.js';
+import {
+  DEMO_SIGNING_SCENARIOS,
+  getDemoScenarioByKey,
+} from '../src/services/signingApi.js';
 
 const BASE_SESSION = {
   id: 'sess-001',
@@ -259,4 +263,15 @@ test('formatHashPreview, formatSigningDateTime, and buildSamplePdfBytes produce 
   const bytes = buildSamplePdfBytes({ documentCode: 'HD-2026-0005', documentName: 'Hop dong dich vu' });
   const header = new TextDecoder().decode(bytes.slice(0, 8));
   assert.equal(header, '%PDF-1.4');
+});
+
+test('DEMO_SIGNING_SCENARIOS covers all 5 session statuses and PaymentSheet director decline case', () => {
+  const statuses = new Set(DEMO_SIGNING_SCENARIOS.map((item) => item.session.status));
+  assert.ok(statuses.has('PendingSend'));
+  assert.ok(statuses.has('InProgress'));
+  assert.ok(statuses.has('Completed'));
+  assert.ok(statuses.has('Failed'));
+  assert.ok(statuses.has('Cancelled'));
+  assert.ok(DEMO_SIGNING_SCENARIOS.some((item) => item.session.documentType === 'PaymentSheet'));
+  assert.equal(getDemoScenarioByKey('unknown_key').key, DEMO_SIGNING_SCENARIOS[0].key);
 });
