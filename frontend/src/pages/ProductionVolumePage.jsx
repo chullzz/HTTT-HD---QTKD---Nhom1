@@ -1,0 +1,496 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
+import AlertBanner from '../components/ui/AlertBanner';
+import Button from '../components/ui/Button';
+import Card from '../components/ui/Card';
+import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
+import InputField from '../components/ui/InputField';
+import { apiDownload, apiFetch } from '../services/api';
+import useAuthUser from '../hooks/useAuthUser';
+import { PERMISSIONS } from '../services/permissions';
+import {
+  RECONCILIATION_STATUS_LABELS,
+  buildPeriodQuery,
+  describePeriodProblem,
+  formatQuantity,
+  groupErrorsByRow,
+  nextIdempotencyKey,
+  toConfirmRows,
+  validateImportFile,
+  validatePeriodInput,
+} from '../services/productionVolume';
+
+const EMPTY_VOLUME = { serviceId: '', occurrenceDate: '', quantity: '', documentNumber: '', documentDate: '' };
+
+const selectClass = 'w-full h-10 px-3 rounded border border-[#CBD5E1] bg-white text-sm text-[#0F172A] outline-none focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]';
+
+function FieldLabel({ label, required, error, children }) {
+  return (
+    <label className="flex flex-col gap-1.5 text-sm font-medium text-[#475569]">
+      <span>{label} {required && <span className="text-red-500">*</span>}</span>
+      {children}
+      {error && <span className="text-xs text-[#BE123C]">{error}</span>}
+    </label>
+  );
+}
+
+export default function ProductionVolumePage() {
+  const { can } = useAuthUser();
+  const canImport = can(PERMISSIONS.VolumeImport);
+
+  const [contracts, setContracts] = useState([]);
+  const [loadError, setLoadError] = useState(null);
+
+  const [period, setPeriod] = useState({ contractId: '', start: '', end: '', name: '' });
+  const [periodErrors, setPeriodErrors] = useState({});
+  const [context, setContext] = useState(null);
+  const [periodProblem, setPeriodProblem] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [volumes, setVolumes] = useState([]);
+
+  const [tab, setTab] = useState('manual');
+  const [notice, setNotice] = useState(null);
+
+  // Nhập tay.
+  const [form, setForm] = useState(EMPTY_VOLUME);
+  const [files, setFiles] = useState([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [formErrors, setFormErrors] = useState({});
+  const [formError, setFormError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const saveKey = useRef(null);
+
+  // Import Excel.
+  const [excel, setExcel] = useState(null);
+  const [excelInputKey, setExcelInputKey] = useState(0);
+  const [excelError, setExcelError] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const confirmingRef = useRef(false);
+  const confirmKey = useRef(null);
+
+  const periodIso = { start: dmyToIso(period.start), end: dmyToIso(period.end) };
+
+  useEffect(() => {
+    apiFetch('/api/v1/production-volumes/lookups')
+      .then((data) => setContracts(data.contracts))
+      .catch((err) => setLoadError(err.status === 403
+        ? 'Bạn không có quyền xem sản lượng.'
+        : 'Không tải được danh sách hợp đồng. Vui lòng thử lại.'));
+  }, []);
+
+  const loadVolumes = useCallback(async (contractId, start, end) => {
+    try {
+      setVolumes(await apiFetch(`/api/v1/production-volumes?${buildPeriodQuery(contractId, start, end)}`));
+    } catch {
+      setVolumes([]);
+    }
+  }, []);
+
+  function resetWork() {
+    setContext(null);
+    setPeriodProblem(null);
+    setVolumes([]);
+    setPreview(null);
+    setExcel(null);
+    setExcelInputKey((k) => k + 1);
+    setNotice(null);
+    saveKey.current = null;
+    confirmKey.current = null;
+  }
+
+  function changePeriod(patch) {
+    setPeriod((current) => ({ ...current, ...patch }));
+    setPeriodErrors({});
+    resetWork();
+  }
+
+  async function checkPeriod() {
+    const errors = validatePeriodInput({ contractId: period.contractId, periodStart: periodIso.start, periodEnd: periodIso.end });
+    if (!periodIso.start && period.start) errors.periodStart = 'Ngày bắt đầu kỳ không hợp lệ (DD/MM/YYYY).';
+    if (!periodIso.end && period.end) errors.periodEnd = 'Ngày kết thúc kỳ không hợp lệ (DD/MM/YYYY).';
+    setPeriodErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setChecking(true);
+    resetWork();
+    try {
+      const data = await apiFetch(`/api/v1/production-periods/context?${buildPeriodQuery(period.contractId, periodIso.start, periodIso.end)}`);
+      setContext(data);
+      if (!period.name) setPeriod((current) => ({ ...current, name: data.periodName }));
+      await loadVolumes(period.contractId, periodIso.start, periodIso.end);
+    } catch (err) {
+      setPeriodProblem(describePeriodProblem(err) ?? { title: 'Không kiểm tra được kỳ sản lượng', message: err.message });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function showResult(result) {
+    const text = [];
+    if (result.reconciliationReset) {
+      text.push(`Kết quả đối soát trước đó đã bị hủy, kỳ chuyển sang "${RECONCILIATION_STATUS_LABELS[result.reconciliationStatus]}". Hãy gửi lại đối soát cho khách hàng (UC-36).`);
+    }
+    return text.join(' ');
+  }
+
+  async function saveVolume(event) {
+    event.preventDefault();
+    if (savingRef.current) return;
+    setFormErrors({});
+    setFormError(null);
+    setNotice(null);
+
+    const local = {};
+    if (!form.serviceId) local.serviceId = 'Vui lòng chọn dịch vụ.';
+    if (!form.occurrenceDate) local.occurrenceDate = 'Vui lòng nhập ngày phát sinh.';
+    else if (!dmyToIso(form.occurrenceDate)) local.occurrenceDate = 'Ngày phát sinh không hợp lệ (DD/MM/YYYY).';
+    if (!form.quantity.trim()) local.quantity = 'Vui lòng nhập số lượng.';
+    if (!form.documentNumber.trim()) local.documentNumber = 'Vui lòng nhập số chứng từ.';
+    if (form.documentDate && !dmyToIso(form.documentDate)) local.documentDate = 'Ngày chứng từ không hợp lệ (DD/MM/YYYY).';
+    if (Object.keys(local).length > 0) {
+      setFormErrors(local);
+      return;
+    }
+
+    const body = new FormData();
+    body.append('ContractId', period.contractId);
+    body.append('PeriodName', period.name);
+    body.append('PeriodStart', periodIso.start);
+    body.append('PeriodEnd', periodIso.end);
+    body.append('ServiceId', form.serviceId);
+    body.append('OccurrenceDate', dmyToIso(form.occurrenceDate));
+    body.append('Quantity', form.quantity.trim().replace(',', '.'));
+    body.append('DocumentNumber', form.documentNumber.trim());
+    if (form.documentDate) body.append('DocumentDate', dmyToIso(form.documentDate));
+    files.forEach((file) => body.append('Files', file));
+
+    const signature = JSON.stringify([
+      period, form, files.map((file) => [file.name, file.size, file.lastModified]),
+    ]);
+    saveKey.current = nextIdempotencyKey(saveKey.current, signature);
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const result = await apiFetch('/api/v1/production-volumes', {
+        method: 'POST', body, headers: { 'Idempotency-Key': saveKey.current.key },
+      });
+      setNotice({ type: 'success', title: 'Đã ghi nhận sản lượng', message: showResult(result) });
+      setForm(EMPTY_VOLUME);
+      setFiles([]);
+      setFileInputKey((k) => k + 1);
+      saveKey.current = null;
+      await loadVolumes(period.contractId, periodIso.start, periodIso.end);
+      if (result.reconciliationReset) setContext((c) => c && { ...c, reconciliationStatus: result.reconciliationStatus });
+    } catch (err) {
+      const problem = describePeriodProblem(err);
+      if (problem) {
+        setContext(null);
+        setPeriodProblem(problem);
+      } else if (err.status === 400 && Object.keys(err.errors ?? {}).length > 0) {
+        setFormErrors(err.errors);
+        setFormError('Vui lòng kiểm tra lại các trường được đánh dấu.');
+      } else {
+        setFormError(err.message);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function checkExcel() {
+    const problem = validateImportFile(excel);
+    setExcelError(problem);
+    if (problem) return;
+
+    const body = new FormData();
+    body.append('ContractId', period.contractId);
+    body.append('PeriodStart', periodIso.start);
+    body.append('PeriodEnd', periodIso.end);
+    body.append('File', excel);
+
+    setPreviewing(true);
+    setPreview(null);
+    setNotice(null);
+    confirmKey.current = null;
+    try {
+      setPreview(await apiFetch('/api/v1/production-volumes/import/preview', { method: 'POST', body }));
+    } catch (err) {
+      const periodIssue = describePeriodProblem(err);
+      if (periodIssue) {
+        setContext(null);
+        setPeriodProblem(periodIssue);
+      } else if (err.status === 422 && err.payload?.errorRows) {
+        // Không có dòng hợp lệ nào: vẫn hiện toàn bộ dòng lỗi để người dùng sửa tệp.
+        setPreview(err.payload);
+      } else {
+        setExcelError(err.errors?.file ?? err.message);
+      }
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  function cancelPreview() {
+    setPreview(null);
+    setExcel(null);
+    setExcelInputKey((k) => k + 1);
+    confirmKey.current = null;
+  }
+
+  async function confirmImport() {
+    if (confirmingRef.current || !preview?.validRows?.length) return;
+    confirmingRef.current = true;
+    setConfirming(true);
+    setExcelError(null);
+
+    const rows = toConfirmRows(preview.validRows);
+    const payload = {
+      contractId: period.contractId,
+      periodName: period.name,
+      periodStart: periodIso.start,
+      periodEnd: periodIso.end,
+      fileName: excel?.name ?? null,
+      skippedRowCount: preview.errorCount,
+      rows,
+    };
+    confirmKey.current = nextIdempotencyKey(confirmKey.current, JSON.stringify(payload));
+    try {
+      const result = await apiFetch('/api/v1/production-volumes/import', {
+        method: 'POST', body: JSON.stringify(payload), headers: { 'Idempotency-Key': confirmKey.current.key },
+      });
+      const skipped = result.skippedErrorCount > 0 ? `, bỏ qua ${result.skippedErrorCount} dòng lỗi` : '';
+      setNotice({
+        type: 'success',
+        title: `Đã lưu ${result.savedCount} dòng hợp lệ${skipped}`,
+        message: showResult(result),
+      });
+      cancelPreview();
+      await loadVolumes(period.contractId, periodIso.start, periodIso.end);
+      if (result.reconciliationReset) setContext((c) => c && { ...c, reconciliationStatus: result.reconciliationStatus });
+    } catch (err) {
+      const problem = describePeriodProblem(err);
+      if (problem) {
+        setContext(null);
+        setPeriodProblem(problem);
+        cancelPreview();
+      } else {
+        setExcelError(err.message);
+      }
+    } finally {
+      confirmingRef.current = false;
+      setConfirming(false);
+    }
+  }
+
+  const services = context?.services ?? [];
+  const inList = services.filter((s) => s.inPriceList);
+  const others = services.filter((s) => !s.inPriceList);
+  const errorGroups = groupErrorsByRow(preview?.errorRows);
+  const selectedService = services.find((s) => s.id === form.serviceId);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-heading font-bold text-[#0F172A]">Ghi nhận sản lượng</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          Ghi nhận sản lượng thực tế theo hợp đồng và kỳ sản lượng, bằng biểu mẫu hoặc tệp Excel.
+        </p>
+      </div>
+
+      {loadError && <AlertBanner type="error" title="Chưa thể tải dữ liệu" message={loadError} />}
+
+      <Card title="1. Chọn hợp đồng và kỳ sản lượng" subtitle="Chỉ hợp đồng đang Hiệu lực trong kỳ mới ghi nhận được sản lượng.">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
+          <div className="md:col-span-2">
+            <FieldLabel label="Hợp đồng" required error={periodErrors.contractId}>
+              <select value={period.contractId} onChange={(e) => changePeriod({ contractId: e.target.value })} className={selectClass}>
+                <option value="">Chọn hợp đồng đang hiệu lực</option>
+                {contracts.map((c) => (
+                  <option key={c.id} value={c.id}>{c.code} — {c.customerName} ({isoToDmy(c.effectiveDate)} - {isoToDmy(c.expiryDate)})</option>
+                ))}
+              </select>
+            </FieldLabel>
+          </div>
+          <DateField label="Từ ngày" required value={period.start} onChange={(value) => changePeriod({ start: value })} error={periodErrors.periodStart} />
+          <DateField label="Đến ngày" required value={period.end} onChange={(value) => changePeriod({ end: value })} error={periodErrors.periodEnd} />
+          <InputField label="Tên kỳ" className="md:col-span-2" value={period.name} maxLength={100}
+            onChange={(e) => setPeriod((current) => ({ ...current, name: e.target.value }))} helperText="Không bắt buộc. Để trống thì hệ thống tự đặt theo ngày." />
+          <div className="md:col-span-2 md:pt-7">
+            <Button icon={Search} onClick={checkPeriod} disabled={checking}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra kỳ'}</Button>
+          </div>
+        </div>
+        {periodProblem && <AlertBanner className="mt-4" type="error" title={periodProblem.title} message={periodProblem.message} />}
+        {context && (
+          <p className="mt-4 text-sm text-[#475569]">
+            Hợp đồng <span className="font-semibold text-[#0F172A]">{context.contractCode}</span> hiệu lực {isoToDmy(context.contractEffectiveDate)} - {isoToDmy(context.contractExpiryDate)}.
+            {' '}Trạng thái đối soát của kỳ: <span className="font-semibold text-[#0F172A]">{RECONCILIATION_STATUS_LABELS[context.reconciliationStatus] ?? context.reconciliationStatus}</span>.
+          </p>
+        )}
+      </Card>
+
+      {notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message || undefined} />}
+
+      {context && canImport && (
+        <Card title="2. Nhập sản lượng"
+          headerAction={(
+            <div className="flex gap-2" role="tablist">
+              <Button size="sm" variant={tab === 'manual' ? 'primary' : 'secondary'} role="tab" aria-selected={tab === 'manual'} onClick={() => setTab('manual')}>Nhập tay</Button>
+              <Button size="sm" variant={tab === 'import' ? 'primary' : 'secondary'} role="tab" aria-selected={tab === 'import'} icon={FileSpreadsheet} onClick={() => setTab('import')}>Import Excel</Button>
+            </div>
+          )}>
+          {tab === 'manual' && (
+            <form onSubmit={saveVolume} className="space-y-4" noValidate>
+              {formError && <AlertBanner type="error" title="Chưa lưu được" message={formError} />}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                <div className="md:col-span-2">
+                  <FieldLabel label="Dịch vụ" required error={formErrors.serviceId}>
+                    <select value={form.serviceId} onChange={(e) => setForm({ ...form, serviceId: e.target.value })} className={selectClass}>
+                      <option value="">Chọn dịch vụ</option>
+                      {inList.length > 0 && (
+                        <optgroup label="Thuộc bảng giá đang hiệu lực của hợp đồng">
+                          {inList.map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
+                        </optgroup>
+                      )}
+                      <optgroup label={inList.length > 0 ? 'Dịch vụ khác' : 'Dịch vụ'}>
+                        {others.map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
+                      </optgroup>
+                    </select>
+                  </FieldLabel>
+                </div>
+                <InputField label="Đơn vị tính" value={selectedService?.unit ?? ''} readOnly disabled helperText="Lấy theo danh mục dịch vụ." />
+                <DateField label="Ngày phát sinh" required value={form.occurrenceDate} min={periodIso.start} max={periodIso.end}
+                  onChange={(value) => setForm({ ...form, occurrenceDate: value })} error={formErrors.occurrenceDate} />
+                <InputField label="Số lượng" required tabular value={form.quantity} placeholder="Ví dụ 12,5"
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })} error={formErrors.quantity} />
+                <div />
+                <InputField label="Số chứng từ" required maxLength={100} value={form.documentNumber}
+                  onChange={(e) => setForm({ ...form, documentNumber: e.target.value })} error={formErrors.documentNumber} />
+                <DateField label="Ngày chứng từ" value={form.documentDate}
+                  onChange={(value) => setForm({ ...form, documentDate: value })} error={formErrors.documentDate} />
+                <FieldLabel label="Tệp chứng từ" error={formErrors.files}>
+                  <input key={fileInputKey} type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                    onChange={(e) => setFiles([...e.target.files])} className="text-sm" />
+                </FieldLabel>
+              </div>
+              <div className="flex gap-3">
+                <Button type="submit" icon={Save} disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu'}</Button>
+                <Button variant="secondary" icon={X} disabled={saving}
+                  onClick={() => { setForm(EMPTY_VOLUME); setFiles([]); setFileInputKey((k) => k + 1); setFormErrors({}); setFormError(null); saveKey.current = null; }}>Hủy</Button>
+              </div>
+            </form>
+          )}
+
+          {tab === 'import' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <FieldLabel label="Tệp Excel (.xlsx)" error={excelError}>
+                  <input key={excelInputKey} type="file" accept=".xlsx"
+                    onChange={(e) => { setExcel(e.target.files[0] ?? null); setExcelError(null); setPreview(null); confirmKey.current = null; }} className="text-sm" />
+                </FieldLabel>
+                <Button icon={Upload} onClick={checkExcel} disabled={previewing || confirming}>{previewing ? 'Đang kiểm tra...' : 'Kiểm tra tệp'}</Button>
+                <Button variant="secondary" icon={Download}
+                  onClick={() => apiDownload('/api/v1/production-volumes/import/template', 'mau-nhap-san-luong.xlsx').catch((err) => setExcelError(err.message))}>Tải tệp mẫu</Button>
+              </div>
+
+              {preview && (
+                <div className="space-y-4">
+                  <AlertBanner type={preview.validCount > 0 ? (preview.errorCount > 0 ? 'warning' : 'success') : 'error'}
+                    title={`Tệp có ${preview.totalRows} dòng: ${preview.validCount} hợp lệ, ${preview.errorCount} lỗi`}
+                    message={preview.validCount > 0
+                      ? 'Chỉ các dòng hợp lệ được lưu. Dòng lỗi bị bỏ qua; sửa tệp và import lại nếu cần.'
+                      : 'Không có dòng nào hợp lệ để lưu. Hãy sửa tệp rồi kiểm tra lại.'} />
+
+                  {errorGroups.length > 0 && (
+                    <div className="border border-[#FECDD3] rounded-lg overflow-hidden">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-[#FFF1F2] text-[#BE123C]"><tr><th className="px-4 py-2 w-24">Dòng Excel</th><th className="px-4 py-2">Lỗi</th></tr></thead>
+                        <tbody className="divide-y divide-[#FECDD3]">
+                          {errorGroups.map((group) => (
+                            <tr key={group.rowNumber}>
+                              <td className="px-4 py-2 tabular-nums font-semibold">{group.rowNumber}</td>
+                              <td className="px-4 py-2">
+                                <ul className="space-y-0.5">{group.errors.map((e) => <li key={e.field}><span className="font-medium">{e.label}:</span> {e.message}</li>)}</ul>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {preview.validRows.length > 0 && (
+                    <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-[#F8FAFC] text-[#475569]">
+                          <tr>{['Dòng', 'Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ'].map((h) => <th key={h} className="px-4 py-2 whitespace-nowrap">{h}</th>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E2E8F0]">
+                          {preview.validRows.map((row) => (
+                            <tr key={row.rowNumber}>
+                              <td className="px-4 py-2 tabular-nums">{row.rowNumber}</td>
+                              <td className="px-4 py-2">{row.serviceCode} — {row.serviceName}</td>
+                              <td className="px-4 py-2 tabular-nums">{isoToDmy(row.occurrenceDate)}</td>
+                              <td className="px-4 py-2 tabular-nums">{formatQuantity(row.quantity)} {row.unit}</td>
+                              <td className="px-4 py-2">{row.documentNumber}</td>
+                              <td className="px-4 py-2 tabular-nums">{isoToDmy(row.documentDate)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="flex gap-3">
+                    {preview.validCount > 0 && (
+                      <Button icon={Save} onClick={confirmImport} disabled={confirming}>
+                        {confirming ? 'Đang lưu...' : `Xác nhận lưu ${preview.validCount} dòng hợp lệ`}
+                      </Button>
+                    )}
+                    <Button variant="secondary" icon={X} onClick={cancelPreview} disabled={confirming}>Hủy</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {context && !canImport && (
+        <AlertBanner type="info" title="Chỉ xem" message="Bạn có quyền xem sản lượng nhưng không có quyền nhập." />
+      )}
+
+      {context && (
+        <Card title="Sản lượng đã ghi nhận trong kỳ" subtitle={context.periodName}
+          headerAction={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => loadVolumes(period.contractId, periodIso.start, periodIso.end)}>Làm mới</Button>}
+          bodyClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]">
+                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Tệp'].map((h) => <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">{h}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {volumes.length === 0 ? (
+                  <tr><td colSpan={6} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
+                ) : volumes.map((v) => (
+                  <tr key={v.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-4 py-3">{v.serviceCode} — {v.serviceName}</td>
+                    <td className="px-4 py-3 tabular-nums">{isoToDmy(v.occurrenceDate)}</td>
+                    <td className="px-4 py-3 tabular-nums">{formatQuantity(v.quantity)} {v.unit}</td>
+                    <td className="px-4 py-3">{v.documentNumber}</td>
+                    <td className="px-4 py-3 tabular-nums">{isoToDmy(v.documentDate)}</td>
+                    <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
