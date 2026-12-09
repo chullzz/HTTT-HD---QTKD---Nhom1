@@ -25,6 +25,7 @@ import {
   DEMO_SIGNING_SCENARIOS,
   getDemoScenarioByKey,
 } from '../src/services/signingApi.js';
+import { getSigningReasonModalConfig } from '../src/components/signing/signingModalConfig.js';
 
 const BASE_SESSION = {
   id: 'sess-001',
@@ -274,4 +275,40 @@ test('DEMO_SIGNING_SCENARIOS covers all 5 session statuses and PaymentSheet dire
   assert.ok(statuses.has('Cancelled'));
   assert.ok(DEMO_SIGNING_SCENARIOS.some((item) => item.session.documentType === 'PaymentSheet'));
   assert.equal(getDemoScenarioByKey('unknown_key').key, DEMO_SIGNING_SCENARIOS[0].key);
+});
+
+test('getSigningReasonModalConfig warns PaymentSheet returns to RevisionRequested only on Director decline', () => {
+  const dirPay = getSigningReasonModalConfig({
+    actionType: 'decline',
+    actorMode: 'director',
+    documentType: 'PaymentSheet',
+    documentCode: 'BTT-2026-0001',
+  });
+  assert.match(dirPay.bannerMessage, /Yêu cầu sửa/);
+  assert.doesNotMatch(dirPay.bannerMessage, /ADR|UC-|APR-|PAY-/);
+
+  const dirContract = getSigningReasonModalConfig({
+    actionType: 'decline',
+    actorMode: 'director',
+    documentType: 'Contract',
+    documentCode: 'HD-2026-0005',
+  });
+  assert.match(dirContract.bannerMessage, /giữ nguyên kết quả phê duyệt nội bộ/i);
+  assert.doesNotMatch(dirContract.bannerMessage, /ADR|UC-|APR-|PAY-/);
+
+  const custPay = getSigningReasonModalConfig({
+    actionType: 'decline',
+    actorMode: 'customer',
+    documentType: 'PaymentSheet',
+    documentCode: 'BTT-2026-0001',
+  });
+  assert.match(custPay.bannerMessage, /giữ nguyên kết quả phê duyệt nội bộ/i);
+
+  const resend = getSigningReasonModalConfig({
+    actionType: 'request_resend',
+    actorMode: 'customer',
+    documentType: 'Contract',
+    documentCode: 'HD-2026-0005',
+  });
+  assert.equal(resend.confirmLabel, 'Gửi đề nghị gửi lại');
 });
