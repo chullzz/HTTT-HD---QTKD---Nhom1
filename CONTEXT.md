@@ -288,7 +288,7 @@ Người tạo Bảng giá, được kiểm tra khi Gửi duyệt. Tạo Nháp k
 **Phiên ký** (`EsignSession`):
 Một lần gửi Hồ sơ Đã duyệt sang dịch vụ ký điện tử, gồm tệp PDF, mã băm và các Lượt ký. Mỗi Hồ sơ chỉ có một Phiên ký đang hoạt động; gửi lại thì tạo phiên mới liên kết với phiên cũ (UC-16, UC-18).
 
-Phiên ký có trạng thái riêng: Chờ gửi ký, Đang ký, Ký thành công, Ký thất bại, Hủy ký. Kết quả ký không làm đổi trạng thái phê duyệt của Hợp đồng (ADR 0003).
+Phiên ký có trạng thái riêng (`EsignSessionStatuses`): Chờ gửi ký (`PendingSend`), Đang ký (`Signing`), Ký thành công (`Signed`), Ký thất bại (`Failed`), Hủy ký (`Cancelled`). Kết quả ký không làm đổi trạng thái phê duyệt của Hợp đồng (ADR 0003, ADR 0015).
 _Avoid_: Giao dịch ký, hồ sơ ký
 
 **Lượt ký** (`EsignSession.SignRounds`):

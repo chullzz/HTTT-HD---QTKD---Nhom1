@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -131,7 +132,53 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.Equal(ContractDevSeed.ApprovedContractId, approvedPriceList.ContractId);
             Assert.Equal(2, await db.Set<PriceListLine>().CountAsync(l => l.PriceListId == approvedPriceList.Id));
 
-            // 4. Tác vụ nền chuyển trạng thái theo ngày chạy tại thời điểm hiện tại không làm lệch các trạng thái đã seed
+            // 4. Phiên ký điện tử (TASK-62, ADR 0015): phủ đủ 5 trạng thái, luồng Ban Giám đốc -> Khách hàng,
+            // tối đa 1 phiên đang hoạt động mỗi Hồ sơ, PDF tồn tại thật trên đĩa và có OutboxEvent mẫu tương ứng
+            var esignSessions = await db.Set<EsignSession>().AsNoTracking()
+                .Where(s => EsignDevSeed.AllSessionIds.Contains(s.Id))
+                .ToListAsync();
+            Assert.Equal(5, esignSessions.Count);
+            Assert.Equal(
+                EsignSessionStatuses.All.OrderBy(s => s),
+                esignSessions.Select(s => s.Status).Distinct().OrderBy(s => s));
+
+            var activeSessionGroups = esignSessions
+                .Where(s => EsignSessionStatuses.ActiveStatuses.Contains(s.Status))
+                .GroupBy(s => (s.DocumentType, s.DocumentId));
+            Assert.All(activeSessionGroups, g => Assert.Single(g));
+
+            var signingSession = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningSessionId);
+            Assert.Equal(EsignSessionStatuses.Signing, signingSession.Status);
+            Assert.Equal(EsignDevSeed.FailedSessionId, signingSession.PreviousSessionId);
+            Assert.False(string.IsNullOrWhiteSpace(signingSession.ExternalTransactionId));
+
+            var signedSession = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SignedSessionId);
+            Assert.Equal(EsignSessionStatuses.Signed, signedSession.Status);
+            Assert.Equal(EsignDevSeed.CancelledSessionId, signedSession.PreviousSessionId);
+
+            var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            Assert.All(esignSessions, s =>
+            {
+                using var pdfStream = storage.OpenRead(s.PdfFilePath);
+                Assert.NotNull(pdfStream);
+                Assert.Equal(64, s.PdfHash.Length);
+
+                var rounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(s.SignRounds, jsonOptions);
+                Assert.NotNull(rounds);
+                Assert.Equal(2, rounds.Count);
+                Assert.Equal(EsignSignerParties.Director, rounds[0].Party);
+                Assert.Equal(EsignSignerParties.Customer, rounds[1].Party);
+            });
+
+            var outboxEvents = await db.Set<OutboxEvent>().AsNoTracking()
+                .Where(e => EsignDevSeed.AllOutboxEventIds.Contains(e.Id))
+                .ToListAsync();
+            Assert.Equal(3, outboxEvents.Count);
+            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.PendingCreateOutboxEventId && e.Status == OutboxEventStatuses.Pending);
+            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.FailedCreateOutboxEventId && e.Status == OutboxEventStatuses.Failed && e.RetryCount == 3);
+            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.ProcessedCreateOutboxEventId && e.Status == OutboxEventStatuses.Processed);
+
+            // 5. Tác vụ nền chuyển trạng thái theo ngày chạy tại thời điểm hiện tại không làm lệch các trạng thái đã seed
             var now = DateTimeOffset.UtcNow;
             var contractLifecycle = scope.ServiceProvider.GetRequiredService<ContractLifecycle>();
             var priceListOps = scope.ServiceProvider.GetRequiredService<PriceListOperations>();
@@ -208,6 +255,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.False(await testDb.Set<Contract>().AnyAsync(c => ContractDevSeed.AllIds.Contains(c.Id)));
             Assert.False(await testDb.Set<PriceList>().AnyAsync(p =>
                 p.Id == PricingDevSeed.ActivePriceListId || p.Id == PricingDevSeed.ApprovedPriceListId));
+            Assert.False(await testDb.Set<EsignSession>().AnyAsync(s => EsignDevSeed.AllSessionIds.Contains(s.Id)));
+            Assert.False(await testDb.Set<OutboxEvent>().AnyAsync(e => EsignDevSeed.AllOutboxEventIds.Contains(e.Id)));
         }
 
         // Chuẩn bị sẵn schema trắng (chỉ áp migration, không chạy seed) để thử môi trường Testing và Production
@@ -232,6 +281,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.Equal(0, await db.Set<Customer>().CountAsync());
             Assert.Equal(0, await db.Set<Contract>().CountAsync());
             Assert.Equal(0, await db.Set<PriceList>().CountAsync());
+            Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
+            Assert.Equal(0, await db.Set<OutboxEvent>().CountAsync());
         }
 
         // 3. Môi trường Production (không đặt cờ tắt thủ công): cả khởi động lẫn gọi trực tiếp runner đều bỏ qua
@@ -246,6 +297,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.Equal(0, await db.Set<Customer>().CountAsync());
             Assert.Equal(0, await db.Set<Contract>().CountAsync());
             Assert.Equal(0, await db.Set<PriceList>().CountAsync());
+            Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
+            Assert.Equal(0, await db.Set<OutboxEvent>().CountAsync());
         }
     }
 
@@ -304,6 +357,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         ApprovalInstances: await db.Set<ApprovalInstance>().CountAsync(),
         ApprovalSteps: await db.Set<ApprovalInstanceStep>().CountAsync(),
         ApprovalApprovers: await db.Set<ApprovalStepApprover>().CountAsync(),
+        EsignSessions: await db.Set<EsignSession>().CountAsync(),
+        OutboxEvents: await db.Set<OutboxEvent>().CountAsync(),
         SystemAuditLogs: await db.Set<SystemAuditLog>().CountAsync());
 
     private sealed record TableCounts(
@@ -322,5 +377,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         int ApprovalInstances,
         int ApprovalSteps,
         int ApprovalApprovers,
+        int EsignSessions,
+        int OutboxEvents,
         int SystemAuditLogs);
 }
