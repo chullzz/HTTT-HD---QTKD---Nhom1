@@ -25,6 +25,7 @@ export default function EsignWorkspace({
   currentUserId = null,
   currentSignerEmail = null,
   linkTokenValid = true,
+  usingLinkToken = false,
   verificationMode = actorMode === 'customer' ? 'otp' : 'redirect',
   pdfUrl = null,
   pdfLoading = false,
@@ -48,6 +49,7 @@ export default function EsignWorkspace({
   onBack = null,
 }) {
   const [modalAction, setModalAction] = useState(null); // 'decline' | 'request_resend' | null
+  const [modalSubmitError, setModalSubmitError] = useState(null);
 
   const session = useMemo(() => normalizeEsignSession(rawSession), [rawSession]);
 
@@ -58,8 +60,9 @@ export default function EsignWorkspace({
         currentUserId,
         currentSignerEmail,
         linkTokenValid,
+        usingLinkToken,
       }),
-    [session, actorMode, currentUserId, currentSignerEmail, linkTokenValid],
+    [session, actorMode, currentUserId, currentSignerEmail, linkTokenValid, usingLinkToken],
   );
 
   const locked = isWorkspaceActionLocked({ submitting, refreshing, awaitingCallback });
@@ -68,7 +71,18 @@ export default function EsignWorkspace({
     [session],
   );
 
+  const openModal = (action) => {
+    setModalSubmitError(null);
+    setModalAction(action);
+  };
+
+  const closeModal = () => {
+    setModalSubmitError(null);
+    setModalAction(null);
+  };
+
   const handleModalConfirm = async (reason) => {
+    setModalSubmitError(null);
     try {
       if (modalAction === 'decline') {
         await onDecline?.({ reason });
@@ -76,8 +90,9 @@ export default function EsignWorkspace({
         await onRequestResend?.({ reason });
       }
       setModalAction(null);
-    } catch {
-      // Lỗi đã được trang gọi hiển thị qua actionFeedback; giữ modal mở để người dùng không mất nội dung
+    } catch (err) {
+      // Hiển thị lỗi ngay trong modal và giữ modal mở để người dùng không mất nội dung đã nhập
+      setModalSubmitError(err?.message || 'Không thể gửi yêu cầu. Vui lòng thử lại.');
     }
   };
 
@@ -182,8 +197,8 @@ export default function EsignWorkspace({
               otpSending={otpSending}
               onRequestOtp={onRequestOtp}
               onConfirmSign={onConfirmSign}
-              onOpenDeclineModal={onDecline ? () => setModalAction('decline') : null}
-              onOpenResendModal={onRequestResend ? () => setModalAction('request_resend') : null}
+              onOpenDeclineModal={onDecline ? () => openModal('decline') : null}
+              onOpenResendModal={onRequestResend ? () => openModal('request_resend') : null}
               onRefresh={onRefresh}
             />
 
@@ -197,13 +212,14 @@ export default function EsignWorkspace({
 
       <SigningReasonModal
         isOpen={Boolean(modalAction)}
-        onClose={() => setModalAction(null)}
+        onClose={closeModal}
         onConfirm={handleModalConfirm}
         actionType={modalAction || 'decline'}
         actorMode={actorMode === 'customer' ? 'customer' : 'director'}
         documentType={session.documentType}
         documentCode={session.documentCode}
         isSubmitting={submitting}
+        submitError={modalSubmitError}
       />
     </div>
   );

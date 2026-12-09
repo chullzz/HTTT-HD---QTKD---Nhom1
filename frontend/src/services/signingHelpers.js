@@ -136,6 +136,7 @@ export function evaluateSigningCapabilities(session, context = {}) {
     currentUserId = null,
     currentSignerEmail = null,
     linkTokenValid = true,
+    usingLinkToken = false,
   } = context;
 
   if (!session) {
@@ -268,17 +269,24 @@ export function evaluateSigningCapabilities(session, context = {}) {
     }
   }
 
-  if (
-    actorMode === 'customer'
-    && activeRound.signerEmail
-    && currentSignerEmail
-    && normalizeEmail(activeRound.signerEmail) !== normalizeEmail(currentSignerEmail)
-  ) {
-    return blocked(
-      'not_designated_signer',
-      `Lượt ký này được gửi cho người đại diện ${activeRound.signerName} (${activeRound.signerEmail}). Tài khoản hiện tại chỉ có quyền xem.`,
-      { allowResend: false },
-    );
+  if (actorMode === 'customer' && session.canSignOverride !== true) {
+    const roundEmail = normalizeEmail(activeRound.signerEmail);
+    const currentEmail = normalizeEmail(currentSignerEmail);
+
+    if (usingLinkToken && linkTokenValid !== false) {
+      if (roundEmail && currentEmail && roundEmail !== currentEmail) {
+        return blocked(
+          'not_designated_signer',
+          `Lượt ký này được gửi cho người đại diện ${activeRound.signerName} (${activeRound.signerEmail}). Tài khoản hiện tại chỉ có quyền xem.`,
+          { allowResend: false },
+        );
+      }
+    } else if (!roundEmail || !currentEmail || roundEmail !== currentEmail) {
+      const targetHint = activeRound.signerEmail
+        ? `Lượt ký này được gửi cho người đại diện ${activeRound.signerName} (${activeRound.signerEmail}). Tài khoản hiện tại chỉ có quyền xem.`
+        : 'Không xác minh được email người ký được chỉ định ở lượt này. Bạn chỉ có thể xem văn bản và theo dõi tiến độ.';
+      return blocked('not_designated_signer', targetHint, { allowResend: false });
+    }
   }
 
   return {

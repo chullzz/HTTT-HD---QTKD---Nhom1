@@ -8,11 +8,7 @@ export const PREVIEW_CUSTOMER_EMAIL = 'khoi.tran@tancang.vn';
 
 // Adapter API dùng chung cho Ban Giám đốc (TASK-67) và Cổng khách hàng / liên kết ký (TASK-68).
 // Khi backend module Signing/ sẵn sàng, chỉ cần khớp đường dẫn tại một nơi duy nhất này.
-
-function buildCustomerQuery(linkToken) {
-  if (!linkToken) return '';
-  return `?token=${encodeURIComponent(linkToken)}`;
-}
+// linkToken được truyền duy nhất qua header X-Signing-Token để tránh lộ token trong URL/access log.
 
 async function fetchPdfBlobUrl(url, { fetchWithRefresh = null, linkToken = null, signal } = {}) {
   let response;
@@ -41,7 +37,7 @@ async function customerOrLinkJson(path, { linkToken = null, method = 'GET', body
       'X-Signing-Token': linkToken,
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch(`${path}${buildCustomerQuery(linkToken)}`, {
+    const response = await fetch(path, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -99,7 +95,7 @@ export async function fetchCustomerSigningSession(sessionId, { linkToken = null,
 
 export async function fetchCustomerSigningPdfBlobUrl(sessionId, { linkToken = null, signal } = {}) {
   return fetchPdfBlobUrl(
-    `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/pdf${buildCustomerQuery(linkToken)}`,
+    `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/pdf`,
     {
       fetchWithRefresh: linkToken ? null : customerFetchWithRefresh,
       linkToken,

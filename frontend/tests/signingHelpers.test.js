@@ -376,3 +376,46 @@ test('shouldResetCanvasOnValueChange clears only on truthy-to-falsy transitions,
   assert.equal(shouldResetCanvasOnValueChange('data:image/png;base64,abc', null), true);
   assert.equal(shouldResetCanvasOnValueChange('data:image/png;base64,abc', ''), true);
 });
+
+test('evaluateSigningCapabilities fails closed for customer without linkToken when email is missing or mismatched', () => {
+  const customerTurn = normalizeEsignSession({
+    ...BASE_SESSION,
+    signRounds: [
+      { orderNo: 1, party: 'Director', signerUserId: 'dir-1', signerName: 'Nguyễn Quốc Minh', status: 'Signed' },
+      { orderNo: 2, party: 'Customer', signerName: 'Trần Minh Khôi', signerEmail: 'khoi@tancang.vn', status: 'Waiting' },
+    ],
+  });
+
+  // Missing currentSignerEmail without linkToken -> fail closed
+  const noEmail = evaluateSigningCapabilities(customerTurn, {
+    actorMode: 'customer',
+    currentSignerEmail: null,
+    usingLinkToken: false,
+  });
+  assert.equal(noEmail.canSign, false);
+  assert.equal(noEmail.blockReasonCode, 'not_designated_signer');
+
+  // Missing round signerEmail without linkToken -> fail closed
+  const noRoundEmail = normalizeEsignSession({
+    ...BASE_SESSION,
+    signRounds: [
+      { orderNo: 1, party: 'Customer', signerName: 'Trần Minh Khôi', signerEmail: null, status: 'Waiting' },
+    ],
+  });
+  assert.equal(
+    evaluateSigningCapabilities(noRoundEmail, {
+      actorMode: 'customer',
+      currentSignerEmail: 'khoi@tancang.vn',
+    }).canSign,
+    false,
+  );
+
+  // Valid linkToken allows signing even when portal account email is absent
+  const viaLink = evaluateSigningCapabilities(customerTurn, {
+    actorMode: 'customer',
+    currentSignerEmail: null,
+    usingLinkToken: true,
+    linkTokenValid: true,
+  });
+  assert.equal(viaLink.canSign, true);
+});

@@ -179,7 +179,11 @@ export default function CustomerSigningPage({ previewMode = false }) {
         ) {
           setAwaitingCallback(false);
         }
-        await loadPdfFromServer(sessionId, controller.signal);
+        if (loaded.status !== ESIGN_SESSION_STATUSES.PendingSend && !loaded.isDocumentRevoked) {
+          await loadPdfFromServer(sessionId, controller.signal);
+        } else {
+          replacePdfBlobUrl(null);
+        }
       } catch (err) {
         if (controller.signal.aborted || !isMountedRef.current) return;
         if (linkToken && (err?.status === 401 || err?.status === 403 || err?.status === 410)) {
@@ -348,11 +352,15 @@ export default function CustomerSigningPage({ previewMode = false }) {
               ...prev,
               status: ESIGN_SESSION_STATUSES.Cancelled,
               failureReason: reason,
-              signRounds: prev.signRounds.map((round) =>
-                round.status === SIGN_ROUND_STATUSES.Waiting
-                  ? { ...round, status: SIGN_ROUND_STATUSES.Declined, reason }
-                  : round,
-              ),
+              signRounds: prev.signRounds.map((round) => {
+                if (round.status === SIGN_ROUND_STATUSES.Waiting) {
+                  return { ...round, status: SIGN_ROUND_STATUSES.Declined, reason };
+                }
+                if (round.status === SIGN_ROUND_STATUSES.Pending) {
+                  return { ...round, status: SIGN_ROUND_STATUSES.Cancelled };
+                }
+                return round;
+              }),
             }
           : prev,
       );
@@ -505,6 +513,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
             actorMode="customer"
             currentSignerEmail={isPreview ? PREVIEW_CUSTOMER_EMAIL : account?.email}
             linkTokenValid={linkTokenValid}
+            usingLinkToken={Boolean(linkToken)}
             verificationMode="otp"
             pdfUrl={pdfUrl}
             pdfLoading={pdfLoading}

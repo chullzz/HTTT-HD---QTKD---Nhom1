@@ -151,7 +151,11 @@ export default function SigningSessionPage({ previewMode = false }) {
         ) {
           setAwaitingCallback(false);
         }
-        await loadPdfFromServer(sessionId, controller.signal);
+        if (loaded.status !== ESIGN_SESSION_STATUSES.PendingSend && !loaded.isDocumentRevoked) {
+          await loadPdfFromServer(sessionId, controller.signal);
+        } else {
+          replacePdfBlobUrl(null);
+        }
       } catch (err) {
         if (controller.signal.aborted || !isMountedRef.current) return;
         setError(err);
