@@ -38,7 +38,7 @@ builder.Services.AddCustomersModule();
 builder.Services.AddAttachmentsModule();
 builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
-builder.Services.AddSystemModule();
+builder.Services.AddSystemModule(builder.Environment, builder.Configuration);
 builder.Services.AddCustomerPortalModule();
 builder.Services.AddScoped<DevBusinessSeedRunner>();
 

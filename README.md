@@ -69,6 +69,7 @@ Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp b
 - **Khách hàng:** `KH-2025-0001` (Tân Cảng — Đang hoạt động), `KH-2025-0002` (Hải An — Đang hoạt động) và `KH-2025-0003` (Mê Kông — Tạm ngưng).
 - **Hợp đồng:** `HD-2025-0001` → `HD-2025-0008` phủ đủ 8 trạng thái (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Approved`, `Active` — Hiệu lực, `Expired`, `Cancelled`) kèm tệp PDF đính kèm và Lượt duyệt tương ứng (`minhanh`, `vanbinh` phụ trách; `thuha` xem toàn bộ; `quocminh`/`thitrang` thấy ngay `HD-2025-0002` trong danh sách chờ duyệt).
 - **Bảng giá đã duyệt:** `BG-2025-0001` (`Active` — Đang áp dụng cho Hợp đồng Hiệu lực `HD-2025-0006`) và `BG-2025-0002` (`Approved` — Đã duyệt chờ ngày hiệu lực cho Hợp đồng `HD-2025-0005`).
+- **Phiên ký điện tử & Outbox (TASK-62):** 5 `EsignSession` phủ đủ 5 trạng thái theo ADR 0015 (`PendingSend`, `Signing`, `Signed`, `Failed`, `Cancelled`) theo luồng hai bên Ban Giám đốc → Khách hàng, kèm liên kết gửi lại `PreviousSessionId` và 3 `OutboxEvent` mẫu (`Pending`, `Failed`, `Processed`). Cấu hình Outbox retry nằm ở mục `Outbox` và mock webhook kiểm thử (`/api/v1/dev/esign/mock-webhook/*`, chỉ bật ở `Development`) nằm ở mục `Esign:MockWebhook` trong `appsettings.Development.json`.
 
 Muốn tắt tự nạp dữ liệu nghiệp vụ mẫu trên máy cá nhân, thêm `Seed__BusinessDataEnabled=false` vào `backend/.env`. Muốn làm mới `qtkd_dev` về đúng dữ liệu mẫu gốc:
 
