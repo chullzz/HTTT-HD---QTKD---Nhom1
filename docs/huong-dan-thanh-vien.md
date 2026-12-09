@@ -51,7 +51,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `AGENTS.md`, `CLAUDE.md` | Hướng dẫn cho **AI agent**, được agent tự đọc | Không cần đọc, agent tự đọc |
 | `backend/` | ASP.NET Core Web API .NET 10 (Controller), EF Core + PostgreSQL, test xUnit | |
 | `frontend/` | React + Vite + Tailwind; danh sách trang ở `frontend/src/routes.jsx` | |
-| `.github/` | Mẫu issue, mẫu PR, CI (`workflows/ci.yml`) | |
+| `.github/` | Mẫu issue, mẫu PR, CI (`workflows/`) và script kiểm tra của CI (`scripts/`) | |
 | `docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md` | Cách duy trì yêu cầu, thuật ngữ, quyết định và phạm vi công việc | Khi bổ sung hoặc chuyển tài liệu |
 
 ### 1.2 Các quyết định đã chốt (đừng làm khác nếu chưa bàn lại với nhóm)
@@ -76,7 +76,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 ### 1.3 Hàng rào tự động
 
-- **CI** chạy trên mọi PR và gồm 3 check: Backend (build, format, test trên Postgres thật), Frontend (build), Secret scan (phát hiện mật khẩu hoặc token lọt vào commit). **Cả 3 phải xanh mới được merge.**
+- **CI** chạy trên mọi PR và gồm 4 check: Backend (build, format, test trên Postgres thật), Frontend (test, build), Secret scan (phát hiện mật khẩu hoặc token lọt vào commit), No AI attribution (commit và mô tả PR không có trailer `Co-Authored-By` hay dòng "Generated with ..." của công cụ AI). **Cả 4 phải xanh mới được merge.**
 - **Dependabot** cảnh báo khi thư viện có lỗ hổng.
 - Phiên bản thư viện được khóa bằng lock file (`package-lock.json`, `packages.lock.json`), nên máy nào cũng cài đúng cùng phiên bản.
 

@@ -93,7 +93,11 @@ dotnet test                         # cần ConnectionStrings__Test trong backen
 
 cd ../frontend
 npm ci                              # cài đúng phiên bản trong package-lock.json
+npm test
 npm run build
+
+cd ..
+node .github/scripts/check-ai-attribution.mjs origin/main HEAD   # commit không có dấu vết AI (CONTRIBUTING.md, Bước 3)
 ```
 
 ## Thay đổi database
