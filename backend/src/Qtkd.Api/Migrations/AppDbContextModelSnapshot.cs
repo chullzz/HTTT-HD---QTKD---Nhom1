@@ -1630,6 +1630,52 @@ namespace Qtkd.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Qtkd.Api.Operations.ProductionEntryRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_production_entry_requests");
+
+                    b.HasIndex("CreatedBy", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_entry_requests_created_by_idempotency_key");
+
+                    b.ToTable("production_entry_requests", (string)null);
+                });
+
             modelBuilder.Entity("Qtkd.Api.Operations.ProductionPeriod", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2990,6 +3036,16 @@ namespace Qtkd.Api.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.Operations.ProductionEntryRequest", b =>
+                {
+                    b.HasOne("Qtkd.Api.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_entry_requests_users_created_by");
                 });
 
             modelBuilder.Entity("Qtkd.Api.Operations.ProductionPeriod", b =>
