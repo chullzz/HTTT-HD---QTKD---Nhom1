@@ -314,6 +314,13 @@ Khoảng thời gian ghi nhận và đối soát Sản lượng của một Hợ
 **Sản lượng** (`ProductionVolume`):
 Lượng Dịch vụ thực tế đã thực hiện trong một Kỳ sản lượng, do phòng Khai thác ghi nhận kèm chứng từ.
 
+**Import sản lượng**:
+Ghi nhận Sản lượng từ tệp Excel (`.xlsx`) theo 2 bước: xem trước (kiểm tra từng dòng, báo dòng lỗi, chưa lưu gì) rồi xác nhận lưu chỉ các dòng hợp lệ trong một giao dịch (UC-33, PB-35).
+_Avoid_: Nhập hàng loạt, upload sản lượng
+
+**Lần ghi nhận sản lượng** (`ProductionEntryRequest`):
+Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, khóa theo `(Người dùng, Idempotency-Key)`; gửi lại cùng khóa và cùng nội dung thì trả kết quả cũ, không ghi trùng (đề bài mục 5.5).
+
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 

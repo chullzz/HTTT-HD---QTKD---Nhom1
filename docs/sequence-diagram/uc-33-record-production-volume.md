@@ -11,7 +11,7 @@
   - **Hủy kết quả đối soát khi bổ sung sản lượng** (UC-33 A8): Nếu Kỳ sản lượng đang ở trạng thái **Chờ khách hàng đối soát** (`PendingCustomerReconciliation`) hoặc **Đã đồng ý** (`Agreed`), hệ thống hủy kết quả/bản kê đối soát hiện hành (vô hiệu `StatementVersion` theo UC-36 A5d), ghi vết vào `ReconciliationLog`, chuyển `ReconciliationStatus` sang **Chờ đối soát lại** (`PendingReReconciliation`) và nhắc Nhân viên gửi lại đối soát (`UC-36`).
   - **Chống double submit & toàn vẹn giao dịch** (đề bài mục 5.5, hậu điều kiện UC-33): Dùng header `Idempotency-Key` khi lưu/import; ghi `ProductionPeriod` (nếu kỳ chưa tồn tại), `ProductionVolume`, cập nhật `ReconciliationStatus` (nếu A8) và `SystemAuditLog` trong cùng một transaction. Thất bại thì rollback toàn bộ và dọn tệp đính kèm vừa ghi đĩa.
 - **Đặc tả & Schema**: [UC-33 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-35 (#158), [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs), [StoredAttachment.cs](../../backend/src/Qtkd.Api/Attachments/StoredAttachment.cs).
-- **Triển khai**: TASK-83 (#192).
+- **Triển khai**: TASK-83 (#192), code ở `backend/src/Qtkd.Api/Operations/` và `frontend/src/pages/ProductionVolumePage.jsx`.
 
 ---
 
@@ -232,4 +232,12 @@ sequenceDiagram
   - Dịch vụ được cung cấp theo Hợp đồng (kể cả dịch vụ bổ sung từ Phụ lục) nằm trong các Bảng giá có hiệu lực gắn với Hợp đồng ([ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md)). Trường hợp phát sinh dịch vụ ngoài phạm vi Hợp đồng/Bảng giá (ví dụ dữ liệu cũ hoặc đổi bảng giá sau khi nhập) sẽ tiếp tục được thuật toán kiểm tra ở [UC-35](uc-35-validate-production-volume.md).
 - **Đồng bộ trạng thái đối soát với UC-36**: Nhánh **A8** chuyển `ReconciliationStatus` từ `PendingCustomerReconciliation` hoặc `Agreed` sang `PendingReReconciliation` và ghi vết hủy phiên bản bản kê trước vào `ReconciliationLog` để đảm bảo Khách hàng không thể phản hồi trên bản kê cũ ([UC-36 A5d](uc-36-reconcile-production-volume.md)).
 - **Nhật ký thao tác**: Ghi qua `system_audit_logs` trong cùng transaction. Khi ghi bản ghi tổng hợp cho đợt import thủ công (hoặc qua `AuditLogInterceptor`), bảo đảm không sinh trùng log theo quy tắc `AuditLogInterceptor.cs`.
-- **Đường dẫn API**: Các endpoint `/api/v1/production-volumes/...` và `/api/v1/production-periods/...` là đề xuất thiết kế cho **TASK-83 (#192)**, chưa có trong mã nguồn.
+- **Đường dẫn API** (đã triển khai trong TASK-83, `ProductionVolumesController`):
+  - `GET /api/v1/production-volumes/lookups`, `GET /api/v1/production-periods/context`, `GET /api/v1/production-volumes` (liệt kê sản lượng của kỳ), quyền `Volume.View`.
+  - `POST /api/v1/production-volumes`, `POST /api/v1/production-volumes/import/preview`, `POST /api/v1/production-volumes/import`, `GET /api/v1/production-volumes/import/template`, quyền `Volume.Import`.
+- **Điểm triển khai khác với sơ đồ gốc**:
+  - Chống double submit lưu ở bảng mới `production_entry_requests` (`UNIQUE (CreatedBy, IdempotencyKey)` kèm `RequestHash`, lưu sẵn phản hồi để trả lại khi gửi lại). Cùng khóa khác nội dung thì 409; thiếu khóa thì 400. Kiểm tra khóa nằm trong transaction, trước khi kiểm tra Hợp đồng/Kỳ, nên gửi lại sau khi kỳ đã khóa vẫn nhận kết quả cũ.
+  - Hợp đồng không tồn tại trả 404. Bước xác nhận import nhận thêm `periodName`, `fileName`, `skippedRowCount` (số dòng lỗi người dùng đã thấy và bỏ qua, chỉ để ghi nhật ký và báo kết quả); `skippedErrorCount` trả về gồm cả dòng lỗi phát hiện khi kiểm tra lại.
+  - Dòng gửi lại ở bước xác nhận luôn được kiểm tra lại; dòng không còn hợp lệ bị bỏ qua và trả trong `errorRows`; không còn dòng nào hợp lệ thì 422, không lưu gì.
+  - Tệp Excel đọc trang tính đầu tiên, tiêu đề ở dòng 1: `Mã dịch vụ`, `Ngày phát sinh`, `Số lượng`, `Số chứng từ` (bắt buộc), `Ngày chứng từ` (không bắt buộc); tối đa 2.000 dòng, 10 MB.
+  - Nhật ký: nhập tay ghi một bản `CreateProductionVolume`; import ghi một bản `ImportProductionVolumes` cho cả đợt (`AuditLogInterceptor` bỏ qua nhật ký tự sinh của từng `ProductionVolume`).
