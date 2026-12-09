@@ -15,6 +15,7 @@ import SystemAuditLogPage from './pages/SystemAuditLogPage';
 import RolePermissionsPage from './pages/RolePermissionsPage';
 import UserManagementPage from './pages/UserManagementPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
+import SigningSessionPage from './pages/SigningSessionPage';
 import { PERMISSIONS } from './services/permissions';
 import CustomerPortalLayout from './components/customer-portal/CustomerPortalLayout';
 import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
@@ -22,6 +23,7 @@ import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
 import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
 import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
+import CustomerSigningPage from './pages/customer-portal/CustomerSigningPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
 // (và file trang trong src/pages/). Sidebar, header và router đều đọc từ đây, nên các PR thêm
@@ -91,6 +93,34 @@ export const routes = [
 
   // Tài khoản cá nhân (PB-26, UC-24): mọi Người dùng đã đăng nhập đều đổi được mật khẩu của mình.
   { path: '/doi-mat-khau', label: 'Đổi mật khẩu', section: 'Tài khoản', hidden: true, icon: KeyRound, element: <ChangePasswordPage /> },
+
+  // Ký điện tử nội bộ (PB-19, UC-17, TASK-65): màn hình dùng chung Trình xem & Ký điện tử PDF.
+  {
+    path: '/ky-dien-tu/xem-truoc',
+    label: 'Trình xem và ký điện tử',
+    section: 'Phê duyệt',
+    hidden: true,
+    anyRequiredPermissions: [
+      PERMISSIONS.ApprovalApprove,
+      PERMISSIONS.ApprovalView,
+      PERMISSIONS.ContractView,
+      PERMISSIONS.SettlementView,
+    ],
+    element: <SigningSessionPage previewMode />,
+  },
+  {
+    path: '/ky-dien-tu/:sessionId',
+    label: 'Ký điện tử hồ sơ',
+    section: 'Phê duyệt',
+    hidden: true,
+    anyRequiredPermissions: [
+      PERMISSIONS.ApprovalApprove,
+      PERMISSIONS.ApprovalView,
+      PERMISSIONS.ContractView,
+      PERMISSIONS.SettlementView,
+    ],
+    element: <SigningSessionPage />,
+  },
 ];
 
 // Trang công khai và Cổng khách hàng (UC-51, TASK-24.1, PB-07): không nằm trong khung ứng dụng nội bộ.
@@ -108,6 +138,8 @@ export const publicRoutes = [
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
+  { path: '/cong-khach-hang/ky-dien-tu/xem-truoc', element: <CustomerSigningPage previewMode /> },
+  { path: '/cong-khach-hang/ky-dien-tu/:sessionId', element: <CustomerSigningPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },
   { path: '/cong-khach-hang/dang-ky', element: <CustomerRegisterPage /> },
   { path: '/cong-khach-hang/kich-hoat', element: <CustomerActivatePage /> },
