@@ -1,0 +1,76 @@
+import { CONTRACT_STATUS_BADGES, CONTRACT_STATUS_LABELS } from './contractStatus.js';
+
+// 5 trạng thái Phiên ký chuẩn theo CONTEXT.md và ADR 0015.
+export const ESIGN_SESSION_STATUSES = Object.freeze({
+  PendingSend: 'PendingSend',
+  InProgress: 'InProgress',
+  Completed: 'Completed',
+  Failed: 'Failed',
+  Cancelled: 'Cancelled',
+});
+
+export const ESIGN_SESSION_STATUS_LABELS = Object.freeze({
+  PendingSend: 'Chờ gửi ký',
+  InProgress: 'Đang ký',
+  Completed: 'Ký thành công',
+  Failed: 'Ký thất bại',
+  Cancelled: 'Hủy ký',
+});
+
+export const ESIGN_SESSION_STATUS_BADGES = Object.freeze({
+  PendingSend: 'warning',
+  InProgress: 'warning',
+  Completed: 'active',
+  Failed: 'error',
+  Cancelled: 'error',
+});
+
+// Trạng thái từng Lượt ký trong Phiên ký (EsignSession.SignRounds).
+export const SIGN_ROUND_STATUSES = Object.freeze({
+  Pending: 'Pending',
+  Waiting: 'Waiting',
+  Signed: 'Signed',
+  Declined: 'Declined',
+  Failed: 'Failed',
+  Cancelled: 'Cancelled',
+});
+
+export const SIGN_ROUND_STATUS_LABELS = Object.freeze({
+  Pending: 'Chưa tới',
+  Waiting: 'Đang chờ ký',
+  Signed: 'Đã ký',
+  Declined: 'Đã từ chối',
+  Failed: 'Thất bại',
+  Cancelled: 'Đã hủy',
+});
+
+export const SIGN_ROUND_STATUS_BADGES = Object.freeze({
+  Pending: 'draft',
+  Waiting: 'warning',
+  Signed: 'active',
+  Declined: 'error',
+  Failed: 'error',
+  Cancelled: 'error',
+});
+
+export const DOCUMENT_TYPE_LABELS = Object.freeze({
+  Contract: 'Hợp đồng',
+  Addendum: 'Phụ lục hợp đồng',
+  PaymentSheet: 'Bảng thanh toán',
+});
+
+export const SIGNING_PARTY_LABELS = Object.freeze({
+  Director: 'Ban Giám đốc',
+  Customer: 'Đại diện Khách hàng',
+});
+
+// Tách riêng trạng thái phê duyệt/hiệu lực nội bộ của Hồ sơ (ADR 0003, ADR 0015).
+export const DOCUMENT_APPROVAL_STATUS_LABELS = Object.freeze({
+  ...CONTRACT_STATUS_LABELS,
+  SignedCompleted: 'Ký hoàn tất',
+});
+
+export const DOCUMENT_APPROVAL_STATUS_BADGES = Object.freeze({
+  ...CONTRACT_STATUS_BADGES,
+  SignedCompleted: 'active',
+});
