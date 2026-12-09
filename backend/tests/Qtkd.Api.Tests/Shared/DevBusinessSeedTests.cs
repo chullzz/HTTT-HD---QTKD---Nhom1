@@ -57,6 +57,25 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var storage = scope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
 
+            // 0. Loại hồ sơ và Quy trình phê duyệt chuẩn: Hợp đồng, Bảng giá và Phụ lục hợp đồng (ADR 0014, TASK-52)
+            var documentTypes = await db.Set<DocumentType>().AsNoTracking().ToListAsync();
+            Assert.Contains(documentTypes, d => d.Id == DocumentTypeSeed.Contract.Id && d.Code == ApprovalSeed.ContractDocumentType);
+            Assert.Contains(documentTypes, d => d.Id == DocumentTypeSeed.PriceList.Id && d.Code == ApprovalSeed.PriceListDocumentType);
+            var addendumDocType = Assert.Single(documentTypes, d => d.Id == DocumentTypeSeed.Addendum.Id);
+            Assert.Equal(ApprovalSeed.AddendumDocumentType, addendumDocType.Code);
+            Assert.Equal("Phụ lục hợp đồng", addendumDocType.Name);
+            Assert.Equal("PL", addendumDocType.NumberPrefix);
+            Assert.Equal(RejectionBehavior.Terminate, addendumDocType.RejectionBehavior);
+
+            var addendumWorkflow = await db.Set<WorkflowDefinition>().AsNoTracking()
+                .Include(w => w.Steps)
+                .SingleAsync(w => w.Id == ApprovalSeed.AddendumDefinitionId);
+            Assert.Equal(ApprovalSeed.AddendumDocumentType, addendumWorkflow.DocumentType);
+            Assert.Equal(WorkflowDefinitionStatus.Active, addendumWorkflow.Status);
+            Assert.Equal(
+                new[] { IdentitySeed.Roles.NhanVienPhapChe.Code, IdentitySeed.Roles.GiamDoc.Code },
+                addendumWorkflow.Steps.OrderBy(s => s.OrderNo).Select(s => s.ApproverRoleCode));
+
             // 1. Khách hàng: đủ Đang hoạt động và Tạm ngưng, dữ liệu qua kiểm tra định dạng chuẩn và có nhật ký tạo
             var customers = await db.Set<Customer>().AsNoTracking().ToListAsync();
             Assert.Contains(customers, c => c.Id == CustomerDevSeed.TanCangId && c.Status == CustomerStatus.Active);
@@ -270,6 +289,9 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
     }
 
     private static async Task<TableCounts> SnapshotCountsAsync(AppDbContext db) => new(
+        DocumentTypes: await db.Set<DocumentType>().CountAsync(),
+        WorkflowDefinitions: await db.Set<WorkflowDefinition>().CountAsync(),
+        WorkflowSteps: await db.Set<WorkflowStep>().CountAsync(),
         Customers: await db.Set<Customer>().CountAsync(),
         CustomerAuditLogs: await db.Set<CustomerAuditLog>().CountAsync(),
         Units: await db.Set<UnitOfMeasure>().CountAsync(),
@@ -285,6 +307,9 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         SystemAuditLogs: await db.Set<SystemAuditLog>().CountAsync());
 
     private sealed record TableCounts(
+        int DocumentTypes,
+        int WorkflowDefinitions,
+        int WorkflowSteps,
         int Customers,
         int CustomerAuditLogs,
         int Units,

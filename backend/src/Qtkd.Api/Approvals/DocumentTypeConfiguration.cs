@@ -18,6 +18,6 @@ public class DocumentTypeConfiguration : IEntityTypeConfiguration<DocumentType>
         builder.Property(dt => dt.SignRounds).HasColumnType("jsonb");
         builder.Property(dt => dt.Status).HasMaxLength(20).HasDefaultValue("Active");
         builder.Property(dt => dt.Version).IsConcurrencyToken().HasDefaultValue(1);
-        builder.HasData(DocumentTypeSeed.Contract, DocumentTypeSeed.PriceList, DocumentTypeSeed.PaymentSheet);
+        builder.HasData(DocumentTypeSeed.Contract, DocumentTypeSeed.PriceList, DocumentTypeSeed.PaymentSheet, DocumentTypeSeed.Addendum);
     }
 }
