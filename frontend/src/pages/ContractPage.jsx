@@ -10,6 +10,7 @@ import {
   SendHorizontal,
   CheckCircle2,
   Paperclip,
+  FilePlus2,
   X
 } from 'lucide-react';
 import Card from '../components/ui/Card';
@@ -24,7 +25,11 @@ import { apiFetch, ApiError } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
 import { PERMISSIONS } from '../services/permissions';
-import { CONTRACT_STATUS_LABELS as STATUS_LABELS, CONTRACT_STATUS_BADGES as STATUS_BADGES } from '../data/contractStatus';
+import {
+  CONTRACT_STATUS_LABELS as STATUS_LABELS,
+  CONTRACT_STATUS_BADGES as STATUS_BADGES,
+  ADDENDUM_CHANGE_TYPE_LABELS
+} from '../data/contractStatus';
 
 // Quy định tệp đính kèm: giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
 const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg'];
@@ -89,12 +94,15 @@ function checkFiles(files) {
   return null;
 }
 
-export default function ContractPage({ contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved }) {
+export default function ContractPage({
+  contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved, onOpenContract, onCreateAddendum
+}) {
   const userId = useDevUserId();
   const { can } = useAuthUser();
   const canViewCustomer = can(PERMISSIONS.CustomerView);
   const canUpdateContract = can(PERMISSIONS.ContractUpdate);
   const canSubmitContract = can(PERMISSIONS.ContractSubmit);
+  const canCreateAddendum = can(PERMISSIONS.AmendmentCreate);
   // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
   const [contract, setContract] = useState(null);
   const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
@@ -403,11 +411,11 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
       <div>
         <button
           type="button"
-          onClick={onBack}
+          onClick={contract?.parentContract ? () => onOpenContract(contract.parentContract.id) : onBack}
           className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3 transition-colors"
         >
           <ArrowLeft size={16} className="mr-2" />
-          <span>Danh sách hợp đồng</span>
+          <span>{contract?.parentContract ? `Hợp đồng ${contract.parentContract.code}` : 'Danh sách hợp đồng'}</span>
         </button>
 
         {mode === 'edit' ? (
@@ -425,12 +433,12 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
-                Hợp đồng {contract.code}
+                {contract.isAddendum ? 'Phụ lục' : 'Hợp đồng'} {contract.code}
               </h1>
               <Badge status={statusBadge} text={statusLabel} />
             </div>
             <p className="text-sm text-[#475569] mt-1">
-              {contract.name} · Khách hàng {contract.customer.code}
+              {contract.isAddendum ? `Phụ lục của hợp đồng ${contract.parentContract.code}` : contract.name} · Khách hàng {contract.customer.code}
             </p>
           </div>
         )}
@@ -451,7 +459,7 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
       )}
 
       {mode === 'view' && notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message} />}
-      {mode === 'view' && NOT_EDITABLE_MESSAGES[contract.status] && (
+      {mode === 'view' && !contract.isAddendum && NOT_EDITABLE_MESSAGES[contract.status] && (
         <AlertBanner {...NOT_EDITABLE_MESSAGES[contract.status]} />
       )}
 
@@ -459,8 +467,10 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
       {mode === 'view' && !notice && contract.status === 'Draft' && (
         <AlertBanner
           type="success"
-          title="Đã lưu hợp đồng nháp"
-          message="Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt."
+          title={contract.isAddendum ? 'Đã lưu phụ lục nháp' : 'Đã lưu hợp đồng nháp'}
+          message={contract.isAddendum
+            ? 'Hợp đồng gốc giữ nguyên cho tới khi phụ lục có hiệu lực.'
+            : 'Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt.'}
         />
       )}
       {mode === 'view' && formError && (
@@ -824,6 +834,41 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                 </div>
               </Card>
 
+              {contract.isAddendum ? (
+              <Card title="Nội dung thay đổi">
+                <div className="space-y-5 text-sm">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                      <p className="text-xs text-[#64748B] mb-1">Loại thay đổi</p>
+                      <p className="font-semibold text-[#0F172A]">
+                        {contract.changeTypes.map((type) => ADDENDUM_CHANGE_TYPE_LABELS[type] ?? type).join(', ')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-[#64748B] mb-1">Ngày hiệu lực</p>
+                      <p className="font-semibold text-[#0F172A] tabular-nums">{isoToDmy(contract.startDate)}</p>
+                    </div>
+                    {contract.endDate && (
+                      <div>
+                        <p className="text-xs text-[#64748B] mb-1">Ngày kết thúc mới</p>
+                        <p className="font-semibold text-[#0F172A] tabular-nums">{isoToDmy(contract.endDate)}</p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="pt-3 border-t border-[#F1F5F9]">
+                    <p className="text-xs text-[#64748B] mb-1.5">Nội dung thay đổi</p>
+                    <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">{contract.serviceTerms}</p>
+                  </div>
+                  {contract.paymentTerms && (
+                    <div className="pt-3 border-t border-[#F1F5F9]">
+                      <p className="text-xs text-[#64748B] mb-1.5">Điều khoản thanh toán mới</p>
+                      <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">{contract.paymentTerms}</p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+              ) : (
+              <>
               {/* Card 2: Hiệu lực và giá trị */}
               <Card title="Hiệu lực và giá trị">
                 <div className="space-y-5">
@@ -860,6 +905,8 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
                   </div>
                 </div>
               </Card>
+              </>
+              )}
 
               {/* Card 4: Tệp đính kèm */}
               <Card title="Tệp đính kèm">
@@ -889,13 +936,21 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
                   {/* PB-17: chỉ Người phụ trách có quyền Contract.Update sửa được, và chỉ ở Nháp hoặc Yêu cầu sửa. */}
-                  {canUpdateContract && contract.owner.id === userId && isEditableStatus(contract.status) && (
+                  {/* Phụ lục hợp đồng (UC-25): chỉ lập cho Hợp đồng Đã duyệt hoặc Hiệu lực. */}
+                  {canCreateAddendum && !contract.isAddendum && (contract.status === 'Approved' || contract.status === 'Active') && (
+                    <Button variant="primary" icon={FilePlus2} onClick={onCreateAddendum}>
+                      Tạo phụ lục
+                    </Button>
+                  )}
+
+                  {/* Sửa và gửi duyệt Phụ lục không đi qua chức năng Hợp đồng. */}
+                  {!contract.isAddendum && canUpdateContract && contract.owner.id === userId && isEditableStatus(contract.status) && (
                     <Button variant="secondary" icon={Edit3} onClick={startEdit}>
                       Chỉnh sửa
                     </Button>
                   )}
 
-                  {canSubmitContract && contract.owner.id === userId && <Button
+                  {!contract.isAddendum && canSubmitContract && contract.owner.id === userId && <Button
                     variant="primary"
                     icon={SendHorizontal}
                     onClick={() => {
@@ -945,6 +1000,28 @@ export default function ContractPage({ contractId, preSelectedCustomer, onOpenCu
               Dấu * thể hiện thông tin bắt buộc.
             </p>
           </div>
+
+          {mode === 'view' && contract.addenda?.length > 0 && (
+            <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 shadow-sm">
+              <h3 className="font-heading font-semibold text-base text-[#0F172A] pb-3 border-b border-[#F1F5F9]">
+                Phụ lục hợp đồng
+              </h3>
+              <ul className="mt-3 divide-y divide-[#F1F5F9]">
+                {contract.addenda.map((addendum) => (
+                  <li key={addendum.id} className="py-2 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenContract(addendum.id)}
+                      className="text-sm font-semibold text-[#0284C7] hover:underline tabular-nums text-left"
+                    >
+                      {addendum.code}
+                    </button>
+                    <Badge status={STATUS_BADGES[addendum.status] ?? 'draft'} text={STATUS_LABELS[addendum.status] ?? addendum.status} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Card 3: Thông tin ghi nhận (Chỉ hiển thị khi đã lưu) */}
           {mode === 'view' && (

@@ -6,6 +6,7 @@ import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
 import PriceListPage from './pages/PriceListPage';
 import ContractPage from './pages/ContractPage';
+import AddendumCreatePage from './pages/AddendumCreatePage';
 import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
@@ -60,6 +61,20 @@ function ContractRoute() {
       onOpenCustomerDetail={(customer) => navigate(customer?.code
         ? `/khach-hang?id=${encodeURIComponent(customer.id)}`
         : '/khach-hang')}
+      onOpenContract={(id) => navigate(`/hop-dong/${id}`)}
+      onCreateAddendum={() => navigate(`/hop-dong/${contractId}/phu-luc/tao-moi`)}
+    />
+  );
+}
+
+function AddendumCreateRoute() {
+  const navigate = useNavigate();
+  const { contractId } = useParams();
+  return (
+    <AddendumCreatePage
+      contractId={contractId}
+      onBack={() => navigate(`/hop-dong/${contractId}`)}
+      onSaved={(addendum) => navigate(`/hop-dong/${addendum.id}`, { replace: true })}
     />
   );
 }
@@ -70,6 +85,7 @@ export const routes = [
   { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.ContractList], element: <ContractListPage /> },
   { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractCreate], element: <ContractRoute /> },
   { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView], element: <ContractRoute /> },
+  { path: '/hop-dong/:contractId/phu-luc/tao-moi', label: 'Tạo phụ lục', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.AmendmentCreate], element: <AddendumCreateRoute /> },
 
   { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
   { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },

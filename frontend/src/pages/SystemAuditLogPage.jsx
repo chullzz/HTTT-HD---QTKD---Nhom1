@@ -23,6 +23,7 @@ const ACTION_LABELS = {
 
   // Hợp đồng
   CreateContract: 'Lập hợp đồng mới',
+  CreateAddendum: 'Lập phụ lục hợp đồng',
   UpdateContract: 'Chỉnh sửa hợp đồng',
   SubmitContract: 'Trình duyệt hợp đồng',
   ReviewContract: 'Thẩm định hợp đồng',
