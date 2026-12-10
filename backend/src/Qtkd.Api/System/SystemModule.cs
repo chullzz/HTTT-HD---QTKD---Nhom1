@@ -14,7 +14,6 @@ public static class SystemModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<AuditLogInterceptor>();
         services.AddScoped<IDevBusinessSeeder, EsignDevSeed>();
-        services.AddSingleton<MockWebhookReceiptStore>();
 
         var outboxOptions = new OutboxOptions();
         configuration.GetSection(OutboxOptions.SectionName).Bind(outboxOptions);
