@@ -292,7 +292,7 @@ Phiên ký có trạng thái riêng (`EsignSessionStatuses`): Chờ gửi ký (`
 _Avoid_: Giao dịch ký, hồ sơ ký
 
 **Lượt ký** (`EsignSession.SignRounds`):
-Phần ký của một người trong Phiên ký, theo thứ tự đã định.
+Phần ký của một người trong Phiên ký, theo thứ tự đã định. Khi Dịch vụ ký điện tử xác nhận, Lượt ký lưu thời điểm ký (`SignedAt`) và mã sự kiện đã ghi nhận (`CallbackEventId`). Sau khi xác nhận lượt hiện tại, hệ thống mới mở lượt kế tiếp.
 _Avoid_: Bước duyệt (thuộc Lượt duyệt)
 
 ## Thông báo
