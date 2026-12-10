@@ -9,6 +9,7 @@ using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
 using Qtkd.Api.System;
 using Scalar.AspNetCore;
 
@@ -40,6 +41,7 @@ builder.Services.AddContractsModule();
 builder.Services.AddPricingModule();
 builder.Services.AddSystemModule(builder.Environment, builder.Configuration);
 builder.Services.AddCustomerPortalModule();
+builder.Services.AddSigningModule();
 builder.Services.AddScoped<DevBusinessSeedRunner>();
 
 var app = builder.Build();
