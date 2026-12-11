@@ -22,8 +22,8 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 ## Phê duyệt
 
-- Màn hình cấu hình quy trình (PB-15/16). Hiện quy trình được nạp bằng seed. Loại hồ sơ đã có màn hình ở TASK-53.
-- Màn hình tạo/sửa và kích hoạt phiên bản quy trình mới (PB-15/22, TASK-54/57); engine đã hỗ trợ nhiều phiên bản trên mỗi Loại hồ sơ.
+- Màn hình Quy trình phê duyệt (TASK-54) đã tạo, đổi tên, xóa phiên bản Nháp và xem bước; còn thêm/sửa/xóa Bước duyệt (PB-16, TASK-55) và kích hoạt phiên bản (PB-22, TASK-57).
+- **Mô tả quy trình** (UC-13 bước 4): `WorkflowDefinition` chưa có cột mô tả; TASK-54 chỉ lưu tên.
 - **Đặc tả UC-14 lệch ADR 0006:** UC-14 cho chọn "một người dùng cụ thể hoặc người đứng đầu phòng ban", mỗi bước đúng một người; ADR 0006 và code chọn Vai trò hoặc Người dùng, ai trong danh sách xử lý trước thì bước xong. Sequence UC-14 (TASK-45) theo ADR 0006; nhóm cần sửa UC-14 cho khớp. UC-14 cũng ghi hành vi khi Từ chối không phải tùy chọn, trong khi PB-16 yêu cầu chọn được: đặt ở Loại hồ sơ theo TASK-44.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14): TASK-53 đã khai báo được nhưng chưa áp dụng khi Gửi duyệt; hiện vẫn kiểm tra cứng theo CTR-02.
 - **Xóa cứng Loại hồ sơ** (UC-12 A3): chưa có; chỉ chuyển Ngừng sử dụng qua PUT.
