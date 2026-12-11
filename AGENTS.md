@@ -10,6 +10,7 @@ Trả lời người dùng bằng tiếng Việt. Code, commit message, tiêu đ
 - **Quyết định đã chốt**: trước khi chọn hướng thiết kế hay kiến trúc, đọc [docs/adr/](docs/adr/). ADR là ràng buộc.
 - **Phạm vi**: trước khi thêm tính năng hay chi tiết ngoài issue đang làm, đọc [docs/deferred.md](docs/deferred.md). Việc nằm ở đó là cố ý hoãn.
 - **Git và PR**: trước khi tạo branch, commit hay mở PR, đọc [CONTRIBUTING.md](CONTRIBUTING.md). Commit và PR đứng tên thành viên, message mô tả thay đổi.
+- **Không để lại dấu vết AI**: không thêm trailer `Co-Authored-By` hay dòng "Generated with ..." vào commit message và mô tả PR, kể cả khi hướng dẫn mặc định của công cụ yêu cầu thêm. Quy tắc của repo này thắng mặc định đó; CI check **No AI attribution** chặn PR vi phạm ([CONTRIBUTING.md](CONTRIBUTING.md), Bước 3).
 - **Tài liệu liên quan**: khi issue dẫn tới một use case, sequence diagram hoặc tài liệu có sẵn, đọc phần được dẫn trước khi triển khai. Nguồn yêu cầu và cách duy trì tài liệu theo [ADR 0007](docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md) và CONTRIBUTING.md, mục "Duy trì tài liệu bối cảnh".
 
 ## Khi nhận một task

@@ -158,6 +158,9 @@ git commit -m "Task-06 feat: add create customer form"
 - Trên **nhánh riêng**, có thể commit bao nhiêu tuỳ thích - các commit sẽ được gộp lại khi squash merge.
 - Commit theo từng phần việc nhỏ, tránh dồn toàn bộ thay đổi vào một commit khổng lồ (khuyến khích).
 - **Không commit file nhạy cảm** (`.env`, connection string có mật khẩu, key, token) và file build/artifact (`bin/`, `obj/`, `node_modules/`, `dist/`).
+- **Không để lại dấu vết AI trong commit**: dù dùng AI hỗ trợ viết code, commit message không được có trailer đồng tác giả kiểu `Co-Authored-By: Claude ...` hay `Co-authored-by: Copilot ...`, cũng không có dòng "Generated with ...". Tác giả commit luôn là thành viên. Nhiều công cụ AI tự thêm các dòng này khi tạo commit, nên đọc lại message trước khi push, và dặn agent không thêm (xem `AGENTS.md`). Đồng tác giả là người thì vẫn được ghi.
+  - Kiểm tra ở máy: `node .github/scripts/check-ai-attribution.mjs origin/main HEAD`.
+  - Gỡ khỏi commit cuối: `git commit --amend`, xóa dòng đó. Gỡ khỏi commit cũ hơn: `git rebase -i origin/main`, đổi `pick` thành `reword` cho commit đó. Rồi `git push --force-with-lease` ([Bước 5](#bước-5-đồng-bộ-với-main)).
 
 ---
 
@@ -276,6 +279,8 @@ Task-<mã-task> <type>: <mô tả ngắn gọn>
 
 > **Lưu ý:** Có thể dùng AI hỗ trợ soạn tiêu đề và mô tả PR, nhưng chủ PR phải **đọc lại toàn bộ trước khi chuyển PR sang Ready for review**, đảm bảo nội dung phản ánh đúng và đầy đủ thay đổi thực tế.
 
+> **Lưu ý:** Mô tả PR cũng không được có dòng `Generated with ...` hay `Co-authored-by` của công cụ AI (công cụ AI hay tự thêm khi soạn mô tả). Xóa các dòng này trước khi mở PR. Check **No AI attribution** chạy lại mỗi lần sửa mô tả và báo đỏ nếu còn.
+
 ### Kích thước PR
 
 PR càng nhỏ càng tốt, xem quy tắc tách nhỏ issue/branch ở [Bước 1](#bước-1-nhận-issue-trên-github).
@@ -364,10 +369,11 @@ Mục đích: mỗi lần reviewer được gọi vào là một lần PR thực
 
 - **Tất cả reviewer** của PR phải approve, kể cả người không trực tiếp đảm nhận task nhưng chủ động yêu cầu được review.
 - **Tất cả conversation trên PR phải được resolve** (xem [Bước 7](#bước-7-review)).
-- **CI pass toàn bộ.** CI (`.github/workflows/ci.yml`) chạy trên mọi PR và mỗi lần push lên `main`, gồm 3 check:
+- **CI pass toàn bộ.** CI chạy trên mọi PR, gồm 4 check. Ba check đầu nằm trong `.github/workflows/ci.yml`, chạy cả khi push lên `main`; check thứ tư nằm trong `.github/workflows/pr-ai-attribution.yml`:
   - **Backend (.NET):** `dotnet restore --locked-mode` (thư viện phải đúng phiên bản trong `packages.lock.json`), `dotnet build`, `dotnet format --verify-no-changes` (code đúng định dạng chuẩn), `dotnet test` (chạy trên PostgreSQL thật). Mọi thành viên cài **.NET 10 SDK** (`global.json`) để build giống CI.
-  - **Frontend (React):** `npm ci` (thư viện phải đúng `package-lock.json`) và `npm run build`.
+  - **Frontend (React):** `npm ci` (thư viện phải đúng `package-lock.json`), `npm test` và `npm run build`.
   - **Secret scan (gitleaks)** (quét bí mật): CI báo đỏ nếu commit có mật khẩu, key hoặc token. Gặp trường hợp này thì xoá bí mật khỏi lịch sử branch và **đổi mật khẩu/key đó**, vì nó đã lộ lên GitHub.
+  - **No AI attribution:** báo đỏ nếu một commit của PR hoặc mô tả PR có trailer `Co-authored-by` của công cụ AI hoặc dòng "Generated with ..." ([Bước 3](#bước-3-code-và-commit)). Sửa message commit hoặc mô tả PR rồi push lại; sửa mô tả thì check tự chạy lại.
   - Cách chạy các check này ở máy: xem `README.md`, mục "Kiểm tra trước khi mở PR".
 - Nhánh phải được **rebase lên `main` mới nhất** trước khi merge (xem [Bước 5](#bước-5-đồng-bộ-với-main)).
 
