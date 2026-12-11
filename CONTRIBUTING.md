@@ -312,6 +312,14 @@ Chỉ được request review khi PR đã thoả **cả ba** điều kiện sau:
 
 Nếu trong lúc chờ review mà `main` đã tiến lên hoặc CI chuyển sang đỏ, chủ PR chủ động rebase và sửa cho xanh lại, không để reviewer phải chờ.
 
+### Tự gán reviewer
+
+Khi PR được mở ở trạng thái **Ready for review**, hoặc chuyển từ Draft sang Ready, mà **chưa có reviewer**, workflow `.github/workflows/auto-assign-reviewer.yml` tự request một thành viên trong `.github/reviewers.txt`: người đang có ít review chờ nhất trên các PR đang mở, hoà thì chọn ngẫu nhiên, và không bao giờ là chủ PR. Mục đích là PR không nằm im vì chưa ai nhận.
+
+- PR đã có reviewer, hoặc đã có người review, thì workflow không làm gì. PR Draft cũng không bị gán.
+- Người được tự gán là reviewer như mọi reviewer khác: phải approve thì PR mới được merge ([Bước 8](#bước-8-merge)). Nếu chủ PR đã tìm được người phù hợp hơn, bỏ người được gán trong mục Reviewers của PR rồi request người đó; workflow không gán lại.
+- Thêm hoặc bớt thành viên: sửa `.github/reviewers.txt` bằng một PR. Workflow chạy từ `main` nên thay đổi chỉ có hiệu lực sau khi merge. Người trong danh sách phải có quyền Write trên repo.
+
 ### Với chủ PR
 
 - **Chọn reviewer hợp lý**, tối thiểu **1 người**. Lưu ý mọi reviewer đều phải approve thì PR mới được merge ([Bước 8](#bước-8-merge)).
