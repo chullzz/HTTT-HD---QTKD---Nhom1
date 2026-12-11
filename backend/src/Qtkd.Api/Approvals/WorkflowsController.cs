@@ -30,9 +30,10 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> Create(WorkflowInput input, CancellationToken ct)
     {
         var documentType = input.DocumentType?.Trim() ?? "";
-        var errors = NameErrors(input.Name);
-        if (!await db.Set<DocumentType>().AnyAsync(t => t.Code == documentType, ct))
-            errors["documentType"] = ["Loại hồ sơ không tồn tại."];
+        var errors = InputErrors(input);
+        var typeStatus = await db.Set<DocumentType>().Where(t => t.Code == documentType).Select(t => t.Status).SingleOrDefaultAsync(ct);
+        if (typeStatus is null) errors["documentType"] = ["Loại hồ sơ không tồn tại."];
+        else if (typeStatus != "Active") errors["documentType"] = ["Loại hồ sơ đã ngừng sử dụng."];
 
         WorkflowDefinition? source = null;
         if (input.SourceWorkflowId is { } sourceId)
@@ -48,6 +49,7 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
         {
             Id = Guid.NewGuid(),
             Name = input.Name!.Trim(),
+            Description = Clean(input.Description) ?? source?.Description,
             DocumentType = documentType,
             VersionNumber = await db.Set<WorkflowDefinition>().Where(w => w.DocumentType == documentType).MaxAsync(w => (int?)w.VersionNumber, ct) + 1 ?? 1,
             Status = WorkflowDefinitionStatus.Draft,
@@ -83,10 +85,11 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
         if (workflow is null) return NotFound();
         if (workflow.Status != WorkflowDefinitionStatus.Draft) return NotDraft();
         if (input.Version != workflow.Version) return StaleConflict();
-        var errors = NameErrors(input.Name);
+        var errors = InputErrors(input);
         if (errors.Count > 0) return Invalid(errors);
 
         workflow.Name = input.Name!.Trim();
+        workflow.Description = Clean(input.Description);
         workflow.Version++;
         try
         {
@@ -118,6 +121,7 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
             Id = w.Id,
             DocumentType = w.DocumentType,
             Name = w.Name,
+            Description = w.Description,
             VersionNumber = w.VersionNumber,
             Status = w.Status,
             Version = w.Version,
@@ -131,10 +135,15 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
             }).ToList(),
         });
 
-    private static Dictionary<string, string[]> NameErrors(string? name) =>
-        (name?.Trim().Length ?? 0) is 0 or > 200
-            ? new() { ["name"] = ["Tên quy trình bắt buộc, tối đa 200 ký tự."] }
-            : [];
+    private static Dictionary<string, string[]> InputErrors(WorkflowInput input)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if ((input.Name?.Trim().Length ?? 0) is 0 or > 200) errors["name"] = ["Tên quy trình bắt buộc, tối đa 200 ký tự."];
+        if (Clean(input.Description)?.Length > 1000) errors["description"] = ["Mô tả tối đa 1000 ký tự."];
+        return errors;
+    }
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private BadRequestObjectResult Invalid(Dictionary<string, string[]> errors) =>
         BadRequest(new { title = "Thông tin Quy trình phê duyệt không hợp lệ.", errors });
@@ -147,13 +156,14 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
 }
 
 /// <summary><c>DocumentType</c> và <c>SourceWorkflowId</c> chỉ dùng khi tạo; <c>Version</c> chỉ dùng khi sửa.</summary>
-public sealed record WorkflowInput(string? DocumentType, string? Name, Guid? SourceWorkflowId, int? Version);
+public sealed record WorkflowInput(string? DocumentType, string? Name, string? Description, Guid? SourceWorkflowId, int? Version);
 
 public sealed class WorkflowDetails
 {
     public Guid Id { get; init; }
     public required string DocumentType { get; init; }
     public required string Name { get; init; }
+    public string? Description { get; init; }
     public int VersionNumber { get; init; }
     [JsonConverter(typeof(JsonStringEnumConverter<WorkflowDefinitionStatus>))]
     public WorkflowDefinitionStatus Status { get; init; }

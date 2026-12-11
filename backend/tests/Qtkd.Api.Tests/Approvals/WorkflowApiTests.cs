@@ -25,23 +25,23 @@ public class WorkflowApiTests(ApiFactory api)
         {
             using var client = Admin();
 
-            using var created = await client.PostAsJsonAsync(Url, new WorkflowInput($" {code} ", " Quy trình mới ", null, null));
+            using var created = await client.PostAsJsonAsync(Url, new WorkflowInput($" {code} ", " Quy trình mới ", " Dùng cho hồ sơ nhỏ ", null, null));
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var draft = (await created.Content.ReadFromJsonAsync<WorkflowDetails>())!;
-            Assert.Equal((code, "Quy trình mới", 2, WorkflowDefinitionStatus.Draft), (draft.DocumentType, draft.Name, draft.VersionNumber, draft.Status));
+            Assert.Equal((code, "Quy trình mới", "Dùng cho hồ sơ nhỏ", 2, WorkflowDefinitionStatus.Draft), (draft.DocumentType, draft.Name, draft.Description, draft.VersionNumber, draft.Status));
             Assert.Empty(draft.Steps);
 
             var versions = (await client.GetFromJsonAsync<List<WorkflowDetails>>($"{Url}?documentType={code}"))!;
             Assert.Equal([draft.Id, v1Id], versions.Select(v => v.Id));
             Assert.Equal([1, 2], versions[1].Steps.Select(s => s.OrderNo));
 
-            using var renamed = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Đã đổi tên", null, draft.Version));
+            using var renamed = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Đã đổi tên", " Mô tả đã sửa ", null, draft.Version));
             Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
             var saved = (await renamed.Content.ReadFromJsonAsync<WorkflowDetails>())!;
-            Assert.Equal(("Đã đổi tên", draft.Version + 1), (saved.Name, saved.Version));
+            Assert.Equal(("Đã đổi tên", "Mô tả đã sửa", draft.Version + 1), (saved.Name, saved.Description, saved.Version));
 
             // Sửa bằng phiên bản cũ: người khác vừa cập nhật.
-            using var stale = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Sửa đè", null, draft.Version));
+            using var stale = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Sửa đè", null, null, draft.Version));
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.Contains("workflow.stale", await stale.Content.ReadAsStringAsync());
 
@@ -69,18 +69,24 @@ public class WorkflowApiTests(ApiFactory api)
         {
             using var client = Admin();
 
-            using var invalid = await client.PostAsJsonAsync(Url, new WorkflowInput("KhongTonTai", " ", null, null));
+            using var invalid = await client.PostAsJsonAsync(Url, new WorkflowInput("KhongTonTai", " ", null, null, null));
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             var body = await invalid.Content.ReadAsStringAsync();
             Assert.Contains("\"documentType\"", body);
             Assert.Contains("\"name\"", body);
 
             // Sao chép từ phiên bản của Loại hồ sơ khác.
-            using var wrongSource = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Sao chép", ApprovalSeed.ContractDefinitionId, null));
+            using var wrongSource = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Sao chép", null, ApprovalSeed.ContractDefinitionId, null));
             Assert.Equal(HttpStatusCode.BadRequest, wrongSource.StatusCode);
             Assert.Contains("\"sourceWorkflowId\"", await wrongSource.Content.ReadAsStringAsync());
 
-            using var missingSource = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Sao chép", Guid.NewGuid(), null));
+            // Loại hồ sơ đã ngừng sử dụng thì không tạo phiên bản mới.
+            await WithDbAsync(db => db.Set<DocumentType>().Where(t => t.Code == code).ExecuteUpdateAsync(t => t.SetProperty(x => x.Status, "Inactive")));
+            using var inactive = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Bản mới", null, null, null));
+            Assert.Equal(HttpStatusCode.BadRequest, inactive.StatusCode);
+            Assert.Contains("ngừng sử dụng", await inactive.Content.ReadAsStringAsync());
+
+            using var missingSource = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Sao chép", null, Guid.NewGuid(), null));
             Assert.Equal(HttpStatusCode.NotFound, missingSource.StatusCode);
         }
         finally
@@ -99,15 +105,16 @@ public class WorkflowApiTests(ApiFactory api)
             var before = (await client.GetFromJsonAsync<WorkflowDetails>($"{Url}/{v1Id}"))!;
 
             // Bản đang kích hoạt và bản đã ngừng không sửa, không xóa được.
-            using var editActive = await client.PutAsJsonAsync($"{Url}/{v1Id}", new WorkflowInput(null, "Sửa trực tiếp", null, before.Version));
+            using var editActive = await client.PutAsJsonAsync($"{Url}/{v1Id}", new WorkflowInput(null, "Sửa trực tiếp", null, null, before.Version));
             Assert.Equal(HttpStatusCode.Conflict, editActive.StatusCode);
             Assert.Contains("workflow.not_draft", await editActive.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{Url}/{v1Id}")).StatusCode);
 
-            using var copied = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Bản sao", v1Id, null));
+            using var copied = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Bản sao", null, v1Id, null));
             Assert.Equal(HttpStatusCode.Created, copied.StatusCode);
             var draft = (await copied.Content.ReadFromJsonAsync<WorkflowDetails>())!;
             Assert.Equal(WorkflowDefinitionStatus.Draft, draft.Status);
+            Assert.Equal(before.Description, draft.Description); // không nhập mô tả thì lấy mô tả của bản nguồn
             Assert.Equal(
                 before.Steps.Select(s => (s.OrderNo, s.Name, s.ApproverRoleCode, s.ApproverUserId)),
                 draft.Steps.Select(s => (s.OrderNo, s.Name, s.ApproverRoleCode, s.ApproverUserId)));
@@ -119,7 +126,7 @@ public class WorkflowApiTests(ApiFactory api)
 
             await WithDbAsync(db => db.Set<WorkflowDefinition>().Where(w => w.Id == v1Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, WorkflowDefinitionStatus.Inactive)));
-            using var editInactive = await client.PutAsJsonAsync($"{Url}/{v1Id}", new WorkflowInput(null, "Sửa bản cũ", null, before.Version));
+            using var editInactive = await client.PutAsJsonAsync($"{Url}/{v1Id}", new WorkflowInput(null, "Sửa bản cũ", null, null, before.Version));
             Assert.Equal(HttpStatusCode.Conflict, editInactive.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{Url}/{v1Id}")).StatusCode);
         }
@@ -143,9 +150,9 @@ public class WorkflowApiTests(ApiFactory api)
             var before = await SnapshotAsync(running.Id);
 
             using var client = Admin();
-            using var copied = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Bản sửa", v1Id, null));
+            using var copied = await client.PostAsJsonAsync(Url, new WorkflowInput(code, "Bản sửa", null, v1Id, null));
             var draft = (await copied.Content.ReadFromJsonAsync<WorkflowDetails>())!;
-            using var renamed = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Bản sửa lần 2", null, draft.Version));
+            using var renamed = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Bản sửa lần 2", null, null, draft.Version));
             Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
 
             Assert.Equal(before, await SnapshotAsync(running.Id));
@@ -164,7 +171,7 @@ public class WorkflowApiTests(ApiFactory api)
         using var client = api.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{Url}?documentType={ApprovalSeed.ContractDocumentType}")).StatusCode);
-        using var create = await client.PostAsJsonAsync(Url, new WorkflowInput(ApprovalSeed.ContractDocumentType, "X", null, null));
+        using var create = await client.PostAsJsonAsync(Url, new WorkflowInput(ApprovalSeed.ContractDocumentType, "X", null, null, null));
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
     }
 
@@ -188,6 +195,7 @@ public class WorkflowApiTests(ApiFactory api)
         {
             Id = Guid.NewGuid(),
             Name = $"Quy trình {code} v1",
+            Description = "Mô tả v1",
             DocumentType = code,
             Status = WorkflowDefinitionStatus.Active,
         };

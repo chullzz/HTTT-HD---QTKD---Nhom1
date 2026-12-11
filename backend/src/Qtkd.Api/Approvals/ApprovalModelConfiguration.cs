@@ -10,6 +10,7 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
     {
         builder.ToTable("workflow_definitions");
         builder.Property(d => d.Name).HasMaxLength(200);
+        builder.Property(d => d.Description).HasMaxLength(1000);
         builder.Property(d => d.DocumentType).HasMaxLength(50);
         builder.Property(d => d.VersionNumber).HasDefaultValue(1);
         builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowDefinitionStatus.Active).HasSentinel((WorkflowDefinitionStatus)0);

@@ -18,7 +18,7 @@ export default function WorkflowPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
-  const [editor, setEditor] = useState(null); // { id?, name, sourceWorkflowId, version? }
+  const [editor, setEditor] = useState(null); // { id?, name, description, sourceWorkflowId, version? }
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,6 +47,8 @@ export default function WorkflowPage() {
 
   const selected = rows.find(row => row.id === selectedId) ?? null;
   const active = rows.find(row => row.status === 'Active');
+  // Loại hồ sơ ngừng sử dụng chỉ xem được phiên bản cũ, không tạo phiên bản mới.
+  const typeInactive = types.find(type => type.code === documentType)?.status !== 'Active';
 
   function open(value) { setErrors({}); setFormError(''); setNotice(''); setEditor(value); }
   function close() { if (!busy) setEditor(null); }
@@ -56,10 +58,10 @@ export default function WorkflowPage() {
     try {
       const saved = await apiFetch(editor.id ? `${url}/${editor.id}` : url, {
         method: editor.id ? 'PUT' : 'POST',
-        body: JSON.stringify({ documentType, name: editor.name, sourceWorkflowId: editor.sourceWorkflowId || null, version: editor.version ?? null }),
+        body: JSON.stringify({ documentType, name: editor.name, description: editor.description, sourceWorkflowId: editor.sourceWorkflowId || null, version: editor.version ?? null }),
       });
       setEditor(null); setSelectedId(saved.id);
-      setNotice(editor.id ? 'Đã đổi tên phiên bản Nháp.' : `Đã tạo phiên bản Nháp v${saved.versionNumber}.`);
+      setNotice(editor.id ? 'Đã lưu phiên bản Nháp.' : `Đã tạo phiên bản Nháp v${saved.versionNumber}.`);
       await load();
     } catch (err) {
       setFormError(err.message); setErrors(err.errors ?? {});
@@ -81,11 +83,11 @@ export default function WorkflowPage() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium text-[#475569]">Loại hồ sơ
           <select className={inputClass} value={documentType} onChange={e => { setDocumentType(e.target.value); setSelectedId(null); setNotice(''); }}>
-            {types.map(type => <option key={type.id} value={type.code}>{type.name} ({type.code})</option>)}
+            {types.map(type => <option key={type.id} value={type.code}>{type.name} ({type.code}){type.status === 'Active' ? '' : ' · Ngừng sử dụng'}</option>)}
           </select>
         </label>
         <Button variant="secondary" icon={RefreshCw} disabled={loading || busy || !documentType} onClick={() => load()}>Làm mới</Button>
-        <Button icon={Plus} disabled={loading || busy || !documentType} onClick={() => open({ name: '', sourceWorkflowId: active?.id ?? '' })}>Tạo phiên bản mới</Button>
+        <Button icon={Plus} disabled={loading || busy || typeInactive} title={typeInactive ? 'Loại hồ sơ đã ngừng sử dụng' : undefined} onClick={() => open({ name: '', description: '', sourceWorkflowId: active?.id ?? '' })}>Tạo phiên bản mới</Button>
       </div>
     </div>
     {error && <AlertBanner type="error" title="Có lỗi xảy ra" message={error} />}
@@ -106,9 +108,10 @@ export default function WorkflowPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">v{selected.versionNumber} · {selected.name} · {statusLabels[selected.status]}</h2>
         {selected.status === 'Draft'
-          ? <div className="flex gap-3"><Button size="sm" variant="secondary" disabled={busy} onClick={() => open({ id: selected.id, name: selected.name, version: selected.version })}>Đổi tên</Button><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove(selected)}>Xóa</Button></div>
+          ? <div className="flex gap-3"><Button size="sm" variant="secondary" disabled={busy} onClick={() => open({ id: selected.id, name: selected.name, description: selected.description ?? '', version: selected.version })}>Sửa</Button><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove(selected)}>Xóa</Button></div>
           : <p className="text-sm text-[#475569]">Phiên bản đã dùng không sửa được. Muốn thay đổi, hãy tạo phiên bản mới sao chép từ phiên bản này.</p>}
       </div>
+      {selected.description && <p className="text-sm text-[#475569]">{selected.description}</p>}
       {selected.steps.length === 0
         ? <p className="text-sm text-[#475569]">Chưa có Bước duyệt.</p>
         : <ol className="space-y-2 text-sm">{selected.steps.map(step => <li key={step.id} className="flex gap-3">
@@ -116,12 +119,16 @@ export default function WorkflowPage() {
           <span className="text-[#475569]">{step.approverRoleCode ? `Vai trò: ${step.approverRoleCode}` : `Người dùng: ${step.approverUserId}`}</span>
         </li>)}</ol>}
     </section>}
-    <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Đổi tên phiên bản Nháp' : 'Tạo phiên bản mới'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="workflow-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
+    <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Sửa phiên bản Nháp' : 'Tạo phiên bản mới'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="workflow-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       <form id="workflow-form" onSubmit={save} className="space-y-4">
         {formError && <p role="alert" className="text-sm text-[#BE123C]">{formError}</p>}
         <label className="block text-sm font-medium text-[#475569]">Tên quy trình *
           <input className={inputClass} required maxLength={200} value={editor?.name ?? ''} onChange={e => setEditor(previous => ({ ...previous, name: e.target.value }))} aria-invalid={!!errors.name} />
           {errors.name && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.name}</span>}
+        </label>
+        <label className="block text-sm font-medium text-[#475569]">Mô tả
+          <textarea className={`${inputClass} h-20 py-2`} maxLength={1000} value={editor?.description ?? ''} onChange={e => setEditor(previous => ({ ...previous, description: e.target.value }))} placeholder={editor?.id ? '' : 'Để trống thì lấy mô tả của phiên bản sao chép'} />
+          {errors.description && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.description}</span>}
         </label>
         {!editor?.id && <label className="block text-sm font-medium text-[#475569]">Bước duyệt ban đầu
           <select className={inputClass} value={editor?.sourceWorkflowId ?? ''} onChange={e => setEditor(previous => ({ ...previous, sourceWorkflowId: e.target.value }))}>

@@ -151,7 +151,7 @@ Cấu hình danh sách Bước duyệt theo thứ tự cho một Loại hồ sơ
 _Avoid_: Workflow cứng, luồng if/else
 
 **Phiên bản quy trình** (`VersionNumber`):
-Mỗi lần thay đổi Quy trình phê duyệt của một Loại hồ sơ là một phiên bản mới, đánh số tăng dần từ 1. Trạng thái: **Nháp** (`Draft`), **Đang kích hoạt** (`Active`, tối đa một bản trên mỗi Loại hồ sơ, dùng cho Hồ sơ gửi duyệt mới), **Ngừng sử dụng** (`Inactive`). Chỉ bản Nháp được sửa hoặc xóa; muốn đổi quy trình đang dùng thì tạo bản Nháp mới (trống hoặc sao chép bước từ bản cũ). Lượt duyệt đang chạy giữ phiên bản đã gửi.
+Mỗi lần thay đổi Quy trình phê duyệt của một Loại hồ sơ là một phiên bản mới (tên, mô tả, các Bước duyệt), đánh số tăng dần từ 1. Trạng thái: **Nháp** (`Draft`), **Đang kích hoạt** (`Active`, tối đa một bản trên mỗi Loại hồ sơ, dùng cho Hồ sơ gửi duyệt mới), **Ngừng sử dụng** (`Inactive`). Chỉ bản Nháp được sửa hoặc xóa; muốn đổi quy trình đang dùng thì tạo bản Nháp mới (trống hoặc sao chép bước từ bản cũ). Lượt duyệt đang chạy giữ phiên bản đã gửi. Loại hồ sơ Ngừng sử dụng không tạo được phiên bản mới.
 
 **Bước duyệt** (`WorkflowStep`):
 Một bước trong Quy trình phê duyệt, chỉ định một Vai trò hoặc một Người dùng cụ thể được xử lý ở bước đó.
