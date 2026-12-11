@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Qtkd.Api.Approvals;
@@ -179,8 +180,9 @@ public class WorkflowActivationTests(ApiFactory api)
                 Assert.Equal("Draft", log.StatusBefore);
                 Assert.Equal("Active", log.StatusAfter);
                 Assert.NotNull(log.ChangesJson);
-                Assert.Contains("previousActiveVersionNumber", log.ChangesJson);
-                Assert.Contains("\"activatedVersionNumber\":2", log.ChangesJson);
+                using var doc = JsonDocument.Parse(log.ChangesJson);
+                Assert.Equal(1, doc.RootElement.GetProperty("before").GetProperty("previousActiveVersionNumber").GetInt32());
+                Assert.Equal(2, doc.RootElement.GetProperty("after").GetProperty("activatedVersionNumber").GetInt32());
                 return true;
             });
         }
