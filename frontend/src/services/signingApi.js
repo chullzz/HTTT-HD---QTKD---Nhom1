@@ -30,11 +30,23 @@ async function fetchPdfBlobUrl(url, { fetchWithRefresh = null, linkToken = null,
   return URL.createObjectURL(blob);
 }
 
-async function customerOrLinkJson(path, { linkToken = null, method = 'GET', body, signal } = {}) {
+function createIdempotencyKey() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `esign-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function customerOrLinkJson(
+  path,
+  { linkToken = null, method = 'GET', body, signal, idempotencyKey = null } = {},
+) {
+  const extraHeaders = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {};
   if (linkToken) {
     const headers = {
       Accept: 'application/json',
       'X-Signing-Token': linkToken,
+      ...extraHeaders,
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(path, {
@@ -50,6 +62,7 @@ async function customerOrLinkJson(path, { linkToken = null, method = 'GET', body
 
   return customerFetch(path, {
     method,
+    headers: extraHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
@@ -69,16 +82,18 @@ export async function fetchInternalSigningPdfBlobUrl(sessionId, { signal } = {})
   });
 }
 
-export async function initiateDirectorSign(sessionId, payload) {
+export async function initiateDirectorSign(sessionId, payload, { idempotencyKey } = {}) {
   return apiFetch(`/api/v1/signing-sessions/${encodeURIComponent(sessionId)}/sign`, {
     method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey() },
     body: JSON.stringify(payload),
   });
 }
 
-export async function declineDirectorSign(sessionId, payload) {
+export async function declineDirectorSign(sessionId, payload, { idempotencyKey } = {}) {
   return apiFetch(`/api/v1/signing-sessions/${encodeURIComponent(sessionId)}/decline`, {
     method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey() },
     body: JSON.stringify(payload),
   });
 }
@@ -111,30 +126,34 @@ export async function requestCustomerSigningOtp(sessionId, { linkToken = null } 
   );
 }
 
-export async function submitCustomerSign(sessionId, payload, { linkToken = null } = {}) {
+export async function submitCustomerSign(sessionId, payload, { linkToken = null, idempotencyKey } = {}) {
   return customerOrLinkJson(
     `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/sign`,
-    { linkToken, method: 'POST', body: payload },
+    { linkToken, method: 'POST', body: payload, idempotencyKey: idempotencyKey || createIdempotencyKey() },
   );
 }
 
-export async function declineCustomerSign(sessionId, payload, { linkToken = null } = {}) {
+export async function declineCustomerSign(sessionId, payload, { linkToken = null, idempotencyKey } = {}) {
   return customerOrLinkJson(
     `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/decline`,
-    { linkToken, method: 'POST', body: payload },
+    { linkToken, method: 'POST', body: payload, idempotencyKey: idempotencyKey || createIdempotencyKey() },
   );
 }
 
-export async function requestCustomerResend(sessionId, payload, { linkToken = null } = {}) {
+export async function requestCustomerResend(sessionId, payload, { linkToken = null, idempotencyKey } = {}) {
   return customerOrLinkJson(
     `/api/v1/customer-portal/signing-sessions/${encodeURIComponent(sessionId)}/resend-request`,
-    { linkToken, method: 'POST', body: payload },
+    { linkToken, method: 'POST', body: payload, idempotencyKey: idempotencyKey || createIdempotencyKey() },
   );
 }
 
 // --- Kịch bản dữ liệu mẫu cho route xem trước (/xem-truoc) ---
 
 const SAMPLE_HASH = '7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26';
+
+function offsetIsoFromNow(days) {
+  return new Date(Date.now() + days * 86_400_000).toISOString();
+}
 
 export const DEMO_SIGNING_SCENARIOS = Object.freeze([
   {
@@ -155,8 +174,8 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
       status: 'InProgress',
       pdfFileName: 'HD-2026-0005-v2.pdf',
       pdfHash: SAMPLE_HASH,
-      createdAtUtc: '2026-12-09T01:30:00Z',
-      expiresAtUtc: '2026-12-31T16:59:59Z',
+      createdAtUtc: offsetIsoFromNow(-1),
+      expiresAtUtc: offsetIsoFromNow(7),
       signRounds: [
         {
           id: 'r-1',
@@ -200,8 +219,8 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
       status: 'InProgress',
       pdfFileName: 'HD-2026-0005-v2.pdf',
       pdfHash: SAMPLE_HASH,
-      createdAtUtc: '2026-12-09T01:30:00Z',
-      expiresAtUtc: '2026-12-31T16:59:59Z',
+      createdAtUtc: offsetIsoFromNow(-1),
+      expiresAtUtc: offsetIsoFromNow(7),
       signRounds: [
         {
           id: 'r-1',
@@ -212,7 +231,7 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
           signerTitle: 'Giám đốc Công ty ABC',
           signerEmail: 'quocminh@abc.local',
           status: 'Signed',
-          signedAtUtc: '2026-12-09T02:05:00Z',
+          signedAtUtc: offsetIsoFromNow(-0.5),
           signatureProviderRef: 'SIG-ABC-881201',
         },
         {
@@ -246,8 +265,8 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
       status: 'InProgress',
       pdfFileName: 'BTT-2026-0003-v1.pdf',
       pdfHash: '4d20e61c92ab81f47c1322bc7aa904e5e0a817c42d901a3bb015e9d872f1c410',
-      createdAtUtc: '2026-12-09T01:45:00Z',
-      expiresAtUtc: '2026-12-31T16:59:59Z',
+      createdAtUtc: offsetIsoFromNow(-1),
+      expiresAtUtc: offsetIsoFromNow(7),
       signRounds: [
         {
           id: 'r-1',
@@ -378,8 +397,8 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
       failureReason: 'Phiên ký quá hạn xác thực OTP từ Dịch vụ ký điện tử.',
       pdfFileName: 'HD-2026-0005-v1.pdf',
       pdfHash: '551d930a82f4e110c3298b66f0e491a7781c309b2d45a710f92c8841ea034d22',
-      createdAtUtc: '2026-12-01T02:00:00Z',
-      expiresAtUtc: '2026-12-04T16:59:59Z',
+      createdAtUtc: offsetIsoFromNow(-8),
+      expiresAtUtc: offsetIsoFromNow(-2),
       signRounds: [
         {
           id: 'r-1',
@@ -389,7 +408,7 @@ export const DEMO_SIGNING_SCENARIOS = Object.freeze([
           signerName: 'Nguyễn Quốc Minh',
           signerEmail: 'quocminh@abc.local',
           status: 'Signed',
-          signedAtUtc: '2026-12-01T04:00:00Z',
+          signedAtUtc: offsetIsoFromNow(-7),
         },
         {
           id: 'r-2',

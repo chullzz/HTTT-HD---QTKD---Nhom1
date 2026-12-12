@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { EsignWorkspace } from '../components/signing';
+import { EsignWorkspace, cloneSigningSession, useSigningPdfBlob } from '../components/signing';
 import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../data/signingStatus';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS, hasPermission } from '../services/permissions';
@@ -17,12 +17,6 @@ import {
   createSamplePdfBlobUrl,
   shouldClearAwaitingCallback,
 } from '../services/signingHelpers';
-
-function cloneSession(session) {
-  return session
-    ? { ...session, signRounds: session.signRounds.map((round) => ({ ...round })) }
-    : null;
-}
 
 /**
  * Màn hình Trình xem & Ký điện tử PDF nội bộ dành cho Ban Giám đốc và nhân sự có quyền xem Phiên ký.
@@ -41,89 +35,31 @@ export default function SigningSessionPage({ previewMode = false }) {
   const [previewActorMode, setPreviewActorMode] = useState('director');
 
   const [session, setSession] = useState(() =>
-    isPreview ? cloneSession(getDemoScenarioByKey(DEMO_SIGNING_SCENARIOS[0].key).session) : null,
+    isPreview ? cloneSigningSession(getDemoScenarioByKey(DEMO_SIGNING_SCENARIOS[0].key).session) : null,
   );
-  const [pdfUrl, setPdfUrl] = useState(null);
   const [loading, setLoading] = useState(!isPreview);
-  const [pdfLoading, setPdfLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [pdfError, setPdfError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [awaitingCallback, setAwaitingCallback] = useState(false);
+  const [pendingSigningUrl, setPendingSigningUrl] = useState(null);
   const [actionFeedback, setActionFeedback] = useState(null);
 
-  const blobUrlRef = useRef(null);
-  const callbackTimerRef = useRef(null);
-  const activeControllerRef = useRef(null);
-  const pdfControllerRef = useRef(null);
-  const isMountedRef = useRef(true);
+  const actionInFlightRef = useRef(false);
 
-  const replacePdfBlobUrl = useCallback((nextUrl) => {
-    if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
-      URL.revokeObjectURL(blobUrlRef.current);
-    }
-    blobUrlRef.current = nextUrl;
-    setPdfUrl(nextUrl);
-  }, []);
-
-  const abortInFlightRequests = useCallback(() => {
-    activeControllerRef.current?.abort();
-    activeControllerRef.current = null;
-    pdfControllerRef.current?.abort();
-    pdfControllerRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      abortInFlightRequests();
-      if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
-      if (blobUrlRef.current && blobUrlRef.current.startsWith('blob:')) {
-        URL.revokeObjectURL(blobUrlRef.current);
-      }
-    };
-  }, [abortInFlightRequests]);
-
-  const loadPdfFromServer = useCallback(
-    async (targetSessionId, parentSignal = null) => {
-      pdfControllerRef.current?.abort();
-      const controller = new AbortController();
-      pdfControllerRef.current = controller;
-
-      const onParentAbort = () => controller.abort();
-      if (parentSignal) {
-        if (parentSignal.aborted) {
-          controller.abort();
-          return;
-        }
-        parentSignal.addEventListener('abort', onParentAbort, { once: true });
-      }
-
-      setPdfLoading(true);
-      setPdfError(null);
-      try {
-        const nextUrl = await fetchInternalSigningPdfBlobUrl(targetSessionId, {
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted || !isMountedRef.current) {
-          URL.revokeObjectURL(nextUrl);
-          return;
-        }
-        replacePdfBlobUrl(nextUrl);
-      } catch (err) {
-        if (controller.signal.aborted || !isMountedRef.current) return;
-        setPdfError(err);
-      } finally {
-        parentSignal?.removeEventListener('abort', onParentAbort);
-        if (!controller.signal.aborted && isMountedRef.current) {
-          setPdfLoading(false);
-        }
-      }
-    },
-    [replacePdfBlobUrl],
-  );
+  const {
+    pdfUrl,
+    pdfLoading,
+    pdfError,
+    setPdfError,
+    replacePdfBlobUrl,
+    loadPdfFromServer,
+    abortInFlightRequests,
+    clearCallbackTimer,
+    callbackTimerRef,
+    activeControllerRef,
+    isMountedRef,
+  } = useSigningPdfBlob(fetchInternalSigningPdfBlobUrl);
 
   const loadLiveSession = useCallback(
     async ({ silent = false } = {}) => {
@@ -150,6 +86,7 @@ export default function SigningSessionPage({ previewMode = false }) {
           })
         ) {
           setAwaitingCallback(false);
+          setPendingSigningUrl(null);
         }
         if (loaded.status !== ESIGN_SESSION_STATUSES.PendingSend && !loaded.isDocumentRevoked) {
           await loadPdfFromServer(sessionId, controller.signal);
@@ -170,38 +107,41 @@ export default function SigningSessionPage({ previewMode = false }) {
         }
       }
     },
-    [abortInFlightRequests, isPreview, liveActorMode, loadPdfFromServer, replacePdfBlobUrl, sessionId, user?.id],
+    [
+      abortInFlightRequests,
+      activeControllerRef,
+      isMountedRef,
+      isPreview,
+      liveActorMode,
+      loadPdfFromServer,
+      replacePdfBlobUrl,
+      sessionId,
+      user?.id,
+    ],
   );
 
   // Chế độ xem trước: tạo PDF Blob hợp lệ tại bộ nhớ cho kịch bản đang chọn
   useEffect(() => {
     if (!isPreview) return undefined;
     abortInFlightRequests();
-    if (callbackTimerRef.current) {
-      clearTimeout(callbackTimerRef.current);
-      callbackTimerRef.current = null;
-    }
+    clearCallbackTimer();
 
     const scenario = getDemoScenarioByKey(scenarioKey);
-    const cloned = cloneSession(scenario.session);
+    const cloned = cloneSigningSession(scenario.session);
     setSession(cloned);
     setPreviewActorMode(scenario.defaultActorMode === 'customer' ? 'viewer' : 'director');
     setLoading(false);
     setError(null);
     setPdfError(null);
     setAwaitingCallback(false);
+    setPendingSigningUrl(null);
     setActionFeedback(null);
 
     const sampleUrl = createSamplePdfBlobUrl(cloned);
     replacePdfBlobUrl(sampleUrl);
 
-    return () => {
-      if (callbackTimerRef.current) {
-        clearTimeout(callbackTimerRef.current);
-        callbackTimerRef.current = null;
-      }
-    };
-  }, [abortInFlightRequests, isPreview, replacePdfBlobUrl, scenarioKey]);
+    return () => clearCallbackTimer();
+  }, [abortInFlightRequests, clearCallbackTimer, isPreview, replacePdfBlobUrl, scenarioKey, setPdfError]);
 
   // Chế độ thực tế: xóa trạng thái phiên cũ khi đổi sessionId rồi tải Phiên ký + PDF mới
   useEffect(() => {
@@ -211,21 +151,32 @@ export default function SigningSessionPage({ previewMode = false }) {
     setError(null);
     setPdfError(null);
     setAwaitingCallback(false);
+    setPendingSigningUrl(null);
     setActionFeedback(null);
     loadLiveSession({ silent: false });
     return () => abortInFlightRequests();
-  }, [abortInFlightRequests, isPreview, loadLiveSession, replacePdfBlobUrl, sessionId]);
+  }, [abortInFlightRequests, isPreview, loadLiveSession, replacePdfBlobUrl, sessionId, setPdfError]);
+
+  const handleCancelAwaiting = () => {
+    clearCallbackTimer();
+    setAwaitingCallback(false);
+    setPendingSigningUrl(null);
+  };
 
   const handleConfirmSign = async (payload) => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
     setSubmitting(true);
     setActionFeedback(null);
 
     if (isPreview) {
+      actionInFlightRef.current = false;
       setSubmitting(false);
       setAwaitingCallback(true);
-      if (callbackTimerRef.current) clearTimeout(callbackTimerRef.current);
+      clearCallbackTimer();
       callbackTimerRef.current = setTimeout(() => {
         if (!isMountedRef.current) return;
+        let completedAllRounds = false;
         setSession((prev) => {
           if (!prev) return prev;
           const nowIso = new Date().toISOString();
@@ -248,6 +199,7 @@ export default function SigningSessionPage({ previewMode = false }) {
             };
           }
           const allSigned = updatedRounds.every((r) => r.status === SIGN_ROUND_STATUSES.Signed);
+          completedAllRounds = allSigned;
           return {
             ...prev,
             status: allSigned ? ESIGN_SESSION_STATUSES.Completed : ESIGN_SESSION_STATUSES.InProgress,
@@ -261,7 +213,9 @@ export default function SigningSessionPage({ previewMode = false }) {
         setActionFeedback({
           type: 'success',
           title: 'Đã ghi nhận chữ ký điện tử của Ban Giám đốc',
-          message: 'Lượt ký đã được xác nhận và lưu thời điểm ký. Hệ thống đã tự động mở lượt ký tiếp theo cho Khách hàng.',
+          message: completedAllRounds
+            ? 'Tất cả Lượt ký đã hoàn tất và thời điểm ký đã được lưu.'
+            : 'Lượt ký đã được xác nhận và lưu thời điểm ký. Hệ thống đã tự động mở lượt ký tiếp theo cho Khách hàng.',
         });
       }, 900);
       return;
@@ -269,15 +223,27 @@ export default function SigningSessionPage({ previewMode = false }) {
 
     try {
       const response = await initiateDirectorSign(sessionId, payload);
-      if (response?.signingUrl && /^https?:\/\//i.test(response.signingUrl)) {
-        window.open(response.signingUrl, '_blank', 'noopener,noreferrer');
+      const safeSigningUrl =
+        response?.signingUrl && /^https?:\/\//i.test(String(response.signingUrl).trim())
+          ? String(response.signingUrl).trim()
+          : null;
+      setPendingSigningUrl(safeSigningUrl);
+
+      let popupBlocked = false;
+      if (safeSigningUrl) {
+        const popup = window.open(safeSigningUrl, '_blank', 'noopener,noreferrer');
+        popupBlocked = !popup;
       }
+
       setAwaitingCallback(true);
       setActionFeedback({
-        type: 'info',
+        type: popupBlocked ? 'warning' : 'info',
         title: 'Đã gửi yêu cầu ký điện tử',
-        message: 'Hoàn tất xác thực tại Dịch vụ ký điện tử, sau đó nhấn "Kiểm tra lại trạng thái" để cập nhật kết quả.',
+        message: popupBlocked
+          ? 'Trình duyệt vừa chặn cửa sổ bật lên. Vui lòng nhấn "Mở trang Dịch vụ ký điện tử" ở khung bên phải để hoàn tất xác thực, sau đó kiểm tra lại trạng thái.'
+          : 'Hoàn tất xác thực tại Dịch vụ ký điện tử, sau đó nhấn "Kiểm tra lại trạng thái" để cập nhật kết quả.',
       });
+      await loadLiveSession({ silent: true });
     } catch (err) {
       setActionFeedback({
         type: 'error',
@@ -286,11 +252,14 @@ export default function SigningSessionPage({ previewMode = false }) {
       });
       await loadLiveSession({ silent: true });
     } finally {
+      actionInFlightRef.current = false;
       if (isMountedRef.current) setSubmitting(false);
     }
   };
 
   const handleDecline = async ({ reason }) => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
     setSubmitting(true);
     setActionFeedback(null);
 
@@ -320,12 +289,15 @@ export default function SigningSessionPage({ previewMode = false }) {
             ? 'Phiên ký đã chuyển Hủy ký và Bảng thanh toán đã chuyển về Yêu cầu sửa để Kế toán điều chỉnh.'
             : 'Phiên ký đã chuyển Hủy ký kèm lý do. Kết quả phê duyệt nội bộ của hồ sơ vẫn được giữ nguyên.',
       });
+      actionInFlightRef.current = false;
       setSubmitting(false);
       return;
     }
 
     try {
       await declineDirectorSign(sessionId, { reason });
+      setAwaitingCallback(false);
+      setPendingSigningUrl(null);
       setActionFeedback({
         type: 'warning',
         title: 'Đã ghi nhận từ chối ký',
@@ -340,13 +312,16 @@ export default function SigningSessionPage({ previewMode = false }) {
       });
       throw err;
     } finally {
+      actionInFlightRef.current = false;
       if (isMountedRef.current) setSubmitting(false);
     }
   };
 
   const handleRefresh = () => {
     if (isPreview) {
+      clearCallbackTimer();
       setAwaitingCallback(false);
+      setPendingSigningUrl(null);
       setActionFeedback({
         type: 'info',
         title: 'Đã cập nhật trạng thái xem trước',
@@ -410,10 +385,12 @@ export default function SigningSessionPage({ previewMode = false }) {
         submitting={submitting}
         refreshing={refreshing}
         awaitingCallback={awaitingCallback}
+        pendingSigningUrl={pendingSigningUrl}
         actionFeedback={actionFeedback}
         onConfirmSign={handleConfirmSign}
         onDecline={handleDecline}
         onRefresh={handleRefresh}
+        onCancelAwaiting={handleCancelAwaiting}
         onBack={() => navigate(-1)}
       />
     </div>

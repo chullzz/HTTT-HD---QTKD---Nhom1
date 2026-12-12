@@ -49,9 +49,10 @@ function normalizeRound(raw, index) {
   };
 }
 
-export function normalizeEsignSession(raw) {
+export function normalizeEsignSession(raw, options = {}) {
   if (!raw || typeof raw !== 'object') return null;
 
+  const nowMs = Number.isFinite(options?.now) ? options.now : Date.now();
   const rawRounds = pick(raw, 'signRounds', 'SignRounds', 'rounds', 'Rounds');
   const signRounds = Array.isArray(rawRounds)
     ? rawRounds.map((item, idx) => normalizeRound(item, idx)).sort((a, b) => a.orderNo - b.orderNo)
@@ -71,7 +72,7 @@ export function normalizeEsignSession(raw) {
     expiresAtUtc
     && status === ESIGN_SESSION_STATUSES.InProgress
     && Number.isFinite(Date.parse(expiresAtUtc))
-    && Date.parse(expiresAtUtc) < Date.now(),
+    && Date.parse(expiresAtUtc) < nowMs,
   );
 
   return {
@@ -112,12 +113,50 @@ function normalizeEmail(value) {
   return String(value ?? '').trim().toLowerCase();
 }
 
-function evaluateCustomerResendEligibility(session, activeRound, actorMode, linkTokenValid) {
+function isDesignatedCustomerForResend(session, activeRound, { currentSignerEmail, usingLinkToken, linkTokenValid }) {
+  const currentEmail = normalizeEmail(currentSignerEmail);
+  const customerRounds = (session.signRounds ?? []).filter((r) => r.party === 'Customer');
+  const targetRounds =
+    session.status === ESIGN_SESSION_STATUSES.InProgress && !session.isExpired && activeRound?.party === 'Customer'
+      ? [activeRound]
+      : customerRounds;
+
+  if (usingLinkToken && linkTokenValid !== false) {
+    if (!currentEmail) return true;
+    return targetRounds.some((r) => !normalizeEmail(r.signerEmail) || normalizeEmail(r.signerEmail) === currentEmail);
+  }
+
+  if (!currentEmail) return false;
+  return targetRounds.some((r) => {
+    const roundEmail = normalizeEmail(r.signerEmail);
+    return Boolean(roundEmail && roundEmail === currentEmail);
+  });
+}
+
+function evaluateCustomerResendEligibility(
+  session,
+  activeRound,
+  { actorMode, currentSignerEmail, linkTokenValid, usingLinkToken },
+) {
   if (actorMode !== 'customer') return false;
   if (!session || session.isDocumentRevoked) return false;
-  if (session.status === ESIGN_SESSION_STATUSES.Completed) return false;
+  if (
+    session.status === ESIGN_SESSION_STATUSES.PendingSend
+    || session.status === ESIGN_SESSION_STATUSES.Completed
+  ) {
+    return false;
+  }
+  // Bảng thanh toán bị Ban Giám đốc từ chối ký chuyển Yêu cầu sửa phải chỉnh sửa và duyệt lại trước khi gửi ký mới
+  if (session.documentType === 'PaymentSheet' && session.documentStatus === 'RevisionRequested') {
+    return false;
+  }
   if (session.canRequestResendOverride === false) return false;
   if (linkTokenValid === false) return false;
+  if (session.canRequestResendOverride === true) return true;
+
+  if (!isDesignatedCustomerForResend(session, activeRound, { currentSignerEmail, usingLinkToken, linkTokenValid })) {
+    return false;
+  }
 
   if (
     session.status === ESIGN_SESSION_STATUSES.Failed
@@ -152,7 +191,12 @@ export function evaluateSigningCapabilities(session, context = {}) {
   }
 
   const activeRound = session.signRounds.find((r) => r.status === SIGN_ROUND_STATUSES.Waiting) ?? null;
-  const canRequestResend = evaluateCustomerResendEligibility(session, activeRound, actorMode, linkTokenValid);
+  const canRequestResend = evaluateCustomerResendEligibility(session, activeRound, {
+    actorMode,
+    currentSignerEmail,
+    linkTokenValid,
+    usingLinkToken,
+  });
 
   const blocked = (code, reason, { canView = true, allowResend = canRequestResend } = {}) => ({
     canView,
@@ -248,7 +292,7 @@ export function evaluateSigningCapabilities(session, context = {}) {
     return blocked(
       'not_designated_signer',
       'Tài khoản hiện tại không được chỉ định ký ở lượt này. Bạn chỉ có thể xem văn bản và theo dõi tiến độ.',
-      { allowResend: actorMode === 'customer' ? canRequestResend : false },
+      { allowResend: session.canRequestResendOverride === true ? canRequestResend : false },
     );
   }
 

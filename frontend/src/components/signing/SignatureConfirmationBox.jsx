@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Ban,
   CheckCircle2,
+  ExternalLink,
   KeyRound,
   PenTool,
   RefreshCw,
@@ -31,6 +33,7 @@ export default function SignatureConfirmationBox({
   refreshing = false,
   submitting = false,
   awaitingCallback = false,
+  pendingSigningUrl = null,
   otpSent = false,
   otpCooldownSeconds = 0,
   otpSending = false,
@@ -39,6 +42,7 @@ export default function SignatureConfirmationBox({
   onOpenDeclineModal = null,
   onOpenResendModal = null,
   onRefresh = null,
+  onCancelAwaiting = null,
 }) {
   const [signatureMethod, setSignatureMethod] = useState('stamp'); // 'stamp' | 'drawn'
   const [signatureImageDataUrl, setSignatureImageDataUrl] = useState(null);
@@ -46,17 +50,17 @@ export default function SignatureConfirmationBox({
   const [otpCode, setOtpCode] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
+  const activeRound = capabilities?.activeRound ?? null;
+
   useEffect(() => {
     setHasReviewedDocument(false);
     setOtpCode('');
     setSignatureMethod('stamp');
     setSignatureImageDataUrl(null);
     setFieldErrors({});
-  }, [session?.id, session?.documentVersion]);
+  }, [session?.id, session?.documentVersion, activeRound?.id, activeRound?.orderNo]);
 
   if (!session || !capabilities) return null;
-
-  const activeRound = capabilities.activeRound;
 
   const handleSubmitSign = (event) => {
     event.preventDefault();
@@ -88,6 +92,11 @@ export default function SignatureConfirmationBox({
 
   // Trạng thái đang chờ callback bất đồng bộ từ Dịch vụ ký điện tử
   if (awaitingCallback) {
+    const safePendingUrl =
+      pendingSigningUrl && /^https?:\/\//i.test(String(pendingSigningUrl).trim())
+        ? String(pendingSigningUrl).trim()
+        : null;
+
     return (
       <Card title="Xác nhận ký điện tử" headerClassName="px-5 py-3.5" bodyClassName="p-5">
         <div className="space-y-4">
@@ -96,18 +105,43 @@ export default function SignatureConfirmationBox({
             title="Đang chờ xác nhận từ Dịch vụ ký điện tử"
             message="Yêu cầu ký đã được gửi đi. Hệ thống chỉ ghi nhận chữ ký sau khi nhận phản hồi xác thực từ dịch vụ ký."
           />
-          {onRefresh && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={RefreshCw}
-              onClick={onRefresh}
-              disabled={refreshing || submitting}
-              className="w-full"
-            >
-              {refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
-            </Button>
-          )}
+          <div className="space-y-2">
+            {safePendingUrl && (
+              <a
+                href={safePendingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium text-white bg-[#0F766E] hover:bg-[#115E59] transition-colors"
+              >
+                <ExternalLink size={14} />
+                <span>Mở trang Dịch vụ ký điện tử</span>
+              </a>
+            )}
+            {onRefresh && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={RefreshCw}
+                onClick={onRefresh}
+                disabled={refreshing || submitting}
+                className="w-full"
+              >
+                {refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
+              </Button>
+            )}
+            {onCancelAwaiting && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ArrowLeft}
+                onClick={onCancelAwaiting}
+                disabled={refreshing || submitting}
+                className="w-full"
+              >
+                Quay lại biểu mẫu ký
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
     );

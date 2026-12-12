@@ -41,7 +41,7 @@ const BASE_SESSION = {
   status: 'InProgress',
   pdfFileName: 'HD-2026-0005-v2.pdf',
   pdfHash: 'a3f1b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b',
-  expiresAtUtc: '2026-12-31T16:59:59Z',
+  expiresAtUtc: new Date(Date.now() + 7 * 86_400_000).toISOString(),
   signRounds: [
     {
       orderNo: 2,
@@ -418,4 +418,106 @@ test('evaluateSigningCapabilities fails closed for customer without linkToken wh
     linkTokenValid: true,
   });
   assert.equal(viaLink.canSign, true);
+});
+
+test('normalizeEsignSession evaluates expiration deterministically against provided now timestamp', () => {
+  const raw = {
+    ...BASE_SESSION,
+    status: 'InProgress',
+    expiresAtUtc: '2030-01-10T00:00:00Z',
+  };
+  const beforeExpiry = normalizeEsignSession(raw, { now: Date.parse('2030-01-09T23:59:59Z') });
+  const afterExpiry = normalizeEsignSession(raw, { now: Date.parse('2030-01-10T00:00:01Z') });
+  assert.equal(beforeExpiry.isExpired, false);
+  assert.equal(afterExpiry.isExpired, true);
+});
+
+test('evaluateSigningCapabilities restricts customer resend for PaymentSheet RevisionRequested and non-designated accounts', () => {
+  const paymentDeclined = normalizeEsignSession({
+    ...BASE_SESSION,
+    documentType: 'PaymentSheet',
+    documentStatus: 'RevisionRequested',
+    status: 'Cancelled',
+  });
+  assert.equal(
+    evaluateSigningCapabilities(paymentDeclined, {
+      actorMode: 'customer',
+      currentSignerEmail: 'khoi@tancang.vn',
+    }).canRequestResend,
+    false,
+  );
+
+  const contractCancelled = normalizeEsignSession({
+    ...BASE_SESSION,
+    documentType: 'Contract',
+    documentStatus: 'Approved',
+    status: 'Cancelled',
+  });
+  assert.equal(
+    evaluateSigningCapabilities(contractCancelled, {
+      actorMode: 'customer',
+      currentSignerEmail: 'khoi@tancang.vn',
+    }).canRequestResend,
+    true,
+  );
+  assert.equal(
+    evaluateSigningCapabilities(contractCancelled, {
+      actorMode: 'customer',
+      currentSignerEmail: 'stranger@other.vn',
+    }).canRequestResend,
+    false,
+  );
+
+  const serverDeniedCustomer = normalizeEsignSession({
+    ...BASE_SESSION,
+    canSign: false,
+    signRounds: [
+      { orderNo: 1, party: 'Director', status: 'Signed' },
+      { orderNo: 2, party: 'Customer', signerEmail: 'khoi@tancang.vn', status: 'Waiting' },
+    ],
+  });
+  assert.equal(
+    evaluateSigningCapabilities(serverDeniedCustomer, {
+      actorMode: 'customer',
+      currentSignerEmail: 'other@tancang.vn',
+    }).canRequestResend,
+    false,
+  );
+});
+
+test('shouldClearAwaitingCallback preserves waiting state for linkToken customer until round completes', () => {
+  const waitingCustomer = normalizeEsignSession({
+    ...BASE_SESSION,
+    signRounds: [
+      { orderNo: 1, party: 'Director', status: 'Signed' },
+      { orderNo: 2, party: 'Customer', signerEmail: 'khoi@tancang.vn', status: 'Waiting' },
+    ],
+  });
+  assert.equal(
+    shouldClearAwaitingCallback(waitingCustomer, {
+      actorMode: 'customer',
+      currentSignerEmail: null,
+      usingLinkToken: true,
+      linkTokenValid: true,
+    }),
+    false,
+  );
+
+  const completedCustomer = normalizeEsignSession({
+    ...BASE_SESSION,
+    status: 'Completed',
+    signRounds: [
+      { orderNo: 1, party: 'Director', status: 'Signed' },
+      { orderNo: 2, party: 'Customer', signerEmail: 'khoi@tancang.vn', status: 'Signed' },
+    ],
+  });
+  assert.equal(
+    shouldClearAwaitingCallback(completedCustomer, {
+      actorMode: 'customer',
+      currentSignerEmail: null,
+      usingLinkToken: true,
+      linkTokenValid: true,
+    }),
+    true,
+  );
 });

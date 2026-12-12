@@ -123,6 +123,7 @@ export default function SignaturePadCanvas({
       <div className="relative rounded border border-dashed border-[#CBD5E1] bg-white overflow-hidden">
         <canvas
           ref={canvasRef}
+          aria-label="Khung vẽ chữ ký tay"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}

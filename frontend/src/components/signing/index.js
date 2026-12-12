@@ -6,3 +6,4 @@ export { default as SigningReasonModal } from './SigningReasonModal';
 export { default as SigningRoundTimeline } from './SigningRoundTimeline';
 export { default as SigningStatusHeader } from './SigningStatusHeader';
 export { getSigningReasonModalConfig } from './signingModalConfig';
+export { cloneSigningSession, useSigningPdfBlob } from './useSigningPdfBlob';

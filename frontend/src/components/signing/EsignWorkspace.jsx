@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import AlertBanner from '../ui/AlertBanner';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
-import { SIGN_ROUND_STATUSES } from '../../data/signingStatus';
+import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../../data/signingStatus';
 import {
   evaluateSigningCapabilities,
   isWorkspaceActionLocked,
@@ -27,7 +27,7 @@ export default function EsignWorkspace({
   linkTokenValid = true,
   usingLinkToken = false,
   verificationMode = actorMode === 'customer' ? 'otp' : 'redirect',
-  pdfUrl = null,
+  pdfUrl = undefined,
   pdfLoading = false,
   pdfError = null,
   onRetryPdf = null,
@@ -37,6 +37,7 @@ export default function EsignWorkspace({
   submitting = false,
   refreshing = false,
   awaitingCallback = false,
+  pendingSigningUrl = null,
   actionFeedback = null, // { type: 'success' | 'error' | 'warning' | 'info', title, message }
   otpSent = false,
   otpCooldownSeconds = 0,
@@ -46,6 +47,7 @@ export default function EsignWorkspace({
   onDecline = null,
   onRequestResend = null,
   onRefresh = null,
+  onCancelAwaiting = null,
   onBack = null,
 }) {
   const [modalAction, setModalAction] = useState(null); // 'decline' | 'request_resend' | null
@@ -169,7 +171,14 @@ export default function EsignWorkspace({
           {/* Cột trái: Trình xem PDF cố định kèm mã băm và dấu xác thực chữ ký */}
           <div className="lg:col-span-8 min-w-0">
             <PdfDocumentViewer
-              pdfUrl={pdfLoading || pdfError ? null : (pdfUrl ?? session.pdfUrl)}
+              pdfUrl={
+                pdfLoading
+                || pdfError
+                || session.status === ESIGN_SESSION_STATUSES.PendingSend
+                || session.isDocumentRevoked
+                  ? null
+                  : (pdfUrl !== undefined ? pdfUrl : session.pdfUrl)
+              }
               fileName={session.pdfFileName}
               documentVersion={session.documentVersion}
               pdfHash={session.pdfHash}
@@ -192,6 +201,7 @@ export default function EsignWorkspace({
               refreshing={refreshing}
               submitting={submitting}
               awaitingCallback={awaitingCallback}
+              pendingSigningUrl={pendingSigningUrl}
               otpSent={otpSent}
               otpCooldownSeconds={otpCooldownSeconds}
               otpSending={otpSending}
@@ -200,6 +210,7 @@ export default function EsignWorkspace({
               onOpenDeclineModal={onDecline ? () => openModal('decline') : null}
               onOpenResendModal={onRequestResend ? () => openModal('request_resend') : null}
               onRefresh={onRefresh}
+              onCancelAwaiting={onCancelAwaiting}
             />
 
             <SigningRoundTimeline
@@ -211,7 +222,7 @@ export default function EsignWorkspace({
       )}
 
       <SigningReasonModal
-        isOpen={Boolean(modalAction)}
+        isOpen={Boolean(modalAction) && capabilities.canView}
         onClose={closeModal}
         onConfirm={handleModalConfirm}
         actionType={modalAction || 'decline'}
