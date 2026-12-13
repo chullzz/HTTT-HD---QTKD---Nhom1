@@ -31,9 +31,13 @@ public class WorkflowApiTests(ApiFactory api)
             Assert.Equal((code, "Quy trình mới", "Dùng cho hồ sơ nhỏ", 2, WorkflowDefinitionStatus.Draft), (draft.DocumentType, draft.Name, draft.Description, draft.VersionNumber, draft.Status));
             Assert.Empty(draft.Steps);
 
-            var versions = (await client.GetFromJsonAsync<List<WorkflowDetails>>($"{Url}?documentType={code}"))!;
+            var versions = (await client.GetFromJsonAsync<List<WorkflowDetails>>($"{Url}?documentType={Uri.EscapeDataString($" {code} ")}"))!;
             Assert.Equal([draft.Id, v1Id], versions.Select(v => v.Id));
             Assert.Equal([1, 2], versions[1].Steps.Select(s => s.OrderNo));
+
+            var allVersions = (await client.GetFromJsonAsync<List<WorkflowDetails>>(Url))!;
+            Assert.Contains(allVersions, v => v.Id == draft.Id);
+            Assert.Contains(allVersions, v => v.Id == ApprovalSeed.ContractDefinitionId);
 
             using var renamed = await client.PutAsJsonAsync($"{Url}/{draft.Id}", new WorkflowInput(null, "Đã đổi tên", " Mô tả đã sửa ", null, draft.Version));
             Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);

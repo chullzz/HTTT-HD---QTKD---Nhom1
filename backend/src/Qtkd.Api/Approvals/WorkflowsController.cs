@@ -19,8 +19,12 @@ namespace Qtkd.Api.Approvals;
 public class WorkflowsController(AppDbContext db) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? documentType, CancellationToken ct) =>
-        Ok(await Details.Where(w => w.DocumentType == documentType).OrderByDescending(w => w.VersionNumber).ToListAsync(ct));
+    public async Task<IActionResult> List([FromQuery] string? documentType, CancellationToken ct)
+    {
+        var type = Clean(documentType);
+        var query = type is null ? Details : Details.Where(w => w.DocumentType == type);
+        return Ok(await query.OrderBy(w => w.DocumentType).ThenByDescending(w => w.VersionNumber).ToListAsync(ct));
+    }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) =>
@@ -111,7 +115,14 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
         if (workflow.Status != WorkflowDefinitionStatus.Draft) return NotDraft();
 
         db.Remove(workflow);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return StaleConflict();
+        }
         return NoContent();
     }
 

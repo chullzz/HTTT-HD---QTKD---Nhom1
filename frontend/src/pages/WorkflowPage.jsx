@@ -15,7 +15,7 @@ export default function WorkflowPage() {
   const [documentType, setDocumentType] = useState('');
   const [rows, setRows] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState(null); // { id?, name, description, sourceWorkflowId, version? }
@@ -26,15 +26,24 @@ export default function WorkflowPage() {
   useEffect(() => {
     const controller = new AbortController();
     apiFetch('/api/v1/document-types', { signal: controller.signal })
-      .then(data => { setTypes(data); setDocumentType(previous => previous || data[0]?.code || ''); })
-      .catch(err => { if (err.name !== 'AbortError') setError(err.status === 403 ? 'Chỉ Quản trị hệ thống được cấu hình Quy trình phê duyệt.' : err.message); });
+      .then(data => {
+        setTypes(data);
+        setDocumentType(previous => previous || data[0]?.code || '');
+        if (data.length === 0) setLoading(false);
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError') {
+          setError(err.status === 403 ? 'Chỉ Quản trị hệ thống được cấu hình Quy trình phê duyệt.' : err.message);
+          setLoading(false);
+        }
+      });
     return () => controller.abort();
   }, []);
 
   const load = useCallback(async (signal) => {
     if (!documentType) return;
     setLoading(true); setError(null);
-    try { setRows(await apiFetch(`${url}?documentType=${encodeURIComponent(documentType)}`, { signal })); }
+    try { const data = await apiFetch(`${url}?documentType=${encodeURIComponent(documentType)}`, { signal }); setRows(data); return data; }
     catch (err) { if (err.name !== 'AbortError') { setRows([]); setError(err.message); } }
     finally { if (!signal?.aborted) setLoading(false); }
   }, [documentType]);
@@ -47,8 +56,9 @@ export default function WorkflowPage() {
 
   const selected = rows.find(row => row.id === selectedId) ?? null;
   const active = rows.find(row => row.status === 'Active');
+  const selectedType = types.find(type => type.code === documentType);
   // Loại hồ sơ ngừng sử dụng chỉ xem được phiên bản cũ, không tạo phiên bản mới.
-  const typeInactive = types.find(type => type.code === documentType)?.status !== 'Active';
+  const typeInactive = selectedType?.status === 'Inactive';
 
   function open(value) { setErrors({}); setFormError(''); setNotice(''); setEditor(value); }
   function close() { if (!busy) setEditor(null); }
@@ -65,16 +75,33 @@ export default function WorkflowPage() {
       await load();
     } catch (err) {
       setFormError(err.message); setErrors(err.errors ?? {});
-      if (err.status === 409) await load();
+      if (err.status === 409 || (err.status === 404 && editor.id)) {
+        const data = await load();
+        if (editor.id && data) {
+          const fresh = data.find(row => row.id === editor.id);
+          if (fresh?.status === 'Draft') {
+            setEditor({ id: fresh.id, name: fresh.name, description: fresh.description ?? '', version: fresh.version });
+          } else {
+            setEditor(null);
+            if (!fresh) setSelectedId(null);
+            setError(err.status === 404 ? 'Phiên bản Nháp này không còn tồn tại (có thể vừa bị xóa).' : err.message);
+          }
+        }
+      }
     } finally { setBusy(false); }
   }
 
   async function remove(row) {
     if (!window.confirm(`Xóa phiên bản Nháp v${row.versionNumber} "${row.name}"?`)) return;
     setBusy(true); setNotice(''); setError(null);
+    let removeError = null;
     try { await apiFetch(`${url}/${row.id}`, { method: 'DELETE' }); setSelectedId(null); setNotice('Đã xóa phiên bản Nháp.'); }
-    catch (err) { setError(err.message); }
-    finally { setBusy(false); await load(); }
+    catch (err) { removeError = err.message; }
+    finally {
+      await load();
+      if (removeError) setError(removeError);
+      setBusy(false);
+    }
   }
 
   return <div className="space-y-6 text-[#0F172A]">
@@ -87,7 +114,7 @@ export default function WorkflowPage() {
           </select>
         </label>
         <Button variant="secondary" icon={RefreshCw} disabled={loading || busy || !documentType} onClick={() => load()}>Làm mới</Button>
-        <Button icon={Plus} disabled={loading || busy || typeInactive} title={typeInactive ? 'Loại hồ sơ đã ngừng sử dụng' : undefined} onClick={() => open({ name: '', description: '', sourceWorkflowId: active?.id ?? '' })}>Tạo phiên bản mới</Button>
+        <Button icon={Plus} disabled={loading || busy || !selectedType || typeInactive} title={typeInactive ? 'Loại hồ sơ đã ngừng sử dụng' : undefined} onClick={() => open({ name: '', description: '', sourceWorkflowId: active?.id ?? '' })}>Tạo phiên bản mới</Button>
       </div>
     </div>
     {error && <AlertBanner type="error" title="Có lỗi xảy ra" message={error} />}
