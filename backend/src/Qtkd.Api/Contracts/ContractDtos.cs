@@ -84,9 +84,31 @@ public class CreateAddendumRequest
     public List<IFormFile>? Files { get; set; }
 }
 
+/// <summary>Form sửa Phụ lục chưa duyệt (PB-28, UC-26).</summary>
+public class UpdateAddendumRequest : CreateAddendumRequest
+{
+    /// <summary>Giá trị <c>version</c> đọc được lúc mở form; lệch với bản ghi hiện tại thì không lưu (chống sửa đè).</summary>
+    public int? Version { get; set; }
+
+    /// <summary>Tệp đính kèm cũ cần bỏ.</summary>
+    public List<Guid>? RemovedAttachmentIds { get; set; }
+}
+
+/// <summary>Yêu cầu hủy Hợp đồng hoặc Phụ lục (PB-21, PB-28, UC-19, UC-26 A1, CTR-06).</summary>
+public class CancelContractRequest
+{
+    /// <summary>Lý do hủy (bắt buộc).</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>Giá trị <c>version</c> đọc được lúc mở chi tiết (chống xung đột đồng thời).</summary>
+    public int? Version { get; set; }
+}
+
 public record ContractRef(Guid Id, string Code);
 
 public record AddendumSummary(Guid Id, string Code, string Status, DateOnly? EffectiveDate);
+
+public record ContractRelatedWarnings(int PendingAddendaCount, int ActivePriceListsCount);
 
 public record AttachmentInfo(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset UploadedAt);
 
@@ -124,4 +146,5 @@ public record ContractDetail(
     bool IsAddendum = false,
     ContractRef? ParentContract = null,
     IReadOnlyList<string>? ChangeTypes = null,
-    IReadOnlyList<AddendumSummary>? Addenda = null);
+    IReadOnlyList<AddendumSummary>? Addenda = null,
+    ContractRelatedWarnings? RelatedWarnings = null);

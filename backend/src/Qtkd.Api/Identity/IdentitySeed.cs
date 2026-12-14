@@ -40,7 +40,7 @@ public static class IdentitySeed
             Permissions =
             [
                 Permissions.CustomerView, Permissions.CustomerCreate, Permissions.CustomerUpdate, Permissions.CustomerSuspend,
-                Permissions.ContractView, Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit,
+                Permissions.ContractView, Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit, Permissions.ContractCancel,
                 Permissions.AmendmentView, Permissions.AmendmentCreate, Permissions.AmendmentUpdate, Permissions.AmendmentSubmit,
                 Permissions.PriceListView, Permissions.PriceListCreate, Permissions.PriceListUpdate, Permissions.PriceListSubmit
             ]

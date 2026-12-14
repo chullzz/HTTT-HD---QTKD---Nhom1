@@ -128,6 +128,46 @@ public sealed class ApprovalService(
     public Task<ApprovalInstance> RejectAsync(Guid approvalInstanceId, Guid approverUserId, string reason, CancellationToken cancellationToken = default) =>
         ActAsync(approvalInstanceId, approverUserId, ApprovalAction.Reject, reason, cancellationToken);
 
+    public async Task<IReadOnlyList<Guid>> CancelRunningInstanceAsync(
+        string documentType,
+        Guid documentId,
+        Guid cancelledByUserId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        var running = await FindRunningInstanceTrackedAsync(documentType, documentId, cancellationToken);
+        if (running is null)
+        {
+            return [];
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (trimmedReason is { Length: > 1000 })
+        {
+            trimmedReason = trimmedReason[..1000];
+        }
+
+        var currentStepApprovers = running.Steps
+            .Where(s => s.Status == ApprovalStepStatus.InProgress)
+            .SelectMany(s => s.Approvers.Select(a => a.UserId))
+            .Distinct()
+            .ToList();
+
+        running.Status = ApprovalInstanceStatus.Cancelled;
+        running.CompletedAtUtc = now;
+
+        foreach (var step in running.Steps.Where(s => s.Status == ApprovalStepStatus.InProgress))
+        {
+            step.Status = ApprovalStepStatus.Cancelled;
+            step.CompletedByUserId = cancelledByUserId;
+            step.Reason = trimmedReason;
+            step.CompletedAtUtc = now;
+        }
+
+        return currentStepApprovers;
+    }
+
     private async Task<ApprovalInstance> ActAsync(
         Guid approvalInstanceId,
         Guid approverUserId,

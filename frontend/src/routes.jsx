@@ -65,6 +65,7 @@ function ContractRoute() {
         : '/khach-hang')}
       onOpenContract={(id) => navigate(`/hop-dong/${id}`)}
       onCreateAddendum={() => navigate(`/hop-dong/${contractId}/phu-luc/tao-moi`)}
+      onEditAddendum={(id) => navigate(`/hop-dong/${id}/phu-luc/chinh-sua`)}
     />
   );
 }
@@ -81,6 +82,18 @@ function AddendumCreateRoute() {
   );
 }
 
+function AddendumEditRoute() {
+  const navigate = useNavigate();
+  const { contractId } = useParams();
+  return (
+    <AddendumCreatePage
+      addendumId={contractId}
+      onBack={() => navigate(`/hop-dong/${contractId}`)}
+      onSaved={(addendum) => navigate(`/hop-dong/${addendum.id}`, { replace: true })}
+    />
+  );
+}
+
 export const routes = [
   // Khối Kinh doanh (PB-01, PB-02, PB-03)
   { path: '/khach-hang', label: 'Khách hàng', section: 'Kinh doanh', icon: Building2, requiredPermissions: [PERMISSIONS.CustomerView], element: <CustomerRoute /> },
@@ -88,6 +101,7 @@ export const routes = [
   { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractCreate], element: <ContractRoute /> },
   { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView], element: <ContractRoute /> },
   { path: '/hop-dong/:contractId/phu-luc/tao-moi', label: 'Tạo phụ lục', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.AmendmentCreate], element: <AddendumCreateRoute /> },
+  { path: '/hop-dong/:contractId/phu-luc/chinh-sua', label: 'Chỉnh sửa phụ lục', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.AmendmentUpdate], element: <AddendumEditRoute /> },
 
   { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
   { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },

@@ -371,43 +371,7 @@ public class ContractsController(
         }
 
         var errors = new Dictionary<string, string[]>();
-        var changeTypes = (request.ChangeTypes ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().ToList();
-        if (changeTypes.Count == 0)
-        {
-            errors["changeTypes"] = ["Vui lòng chọn ít nhất một nội dung thay đổi."];
-        }
-        else if (changeTypes.Any(t => !ContractRules.AddendumChangeTypes.Contains(t)))
-        {
-            errors["changeTypes"] = ["Nội dung thay đổi không hợp lệ."];
-        }
-
-        var content = RequireText(request.Content, "content", "Nội dung thay đổi", errors);
-        var effectiveDate = ParseDate(request.EffectiveDate, "effectiveDate", "Ngày hiệu lực", errors);
-        if (effectiveDate is { } start && ToDate(parent.EffectiveDate) is { } parentStart && start < parentStart)
-        {
-            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục không được trước ngày hiệu lực của hợp đồng gốc."];
-        }
-
-        DateOnly? newEndDate = null;
-        if (changeTypes.Contains("Term"))
-        {
-            newEndDate = ParseDate(request.NewEndDate, "newEndDate", "Ngày kết thúc mới", errors);
-            if (newEndDate is { } end && ToDate(parent.ExpiryDate) is { } parentEnd && end <= parentEnd)
-            {
-                errors["newEndDate"] = ["Ngày kết thúc mới phải sau ngày kết thúc hiện tại của hợp đồng."];
-            }
-        }
-
-        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn).
-        if (effectiveDate is { } from && !errors.ContainsKey("effectiveDate")
-            && (newEndDate ?? ToDate(parent.ExpiryDate)) is { } lastDay && from > lastDay)
-        {
-            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục phải nằm trong thời hạn hợp đồng."];
-        }
-
-        var newPaymentTerms = changeTypes.Contains("PaymentTerms")
-            ? RequireText(request.NewPaymentTerms, "newPaymentTerms", "Điều khoản thanh toán mới", errors)
-            : null;
+        var addendumContent = ValidateAddendumContent(parent, request, errors);
         var files = ValidateFiles(request.Files, errors);
         if (errors.Count > 0)
         {
@@ -444,12 +408,12 @@ public class ContractsController(
                         DocumentTypeId = DocumentTypeSeed.Addendum.Id,
                         IsAddendum = true,
                         ParentContractId = parent.Id,
-                        ChangeTypes = JsonSerializer.Serialize(changeTypes),
-                        EffectiveDate = ToUtcMidnight(effectiveDate!.Value),
-                        ExpiryDate = newEndDate is { } end ? ToUtcMidnight(end) : null,
+                        ChangeTypes = JsonSerializer.Serialize(addendumContent!.ChangeTypes),
+                        EffectiveDate = ToUtcMidnight(addendumContent.EffectiveDate),
+                        ExpiryDate = addendumContent.NewEndDate is { } end ? ToUtcMidnight(end) : null,
                         Currency = parent.Currency,
-                        PaymentTerms = newPaymentTerms,
-                        ServiceTerms = content,
+                        PaymentTerms = addendumContent.NewPaymentTerms,
+                        ServiceTerms = addendumContent.Content,
                         Status = ContractStatus.Draft,
                         Attachments = StoredAttachments.ToJson(attachments),
                         CreateKey = key,
@@ -478,6 +442,311 @@ public class ContractsController(
 
         var detail = await LoadDetailAsync(addendumId, cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = addendumId }, detail);
+    }
+
+    /// <summary>
+    /// Sửa Phụ lục chưa duyệt (PB-28, UC-26, ADR 0014). Chỉ Người phụ trách, chỉ khi Nháp hoặc Yêu cầu sửa.
+    /// Lưu xong trạng thái giữ nguyên, phiên bản nội dung tăng 1; Hợp đồng gốc giữ nguyên.
+    /// Chống sửa đè bằng <c>version</c> (409 nếu xung đột).
+    /// </summary>
+    [HttpPut("{id:guid}/addendum")]
+    [RequirePermission(Permissions.AmendmentUpdate)]
+    [RequestSizeLimit(MaxRequestBytes)]
+    public async Task<ActionResult<ContractDetail>> UpdateAddendum(
+        Guid id, [FromForm] UpdateAddendumRequest request, CancellationToken cancellationToken)
+    {
+        var addendum = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (addendum is null)
+        {
+            return NotFound();
+        }
+
+        if (!addendum.IsAddendum)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Đây là hợp đồng gốc",
+                Detail = "Hãy chỉnh sửa hợp đồng tại chức năng sửa hợp đồng.",
+                Status = StatusCodes.Status409Conflict,
+            });
+        }
+
+        if (addendum.CreatedBy != currentUser.Id)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền sửa",
+                Detail = "Chỉ Người phụ trách phụ lục mới được sửa.",
+            });
+        }
+
+        if (addendum.Status is not (ContractStatus.Draft or ContractStatus.RevisionRequested))
+        {
+            return AddendumNotEditable(addendum.Status);
+        }
+
+        var parent = addendum.ParentContractId is { } parentId
+            ? await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == parentId && !c.IsAddendum, cancellationToken)
+            : null;
+        if (parent is null || parent.Status is not (ContractStatus.Approved or ContractStatus.Active))
+        {
+            var problem = new ProblemDetails
+            {
+                Title = "Không thể sửa phụ lục",
+                Detail = "Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực.",
+                Status = StatusCodes.Status409Conflict,
+            };
+            if (parent is not null)
+            {
+                problem.Extensions["parentStatus"] = parent.Status.ToString();
+            }
+
+            return Conflict(problem);
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        var content = ValidateAddendumContent(parent, request, errors);
+        if (request.Version is null)
+        {
+            errors["version"] = ["Thiếu phiên bản bản ghi, vui lòng tải lại phụ lục."];
+        }
+
+        var files = ValidateFiles(request.Files, errors);
+        var removedIds = request.RemovedAttachmentIds ?? [];
+        var existing = StoredAttachments.FromJson(addendum.Attachments);
+        var kept = existing.Where(a => !removedIds.Contains(a.Id)).ToList();
+        if (!errors.ContainsKey("files") && kept.Count + files.Count > AttachmentRules.MaxFilesPerUpload)
+        {
+            errors["files"] = [$"Tối đa {AttachmentRules.MaxFilesPerUpload} tệp đính kèm."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors));
+        }
+
+        if (request.Version != addendum.Version)
+        {
+            return VersionConflict(isAddendum: true);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var added = new List<StoredAttachment>();
+        var before = new
+        {
+            changeTypes = addendum.ChangeTypes is null ? null : JsonSerializer.Deserialize<List<string>>(addendum.ChangeTypes),
+            effectiveDate = ToDate(addendum.EffectiveDate),
+            newEndDate = ToDate(addendum.ExpiryDate),
+            newPaymentTerms = addendum.PaymentTerms,
+            content = addendum.ServiceTerms,
+            attachmentCount = existing.Count,
+        };
+
+        try
+        {
+            await SaveFilesAsync(files, now, added, cancellationToken);
+
+            addendum.ChangeTypes = JsonSerializer.Serialize(content!.ChangeTypes);
+            addendum.EffectiveDate = ToUtcMidnight(content.EffectiveDate);
+            addendum.ExpiryDate = content.NewEndDate is { } end ? ToUtcMidnight(end) : null;
+            addendum.PaymentTerms = content.NewPaymentTerms;
+            addendum.ServiceTerms = content.Content;
+            addendum.Attachments = StoredAttachments.ToJson([.. kept, .. added]);
+            addendum.ContentVersion++;
+            addendum.Version++;
+            addendum.UpdatedAt = now;
+
+            var after = new
+            {
+                changeTypes = content.ChangeTypes,
+                effectiveDate = content.EffectiveDate,
+                newEndDate = content.NewEndDate,
+                newPaymentTerms = content.NewPaymentTerms,
+                content = content.Content,
+                attachmentCount = kept.Count + added.Count,
+            };
+
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = currentUser.Id,
+                EntityType = nameof(Contract),
+                EntityId = addendum.Id,
+                EntityCode = addendum.Code,
+                Action = "UpdateAddendum",
+                StatusBefore = addendum.Status.ToString(),
+                StatusAfter = addendum.Status.ToString(),
+                ChangesJson = JsonSerializer.Serialize(new { before, after }),
+                CreatedAt = now,
+            });
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            DeleteFiles(added);
+            return VersionConflict(isAddendum: true);
+        }
+        catch
+        {
+            DeleteFiles(added);
+            throw;
+        }
+
+        DeleteFiles(existing.Where(a => removedIds.Contains(a.Id)));
+        return Ok(await LoadDetailAsync(id, cancellationToken));
+    }
+
+    /// <summary>
+    /// Hủy Hợp đồng hoặc Phụ lục (PB-21, PB-28, UC-19, UC-26 A1, CTR-06): chuyển trạng thái sang Đã hủy,
+    /// tuyệt đối không xóa cứng, bắt buộc lý do, đóng Lượt duyệt nếu đang Chờ duyệt (ADR 0005),
+    /// ghi nhật ký kèm lý do. Hủy Phụ lục giữ nguyên Hợp đồng gốc.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<ActionResult<ContractDetail>> Cancel(
+        Guid id, [FromBody] CancelContractRequest request, CancellationToken cancellationToken)
+    {
+        var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (contract is null)
+        {
+            return NotFound();
+        }
+
+        var requiredPermission = contract.IsAddendum
+            ? currentUser.HasPermission(Permissions.AmendmentUpdate) || currentUser.HasPermission(Permissions.ContractCancel)
+            : currentUser.HasPermission(Permissions.ContractCancel);
+        if (!requiredPermission)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền hủy",
+                Detail = contract.IsAddendum
+                    ? "Bạn không có quyền hủy phụ lục hợp đồng."
+                    : "Bạn không có quyền hủy hợp đồng.",
+            });
+        }
+
+        if (contract.CreatedBy != currentUser.Id)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Không có quyền hủy",
+                Detail = contract.IsAddendum
+                    ? "Chỉ Người phụ trách phụ lục mới được hủy."
+                    : "Chỉ Người phụ trách hợp đồng mới được hủy.",
+            });
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            errors["reason"] = ["Vui lòng nhập lý do hủy."];
+        }
+        else if (reason.Length > 1000)
+        {
+            errors["reason"] = ["Lý do hủy tối đa 1000 ký tự."];
+        }
+
+        if (request.Version is null)
+        {
+            errors["version"] = ["Thiếu phiên bản bản ghi, vui lòng tải lại hồ sơ."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors));
+        }
+
+        if (contract.Status is not (ContractStatus.Draft or ContractStatus.PendingApproval or ContractStatus.RevisionRequested or ContractStatus.Approved or ContractStatus.Active))
+        {
+            return NotCancellable(contract.Status, contract.IsAddendum);
+        }
+
+        if (request.Version != contract.Version)
+        {
+            return VersionConflict(contract.IsAddendum);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var previousStatus = contract.Status;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            contract.Status = ContractStatus.Cancelled;
+            contract.Version++;
+            contract.UpdatedAt = now;
+
+            if (previousStatus == ContractStatus.PendingApproval)
+            {
+                var documentType = contract.IsAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
+                var approverIds = await approvalService.CancelRunningInstanceAsync(
+                    documentType, contract.Id, currentUser.Id, reason!, cancellationToken);
+
+                if (approverIds.Count > 0)
+                {
+                    db.Add(new OutboxEvent
+                    {
+                        Id = Guid.NewGuid(),
+                        EventType = contract.IsAddendum ? "AddendumCancelledWhilePending" : "ContractCancelledWhilePending",
+                        RelatedEntityType = nameof(Contract),
+                        RelatedEntityId = contract.Id,
+                        Payload = JsonSerializer.Serialize(new
+                        {
+                            contractId = contract.Id,
+                            code = contract.Code,
+                            isAddendum = contract.IsAddendum,
+                            reason,
+                            recipientUserIds = approverIds,
+                        }),
+                        CreatedAt = now,
+                    });
+                }
+            }
+            else if (!contract.IsAddendum && previousStatus == ContractStatus.Active)
+            {
+                db.Add(new OutboxEvent
+                {
+                    Id = Guid.NewGuid(),
+                    EventType = "ActiveContractCancelled",
+                    RelatedEntityType = nameof(Contract),
+                    RelatedEntityId = contract.Id,
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        contractId = contract.Id,
+                        code = contract.Code,
+                        reason,
+                        notifyDepartments = new[] { IdentitySeed.Departments.KhaiThac.Code, IdentitySeed.Departments.KeToan.Code },
+                    }),
+                    CreatedAt = now,
+                });
+            }
+
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = currentUser.Id,
+                EntityType = nameof(Contract),
+                EntityId = contract.Id,
+                EntityCode = contract.Code,
+                Action = contract.IsAddendum ? "CancelAddendum" : "CancelContract",
+                StatusBefore = previousStatus.ToString(),
+                StatusAfter = ContractStatus.Cancelled.ToString(),
+                Note = reason,
+                CreatedAt = now,
+            });
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return VersionConflict(contract.IsAddendum);
+        }
+
+        return Ok(await LoadDetailAsync(id, cancellationToken));
     }
 
     /// <summary>Phụ lục được sửa và gửi duyệt ở chức năng Phụ lục, không qua sửa/gửi duyệt Hợp đồng.</summary>
@@ -562,16 +831,105 @@ public class ContractsController(
         return Conflict(problem);
     }
 
-    private ConflictObjectResult VersionConflict()
+    private ConflictObjectResult AddendumNotEditable(ContractStatus status)
     {
+        var (title, detail) = status switch
+        {
+            ContractStatus.PendingApproval => ("Phụ lục đang chờ duyệt", "Phụ lục đang trong quy trình duyệt, không sửa được."),
+            ContractStatus.Approved => (
+                "Phụ lục đã duyệt",
+                "Phụ lục đã duyệt không sửa trực tiếp được. Muốn điều chỉnh trước khi ký, hãy hủy phụ lục này và tạo phụ lục mới."),
+            ContractStatus.Rejected => ("Phụ lục đã bị từ chối", "Phụ lục đã bị từ chối không sửa trực tiếp được."),
+            _ => ("Phụ lục chỉ được xem", "Phụ lục ở trạng thái hiện tại chỉ được xem."),
+        };
+
+        var problem = new ProblemDetails { Title = title, Detail = detail, Status = StatusCodes.Status409Conflict };
+        problem.Extensions["reason"] = "StatusNotEditable";
+        problem.Extensions["currentStatus"] = status.ToString();
+        return Conflict(problem);
+    }
+
+    private ConflictObjectResult NotCancellable(ContractStatus status, bool isAddendum)
+    {
+        var subject = isAddendum ? "Phụ lục" : "Hợp đồng";
+        var (title, detail) = status switch
+        {
+            ContractStatus.Expired => ($"{subject} đã hết hạn", $"{subject} đã hết hạn, không thể hủy."),
+            ContractStatus.Cancelled => ($"{subject} đã được hủy", $"{subject} đã ở trạng thái Đã hủy."),
+            ContractStatus.Rejected => ($"{subject} đã bị từ chối", $"{subject} đã bị từ chối và kết thúc quy trình, không cần hủy."),
+            _ => ($"Không thể hủy {subject.ToLowerInvariant()}", $"{subject} ở trạng thái hiện tại không thể hủy."),
+        };
+
+        var problem = new ProblemDetails { Title = title, Detail = detail, Status = StatusCodes.Status409Conflict };
+        problem.Extensions["reason"] = "StatusNotCancellable";
+        problem.Extensions["currentStatus"] = status.ToString();
+        return Conflict(problem);
+    }
+
+    private ConflictObjectResult VersionConflict(bool isAddendum = false)
+    {
+        var subject = isAddendum ? "Phụ lục" : "Hợp đồng";
         var problem = new ProblemDetails
         {
-            Title = "Hợp đồng đã được cập nhật",
-            Detail = "Hợp đồng đã được cập nhật từ lúc bạn mở. Vui lòng tải lại để xem dữ liệu mới nhất.",
+            Title = $"{subject} đã được cập nhật",
+            Detail = $"{subject} đã được cập nhật từ lúc bạn mở. Vui lòng tải lại để xem dữ liệu mới nhất.",
             Status = StatusCodes.Status409Conflict,
         };
         problem.Extensions["reason"] = "VersionConflict";
         return Conflict(problem);
+    }
+
+    private sealed record AddendumContent(
+        List<string> ChangeTypes,
+        string Content,
+        DateOnly EffectiveDate,
+        DateOnly? NewEndDate,
+        string? NewPaymentTerms);
+
+    private static AddendumContent? ValidateAddendumContent(
+        Contract parent, CreateAddendumRequest request, Dictionary<string, string[]> errors)
+    {
+        var changeTypes = (request.ChangeTypes ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().ToList();
+        if (changeTypes.Count == 0)
+        {
+            errors["changeTypes"] = ["Vui lòng chọn ít nhất một nội dung thay đổi."];
+        }
+        else if (changeTypes.Any(t => !ContractRules.AddendumChangeTypes.Contains(t)))
+        {
+            errors["changeTypes"] = ["Nội dung thay đổi không hợp lệ."];
+        }
+
+        var content = RequireText(request.Content, "content", "Nội dung thay đổi", errors);
+        var effectiveDate = ParseDate(request.EffectiveDate, "effectiveDate", "Ngày hiệu lực", errors);
+        if (effectiveDate is { } start && ToDate(parent.EffectiveDate) is { } parentStart && start < parentStart)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục không được trước ngày hiệu lực của hợp đồng gốc."];
+        }
+
+        DateOnly? newEndDate = null;
+        if (changeTypes.Contains("Term"))
+        {
+            newEndDate = ParseDate(request.NewEndDate, "newEndDate", "Ngày kết thúc mới", errors);
+            if (newEndDate is { } end && ToDate(parent.ExpiryDate) is { } parentEnd && end <= parentEnd)
+            {
+                errors["newEndDate"] = ["Ngày kết thúc mới phải sau ngày kết thúc hiện tại của hợp đồng."];
+            }
+        }
+
+        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn).
+        if (effectiveDate is { } from && !errors.ContainsKey("effectiveDate")
+            && (newEndDate ?? ToDate(parent.ExpiryDate)) is { } lastDay && from > lastDay)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục phải nằm trong thời hạn hợp đồng."];
+        }
+
+        var newPaymentTerms = changeTypes.Contains("PaymentTerms")
+            ? RequireText(request.NewPaymentTerms, "newPaymentTerms", "Điều khoản thanh toán mới", errors)
+            : null;
+
+        return errors.Count > 0
+            ? null
+            : new AddendumContent(changeTypes, content!, effectiveDate!.Value, newEndDate, newPaymentTerms);
     }
 
     /// <summary>Nội dung Hợp đồng đã kiểm tra (dùng chung cho tạo và sửa).</summary>
@@ -833,13 +1191,14 @@ public class ContractsController(
 
         var c = row.Contract;
 
-        // UC-15 bước 3: Hợp đồng bị Yêu cầu sửa thì kèm góp ý của người duyệt ở Lượt duyệt gần nhất.
+        // UC-15 bước 3 / UC-26 bước 3: Hợp đồng hoặc Phụ lục bị Yêu cầu sửa thì kèm góp ý của người duyệt ở Lượt duyệt gần nhất.
         string? revisionReason = null;
         if (c.Status == ContractStatus.RevisionRequested)
         {
+            var documentType = c.IsAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
             revisionReason = await db.Set<ApprovalInstanceStep>()
                 .AsNoTracking()
-                .Where(s => s.ApprovalInstance.DocumentType == ApprovalSeed.ContractDocumentType
+                .Where(s => s.ApprovalInstance.DocumentType == documentType
                     && s.ApprovalInstance.DocumentId == id
                     && s.Action == ApprovalAction.RequestRevision)
                 .OrderByDescending(s => s.CompletedAtUtc)
@@ -858,6 +1217,20 @@ public class ContractsController(
                 .Select(a => new { a.Id, a.Code, a.Status, a.EffectiveDate }).ToListAsync(cancellationToken))
                 .Select(a => new AddendumSummary(a.Id, a.Code, a.Status.ToString(), ToDate(a.EffectiveDate))).ToList();
         var changeTypes = c.ChangeTypes is null ? null : JsonSerializer.Deserialize<List<string>>(c.ChangeTypes);
+
+        // UC-19 bước 3: cảnh báo các hồ sơ đang gắn với Hợp đồng trước khi xác nhận hủy.
+        ContractRelatedWarnings? relatedWarnings = null;
+        if (!c.IsAddendum && c.Status is ContractStatus.Draft or ContractStatus.PendingApproval or ContractStatus.RevisionRequested or ContractStatus.Approved or ContractStatus.Active)
+        {
+            var pendingAddendaCount = addenda?.Count(a => a.Status is not ("Expired" or "Cancelled" or "Rejected")) ?? 0;
+            var activePriceListsCount = await db.Set<PriceList>()
+                .AsNoTracking()
+                .CountAsync(p => p.ContractId == c.Id && (p.Status == "Active" || p.Status == "Approved"), cancellationToken);
+            if (pendingAddendaCount > 0 || activePriceListsCount > 0)
+            {
+                relatedWarnings = new ContractRelatedWarnings(pendingAddendaCount, activePriceListsCount);
+            }
+        }
 
         return new ContractDetail(
             c.Id,
@@ -880,6 +1253,7 @@ public class ContractsController(
             c.IsAddendum,
             parent,
             changeTypes,
-            addenda);
+            addenda,
+            relatedWarnings);
     }
 }
