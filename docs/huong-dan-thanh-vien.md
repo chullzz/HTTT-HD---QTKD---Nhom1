@@ -47,6 +47,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `docs/sequence-diagram/` | Sequence diagram theo UC; `README.md` là mục lục | Trước khi code luồng có sơ đồ |
 | `docs/design/` | Thiết kế chi tiết theo task | Khi issue dẫn tới |
 | `docs/testing/` | Kế hoạch và bằng chứng kiểm thử theo task, sprint | Khi kiểm thử hoặc demo |
+| `docs/du-lieu-mau-dev.md` | **Hướng dẫn dữ liệu mẫu Development**: mật khẩu tài khoản nội bộ & Cổng KH, danh sách bảng seed, kịch bản demo | Khi chạy dev hoặc chuẩn bị demo |
 | `DESIGN.md` | Quy chuẩn giao diện (màu, layout, sidebar…) | Khi làm frontend |
 | `AGENTS.md`, `CLAUDE.md` | Hướng dẫn cho **AI agent**, được agent tự đọc | Không cần đọc, agent tự đọc |
 | `backend/` | ASP.NET Core Web API .NET 10 (Controller), EF Core + PostgreSQL, test xUnit | |
@@ -58,7 +59,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 **Kiến trúc**
 - Backend là **một app duy nhất** trong `backend/`, chia thư mục theo nghiệp vụ (`Identity/`, `Customers/`, `Contracts/`, `Approvals/`…). Không tách microservice. (ADR 0001)
-- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0017), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu (Khách hàng, Hợp đồng đủ 8 trạng thái, Bảng giá đã duyệt) tự nạp khi chạy `Development`, xem chi tiết và cách làm mới tại `README.md`, mục "Bộ dữ liệu nghiệp vụ mẫu (Development)".
+- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0017), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu toàn database (tài khoản nội bộ `Admin@123`, Cổng khách hàng `Khachhang@123`, Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Phê duyệt, Sản lượng, Thanh toán, Công nợ, Ký điện tử) tự nạp khi chạy `Development` và bỏ qua bảng đã có dữ liệu — xem chi tiết tại [docs/du-lieu-mau-dev.md](du-lieu-mau-dev.md) và `README.md`.
 - Viết API kiểu **Controller**. Mọi endpoint mặc định yêu cầu đăng nhập.
 - Thêm module backend: tạo `<Module>Module.cs`, thêm **1 dòng** trong `Program.cs`, không sửa `AppDbContext.cs`.
 - Thêm trang frontend: thêm **1 mục** trong `frontend/src/routes.jsx`.

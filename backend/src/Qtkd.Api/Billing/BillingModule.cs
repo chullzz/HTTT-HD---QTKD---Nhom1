@@ -1,0 +1,14 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Qtkd.Api.Shared;
+
+namespace Qtkd.Api.Billing;
+
+public static class BillingModule
+{
+    public static IServiceCollection AddBillingModule(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IDevBusinessSeeder, BillingDevSeed>();
+        return services;
+    }
+}
