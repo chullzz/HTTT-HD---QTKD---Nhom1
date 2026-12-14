@@ -236,8 +236,12 @@ public class AddendumEditAndCancelContractTests(RealContractApiFactory api) : IA
             .SingleAsync(i => i.DocumentType == ApprovalSeed.ContractDocumentType && i.DocumentId == contract.Id);
         Assert.Equal(ApprovalInstanceStatus.Cancelled, instance.Status);
         Assert.NotNull(instance.CompletedAtUtc);
-        Assert.DoesNotContain(instance.Steps, s => s.Status == ApprovalStepStatus.InProgress);
-        Assert.Contains(instance.Steps, s => s.Status == ApprovalStepStatus.Cancelled && s.Reason == reason);
+        Assert.DoesNotContain(instance.Steps, s => s.Status is ApprovalStepStatus.InProgress or ApprovalStepStatus.Pending);
+        Assert.All(instance.Steps, s =>
+        {
+            Assert.Equal(ApprovalStepStatus.Cancelled, s.Status);
+            Assert.Equal(reason, s.Reason);
+        });
 
         var outbox = await db.Set<OutboxEvent>()
             .AsNoTracking()
@@ -318,6 +322,44 @@ public class AddendumEditAndCancelContractTests(RealContractApiFactory api) : IA
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("VersionConflict", (await ReadJsonAsync(response)).GetProperty("reason").GetString());
         Assert.Equal(ContractStatus.Active, (await LoadContractAsync(contract.Id)).Status);
+    }
+
+    [Theory]
+    [InlineData(false, EsignSessionStatuses.PendingSend)]
+    [InlineData(false, EsignSessionStatuses.Signing)]
+    [InlineData(true, EsignSessionStatuses.PendingSend)]
+    [InlineData(true, EsignSessionStatuses.Signing)]
+    public async Task Cancel_is_blocked_when_active_esign_session_exists(bool isAddendum, string sessionStatus)
+    {
+        var parent = await SeedContractAsync(ContractStatus.Approved);
+        var target = isAddendum ? await SeedAddendumAsync(parent, ContractStatus.Approved) : parent;
+        var docType = isAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
+
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Add(new EsignSession
+            {
+                Id = Guid.NewGuid(),
+                DocumentType = docType,
+                DocumentId = target.Id,
+                PdfFilePath = $"/esign/{target.Code}.pdf",
+                PdfHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                IdempotencyKey = Guid.NewGuid().ToString(),
+                Status = sessionStatus,
+                CreatedBy = MinhAnh,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await Client(MinhAnh).PostAsJsonAsync(
+            $"/api/v1/contracts/{target.Id}/cancel",
+            new { reason = "Hủy khi đang có phiên ký", version = target.Version });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("ActiveSigningSession", (await ReadJsonAsync(response)).GetProperty("reason").GetString());
+        Assert.Equal(ContractStatus.Approved, (await LoadContractAsync(target.Id)).Status);
     }
 
     private HttpClient Client(Guid userId) => Factory.CreateClientAs(userId);

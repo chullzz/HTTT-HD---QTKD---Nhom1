@@ -668,6 +668,27 @@ public class ContractsController(
             return VersionConflict(contract.IsAddendum);
         }
 
+        var documentType = contract.IsAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
+        var hasActiveSigningSession = await db.Set<EsignSession>()
+            .AsNoTracking()
+            .AnyAsync(
+                s => s.DocumentType == documentType
+                    && s.DocumentId == contract.Id
+                    && EsignSessionStatuses.ActiveStatuses.Contains(s.Status),
+                cancellationToken);
+        if (hasActiveSigningSession)
+        {
+            var subject = contract.IsAddendum ? "Phụ lục" : "Hợp đồng";
+            var problem = new ProblemDetails
+            {
+                Title = $"{subject} đang có phiên ký hoạt động",
+                Detail = $"{subject} đang có phiên ký điện tử hoạt động. Vui lòng hủy phiên ký trước khi hủy {subject.ToLowerInvariant()}.",
+                Status = StatusCodes.Status409Conflict,
+            };
+            problem.Extensions["reason"] = "ActiveSigningSession";
+            return Conflict(problem);
+        }
+
         var now = DateTimeOffset.UtcNow;
         var previousStatus = contract.Status;
 
@@ -680,7 +701,6 @@ public class ContractsController(
 
             if (previousStatus == ContractStatus.PendingApproval)
             {
-                var documentType = contract.IsAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
                 var approverIds = await approvalService.CancelRunningInstanceAsync(
                     documentType, contract.Id, currentUser.Id, reason!, cancellationToken);
 

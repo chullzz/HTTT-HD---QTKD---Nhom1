@@ -140,6 +140,7 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
             newEndDate: latest.endDate ? isoToDmy(latest.endDate) : '',
             newPaymentTerms: latest.paymentTerms ?? '',
           });
+          setFiles([]);
           setRemovedIds([]);
         }
       } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.errors).length > 0) {

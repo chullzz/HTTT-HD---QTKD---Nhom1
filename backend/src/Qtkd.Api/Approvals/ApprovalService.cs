@@ -157,7 +157,7 @@ public sealed class ApprovalService(
         running.Status = ApprovalInstanceStatus.Cancelled;
         running.CompletedAtUtc = now;
 
-        foreach (var step in running.Steps.Where(s => s.Status == ApprovalStepStatus.InProgress))
+        foreach (var step in running.Steps.Where(s => s.Status is ApprovalStepStatus.InProgress or ApprovalStepStatus.Pending))
         {
             step.Status = ApprovalStepStatus.Cancelled;
             step.CompletedByUserId = cancelledByUserId;
