@@ -138,7 +138,18 @@ public class ContractConfirmationController(
             CreatedAt = now
         });
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Hồ sơ vừa được cập nhật đồng thời",
+                Detail = "Hồ sơ vừa thay đổi bởi một thao tác khác. Vui lòng tải lại và thử lại."
+            });
+        }
 
         return Ok(new SendContractConfirmationResponse(
             contract.Id,

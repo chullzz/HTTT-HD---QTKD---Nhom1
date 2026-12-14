@@ -813,6 +813,10 @@ public sealed class CustomerPortalDocumentService(
         {
             errors["feedbackType"] = [$"Loại phản hồi tối đa {MaxFeedbackTypeLength} ký tự."];
         }
+        else if (!PortalFeedbackTypes.Labels.ContainsKey(feedbackType))
+        {
+            errors["feedbackType"] = ["Loại phản hồi không nằm trong danh mục cho phép."];
+        }
 
         if (targetSection is not null && targetSection.Length > MaxTargetSectionLength)
         {
@@ -1392,6 +1396,15 @@ public sealed class CustomerPortalDocumentService(
                     && !string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(status, "InProgress", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(status, "Waiting", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                // Nếu lượt ký khai báo party (Director | Customer theo ADR 0015), chỉ khớp khi là Customer
+                // để tránh trùng email giữa người dùng nội bộ và tài khoản khách hàng (CONTEXT.md / ADR 0010).
+                var party = TryGetString(round, "party") ?? TryGetString(round, "Party");
+                if (!string.IsNullOrWhiteSpace(party)
+                    && !string.Equals(party.Trim(), EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }

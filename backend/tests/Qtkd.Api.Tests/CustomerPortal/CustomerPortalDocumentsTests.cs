@@ -353,6 +353,20 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
             Assert.Equal(HttpStatusCode.BadRequest, invalidRes.StatusCode);
         }
 
+        // Loại phản hồi ngoài danh mục cho phép -> 400 Bad Request
+        using (var invalidTypeReq = CreateFeedbackRequest(
+            contract.Id,
+            "Contract",
+            Guid.NewGuid().ToString(),
+            feedbackType: "InvalidCategory",
+            content: "Nội dung hợp lệ nhưng loại phản hồi không hợp lệ",
+            expectedVersion: contract.Version,
+            contentVersion: contract.ContentVersion))
+        {
+            var invalidTypeRes = await portal.SendAsync(invalidTypeReq);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidTypeRes.StatusCode);
+        }
+
         // Tệp đính kèm sai định dạng (.exe) -> 400 Bad Request
         using (var badFileReq = CreateFeedbackRequest(
             contract.Id,
@@ -558,6 +572,14 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
             new { order = 1, party = EsignSignerParties.Director, signerEmail = IdentitySeed.Users.DucHung.Email, status = EsignSignRoundStatuses.InProgress }
         });
 
+        // Lượt 1 Ban Giám đốc đang InProgress và email trùng với CustomerAccount.Email -> vẫn phải bị loại vì party = Director
+        var directorSameEmailContract = SeedContract(customer.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.None);
+        SeedSignSessionWithRounds(directorSameEmailContract.Id, PortalDocumentTypes.Contract, EsignSessionStatuses.Signing, new object[]
+        {
+            new { order = 1, party = EsignSignerParties.Director, signerEmail = email, status = EsignSignRoundStatuses.InProgress },
+            new { order = 2, party = EsignSignerParties.Customer, signerAccountId = accountId.ToString(), signerEmail = email, status = EsignSignRoundStatuses.Pending }
+        });
+
         // Lượt 1 Ban Giám đốc đã Signed, Lượt 2 Khách hàng InProgress -> đúng lượt Khách hàng
         var customerTurnExpiresAt = DateTimeOffset.UtcNow.AddDays(4);
         var customerTurnContract = SeedContract(customer.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.None);
@@ -581,6 +603,7 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
         Assert.DoesNotContain(PortalPendingActions.Confirm, item.AllowedActions);
         Assert.DoesNotContain(list.Items, i => i.DocumentId == directorInProgressContract.Id);
         Assert.DoesNotContain(list.Items, i => i.DocumentId == reversedOrderContract.Id);
+        Assert.DoesNotContain(list.Items, i => i.DocumentId == directorSameEmailContract.Id);
     }
 
     [Fact]

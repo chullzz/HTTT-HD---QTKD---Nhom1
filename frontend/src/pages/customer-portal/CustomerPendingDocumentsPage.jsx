@@ -158,6 +158,7 @@ function ConfirmModal({
   documentDetail,
   submitting,
   error,
+  onNoteChange,
   onCancel,
   onConfirm,
 }) {
@@ -210,7 +211,10 @@ function ConfirmModal({
               rows={3}
               maxLength={1000}
               value={note}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(event) => {
+                setNote(event.target.value);
+                onNoteChange?.();
+              }}
               disabled={submitting}
               placeholder="Nhập ghi chú thêm cho bộ phận Kinh doanh nếu có..."
               className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
@@ -443,6 +447,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   };
 
   const canConfirm = Boolean(detail?.allowedActions?.includes('Confirm')) && !confirmSuccess && !feedbackSuccess;
+  const canSign = Boolean(detail?.allowedActions?.includes('Sign')) && !confirmSuccess && !feedbackSuccess;
   const canFeedback = Boolean(detail?.allowedActions?.includes('Feedback')) && !confirmSuccess && !feedbackSuccess;
   const statusMeta = PENDING_STATUS_META[detail?.status] ?? { badge: 'draft', label: detail?.status ?? '—' };
 
@@ -850,6 +855,15 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                   </Button>
                 )}
 
+                {canSign && (
+                  <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#115E59] space-y-1">
+                    <p className="font-semibold">Đang ở lượt Khách hàng ký điện tử</p>
+                    <p>
+                      Hồ sơ đã sẵn sàng ký điện tử. Quý khách vui lòng thực hiện ký theo liên kết từ dịch vụ ký điện tử đã gửi qua email (thao tác ký trực tiếp trên Cổng khách hàng sẽ bổ sung ở bước tiếp theo).
+                    </p>
+                  </div>
+                )}
+
                 {canFeedback && (
                   <Button
                     type="button"
@@ -862,7 +876,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                   </Button>
                 )}
 
-                {!canConfirm && !canFeedback && (
+                {!canConfirm && !canSign && !canFeedback && (
                   <p className="text-xs text-[#64748B]">
                     Hồ sơ đã được xử lý trong phiên này.
                   </p>
@@ -905,6 +919,9 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
           documentDetail={detail}
           submitting={confirmSubmitting}
           error={confirmError}
+          onNoteChange={() => {
+            confirmKeyRef.current = null;
+          }}
           onCancel={() => setShowConfirmModal(false)}
           onConfirm={handleConfirmSubmit}
         />
