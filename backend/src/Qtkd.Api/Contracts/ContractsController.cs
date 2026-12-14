@@ -1025,7 +1025,7 @@ public class ContractsController(
     {
         var prefix = $"HD-{DateTime.UtcNow.Year}-";
         var last = await db.Set<Contract>()
-            .Where(c => c.Code.StartsWith(prefix))
+            .Where(c => !c.IsAddendum && c.Code.StartsWith(prefix))
             .OrderByDescending(c => c.Code.Length)
             .ThenByDescending(c => c.Code)
             .Select(c => c.Code)
