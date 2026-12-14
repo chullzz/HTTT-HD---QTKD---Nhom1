@@ -105,7 +105,11 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
         foreach (var entry in changedEntries)
         {
             // Bỏ qua các thực thể hạ tầng và chính nhật ký
-            if (entry.Entity is SystemAuditLog || entry.Entity is OutboxEvent || entry.Entity is UserSession || entry.Entity is Approvals.ApprovalStepApprover)
+            if (entry.Entity is SystemAuditLog
+                || entry.Entity is OutboxEvent
+                || entry.Entity is UserSession
+                || entry.Entity is Approvals.ApprovalStepApprover
+                || entry.Entity is CustomerPortal.CustomerPortalIdempotencyKey)
             {
                 continue;
             }

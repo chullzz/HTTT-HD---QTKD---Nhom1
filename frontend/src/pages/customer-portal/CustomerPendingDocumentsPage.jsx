@@ -1,0 +1,1285 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import {
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FileText,
+  History,
+  Inbox,
+  MessageSquareWarning,
+  Paperclip,
+  Search,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
+import AlertBanner from '../../components/ui/AlertBanner';
+import Badge from '../../components/ui/Badge';
+import Button from '../../components/ui/Button';
+import Card from '../../components/ui/Card';
+import {
+  confirmCustomerPendingDocument,
+  createIdempotencyKey,
+  downloadCustomerFeedbackAttachment,
+  downloadCustomerPendingAttachment,
+  getCustomerFeedbacks,
+  getCustomerPendingDocumentDetail,
+  getCustomerPendingDocuments,
+  isCustomerAuthenticated,
+  submitCustomerDocumentFeedback,
+} from '../../services/customerApi';
+
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg'];
+
+const DOC_TYPE_LABELS = {
+  Contract: 'Hợp đồng',
+  Addendum: 'Phụ lục',
+  ProductionPeriod: 'Sản lượng',
+  PaymentSheet: 'Bảng thanh toán',
+};
+
+const PENDING_STATUS_META = {
+  PendingConfirmation: { badge: 'warning', label: 'Chờ xác nhận' },
+  WaitingCustomerSign: { badge: 'pending', label: 'Chờ ký điện tử' },
+};
+
+const CONTRACT_STATUS_LABELS = {
+  Approved: 'Đã duyệt',
+  Active: 'Hiệu lực',
+  Expired: 'Hết hạn',
+  Cancelled: 'Đã hủy',
+};
+
+const ACTION_LABELS = {
+  Confirm: 'Xác nhận',
+  Feedback: 'Phản hồi / Đề nghị sửa',
+  Sign: 'Ký điện tử',
+};
+
+const FEEDBACK_TYPE_OPTIONS = [
+  { value: 'InfoCorrection', label: 'Đề nghị chỉnh sửa thông tin' },
+  { value: 'TermsClarification', label: 'Yêu cầu làm rõ điều khoản' },
+  { value: 'PriceOrValue', label: 'Đề nghị kiểm tra giá trị / thanh toán' },
+  { value: 'AttachmentIssue', label: 'Vấn đề về tệp đính kèm' },
+  { value: 'Other', label: 'Ý kiến khác' },
+];
+
+const FEEDBACK_TYPE_LABELS = Object.fromEntries(
+  FEEDBACK_TYPE_OPTIONS.map((option) => [option.value, option.label])
+);
+
+const FEEDBACK_STATUS_META = {
+  Submitted: { badge: 'pending', label: 'Đã tiếp nhận — Chờ bộ phận phụ trách xử lý' },
+  InProgress: { badge: 'warning', label: 'Đang xử lý' },
+  Resolved: { badge: 'active', label: 'Đã xử lý' },
+};
+
+function formatDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('vi-VN');
+}
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatMoney(value, currency = 'VND') {
+  if (value === null || value === undefined) return '—';
+  const num = Number(value);
+  if (Number.isNaN(num)) return String(value);
+  return `${num.toLocaleString('vi-VN')} ${currency || 'VND'}`;
+}
+
+function formatFileSize(bytes) {
+  if (!bytes && bytes !== 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isOverdue(dueDate) {
+  if (!dueDate) return false;
+  return new Date(dueDate).getTime() < Date.now();
+}
+
+function triggerBlobAction(blob, fileName, mode = 'download') {
+  const url = URL.createObjectURL(blob);
+  if (mode === 'preview') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName || 'tai-lieu';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function validateSelectedFiles(fileList) {
+  const errors = [];
+  if (fileList.length > MAX_FILES) {
+    errors.push(`Tối đa ${MAX_FILES} tệp đính kèm cho mỗi lần phản hồi.`);
+  }
+  for (const file of fileList) {
+    const dotIndex = file.name.lastIndexOf('.');
+    const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : '';
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      errors.push(`Tệp "${file.name}" không đúng định dạng cho phép (${ALLOWED_EXTENSIONS.join(', ')}).`);
+      continue;
+    }
+    if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+      errors.push(`Tệp "${file.name}" phải có dung lượng từ 1 byte đến 10 MB.`);
+    }
+  }
+  return errors;
+}
+
+function ConfirmModal({
+  documentDetail,
+  submitting,
+  error,
+  onCancel,
+  onConfirm,
+}) {
+  const [note, setNote] = useState('');
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    onConfirm(note.trim() || null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+      <div className="w-full max-w-lg rounded-xl bg-white shadow-xl border border-[#E2E8F0]">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+          <div>
+            <h2 className="text-base font-heading font-bold text-[#0F172A]">
+              Xác nhận hồ sơ
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              {DOC_TYPE_LABELS[documentDetail.documentType] ?? documentDetail.documentType} {documentDetail.documentCode} · Phiên bản v{documentDetail.contentVersion}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onCancel}
+            className="rounded p-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50"
+            aria-label="Đóng hộp thoại"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && <AlertBanner type="error" title={error} />}
+
+          <div className="rounded-lg bg-[#F0FDFA] border border-[#99F6E4] p-4 text-sm text-[#115E59]">
+            Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của hồ sơ{' '}
+            <strong className="font-semibold">{documentDetail.documentCode}</strong> (phiên bản{' '}
+            <strong className="font-semibold">v{documentDetail.contentVersion}</strong>).
+            Hệ thống sẽ ghi nhận người xác nhận, thời điểm và chuyển sang bước tiếp theo cho bộ phận phụ trách.
+          </div>
+
+          <div>
+            <label htmlFor="confirm-note" className="block text-xs font-medium text-[#475569] mb-1">
+              Ghi chú kèm theo (không bắt buộc)
+            </label>
+            <textarea
+              id="confirm-note"
+              rows={3}
+              maxLength={1000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              disabled={submitting}
+              placeholder="Nhập ghi chú thêm cho bộ phận Kinh doanh nếu có..."
+              className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
+            <Button type="button" variant="secondary" disabled={submitting} onClick={onCancel}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary" icon={CheckCircle2} disabled={submitting}>
+              {submitting ? 'Đang ghi nhận...' : 'Xác nhận hồ sơ'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CustomerPendingDocumentDetailView({ documentType, documentId }) {
+  const navigate = useNavigate();
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [notLinked, setNotLinked] = useState(false);
+  const [unavailableMessage, setUnavailableMessage] = useState('');
+  const [error, setError] = useState('');
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [downloadError, setDownloadError] = useState('');
+
+  // Trạng thái xác nhận (UC-53)
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [confirmSubmitting, setConfirmSubmitting] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
+  const [confirmSuccess, setConfirmSuccess] = useState(null);
+  const confirmKeyRef = useRef(null);
+
+  // Trạng thái form phản hồi (UC-54)
+  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
+  const [feedbackType, setFeedbackType] = useState(FEEDBACK_TYPE_OPTIONS[0].value);
+  const [targetSection, setTargetSection] = useState('');
+  const [feedbackContent, setFeedbackContent] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [feedbackFieldErrors, setFeedbackFieldErrors] = useState({});
+  const [feedbackError, setFeedbackError] = useState('');
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackSuccess, setFeedbackSuccess] = useState(null);
+  const feedbackKeyRef = useRef(null);
+
+  const loadDetail = useCallback(async (signal) => {
+    setLoading(true);
+    setError('');
+    setUnavailableMessage('');
+    setNotLinked(false);
+    try {
+      const payload = await getCustomerPendingDocumentDetail(documentType, documentId, { signal });
+      if (signal?.aborted) return;
+      setDetail(payload);
+    } catch (err) {
+      if (err.name === 'AbortError' || signal?.aborted) return;
+      const code = err?.payload?.code;
+      if (code === 'customer_portal.not_linked') {
+        setNotLinked(true);
+      } else if (err.status === 404 || err.status === 409) {
+        setUnavailableMessage(
+          err?.message || 'Hồ sơ không còn khả dụng hoặc không thuộc quyền truy cập của quý khách.'
+        );
+      } else {
+        setError(err?.message || 'Không tải được chi tiết hồ sơ.');
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [documentType, documentId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadDetail(controller.signal);
+    return () => controller.abort();
+  }, [loadDetail]);
+
+  const handleAttachmentAction = async (attachment, mode) => {
+    setDownloadError('');
+    setDownloadingId(attachment.id);
+    try {
+      const result = await downloadCustomerPendingAttachment(documentType, documentId, attachment.id);
+      if (result) {
+        triggerBlobAction(result.blob, attachment.fileName, mode);
+      }
+    } catch (err) {
+      setDownloadError(err?.message || 'Không thể mở tệp đính kèm.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleOpenConfirmModal = () => {
+    confirmKeyRef.current = createIdempotencyKey();
+    setConfirmError('');
+    setShowConfirmModal(true);
+  };
+
+  const handleConfirmSubmit = async (note) => {
+    if (!detail || confirmSubmitting) return;
+    setConfirmSubmitting(true);
+    setConfirmError('');
+    try {
+      const key = confirmKeyRef.current || createIdempotencyKey();
+      confirmKeyRef.current = key;
+      const result = await confirmCustomerPendingDocument(
+        detail.documentType,
+        detail.documentId,
+        {
+          expectedVersion: detail.version,
+          contentVersion: detail.contentVersion,
+          note,
+        },
+        key
+      );
+      setConfirmSuccess(result);
+      setShowConfirmModal(false);
+    } catch (err) {
+      if (err.status === 409) {
+        setConfirmError(err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận.');
+        confirmKeyRef.current = null;
+        loadDetail();
+      } else {
+        setConfirmError(err?.message || 'Không thể ghi nhận xác nhận. Vui lòng thử lại.');
+      }
+    } finally {
+      setConfirmSubmitting(false);
+    }
+  };
+
+  const handleFilesChange = (event) => {
+    const incoming = Array.from(event.target.files ?? []);
+    if (incoming.length === 0) return;
+    const merged = [...selectedFiles, ...incoming];
+    const fileErrors = validateSelectedFiles(merged);
+    if (fileErrors.length > 0) {
+      setFeedbackFieldErrors((prev) => ({ ...prev, files: fileErrors.join(' ') }));
+    } else {
+      setFeedbackFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.files;
+        return next;
+      });
+    }
+    setSelectedFiles(merged);
+    feedbackKeyRef.current = null;
+    event.target.value = '';
+  };
+
+  const handleRemoveFile = (indexToRemove) => {
+    const nextFiles = selectedFiles.filter((_, index) => index !== indexToRemove);
+    setSelectedFiles(nextFiles);
+    feedbackKeyRef.current = null;
+    const fileErrors = validateSelectedFiles(nextFiles);
+    setFeedbackFieldErrors((prev) => {
+      const next = { ...prev };
+      if (fileErrors.length > 0) next.files = fileErrors.join(' ');
+      else delete next.files;
+      return next;
+    });
+  };
+
+  const handleFeedbackSubmit = async (event) => {
+    event.preventDefault();
+    if (!detail || feedbackSubmitting) return;
+
+    const clientErrors = {};
+    if (!feedbackType) {
+      clientErrors.feedbackType = 'Vui lòng chọn loại phản hồi.';
+    }
+    if (!feedbackContent.trim()) {
+      clientErrors.content = 'Vui lòng nhập nội dung phản hồi hoặc lý do đề nghị chỉnh sửa.';
+    }
+    const fileErrors = validateSelectedFiles(selectedFiles);
+    if (fileErrors.length > 0) {
+      clientErrors.files = fileErrors.join(' ');
+    }
+
+    if (Object.keys(clientErrors).length > 0) {
+      setFeedbackFieldErrors(clientErrors);
+      return;
+    }
+
+    setFeedbackFieldErrors({});
+    setFeedbackError('');
+    setFeedbackSubmitting(true);
+
+    try {
+      const key = feedbackKeyRef.current || createIdempotencyKey();
+      feedbackKeyRef.current = key;
+
+      const formData = new FormData();
+      formData.append('feedbackType', feedbackType);
+      if (targetSection.trim()) {
+        formData.append('targetSection', targetSection.trim());
+      }
+      formData.append('content', feedbackContent.trim());
+      formData.append('expectedVersion', String(detail.version));
+      formData.append('contentVersion', String(detail.contentVersion));
+      for (const file of selectedFiles) {
+        formData.append('files', file);
+      }
+
+      const result = await submitCustomerDocumentFeedback(
+        detail.documentType,
+        detail.documentId,
+        formData,
+        key
+      );
+      setFeedbackSuccess(result);
+      setShowFeedbackForm(false);
+    } catch (err) {
+      if (err?.errors && Object.keys(err.errors).length > 0) {
+        setFeedbackFieldErrors(err.errors);
+      }
+      if (err.status === 409) {
+        setFeedbackError(err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ phản hồi.');
+        feedbackKeyRef.current = null;
+        loadDetail();
+      } else {
+        setFeedbackError(err?.message || 'Không thể gửi phản hồi. Vui lòng thử lại.');
+      }
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
+  const canConfirm = Boolean(detail?.allowedActions?.includes('Confirm')) && !confirmSuccess && !feedbackSuccess;
+  const canFeedback = Boolean(detail?.allowedActions?.includes('Feedback')) && !confirmSuccess && !feedbackSuccess;
+  const statusMeta = PENDING_STATUS_META[detail?.status] ?? { badge: 'draft', label: detail?.status ?? '—' };
+
+  return (
+    <CustomerPortalLayout
+      title={detail ? `${DOC_TYPE_LABELS[detail.documentType] ?? detail.documentType} ${detail.documentCode}` : 'Chi tiết hồ sơ chờ xử lý'}
+      subtitle="Kiểm tra nội dung, tệp đính kèm và thực hiện xác nhận hoặc gửi phản hồi đề nghị chỉnh sửa."
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/cong-khach-hang/ho-so-cho-xu-ly"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#0F766E] hover:text-[#115E59]"
+        >
+          <ArrowLeft size={16} />
+          Quay lại danh sách hồ sơ chờ xử lý
+        </Link>
+        <Link
+          to="/cong-khach-hang/ho-so-cho-xu-ly?tab=feedbacks"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#0F766E]"
+        >
+          <History size={14} />
+          Xem lịch sử phản hồi
+        </Link>
+      </div>
+
+      {notLinked && (
+        <AlertBanner
+          type="warning"
+          title="Tài khoản chưa liên kết với Hồ sơ Khách hàng"
+          message="Quý khách chưa xem được hồ sơ chờ xử lý. Vui lòng liên hệ Bộ phận Kinh doanh để được xác nhận liên kết."
+          className="mb-4"
+        />
+      )}
+
+      {unavailableMessage && (
+        <Card className="max-w-xl">
+          <AlertBanner
+            type="warning"
+            title="Không thể mở hồ sơ này"
+            message={unavailableMessage}
+            className="mb-4"
+          />
+          <Button
+            variant="secondary"
+            icon={ArrowLeft}
+            onClick={() => navigate('/cong-khach-hang/ho-so-cho-xu-ly')}
+          >
+            Quay lại danh sách hồ sơ chờ xử lý
+          </Button>
+        </Card>
+      )}
+
+      {error && <AlertBanner type="error" title={error} className="mb-4" />}
+
+      {confirmSuccess && (
+        <Card className="mb-6 border-[#86EFAC] bg-[#F0FDF4]">
+          <div className="space-y-3">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 size={22} className="text-[#15803D] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-heading font-bold text-[#14532D]">
+                  Đã xác nhận hồ sơ {confirmSuccess.documentCode} thành công
+                </h2>
+                <p className="mt-1 text-sm text-[#166534]">
+                  Thời điểm xác nhận: <strong>{formatDateTime(confirmSuccess.confirmedAt)}</strong> · Phiên bản:{' '}
+                  <strong>v{confirmSuccess.confirmedVersion}</strong>.
+                </p>
+                <p className="mt-1 text-sm text-[#166534]">{confirmSuccess.nextStep}</p>
+              </div>
+            </div>
+            <div>
+              <Button
+                variant="secondary"
+                icon={ArrowLeft}
+                onClick={() => navigate('/cong-khach-hang/ho-so-cho-xu-ly')}
+              >
+                Quay lại danh sách hồ sơ chờ xử lý
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {feedbackSuccess && (
+        <Card className="mb-6 border-[#99F6E4] bg-[#F0FDFA]">
+          <div className="space-y-3">
+            <div className="flex items-start gap-3">
+              <Send size={20} className="text-[#0F766E] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-heading font-bold text-[#0F172A]">
+                  Đã tiếp nhận phản hồi — Mã tiếp nhận: {feedbackSuccess.requestCode}
+                </h2>
+                <p className="mt-1 text-sm text-[#334155]">
+                  Trạng thái: <strong>Đã tiếp nhận — Chờ bộ phận phụ trách xử lý</strong>. Phản hồi đã được lưu riêng trong lịch sử và không làm thay đổi trực tiếp hồ sơ đã duyệt.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                icon={History}
+                onClick={() => navigate('/cong-khach-hang/ho-so-cho-xu-ly?tab=feedbacks')}
+              >
+                Mở lịch sử phản hồi
+              </Button>
+              <Button
+                variant="secondary"
+                icon={ArrowLeft}
+                onClick={() => navigate('/cong-khach-hang/ho-so-cho-xu-ly')}
+              >
+                Quay lại danh sách chờ xử lý
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {loading && (
+        <Card>
+          <p className="text-sm text-[#475569]">Đang tải chi tiết hồ sơ...</p>
+        </Card>
+      )}
+
+      {!loading && !notLinked && !unavailableMessage && detail && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2 space-y-6">
+            <Card
+              title={`${detail.documentCode} — ${detail.title}`}
+              subtitle={`${DOC_TYPE_LABELS[detail.documentType] ?? detail.documentType} · Phiên bản nội dung v${detail.contentVersion}`}
+              headerAction={<Badge status={statusMeta.badge} text={statusMeta.label} />}
+            >
+              <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-[#64748B]">Loại hồ sơ</dt>
+                  <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                    {DOC_TYPE_LABELS[detail.documentType] ?? detail.documentType}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#64748B]">Trạng thái hợp đồng</dt>
+                  <dd className="mt-0.5 font-medium text-[#0F172A]">
+                    {CONTRACT_STATUS_LABELS[detail.contractStatus] ?? detail.contractStatus}
+                  </dd>
+                </div>
+                {detail.parentContractCode && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-[#64748B]">Hợp đồng gốc</dt>
+                    <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                      {detail.parentContractCode}
+                      {detail.parentContractName ? ` — ${detail.parentContractName}` : ''}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-xs text-[#64748B]">Thời gian hiệu lực</dt>
+                  <dd className="mt-0.5 text-[#0F172A] tabular-nums">
+                    {formatDate(detail.effectiveDate)} – {formatDate(detail.expiryDate)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#64748B]">Giá trị hợp đồng</dt>
+                  <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
+                    {formatMoney(detail.contractValue, detail.currency)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#64748B]">Ngày gửi</dt>
+                  <dd className="mt-0.5 text-[#0F172A] tabular-nums">{formatDateTime(detail.sentAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#64748B]">Thời hạn xử lý</dt>
+                  <dd className={`mt-0.5 tabular-nums font-medium ${isOverdue(detail.dueDate) ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                    {detail.dueDate ? formatDateTime(detail.dueDate) : 'Không giới hạn'}
+                    {isOverdue(detail.dueDate) && ' (Đã quá hạn)'}
+                  </dd>
+                </div>
+                {detail.ownerName && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-[#64748B]">Chuyên viên phụ trách</dt>
+                    <dd className="mt-0.5 text-[#0F172A]">{detail.ownerName}</dd>
+                  </div>
+                )}
+                <div className="sm:col-span-2 pt-2 border-t border-[#F1F5F9]">
+                  <dt className="text-xs font-medium text-[#64748B]">Điều khoản thanh toán</dt>
+                  <dd className="mt-1 whitespace-pre-line text-[#334155]">
+                    {detail.paymentTerms || 'Không có ghi chú.'}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium text-[#64748B]">Điều khoản dịch vụ</dt>
+                  <dd className="mt-1 whitespace-pre-line text-[#334155]">
+                    {detail.serviceTerms || 'Không có ghi chú.'}
+                  </dd>
+                </div>
+              </dl>
+            </Card>
+
+            <Card
+              title="Tệp đính kèm"
+              subtitle="Vui lòng rà soát đầy đủ nội dung các tệp đính kèm trước khi xác nhận."
+              headerAction={<Paperclip size={18} className="text-[#64748B]" />}
+            >
+              {downloadError && <AlertBanner type="error" title={downloadError} className="mb-3" />}
+              {!detail.attachments || detail.attachments.length === 0 ? (
+                <p className="text-sm text-[#64748B]">Hồ sơ chưa có tệp đính kèm.</p>
+              ) : (
+                <ul className="divide-y divide-[#F1F5F9]">
+                  {detail.attachments.map((file) => {
+                    const isBusy = downloadingId === file.id;
+                    return (
+                      <li key={file.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded bg-[#F1F5F9] flex items-center justify-center text-[#0F766E] shrink-0">
+                            <FileText size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#0F172A] truncate">{file.fileName}</p>
+                            <p className="text-xs text-[#64748B]">
+                              {formatFileSize(file.sizeBytes)} · Tải lên {formatDateTime(file.uploadedAt)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            icon={ExternalLink}
+                            disabled={isBusy}
+                            onClick={() => handleAttachmentAction(file, 'preview')}
+                          >
+                            Xem
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            icon={Download}
+                            disabled={isBusy}
+                            onClick={() => handleAttachmentAction(file, 'download')}
+                          >
+                            Tải xuống
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+
+            {showFeedbackForm && canFeedback && (
+              <Card
+                title="Phản hồi / Đề nghị chỉnh sửa hồ sơ"
+                subtitle="Phản hồi được lưu thành bản ghi riêng gửi bộ phận phụ trách và không làm thay đổi trực tiếp hồ sơ đã duyệt."
+                headerAction={<MessageSquareWarning size={18} className="text-[#B45309]" />}
+              >
+                <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+                  {feedbackError && <AlertBanner type="error" title={feedbackError} />}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="feedback-type" className="block text-xs font-medium text-[#475569] mb-1">
+                        Loại phản hồi <span className="text-[#BE123C]">*</span>
+                      </label>
+                      <select
+                        id="feedback-type"
+                        value={feedbackType}
+                        onChange={(event) => {
+                          setFeedbackType(event.target.value);
+                          feedbackKeyRef.current = null;
+                        }}
+                        disabled={feedbackSubmitting}
+                        className="w-full h-10 rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
+                      >
+                        {FEEDBACK_TYPE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      {feedbackFieldErrors.feedbackType && (
+                        <p className="mt-1 text-xs text-[#BE123C]">{feedbackFieldErrors.feedbackType}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="target-section" className="block text-xs font-medium text-[#475569] mb-1">
+                        Điều khoản / Mục cần điều chỉnh (không bắt buộc)
+                      </label>
+                      <input
+                        id="target-section"
+                        type="text"
+                        maxLength={200}
+                        value={targetSection}
+                        onChange={(event) => {
+                          setTargetSection(event.target.value);
+                          feedbackKeyRef.current = null;
+                        }}
+                        disabled={feedbackSubmitting}
+                        placeholder="Ví dụ: Điều 4.2 — Điều khoản thanh toán"
+                        className="w-full h-10 rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
+                      />
+                      {feedbackFieldErrors.targetSection && (
+                        <p className="mt-1 text-xs text-[#BE123C]">{feedbackFieldErrors.targetSection}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="feedback-content" className="block text-xs font-medium text-[#475569] mb-1">
+                      Ý kiến / Lý do đề nghị chỉnh sửa <span className="text-[#BE123C]">*</span>
+                    </label>
+                    <textarea
+                      id="feedback-content"
+                      rows={4}
+                      maxLength={4000}
+                      value={feedbackContent}
+                      onChange={(event) => {
+                        setFeedbackContent(event.target.value);
+                        feedbackKeyRef.current = null;
+                      }}
+                      disabled={feedbackSubmitting}
+                      placeholder="Nêu rõ nội dung chưa chính xác hoặc cần giải thích/chỉnh sửa..."
+                      className="w-full rounded border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
+                    />
+                    {feedbackFieldErrors.content && (
+                      <p className="mt-1 text-xs text-[#BE123C]">{feedbackFieldErrors.content}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="feedback-files" className="block text-xs font-medium text-[#475569] mb-1">
+                      Tài liệu minh chứng đính kèm (tùy chọn — tối đa 10 tệp, 10 MB/tệp)
+                    </label>
+                    <input
+                      id="feedback-files"
+                      type="file"
+                      multiple
+                      accept={ALLOWED_EXTENSIONS.join(',')}
+                      onChange={handleFilesChange}
+                      disabled={feedbackSubmitting}
+                      className="block w-full text-sm text-[#475569] file:mr-3 file:rounded file:border file:border-[#CBD5E1] file:bg-[#F8FAFC] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#0F172A] hover:file:bg-[#F1F5F9]"
+                    />
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Định dạng hỗ trợ: {ALLOWED_EXTENSIONS.join(', ')}.
+                    </p>
+                    {feedbackFieldErrors.files && (
+                      <p className="mt-1 text-xs text-[#BE123C]">{feedbackFieldErrors.files}</p>
+                    )}
+
+                    {selectedFiles.length > 0 && (
+                      <ul className="mt-2 space-y-1.5">
+                        {selectedFiles.map((file, index) => (
+                          <li
+                            key={`${file.name}-${file.size}-${index}`}
+                            className="flex items-center justify-between rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs"
+                          >
+                            <span className="truncate text-[#0F172A]">
+                              {file.name} <span className="text-[#64748B]">({formatFileSize(file.size)})</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={feedbackSubmitting}
+                              onClick={() => handleRemoveFile(index)}
+                              className="ml-2 text-[#64748B] hover:text-[#BE123C]"
+                              aria-label={`Xóa tệp ${file.name}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={feedbackSubmitting}
+                      onClick={() => setShowFeedbackForm(false)}
+                    >
+                      Hủy
+                    </Button>
+                    <Button type="submit" variant="primary" icon={Send} disabled={feedbackSubmitting}>
+                      {feedbackSubmitting ? 'Đang gửi phản hồi...' : 'Gửi phản hồi'}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            )}
+          </div>
+
+          <div className="lg:col-span-1 space-y-4">
+            <Card title="Hành động cần thực hiện" subtitle="Thao tác được phép trên hồ sơ này">
+              <div className="space-y-3">
+                {canConfirm && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    icon={CheckCircle2}
+                    className="w-full justify-center"
+                    onClick={handleOpenConfirmModal}
+                  >
+                    Xác nhận hồ sơ
+                  </Button>
+                )}
+
+                {canFeedback && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon={MessageSquareWarning}
+                    className="w-full justify-center"
+                    onClick={() => setShowFeedbackForm((prev) => !prev)}
+                  >
+                    {showFeedbackForm ? 'Ẩn biểu mẫu phản hồi' : 'Phản hồi / Đề nghị sửa'}
+                  </Button>
+                )}
+
+                {!canConfirm && !canFeedback && (
+                  <p className="text-xs text-[#64748B]">
+                    Hồ sơ đã được xử lý trong phiên này.
+                  </p>
+                )}
+
+                <p className="text-xs text-[#64748B] pt-2 border-t border-[#F1F5F9]">
+                  Nếu phát hiện thông tin chưa chính xác, quý khách không cần xác nhận mà chọn{' '}
+                  <strong>Phản hồi / Đề nghị sửa</strong> để gửi yêu cầu tới bộ phận phụ trách.
+                </p>
+              </div>
+            </Card>
+
+            {detail.feedbackHistory && detail.feedbackHistory.length > 0 && (
+              <Card
+                title="Phản hồi trước đó"
+                subtitle={`${detail.feedbackHistory.length} phản hồi đã gửi cho hồ sơ này`}
+              >
+                <ul className="space-y-3 text-xs">
+                  {detail.feedbackHistory.map((item) => (
+                    <li key={item.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0F172A]">{item.requestCode}</span>
+                        <span className="text-[#64748B]">{formatDateTime(item.createdAt)}</span>
+                      </div>
+                      <p className="font-medium text-[#0F766E]">
+                        {FEEDBACK_TYPE_LABELS[item.feedbackType] ?? item.reason ?? item.feedbackType}
+                      </p>
+                      <p className="text-[#334155] whitespace-pre-line">{item.content}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showConfirmModal && detail && (
+        <ConfirmModal
+          documentDetail={detail}
+          submitting={confirmSubmitting}
+          error={confirmError}
+          onCancel={() => setShowConfirmModal(false)}
+          onConfirm={handleConfirmSubmit}
+        />
+      )}
+    </CustomerPortalLayout>
+  );
+}
+
+function CustomerPendingDocumentsOverview() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const searchParams = new URLSearchParams(location.search);
+  const initialTab = searchParams.get('tab') === 'feedbacks' ? 'feedbacks' : 'pending';
+
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [docTypeFilter, setDocTypeFilter] = useState('');
+  const [searchText, setSearchText] = useState('');
+
+  const [pendingItems, setPendingItems] = useState([]);
+  const [feedbackItems, setFeedbackItems] = useState([]);
+  const [notLinked, setNotLinked] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [downloadingId, setDownloadingId] = useState(null);
+
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    setActiveTab(tabParam === 'feedbacks' ? 'feedbacks' : 'pending');
+  }, [location.search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setNotLinked(false);
+
+    async function load() {
+      try {
+        const [pendingRes, feedbackRes] = await Promise.all([
+          getCustomerPendingDocuments({ documentType: docTypeFilter }, { signal: controller.signal }),
+          getCustomerFeedbacks({ documentType: docTypeFilter }, { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        setPendingItems(pendingRes?.items ?? []);
+        setFeedbackItems(feedbackRes?.items ?? []);
+      } catch (err) {
+        if (err.name === 'AbortError' || controller.signal.aborted) return;
+        if (err?.payload?.code === 'customer_portal.not_linked') {
+          setNotLinked(true);
+        } else {
+          setError(err?.message || 'Không tải được dữ liệu hồ sơ chờ xử lý.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+
+    load();
+    return () => controller.abort();
+  }, [docTypeFilter]);
+
+  const filteredPending = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) return pendingItems;
+    return pendingItems.filter((item) =>
+      item.documentCode?.toLowerCase().includes(keyword)
+      || item.title?.toLowerCase().includes(keyword)
+      || item.parentContractCode?.toLowerCase().includes(keyword)
+    );
+  }, [pendingItems, searchText]);
+
+  const filteredFeedbacks = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) return feedbackItems;
+    return feedbackItems.filter((item) =>
+      item.requestCode?.toLowerCase().includes(keyword)
+      || item.documentCode?.toLowerCase().includes(keyword)
+      || item.content?.toLowerCase().includes(keyword)
+    );
+  }, [feedbackItems, searchText]);
+
+  const switchTab = (nextTab) => {
+    setActiveTab(nextTab);
+    navigate(
+      nextTab === 'feedbacks'
+        ? '/cong-khach-hang/ho-so-cho-xu-ly?tab=feedbacks'
+        : '/cong-khach-hang/ho-so-cho-xu-ly',
+      { replace: true }
+    );
+  };
+
+  const handleDownloadFeedbackFile = async (requestId, attachment) => {
+    setDownloadingId(attachment.id);
+    try {
+      const result = await downloadCustomerFeedbackAttachment(requestId, attachment.id);
+      if (result) {
+        triggerBlobAction(result.blob, attachment.fileName, 'download');
+      }
+    } catch (err) {
+      setError(err?.message || 'Không tải được tệp minh chứng.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  return (
+    <CustomerPortalLayout
+      title="Hồ sơ chờ xử lý"
+      subtitle="Xem danh sách Hợp đồng và Phụ lục đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
+    >
+      {error && <AlertBanner type="error" title={error} className="mb-4" />}
+
+      {notLinked && (
+        <AlertBanner
+          type="warning"
+          title="Tài khoản chưa liên kết với Hồ sơ Khách hàng"
+          message="Quý khách chưa xem được danh sách hồ sơ chờ xử lý. Vui lòng liên hệ Bộ phận Kinh doanh để được xác nhận liên kết."
+          className="mb-4"
+        />
+      )}
+
+      {!notLinked && (
+        <>
+          <Card className="mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#F1F5F9]">
+              <div className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => switchTab('pending')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
+                    activeTab === 'pending'
+                      ? 'bg-white text-[#0F766E] shadow-xs font-semibold'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Inbox size={14} />
+                  Hồ sơ chờ xử lý ({pendingItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('feedbacks')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
+                    activeTab === 'feedbacks'
+                      ? 'bg-white text-[#0F766E] shadow-xs font-semibold'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <History size={14} />
+                  Lịch sử phản hồi ({feedbackItems.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
+                  Tìm kiếm
+                </label>
+                <div className="relative">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(event) => setSearchText(event.target.value)}
+                    placeholder={
+                      activeTab === 'pending'
+                        ? 'Tìm theo mã hồ sơ, tiêu đề hoặc mã hợp đồng gốc...'
+                        : 'Tìm theo mã tiếp nhận YC-..., mã hồ sơ hoặc nội dung phản hồi...'
+                    }
+                    className="w-full h-10 pl-9 pr-3 border border-[#CBD5E1] rounded bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
+                  Loại hồ sơ
+                </label>
+                <select
+                  value={docTypeFilter}
+                  onChange={(event) => setDocTypeFilter(event.target.value)}
+                  className="w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                >
+                  <option value="">Tất cả (Hợp đồng &amp; Phụ lục)</option>
+                  <option value="Contract">Hợp đồng</option>
+                  <option value="Addendum">Phụ lục</option>
+                </select>
+              </div>
+            </div>
+          </Card>
+
+          {loading ? (
+            <Card>
+              <p className="text-sm text-[#475569]">Đang tải danh sách...</p>
+            </Card>
+          ) : activeTab === 'pending' ? (
+            filteredPending.length === 0 ? (
+              <Card>
+                <div className="py-8 text-center">
+                  <Inbox size={30} className="mx-auto text-[#94A3B8]" />
+                  <p className="mt-2 text-sm font-semibold text-[#0F172A]">
+                    {searchText.trim() || docTypeFilter
+                      ? 'Không tìm thấy hồ sơ chờ xử lý phù hợp với bộ lọc'
+                      : 'Hiện không có hồ sơ nào đang chờ quý khách xử lý'}
+                  </p>
+                  <p className="mt-1 text-xs text-[#64748B]">
+                    {searchText.trim() || docTypeFilter
+                      ? 'Hãy thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.'
+                      : 'Khi bộ phận phụ trách gửi Hợp đồng hoặc Phụ lục cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
+                  </p>
+                </div>
+              </Card>
+            ) : (
+              <Card bodyClassName="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#64748B] border-b border-[#E2E8F0]">
+                      <tr>
+                        <th className="px-6 py-3">Loại hồ sơ</th>
+                        <th className="px-6 py-3">Mã &amp; Tên hồ sơ</th>
+                        <th className="px-6 py-3">Trạng thái</th>
+                        <th className="px-6 py-3">Ngày gửi / Thời hạn</th>
+                        <th className="px-6 py-3">Hành động cần làm</th>
+                        <th className="px-6 py-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9]">
+                      {filteredPending.map((item) => {
+                        const statusMeta = PENDING_STATUS_META[item.status] ?? { badge: 'draft', label: item.status };
+                        const overdue = isOverdue(item.dueDate);
+                        const detailUrl = `/cong-khach-hang/ho-so-cho-xu-ly/${encodeURIComponent(item.documentType)}/${encodeURIComponent(item.documentId)}`;
+                        return (
+                          <tr key={`${item.documentType}-${item.documentId}`} className="hover:bg-[#F8FAFC]">
+                            <td className="px-6 py-3 whitespace-nowrap">
+                              <span className="inline-flex items-center rounded bg-[#F1F5F9] px-2 py-0.5 text-xs font-semibold text-[#334155]">
+                                {DOC_TYPE_LABELS[item.documentType] ?? item.documentType}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3">
+                              <Link to={detailUrl} className="font-semibold text-[#0F766E] hover:underline">
+                                {item.documentCode}
+                              </Link>
+                              <p className="text-xs text-[#334155] mt-0.5">{item.title}</p>
+                              {item.parentContractCode && (
+                                <p className="text-xs text-[#64748B]">Hợp đồng gốc: {item.parentContractCode}</p>
+                              )}
+                            </td>
+                            <td className="px-6 py-3 whitespace-nowrap">
+                              <Badge status={statusMeta.badge} text={statusMeta.label} />
+                            </td>
+                            <td className="px-6 py-3 text-xs tabular-nums whitespace-nowrap">
+                              <div className="text-[#475569]">Gửi: {formatDateTime(item.sentAt)}</div>
+                              <div className={`mt-0.5 inline-flex items-center gap-1 ${overdue ? 'font-semibold text-[#BE123C]' : 'text-[#64748B]'}`}>
+                                <CalendarClock size={12} />
+                                Hạn: {item.dueDate ? formatDateTime(item.dueDate) : 'Không giới hạn'}
+                              </div>
+                            </td>
+                            <td className="px-6 py-3">
+                              <div className="flex flex-wrap gap-1.5">
+                                {(item.allowedActions ?? []).map((action) => (
+                                  <span
+                                    key={action}
+                                    className="inline-flex items-center rounded-full bg-[#F0FDFA] border border-[#99F6E4] px-2.5 py-0.5 text-xs font-medium text-[#115E59]"
+                                  >
+                                    {ACTION_LABELS[action] ?? action}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-6 py-3 text-right whitespace-nowrap">
+                              <Link
+                                to={detailUrl}
+                                className="inline-flex items-center gap-1 rounded border border-[#0F766E] px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#F0FDFA] transition-colors"
+                              >
+                                Xem chi tiết
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )
+          ) : filteredFeedbacks.length === 0 ? (
+            <Card>
+              <div className="py-8 text-center">
+                <History size={30} className="mx-auto text-[#94A3B8]" />
+                <p className="mt-2 text-sm font-semibold text-[#0F172A]">
+                  Chưa có lịch sử phản hồi nào
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Các phản hồi hoặc đề nghị chỉnh sửa hồ sơ quý khách đã gửi sẽ hiển thị tại đây.
+                </p>
+              </div>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {filteredFeedbacks.map((item) => {
+                const meta = FEEDBACK_STATUS_META[item.status] ?? { badge: 'draft', label: item.status };
+                return (
+                  <Card key={item.id}>
+                    <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-heading font-bold text-[#0F172A]">
+                            {item.requestCode}
+                          </span>
+                          <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-xs font-semibold text-[#334155]">
+                            {DOC_TYPE_LABELS[item.documentType] ?? item.documentType}
+                            {item.documentCode ? ` · ${item.documentCode}` : ''}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-[#64748B]">
+                          Gửi lúc {formatDateTime(item.createdAt)} ·{' '}
+                          <span className="font-medium text-[#0F766E]">
+                            {FEEDBACK_TYPE_LABELS[item.feedbackType] ?? item.reason ?? item.feedbackType}
+                          </span>
+                        </p>
+                      </div>
+                      <Badge status={meta.badge} text={meta.label} />
+                    </div>
+
+                    <p className="mt-3 text-sm text-[#334155] whitespace-pre-line">{item.content}</p>
+
+                    {item.attachments && item.attachments.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-[#F1F5F9]">
+                        <p className="text-xs font-medium text-[#64748B] mb-2">Tệp minh chứng đã đính kèm:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {item.attachments.map((file) => (
+                            <button
+                              key={file.id}
+                              type="button"
+                              disabled={downloadingId === file.id}
+                              onClick={() => handleDownloadFeedbackFile(item.id, file)}
+                              className="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-50"
+                            >
+                              <Download size={12} className="text-[#0F766E]" />
+                              {file.fileName}
+                              <span className="text-[#64748B]">({formatFileSize(file.sizeBytes)})</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </CustomerPortalLayout>
+  );
+}
+
+export default function CustomerPendingDocumentsPage() {
+  const { documentType, documentId } = useParams();
+  const location = useLocation();
+
+  if (!isCustomerAuthenticated()) {
+    const redirect = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/cong-khach-hang/dang-nhap?redirect=${redirect}`} replace />;
+  }
+
+  if (documentType && documentId) {
+    return (
+      <CustomerPendingDocumentDetailView
+        key={`${documentType}-${documentId}`}
+        documentType={documentType}
+        documentId={documentId}
+      />
+    );
+  }
+
+  return <CustomerPendingDocumentsOverview />;
+}

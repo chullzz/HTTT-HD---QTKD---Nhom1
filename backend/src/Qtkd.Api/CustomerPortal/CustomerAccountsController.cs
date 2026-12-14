@@ -154,7 +154,7 @@ public class CustomerAccountsController(
         return Ok(await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken));
     }
 
-    /// <summary>Hợp đồng của Khách hàng đã liên kết; tài khoản chưa liên kết nhận 403.</summary>
+    /// <summary>Hợp đồng đã ký điện tử hoàn tất của Khách hàng đã liên kết; tài khoản chưa liên kết nhận 403.</summary>
     [HttpGet("contracts")]
     [Authorize(AuthenticationSchemes = CustomerPortalModule.AuthenticationScheme)]
     public async Task<IActionResult> Contracts(CancellationToken cancellationToken)
@@ -162,11 +162,17 @@ public class CustomerAccountsController(
         if (currentCustomer.CustomerId is not { } customerId)
             return NotLinked();
 
+        var signedContractIds = db.Set<EsignSession>().AsNoTracking()
+            .Where(s => (s.DocumentType == PortalDocumentTypes.Contract || s.DocumentType == PortalDocumentTypes.Addendum)
+                && s.Status == "Signed")
+            .Select(s => s.DocumentId);
+
         var contracts = await db.Set<Contract>().AsNoTracking()
             .Where(contract => contract.CustomerId == customerId
                 && (contract.Status == ContractStatus.Active
                     || contract.Status == ContractStatus.Approved
-                    || contract.Status == ContractStatus.Expired))
+                    || contract.Status == ContractStatus.Expired)
+                && signedContractIds.Contains(contract.Id))
             .OrderByDescending(contract => contract.CreatedAt)
             .Select(contract => new
             {

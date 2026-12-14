@@ -293,16 +293,19 @@ public class CustomerAccountTests(ApiFactory api)
         var ownCustomer = SeedCustomer(ownTaxCode);
         var otherCustomer = SeedCustomer(NextTaxCode());
         var ownContract = SeedContract(ownCustomer.Id);
+        SeedSignedSession(ownContract.Id);
+        var unsignedContract = SeedContract(ownCustomer.Id, ContractStatus.Approved);
         SeedContract(ownCustomer.Id, ContractStatus.Draft);
         SeedContract(ownCustomer.Id, ContractStatus.Cancelled);
         var otherContract = SeedContract(otherCustomer.Id);
+        SeedSignedSession(otherContract.Id);
 
         var (email, _) = await CreateActiveAccountAsync(ownTaxCode);
         var login = await LoginAsync(api.CreateClient(), email, Password);
         var payload = await login.Content.ReadFromJsonAsync<CustomerLoginResponse>();
         var portal = PortalClient(payload!.AccessToken);
 
-        // Bỏ qua tham số ?customerId= giả mạo và loại bỏ hợp đồng Draft/Cancelled
+        // Bỏ qua tham số ?customerId= giả mạo, chỉ trả hợp đồng đã ký điện tử hoàn tất
         var response = await portal.GetAsync($"/api/v1/customer-portal/contracts?customerId={otherCustomer.Id}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -311,6 +314,7 @@ public class CustomerAccountTests(ApiFactory api)
         var contract = Assert.Single(contracts);
         Assert.Equal(ownContract.Code, contract.Code);
         Assert.DoesNotContain(contracts, item => item.Code == otherContract.Code);
+        Assert.DoesNotContain(contracts, item => item.Code == unsignedContract.Code);
     }
 
     [Fact]
@@ -444,6 +448,7 @@ public class CustomerAccountTests(ApiFactory api)
 
         var customer = SeedCustomer(taxCode);
         var contract = SeedContract(customer.Id);
+        SeedSignedSession(contract.Id);
         using (var scope = api.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -921,6 +926,25 @@ public class CustomerAccountTests(ApiFactory api)
         db.Add(contract);
         db.SaveChanges();
         return contract;
+    }
+
+    private void SeedSignedSession(Guid contractId)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Add(new EsignSession
+        {
+            Id = Guid.NewGuid(),
+            DocumentType = "Contract",
+            DocumentId = contractId,
+            PdfFilePath = "2026-12/signed-contract.pdf",
+            PdfHash = new string('b', 64),
+            IdempotencyKey = Guid.NewGuid().ToString(),
+            Status = "Signed",
+            SignRounds = "[]",
+            CreatedBy = IdentitySeed.Users.Admin.Id
+        });
+        db.SaveChanges();
     }
 
     private async Task<CustomerAccount?> FindAccountAsync(string email)
