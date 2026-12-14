@@ -6,9 +6,9 @@
   - Chỉ kích hoạt được phiên bản ở trạng thái Nháp (`Draft`). Phiên bản đang kích hoạt hoặc ngừng sử dụng muốn dùng lại phải sao chép thành phiên bản Nháp mới (UC-13, UC-20 A3).
   - Trước khi kích hoạt phải kiểm tra lại toàn bộ cấu hình: có ít nhất 1 Bước duyệt, `OrderNo` liên tục từ 1, và mỗi bước xác định được ít nhất một Người dùng đang hoạt động có quyền phê duyệt theo **một Vai trò** hoặc **một Người dùng cụ thể** ([ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), UC-20 A4).
   - Kích hoạt phiên bản mới và ngừng sử dụng phiên bản cũ diễn ra **trong cùng một transaction**, kèm ghi `SystemAuditLog` với phiên bản trước/sau.
-  - Hồ sơ đang chạy (`ApprovalInstance.Status = Running`) giữ nguyên `WorkflowDefinitionId` của phiên bản lúc gửi duyệt; hồ sơ gửi mới (`UC-03`) đọc `WorkflowDefinition` đang `IsActive = true` của Loại hồ sơ tương ứng.
+  - Hồ sơ đang chạy (`ApprovalInstance.Status = Running`) giữ nguyên `WorkflowDefinitionId` của phiên bản lúc gửi duyệt; hồ sơ gửi mới (`UC-03`) đọc `WorkflowDefinition` có `Status = Active` của Loại hồ sơ tương ứng.
 - **Đặc tả**: [UC-20 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-22, [UC-13](../suc/suc01-16.md), [UC-14](../suc/suc01-16.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md).
-- **Triển khai**: Thiết kế cho TASK-54 (Phiên bản quy trình phê duyệt); hiện trên `main` mới có 1 phiên bản/Loại hồ sơ (`WorkflowDefinition.IsActive`).
+- **Triển khai**: TASK-57 (#178). Trạng thái phiên bản (`WorkflowDefinition.Status`: `Draft`, `Active`, `Inactive`) và ràng buộc tối đa một bản `Active` trên mỗi Loại hồ sơ có từ TASK-56 (#177); tạo phiên bản Nháp ở TASK-54 (#175).
 
 ```mermaid
 sequenceDiagram
@@ -64,9 +64,9 @@ sequenceDiagram
                 else Hợp lệ
                     API->>DB: Kiểm tra lại điều kiện hợp lệ các bước (ADR 0006)
                     opt Có phiên bản đang Active của cùng DocumentType
-                        API->>DB: UPDATE WorkflowDefinitions SET Status = 'Inactive', IsActive = false WHERE Id = @OldId
+                        API->>DB: UPDATE WorkflowDefinitions SET Status = 'Inactive' WHERE Id = @OldId
                     end
-                    API->>DB: UPDATE WorkflowDefinitions SET Status = 'Active', IsActive = true WHERE Id = @WorkflowId
+                    API->>DB: UPDATE WorkflowDefinitions SET Status = 'Active' WHERE Id = @WorkflowId
                     API->>DB: INSERT INTO SystemAuditLogs (Action = 'ActivateWorkflowVersion',<br/>EntityType = 'WorkflowDefinition', trước/sau phiên bản)
                     DB-->>API: Commit
                 end
@@ -78,7 +78,7 @@ sequenceDiagram
         end
     end
 
-    Note over QT,DB: Tác động lên Lượt duyệt (PB-22):<br/>- Hồ sơ đang duyệt (ApprovalInstance.Status = 'Running') giữ nguyên WorkflowDefinitionId cũ đến khi kết thúc.<br/>- Hồ sơ gửi duyệt mới (UC-03) truy vấn WorkflowDefinition có IsActive = true → chạy theo phiên bản mới.
+    Note over QT,DB: Tác động lên Lượt duyệt (PB-22):<br/>- Hồ sơ đang duyệt (ApprovalInstance.Status = 'Running') giữ nguyên WorkflowDefinitionId cũ đến khi kết thúc.<br/>- Hồ sơ gửi duyệt mới (UC-03) truy vấn WorkflowDefinition có Status = 'Active' → chạy theo phiên bản mới.
 ```
 
 ## Ghi chú đối chiếu đặc tả
