@@ -10,9 +10,10 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Billing;
 
 /// <summary>
-/// Nạp 10 Bảng thanh toán (<see cref="PaymentSheet"/>), 30 dòng chi tiết (<see cref="PaymentSheetLine"/>)
-/// và 8 bản ghi Công nợ (<see cref="Receivable"/>) phủ đủ 4 trạng thái (Settled, PartiallyPaid, Outstanding, Overdue)
-/// cho môi trường Development (TASK-82). Tổng tiền và thuế tự tính nhất quán từ đơn giá Bảng giá và thuế suất.
+/// Nạp 10 Bảng thanh toán (<see cref="PaymentSheet"/>), 31 dòng chi tiết (<see cref="PaymentSheetLine"/>)
+/// và 7 bản ghi Công nợ (<see cref="Receivable"/>) gắn với 7 Bảng thanh toán đã <c>Published</c>,
+/// phủ đủ 4 trạng thái (Settled, PartiallyPaid, Outstanding, Overdue) cho môi trường Development (TASK-82).
+/// Tổng tiền và thuế tự tính nhất quán từ đơn giá Bảng giá và thuế suất.
 /// </summary>
 public sealed class BillingDevSeed(
     AppDbContext db,
@@ -124,9 +125,9 @@ public sealed class BillingDevSeed(
                     (PricingDevSeed.BondedWarehouseServiceId, 1450m, 65_000m),
                     (PricingDevSeed.YardLiftServiceId, 95m, 320_000m),
                 ]),
-            // 7. Approved + Outstanding (Tân Cảng T0 dự kiến chốt)
+            // 7. Published + Overdue (Tân Cảng T0 đã phát hành sớm, quá hạn 3 ngày sau đợt tạm thanh toán 25%)
             new(Sheet7Id, "TT-2025-0007", ContractDevSeed.ActiveContractId, OperationsDevSeed.TanCangPeriod3Id, PricingDevSeed.ActivePriceListId,
-                "Approved", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-4),
+                "Published", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-18),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 55m, 1_350_000m),
                     (PricingDevSeed.YardStorageServiceId, 260m, 180_000m),
@@ -303,8 +304,7 @@ public sealed class BillingDevSeed(
                 (Guid.Parse("73000000-0000-0000-0000-000000000004"), Sheet4Id, "Overdue", 0.00m, -11, null),
                 (Guid.Parse("73000000-0000-0000-0000-000000000005"), Sheet5Id, "PartiallyPaid", 0.50m, 7, "UNC-GMD-2025-001 — Đã thanh toán 50%, phần còn lại hẹn chuyển trong tuần."),
                 (Guid.Parse("73000000-0000-0000-0000-000000000006"), Sheet6Id, "Outstanding", 0.00m, 10, null),
-                (Guid.Parse("73000000-0000-0000-0000-000000000007"), Sheet7Id, "Outstanding", 0.00m, 15, null),
-                (Guid.Parse("73000000-0000-0000-0000-000000000008"), Sheet9Id, "Overdue", 0.25m, -3, "UNC-HA-2025-002 — Tạm thanh toán phần không tranh chấp."),
+                (Guid.Parse("73000000-0000-0000-0000-000000000007"), Sheet7Id, "Overdue", 0.25m, -3, "UNC-TC-2025-003 — Tạm thanh toán 25%, phần còn lại đã quá hạn."),
             };
 
             var receivables = new List<Receivable>();

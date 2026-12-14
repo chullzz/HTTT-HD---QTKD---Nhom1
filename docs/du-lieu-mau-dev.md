@@ -71,9 +71,9 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | 65 | `customer_requests` | 12 | Mã `YC-2025-0001..0012`: 4 `ServiceRegistration`, 4 `DocumentFeedback`, 4 `ContractChange` |
 | 70 | `production_periods` | 10 | Kỳ sản lượng T-2, T-1, T0 của 4 Hợp đồng Hiệu lực (có cả đã khóa/đang mở và `Reconciled`, `PendingReconciliation`, `Disputed`) |
 | 70 | `production_volumes` | 36 | Sản lượng chi tiết có số vận đơn/chứng từ và 3 dòng lịch sử điều chỉnh số lượng |
-| 80 | `payment_sheets` | 10 | Mã `TT-2025-0001..0010`, phủ `Draft`, `CustomerDisputed`, `PendingApproval`, `Approved`, `Published`, cộng trừ khớp 100% từng dòng |
+| 80 | `payment_sheets` | 10 | Mã `TT-2025-0001..0010`, phủ `Draft`, `CustomerDisputed`, `PendingApproval`, `Published`, cộng trừ khớp 100% từng dòng |
 | 80 | `payment_sheet_lines` | 31 | Tính tự động từ số lượng × đơn giá Bảng giá × thuế suất |
-| 80 | `receivables` | 8 | Phủ đủ **4/4 trạng thái công nợ**: `Settled` (×2), `PartiallyPaid` (×2), `Outstanding` (×2), `Overdue` (×2) kèm lịch sử chuyển khoản JSONB |
+| 80 | `receivables` | 7 | Gắn 7 Bảng thanh toán đã `Published`, phủ đủ **4/4 trạng thái công nợ**: `Settled` (×2), `PartiallyPaid` (×2), `Outstanding` (×1), `Overdue` (×2) kèm lịch sử chuyển khoản JSONB |
 | 90 | `notifications` | 24 | 16 thông báo cho nhân viên nội bộ + 8 thông báo cho tài khoản Cổng khách hàng |
 
 ### 2.3. Bảng không seed tĩnh

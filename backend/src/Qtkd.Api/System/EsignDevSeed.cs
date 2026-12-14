@@ -112,6 +112,10 @@ public sealed class EsignDevSeed(
             .Where(c => customerIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, cancellationToken);
 
+        var customerAccountEmails = await db.Set<CustomerAccount>().AsNoTracking()
+            .Where(a => a.CustomerId != null && customerIds.Contains(a.CustomerId.Value))
+            .ToDictionaryAsync(a => a.CustomerId!.Value, a => a.Email, cancellationToken);
+
         var directorName = IdentitySeed.Users.DucHung.FullName;
         var directorEmail = IdentitySeed.Users.DucHung.Email;
         var directorUserId = IdentitySeed.Users.DucHung.Id;
@@ -155,7 +159,9 @@ public sealed class EsignDevSeed(
 
             var customer = customers.GetValueOrDefault(contract.CustomerId);
             var signerName = customer?.Representative ?? "Người đại diện Khách hàng";
-            var signerEmail = customer?.Email ?? "khachhang@demo.vn";
+            var signerEmail = customerAccountEmails.GetValueOrDefault(contract.CustomerId)
+                ?? customer?.Email
+                ?? "khachhang@demo.vn";
 
             sessions.Add(new EsignSession
             {

@@ -152,12 +152,17 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             });
 
             var receivables = await db.Set<Receivable>().AsNoTracking().ToListAsync();
-            Assert.Equal(8, receivables.Count);
+            Assert.Equal(7, receivables.Count);
             foreach (var status in new[] { "Settled", "PartiallyPaid", "Outstanding", "Overdue" })
             {
                 Assert.Contains(receivables, r => r.Status == status);
             }
-            Assert.All(receivables, r => Assert.Equal(r.TotalAmount, r.PaidAmount + r.RemainingAmount));
+            var sheetById = sheets.ToDictionary(s => s.Id);
+            Assert.All(receivables, r =>
+            {
+                Assert.Equal(r.TotalAmount, r.PaidAmount + r.RemainingAmount);
+                Assert.Equal("Published", sheetById[r.PaymentSheetId].Status);
+            });
 
             var esignSessions = await db.Set<EsignSession>().AsNoTracking().ToListAsync();
             Assert.Equal(10, esignSessions.Count);
@@ -168,6 +173,15 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
                 .Where(s => EsignSessionStatuses.ActiveStatuses.Contains(s.Status))
                 .GroupBy(s => (s.DocumentType, s.DocumentId));
             Assert.All(activeSessionGroups, g => Assert.Single(g));
+
+            // Lượt ký Khách hàng phải khớp email CustomerAccount (portal@...) để Cổng khách hàng hiển thị hồ sơ chờ ký
+            var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var tanCangSigning = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningSessionId);
+            var tanCangRounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(tanCangSigning.SignRounds, jsonOpts);
+            Assert.Equal("portal@tancang-demo.vn", tanCangRounds![1].SignerEmail);
+            var transimexSigning = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningContract3ApprovedSessionId);
+            var transimexRounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(transimexSigning.SignRounds, jsonOpts);
+            Assert.Equal("portal@transimex-demo.vn", transimexRounds![1].SignerEmail);
 
             Assert.Equal(24, await db.Set<Notification>().CountAsync());
             Assert.Equal(10, await db.Set<OutboxEvent>().CountAsync());
