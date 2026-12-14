@@ -8,8 +8,8 @@
   - Chống sửa đè bằng `Version` (optimistic locking).
   - Hủy bắt buộc lý do, không xóa cứng.
   - Phụ lục Từ chối không sửa được, chỉ "Tạo bản chỉnh sửa" ([ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)).
-- **Đặc tả**: [UC-26 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-28, cùng cách làm với [sequence UC-15](uc-15-update-contract.md).
-- **Triển khai**: TASK-59.
+- **Đặc tả**: [UC-26 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-28, [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), cùng cách làm với [sequence UC-15](uc-15-update-contract.md).
+- **Triển khai**: TASK-59 (#180, `ContractsController.UpdateAddendum` và `ContractsController.Cancel`, test `AddendumEditAndCancelContractTests`).
 
 ```mermaid
 sequenceDiagram
@@ -86,4 +86,6 @@ sequenceDiagram
 
 - Trạng thái theo CONTEXT.md: "Yêu cầu chỉnh sửa" là **Yêu cầu sửa** (`RevisionRequested`), "Hủy" là **Đã hủy** (`Cancelled`).
 - Phụ lục dùng chung bảng và trạng thái với Hợp đồng (ADR 0014): hủy đi qua `POST /api/v1/contracts/{id}/cancel`, còn sửa Phụ lục dùng `PUT /api/v1/contracts/{id}/addendum` (tách khỏi `PUT /api/v1/contracts/{id}` để khớp form Phụ lục và quyền `Amendment.Update`).
-- Nhánh "Tạo bản chỉnh sửa" từ Phụ lục bị Từ chối (A2.3) đang hoãn tương tự Hợp đồng (UC-15 A2.3), ghi nhận tại `docs/deferred.md`.
+- Nhánh "Tạo bản chỉnh sửa" từ Phụ lục bị Từ chối (A2.3) đang hoãn tương tự Hợp đồng (UC-15 A2.3), ghi nhận tại [deferred.md](../deferred.md).
+- Nhánh A2.4 dùng trạng thái **Hiệu lực**, **Hết hạn** hoặc **Đã hủy** theo [ADR 0003](../adr/0003-gop-submitted-va-under-review.md) (khác cụm "Phụ lục đã ký" trong UC-26, đã ghi nhận ở [deferred.md](../deferred.md)).
+- Phạm vi trạng thái được phép hủy Phụ lục giữa UC-26 (A1 Nháp/Yêu cầu sửa, A2.2 Đã duyệt trước khi ký, A2.4 chỉ xem khi Hiệu lực) và `ContractsController.Cancel` (TASK-59, hiện mở chung 5 trạng thái với Hợp đồng gồm cả `PendingApproval` và `Active`) đang chờ nhóm chốt tại [deferred.md](../deferred.md).
