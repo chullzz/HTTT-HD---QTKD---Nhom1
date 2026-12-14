@@ -287,8 +287,7 @@ public sealed class CustomerPortalDocumentService(
                 continue;
             }
 
-            var isPendingConfirmation = contract.CustomerConfirmationStatus
-                is CustomerConfirmationStatus.None or CustomerConfirmationStatus.PendingConfirmation;
+            var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
             var isWaitingCustomerSign = signingByDocId.TryGetValue(contract.Id, out var signExpiresAt);
 
             if (!isPendingConfirmation && !isWaitingCustomerSign)
@@ -615,8 +614,7 @@ public sealed class CustomerPortalDocumentService(
                     ErrorMessage: "Hồ sơ đang có phản hồi đề nghị chỉnh sửa chưa được xử lý, chưa thể xác nhận.");
             }
 
-            if (contract.CustomerConfirmationStatus
-                is not (CustomerConfirmationStatus.None or CustomerConfirmationStatus.PendingConfirmation))
+            if (contract.CustomerConfirmationStatus != CustomerConfirmationStatus.PendingConfirmation)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_confirmable",
@@ -1272,8 +1270,7 @@ public sealed class CustomerPortalDocumentService(
             return (false, false, null);
         }
 
-        var isPendingConfirmation = contract.CustomerConfirmationStatus
-            is CustomerConfirmationStatus.None or CustomerConfirmationStatus.PendingConfirmation;
+        var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
 
         var activeSessions = await db.Set<EsignSession>()
             .AsNoTracking()
@@ -1357,17 +1354,46 @@ public sealed class CustomerPortalDocumentService(
                 return false;
             }
 
+            // Sắp xếp theo thứ tự lượt ký (order / round) rồi giữ thứ tự mảng gốc;
+            // theo ADR 0015 & UC-52, chỉ xét duy nhất Lượt ký đầu tiên chưa Signed (lượt hiện tại).
+            var orderedRounds = new List<(int Order, int Index, JsonElement Element)>();
+            var index = 0;
             foreach (var round in doc.RootElement.EnumerateArray())
             {
-                if (round.ValueKind != JsonValueKind.Object) continue;
+                if (round.ValueKind == JsonValueKind.Object)
+                {
+                    var order = TryGetInt(round, "order")
+                        ?? TryGetInt(round, "Order")
+                        ?? TryGetInt(round, "round")
+                        ?? TryGetInt(round, "Round")
+                        ?? int.MaxValue;
+                    orderedRounds.Add((order, index, round));
+                }
 
+                index++;
+            }
+
+            orderedRounds.Sort((a, b) =>
+            {
+                var orderCompare = a.Order.CompareTo(b.Order);
+                return orderCompare != 0 ? orderCompare : a.Index.CompareTo(b.Index);
+            });
+
+            foreach (var (_, _, round) in orderedRounds)
+            {
                 var status = TryGetString(round, "status") ?? TryGetString(round, "Status");
+                if (string.Equals(status, "Signed", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // Lượt đầu tiên chưa Signed chính là lượt hiện tại; không duyệt tiếp các lượt Pending đứng sau.
                 if (status is not null
                     && !string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(status, "InProgress", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(status, "Waiting", StringComparison.OrdinalIgnoreCase))
                 {
-                    continue;
+                    return false;
                 }
 
                 var signerEmail = TryGetString(round, "signerEmail")
@@ -1394,6 +1420,8 @@ public sealed class CustomerPortalDocumentService(
 
                     return true;
                 }
+
+                return false;
             }
         }
         catch (JsonException)
@@ -1403,6 +1431,13 @@ public sealed class CustomerPortalDocumentService(
 
         return false;
     }
+
+    private static int? TryGetInt(JsonElement obj, string propertyName) =>
+        obj.TryGetProperty(propertyName, out var prop)
+            && prop.ValueKind == JsonValueKind.Number
+            && prop.TryGetInt32(out var value)
+            ? value
+            : null;
 
     private static string? TryGetString(JsonElement obj, string propertyName) =>
         obj.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String

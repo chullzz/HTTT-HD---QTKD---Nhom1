@@ -108,6 +108,7 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
             if (entry.Entity is SystemAuditLog
                 || entry.Entity is OutboxEvent
                 || entry.Entity is UserSession
+                || entry.Entity is Notification
                 || entry.Entity is Approvals.ApprovalStepApprover
                 || entry.Entity is CustomerPortal.CustomerPortalIdempotencyKey)
             {

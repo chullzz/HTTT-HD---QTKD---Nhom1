@@ -118,13 +118,13 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
             confirmationStatus: CustomerConfirmationStatus.PendingConfirmation,
             confirmationDueAt: dueSoon);
 
-        // Hợp đồng của A vừa duyệt nội bộ (chưa ký, CustomerConfirmationStatus = None) -> tự động xuất hiện ở danh sách chờ
+        // Hợp đồng của A vừa duyệt nội bộ (chưa gửi xác nhận, CustomerConfirmationStatus = None) -> không xuất hiện ở danh sách chờ
         var newlyApprovedContract = SeedContract(
             customerA.Id,
             ContractStatus.Approved,
             confirmationStatus: CustomerConfirmationStatus.None);
 
-        // Hợp đồng của A đã ký điện tử hoàn tất (Signed) -> không xuất hiện ở danh sách chờ, mà xuất hiện ở danh sách hợp đồng
+        // Hợp đồng của A đã ký điện tử hoàn tất (Signed) -> không xuất hiện ở danh sách chờ
         var signedContract = SeedContract(customerA.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.Confirmed);
         SeedSignedSession(signedContract.Id, PortalDocumentTypes.Contract);
 
@@ -145,7 +145,7 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var list = await res.Content.ReadFromJsonAsync<PortalPendingDocumentListDto>();
         Assert.NotNull(list);
-        Assert.Equal(4, list!.TotalCount);
+        Assert.Equal(3, list!.TotalCount);
 
         // Hạn sớm hơn (pendingAddendum) đứng trước pendingContract; các hồ sơ không có dueDate đứng sau.
         Assert.Equal(pendingAddendum.Id, list.Items[0].DocumentId);
@@ -157,20 +157,22 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
         Assert.Equal(pendingContract.Id, list.Items[1].DocumentId);
         Assert.Equal(PortalDocumentTypes.Contract, list.Items[1].DocumentType);
 
-        Assert.Contains(list.Items, i => i.DocumentId == newlyApprovedContract.Id && i.AllowedActions.Contains(PortalPendingActions.Confirm));
+        Assert.DoesNotContain(list.Items, i => i.DocumentId == newlyApprovedContract.Id);
         Assert.Contains(list.Items, i => i.DocumentId == signingContract.Id
             && i.AllowedActions.Contains(PortalPendingActions.Sign)
             && i.AllowedActions.Contains(PortalPendingActions.Feedback)
             && !i.AllowedActions.Contains(PortalPendingActions.Confirm));
         Assert.DoesNotContain(list.Items, i => i.DocumentId == signedContract.Id);
 
-        // Mục "Hợp đồng của Khách hàng" chỉ hiển thị hợp đồng đã ký điện tử hoàn tất (Signed), không hiện hợp đồng chưa ký
+        // Mục "Hợp đồng của Khách hàng" (ADR 0013 / UC-55) hiển thị Hợp đồng Approved / Active / Expired không phụ thuộc EsignSession Signed
         var contractsRes = await portalA.GetAsync("/api/v1/customer-portal/contracts");
         Assert.Equal(HttpStatusCode.OK, contractsRes.StatusCode);
-        var signedContracts = await contractsRes.Content.ReadFromJsonAsync<List<JsonElement>>();
-        Assert.NotNull(signedContracts);
-        var singleSigned = Assert.Single(signedContracts!);
-        Assert.Equal(signedContract.Code, singleSigned.GetProperty("code").GetString());
+        var customerContracts = await contractsRes.Content.ReadFromJsonAsync<List<JsonElement>>();
+        Assert.NotNull(customerContracts);
+        var returnedCodes = customerContracts!.Select(c => c.GetProperty("code").GetString()).ToHashSet();
+        Assert.Contains(signedContract.Code, returnedCodes);
+        Assert.Contains(newlyApprovedContract.Code, returnedCodes);
+        Assert.Contains(pendingContract.Code, returnedCodes);
 
         // Lọc theo loại hồ sơ = Addendum
         var addendumOnlyRes = await portalA.GetAsync("/api/v1/customer-portal/pending-documents?documentType=Addendum");
@@ -311,6 +313,11 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
             .ToListAsync();
         Assert.Single(notifications);
         Assert.Equal(IdentitySeed.Users.MinhAnh.Id, notifications[0].RecipientUserId);
+
+        var notifAuditLogs = await db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityType == nameof(Notification) && l.EntityId == notifications[0].Id)
+            .ToListAsync();
+        Assert.Empty(notifAuditLogs);
 
         var outboxEvents = await db.Set<OutboxEvent>().AsNoTracking()
             .Where(e => e.RelatedEntityId == contract.Id && e.EventType == "DocumentConfirmed")
@@ -519,6 +526,134 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
         var customerNotif = await db.Set<Notification>().AsNoTracking()
             .SingleOrDefaultAsync(n => n.RecipientCustomerAccountId == accountId && n.RelatedEntityId == contract.Id);
         Assert.NotNull(customerNotif);
+
+        // AuditLogInterceptor không tạo bản ghi nhiễu EntityType = "Notification"
+        var notifAuditLogs = await db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityId == customerNotif!.Id || (l.EntityType == nameof(Notification) && l.EntityId == customerNotif.Id))
+            .ToListAsync();
+        Assert.Empty(notifAuditLogs);
+    }
+
+    [Fact]
+    public async Task Pending_list_does_not_match_customer_round_while_director_round_1_is_not_signed()
+    {
+        var taxCode = NextTaxCode();
+        var customer = SeedCustomer(taxCode);
+        var (email, accountId) = await CreateActiveAccountAsync(taxCode);
+        var portal = PortalClient((await LoginPortalAsync(email)).AccessToken);
+
+        // Lượt 1 Ban Giám đốc đang InProgress, Lượt 2 Khách hàng Pending -> chưa tới lượt Khách hàng
+        var directorInProgressContract = SeedContract(customer.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.None);
+        SeedSignSessionWithRounds(directorInProgressContract.Id, PortalDocumentTypes.Contract, EsignSessionStatuses.Signing, new object[]
+        {
+            new { order = 1, party = EsignSignerParties.Director, signerEmail = IdentitySeed.Users.DucHung.Email, status = EsignSignRoundStatuses.InProgress },
+            new { order = 2, party = EsignSignerParties.Customer, signerAccountId = accountId.ToString(), signerEmail = email, status = EsignSignRoundStatuses.Pending }
+        });
+
+        // Mảng đảo thứ tự JSON (order 2 đứng trước order 1) -> vẫn phải sắp theo order, chưa tới lượt Khách hàng
+        var reversedOrderContract = SeedContract(customer.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.None);
+        SeedSignSessionWithRounds(reversedOrderContract.Id, PortalDocumentTypes.Contract, EsignSessionStatuses.Signing, new object[]
+        {
+            new { order = 2, party = EsignSignerParties.Customer, signerAccountId = accountId.ToString(), signerEmail = email, status = EsignSignRoundStatuses.Pending },
+            new { order = 1, party = EsignSignerParties.Director, signerEmail = IdentitySeed.Users.DucHung.Email, status = EsignSignRoundStatuses.InProgress }
+        });
+
+        // Lượt 1 Ban Giám đốc đã Signed, Lượt 2 Khách hàng InProgress -> đúng lượt Khách hàng
+        var customerTurnExpiresAt = DateTimeOffset.UtcNow.AddDays(4);
+        var customerTurnContract = SeedContract(customer.Id, ContractStatus.Active, confirmationStatus: CustomerConfirmationStatus.None);
+        SeedSignSessionWithRounds(customerTurnContract.Id, PortalDocumentTypes.Contract, EsignSessionStatuses.Signing, new object[]
+        {
+            new { order = 1, party = EsignSignerParties.Director, signerEmail = IdentitySeed.Users.DucHung.Email, status = EsignSignRoundStatuses.Signed },
+            new { order = 2, party = EsignSignerParties.Customer, signerAccountId = accountId.ToString(), signerEmail = email, status = EsignSignRoundStatuses.InProgress, expiresAt = customerTurnExpiresAt }
+        });
+
+        var res = await portal.GetAsync("/api/v1/customer-portal/pending-documents");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var list = await res.Content.ReadFromJsonAsync<PortalPendingDocumentListDto>();
+        Assert.NotNull(list);
+
+        var item = Assert.Single(list!.Items);
+        Assert.Equal(customerTurnContract.Id, item.DocumentId);
+        Assert.Equal("WaitingCustomerSign", item.Status);
+        Assert.Equal(customerTurnExpiresAt, item.DueDate);
+        Assert.Contains(PortalPendingActions.Sign, item.AllowedActions);
+        Assert.Contains(PortalPendingActions.Feedback, item.AllowedActions);
+        Assert.DoesNotContain(PortalPendingActions.Confirm, item.AllowedActions);
+        Assert.DoesNotContain(list.Items, i => i.DocumentId == directorInProgressContract.Id);
+        Assert.DoesNotContain(list.Items, i => i.DocumentId == reversedOrderContract.Id);
+    }
+
+    [Fact]
+    public async Task Signing_contract_with_confirmation_none_rejects_confirm_and_preserves_immutability_on_feedback()
+    {
+        var taxCode = NextTaxCode();
+        var customer = SeedCustomer(taxCode);
+        var (email, accountId) = await CreateActiveAccountAsync(taxCode);
+        var portal = PortalClient((await LoginPortalAsync(email)).AccessToken);
+
+        var signExpiresAt = DateTimeOffset.UtcNow.AddDays(3);
+        var contract = SeedContract(
+            customer.Id,
+            ContractStatus.Active,
+            confirmationStatus: CustomerConfirmationStatus.None,
+            createdBy: IdentitySeed.Users.MinhAnh.Id);
+        SeedSignSessionWithRounds(contract.Id, PortalDocumentTypes.Contract, EsignSessionStatuses.Signing, new object[]
+        {
+            new { order = 1, party = EsignSignerParties.Director, signerEmail = IdentitySeed.Users.DucHung.Email, status = EsignSignRoundStatuses.Signed },
+            new { order = 2, party = EsignSignerParties.Customer, signerAccountId = accountId.ToString(), signerEmail = email, status = EsignSignRoundStatuses.InProgress, expiresAt = signExpiresAt }
+        });
+
+        // Chi tiết hiển thị đúng WaitingCustomerSign, dueDate = signExpiresAt, không có hành động Confirm
+        var detailRes = await portal.GetAsync($"/api/v1/customer-portal/pending-documents/Contract/{contract.Id}");
+        Assert.Equal(HttpStatusCode.OK, detailRes.StatusCode);
+        var detail = await detailRes.Content.ReadFromJsonAsync<PortalPendingDocumentDetailDto>();
+        Assert.NotNull(detail);
+        Assert.Equal("WaitingCustomerSign", detail!.Status);
+        Assert.Equal(signExpiresAt, detail.DueDate);
+        Assert.Contains(PortalPendingActions.Sign, detail.AllowedActions);
+        Assert.Contains(PortalPendingActions.Feedback, detail.AllowedActions);
+        Assert.DoesNotContain(PortalPendingActions.Confirm, detail.AllowedActions);
+
+        // Gọi Confirm trực tiếp khi CustomerConfirmationStatus = None -> 409 Conflict
+        using (var confirmReq = CreateConfirmRequest(contract.Id, "Contract", Guid.NewGuid().ToString(), contract.Version, contract.ContentVersion))
+        {
+            var confirmRes = await portal.SendAsync(confirmReq);
+            Assert.Equal(HttpStatusCode.Conflict, confirmRes.StatusCode);
+        }
+
+        // Gửi Feedback khi đang chờ ký -> 201 Created và giữ nguyên hoàn toàn Hợp đồng (PB-55)
+        using (var feedbackReq = CreateFeedbackRequest(
+            contract.Id,
+            "Contract",
+            Guid.NewGuid().ToString(),
+            feedbackType: PortalFeedbackTypes.InfoCorrection,
+            content: "Kiểm tra lại chức danh người ký trên bản điện tử",
+            expectedVersion: contract.Version,
+            contentVersion: contract.ContentVersion))
+        {
+            var feedbackRes = await portal.SendAsync(feedbackReq);
+            Assert.Equal(HttpStatusCode.Created, feedbackRes.StatusCode);
+        }
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var unchanged = await db.Set<Contract>().AsNoTracking().SingleAsync(c => c.Id == contract.Id);
+        Assert.Equal(ContractStatus.Active, unchanged.Status);
+        Assert.Equal(CustomerConfirmationStatus.None, unchanged.CustomerConfirmationStatus);
+        Assert.Equal(contract.Version, unchanged.Version);
+        Assert.Equal(contract.ContentVersion, unchanged.ContentVersion);
+
+        // AuditLogInterceptor không tạo bản ghi nhiễu cho Notification
+        var feedbackNotifIds = await db.Set<Notification>().AsNoTracking()
+            .Where(n => n.NotificationType == "DocumentFeedbackSubmitted" && n.RecipientUserId == IdentitySeed.Users.MinhAnh.Id)
+            .OrderByDescending(n => n.CreatedAt)
+            .Select(n => n.Id)
+            .Take(5)
+            .ToListAsync();
+        var noisyLogs = await db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityType == nameof(Notification) && feedbackNotifIds.Contains(l.EntityId))
+            .ToListAsync();
+        Assert.Empty(noisyLogs);
     }
 
     private static HttpRequestMessage CreateConfirmRequest(
@@ -728,7 +863,19 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
         return contract;
     }
 
-    private void SeedCustomerSignSession(Guid documentId, string documentType, Guid customerAccountId, string customerEmail)
+    private void SeedCustomerSignSession(Guid documentId, string documentType, Guid customerAccountId, string customerEmail) =>
+        SeedSignSessionWithRounds(documentId, documentType, "InProgress", new object[]
+        {
+            new
+            {
+                round = 1,
+                status = "Pending",
+                signerAccountId = customerAccountId.ToString(),
+                signerEmail = customerEmail
+            }
+        });
+
+    private void SeedSignSessionWithRounds(Guid documentId, string documentType, string sessionStatus, object[] rounds)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -740,17 +887,8 @@ public class CustomerPortalDocumentsTests(ApiFactory api)
             PdfFilePath = "2026-12/sample-esign.pdf",
             PdfHash = new string('a', 64),
             IdempotencyKey = Guid.NewGuid().ToString(),
-            Status = "InProgress",
-            SignRounds = JsonSerializer.Serialize(new[]
-            {
-                new
-                {
-                    round = 1,
-                    status = "Pending",
-                    signerAccountId = customerAccountId.ToString(),
-                    signerEmail = customerEmail
-                }
-            }),
+            Status = sessionStatus,
+            SignRounds = JsonSerializer.Serialize(rounds),
             CreatedBy = IdentitySeed.Users.MinhAnh.Id
         };
         db.Add(session);
