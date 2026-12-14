@@ -13,12 +13,15 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.
 
 const EMPTY_FORM = { changeTypes: [], content: '', effectiveDate: '', newEndDate: '', newPaymentTerms: '' };
 
-// Tạo Phụ lục Nháp cho Hợp đồng Đã duyệt hoặc Hiệu lực (UC-25). Hợp đồng gốc không đổi.
-export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
+// Tạo Phụ lục Nháp (UC-25) hoặc Chỉnh sửa Phụ lục chưa duyệt (UC-26). Hợp đồng gốc không đổi.
+export default function AddendumCreatePage({ contractId, addendumId, onBack, onSaved }) {
+  const isEdit = Boolean(addendumId);
   const [contract, setContract] = useState(null);
+  const [addendum, setAddendum] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [files, setFiles] = useState([]);
+  const [removedIds, setRemovedIds] = useState([]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -27,11 +30,39 @@ export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
+
+    if (isEdit) {
+      apiFetch(`/api/v1/contracts/${addendumId}`)
+        .then(async (detail) => {
+          if (cancelled) return;
+          if (!detail.isAddendum || !detail.parentContract) {
+            setLoadError('Hồ sơ này không phải phụ lục hợp đồng.');
+            return;
+          }
+          const parent = await apiFetch(`/api/v1/contracts/${detail.parentContract.id}`);
+          if (cancelled) return;
+          setAddendum(detail);
+          setContract(parent);
+          setForm({
+            changeTypes: detail.changeTypes ?? [],
+            content: detail.serviceTerms ?? '',
+            effectiveDate: isoToDmy(detail.startDate),
+            newEndDate: detail.endDate ? isoToDmy(detail.endDate) : '',
+            newPaymentTerms: detail.paymentTerms ?? '',
+          });
+          setRemovedIds([]);
+          setFiles([]);
+        })
+        .catch(() => { if (!cancelled) setLoadError('Không tìm thấy phụ lục hoặc bạn không có quyền xem.'); });
+      return () => { cancelled = true; };
+    }
+
     apiFetch(`/api/v1/contracts/${contractId}`)
       .then(detail => { if (!cancelled) setContract(detail); })
       .catch(() => { if (!cancelled) setLoadError('Không tìm thấy hợp đồng hoặc bạn không có quyền xem.'); });
     return () => { cancelled = true; };
-  }, [contractId]);
+  }, [contractId, addendumId, isEdit]);
 
   const setField = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -77,17 +108,42 @@ export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
     if (hasPaymentTerms) body.append('newPaymentTerms', form.newPaymentTerms.trim());
     files.forEach(file => body.append('files', file));
 
-    const signature = JSON.stringify([form, files.map(f => [f.name, f.size, f.lastModified])]);
-    if (replay.current?.signature !== signature) replay.current = { signature, key: crypto.randomUUID() };
-
     setSubmitting(true);
     try {
+      if (isEdit) {
+        body.append('version', addendum.version);
+        removedIds.forEach(id => body.append('removedAttachmentIds', id));
+        const updated = await apiFetch(`/api/v1/contracts/${addendumId}/addendum`, {
+          method: 'PUT', body,
+        });
+        onSaved(updated);
+        return;
+      }
+
+      const signature = JSON.stringify([form, files.map(f => [f.name, f.size, f.lastModified])]);
+      if (replay.current?.signature !== signature) replay.current = { signature, key: crypto.randomUUID() };
+
       const created = await apiFetch(`/api/v1/contracts/${contractId}/addenda`, {
         method: 'POST', body, headers: { 'Idempotency-Key': replay.current.key },
       });
       onSaved(created);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && Object.keys(error.errors).length > 0) {
+      if (isEdit && error instanceof ApiError && error.status === 409) {
+        setFormError(error.message);
+        const latest = await apiFetch(`/api/v1/contracts/${addendumId}`).catch(() => null);
+        if (latest) {
+          setAddendum(latest);
+          setForm({
+            changeTypes: latest.changeTypes ?? [],
+            content: latest.serviceTerms ?? '',
+            effectiveDate: isoToDmy(latest.startDate),
+            newEndDate: latest.endDate ? isoToDmy(latest.endDate) : '',
+            newPaymentTerms: latest.paymentTerms ?? '',
+          });
+          setFiles([]);
+          setRemovedIds([]);
+        }
+      } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.errors).length > 0) {
         setErrors(error.errors);
         setFormError('Vui lòng kiểm tra các ô báo lỗi.');
       } else {
@@ -98,21 +154,29 @@ export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
     }
   };
 
-  if (loadError) return <AlertBanner type="error" title="Chưa thể tạo phụ lục" message={loadError} />;
-  if (!contract) return <p className="text-sm text-[#64748B]">Đang tải hợp đồng...</p>;
+  if (loadError) return <AlertBanner type="error" title={isEdit ? 'Chưa thể sửa phụ lục' : 'Chưa thể tạo phụ lục'} message={loadError} />;
+  if (!contract || (isEdit && !addendum)) return <p className="text-sm text-[#64748B]">Đang tải dữ liệu...</p>;
+
+  const keptAttachments = isEdit ? addendum.attachments.filter(a => !removedIds.includes(a.id)) : [];
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <div>
         <button type="button" onClick={onBack} className="flex items-center text-sm font-medium text-[#475569] hover:text-[#0F172A] mb-3">
           <ArrowLeft size={16} className="mr-2" />
-          <span>Hợp đồng {contract.code}</span>
+          <span>{isEdit ? `Phụ lục ${addendum.code}` : `Hợp đồng ${contract.code}`}</span>
         </button>
-        <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">Tạo phụ lục hợp đồng</h1>
+        <h1 className="text-2xl font-heading font-bold text-[#0F172A] tracking-tight">
+          {isEdit ? `Chỉnh sửa phụ lục ${addendum.code}` : 'Tạo phụ lục hợp đồng'}
+        </h1>
         <p className="text-sm text-[#475569] mt-1">
           {contract.name} · hiệu lực {isoToDmy(contract.startDate)} – {isoToDmy(contract.endDate)}. Hợp đồng gốc giữ nguyên cho tới khi phụ lục có hiệu lực.
         </p>
       </div>
+
+      {isEdit && addendum.status === 'RevisionRequested' && addendum.revisionReason && (
+        <AlertBanner type="warning" title="Góp ý của người duyệt" message={addendum.revisionReason} />
+      )}
 
       {formError && <AlertBanner type="error" title="Chưa thể lưu phụ lục" message={formError} />}
 
@@ -179,6 +243,23 @@ export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
 
       <Card title="Tệp đính kèm" subtitle={`Không bắt buộc. Định dạng ${ALLOWED_EXTENSIONS.join(', ')}.`}>
         <div className="space-y-3">
+          {keptAttachments.length > 0 && (
+            <div className="space-y-2 border-b border-[#F1F5F9] pb-3">
+              {keptAttachments.map((file) => (
+                <div key={file.id} className="flex items-center justify-between text-sm text-[#0F172A]">
+                  <span className="truncate">{file.fileName}</span>
+                  <button
+                    type="button"
+                    aria-label={`Bỏ tệp ${file.fileName}`}
+                    onClick={() => setRemovedIds(prev => [...prev, file.id])}
+                    className="text-[#64748B] hover:text-[#BE123C]"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <label className="inline-flex items-center h-10 px-4 rounded border border-[#CBD5E1] bg-white text-sm font-semibold text-[#0F172A] cursor-pointer hover:bg-[#F8FAFC]">
             <Paperclip size={16} className="mr-2" />
             Chọn tệp
@@ -205,7 +286,7 @@ export default function AddendumCreatePage({ contractId, onBack, onSaved }) {
       <div className="flex justify-end gap-3">
         <Button variant="secondary" onClick={onBack} disabled={submitting}>Hủy</Button>
         <Button type="submit" variant="primary" icon={FileText} disabled={submitting}>
-          {submitting ? 'Đang lưu...' : 'Lưu nháp'}
+          {submitting ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Lưu nháp'}
         </Button>
       </div>
     </form>

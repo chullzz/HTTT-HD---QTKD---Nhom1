@@ -42,7 +42,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
 - **Chọn điều khoản dịch vụ từ danh mục** (UC-02, UC-10): form Hợp đồng vẫn nhập chữ tự do; danh mục Dịch vụ nay đã có (TASK-30).
 - **[Nợ kỹ thuật] Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
-- **Tạo bản chỉnh sửa từ Hợp đồng bị Từ chối** (UC-15 A2.3): sao chép thành Hợp đồng Nháp mới có liên kết với Hợp đồng cũ. Ngoài nghiệm thu PB-17; sequence diagram UC-15 (TASK-19) chỉ thể hiện việc không cho sửa Hợp đồng Từ chối.
+- **Tạo bản chỉnh sửa từ Hợp đồng / Phụ lục bị Từ chối** (UC-15 A2.3, UC-26 A2.3): sao chép thành bản Nháp mới có liên kết với bản cũ. Ngoài nghiệm thu PB-17 và PB-28; TASK-39 và TASK-59 chặn sửa trực tiếp bản bị Từ chối.
 - **Tệp đính kèm dùng cột JSONB hay bảng riêng:** hiện lưu ở cột `attachments` của từng Hồ sơ; đề xuất bảng riêng `ATTACHMENTS` chưa được chốt.
 
 ## Bảng giá

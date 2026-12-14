@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Paperclip,
   FilePlus2,
+  Ban,
   X
 } from 'lucide-react';
 import Card from '../components/ui/Card';
@@ -21,6 +22,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
+import CancelContractModal from '../components/contracts/CancelContractModal';
 import { apiFetch, ApiError } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
@@ -79,7 +81,18 @@ const NOT_EDITABLE_MESSAGES = {
   Expired: { type: 'info', title: 'Hợp đồng đã hết hạn', message: 'Hợp đồng đã hết hạn chỉ được xem.' }
 };
 
+// UC-26 A2.x: lý do không sửa được phụ lục theo trạng thái (backend vẫn chặn lại).
+const ADDENDUM_NOT_EDITABLE_MESSAGES = {
+  PendingApproval: { type: 'info', title: 'Phụ lục đang chờ duyệt', message: 'Phụ lục đang trong quy trình duyệt nên chưa sửa được.' },
+  Approved: { type: 'info', title: 'Phụ lục đã duyệt', message: 'Phụ lục đã duyệt không sửa trực tiếp được. Muốn điều chỉnh trước khi ký, hãy hủy phụ lục này và tạo phụ lục mới.' },
+  Active: { type: 'info', title: 'Phụ lục đang hiệu lực', message: 'Phụ lục đang hiệu lực chỉ được xem.' },
+  Rejected: { type: 'warning', title: 'Phụ lục đã bị từ chối', message: 'Từ chối là trạng thái kết thúc nên phụ lục không sửa trực tiếp được.' },
+  Cancelled: { type: 'info', title: 'Phụ lục đã hủy', message: 'Phụ lục đã hủy chỉ được xem.' },
+  Expired: { type: 'info', title: 'Phụ lục đã hết hạn', message: 'Phụ lục đã hết hạn chỉ được xem.' }
+};
+
 const isEditableStatus = (status) => status === 'Draft' || status === 'RevisionRequested';
+const isCancellableStatus = (status) => ['Draft', 'PendingApproval', 'RevisionRequested', 'Approved', 'Active'].includes(status);
 
 function checkFiles(files) {
   if (files.length > MAX_FILES) return `Tối đa ${MAX_FILES} tệp đính kèm.`;
@@ -95,14 +108,16 @@ function checkFiles(files) {
 }
 
 export default function ContractPage({
-  contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved, onOpenContract, onCreateAddendum
+  contractId, preSelectedCustomer, onOpenCustomerDetail, onBack, onSaved, onOpenContract, onCreateAddendum, onEditAddendum
 }) {
   const userId = useDevUserId();
   const { can } = useAuthUser();
   const canViewCustomer = can(PERMISSIONS.CustomerView);
   const canUpdateContract = can(PERMISSIONS.ContractUpdate);
   const canSubmitContract = can(PERMISSIONS.ContractSubmit);
+  const canCancelContract = can(PERMISSIONS.ContractCancel);
   const canCreateAddendum = can(PERMISSIONS.AmendmentCreate);
+  const canUpdateAddendum = can(PERMISSIONS.AmendmentUpdate);
   // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
   const [contract, setContract] = useState(null);
   const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
@@ -120,6 +135,9 @@ export default function ContractPage({
   const [submitting, setSubmitting] = useState(false);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -393,6 +411,45 @@ export default function ContractPage({
     }
   };
 
+  const handleCancelContract = async (reason) => {
+    if (cancelling || !contract) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const updated = await apiFetch(`/api/v1/contracts/${contract.id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason, version: contract.version })
+      });
+      setContract(updated);
+      setIsCancelModalOpen(false);
+      setNotice({
+        type: 'success',
+        title: contract.isAddendum ? 'Đã hủy phụ lục' : 'Đã hủy hợp đồng',
+        message: contract.isAddendum
+          ? 'Phụ lục đã chuyển sang trạng thái Đã hủy. Hợp đồng gốc giữ nguyên trạng thái và hiệu lực.'
+          : 'Hợp đồng đã chuyển sang trạng thái Đã hủy và được ghi nhận trong nhật ký hệ thống.'
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        const latest = await apiFetch(`/api/v1/contracts/${contract.id}`).catch(() => null);
+        if (latest) setContract(latest);
+        setIsCancelModalOpen(false);
+        setNotice({ type: 'error', title: 'Chưa thể hủy hồ sơ', message: error.message });
+      } else {
+        setCancelError(error instanceof ApiError ? error.message : 'Không thể hủy hồ sơ. Vui lòng thử lại.');
+      }
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const canCancelCurrent = Boolean(
+    contract
+    && contract.owner.id === userId
+    && isCancellableStatus(contract.status)
+    && (contract.isAddendum ? (canUpdateAddendum || canCancelContract) : canCancelContract)
+  );
+
   const statusLabel = contract ? STATUS_LABELS[contract.status] ?? contract.status : STATUS_LABELS.Draft;
   const statusBadge = contract ? STATUS_BADGES[contract.status] ?? 'draft' : 'draft';
   const hasErrors = Object.keys(errors).length > 0 || formError;
@@ -461,6 +518,9 @@ export default function ContractPage({
       {mode === 'view' && notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message} />}
       {mode === 'view' && !contract.isAddendum && NOT_EDITABLE_MESSAGES[contract.status] && (
         <AlertBanner {...NOT_EDITABLE_MESSAGES[contract.status]} />
+      )}
+      {mode === 'view' && contract.isAddendum && ADDENDUM_NOT_EDITABLE_MESSAGES[contract.status] && (
+        <AlertBanner {...ADDENDUM_NOT_EDITABLE_MESSAGES[contract.status]} />
       )}
 
       {/* Lưu nháp thành công */}
@@ -943,7 +1003,27 @@ export default function ContractPage({
                     </Button>
                   )}
 
-                  {/* Sửa và gửi duyệt Phụ lục không đi qua chức năng Hợp đồng. */}
+                  {/* Sửa Phụ lục chưa duyệt (PB-28, UC-26): chỉ Người phụ trách khi Nháp hoặc Yêu cầu sửa. */}
+                  {contract.isAddendum && canUpdateAddendum && contract.owner.id === userId && isEditableStatus(contract.status) && onEditAddendum && (
+                    <Button variant="secondary" icon={Edit3} onClick={() => onEditAddendum(contract.id)}>
+                      Chỉnh sửa
+                    </Button>
+                  )}
+
+                  {/* Hủy Hợp đồng / Hủy Phụ lục (PB-21, PB-28, UC-19, UC-26 A1): ẩn ở trạng thái kết thúc (Expired, Cancelled, Rejected). */}
+                  {canCancelCurrent && (
+                    <Button
+                      variant="destructive"
+                      icon={Ban}
+                      onClick={() => {
+                        setCancelError(null);
+                        setIsCancelModalOpen(true);
+                      }}
+                    >
+                      {contract.isAddendum ? 'Hủy phụ lục' : 'Hủy hợp đồng'}
+                    </Button>
+                  )}
+
                   {!contract.isAddendum && canUpdateContract && contract.owner.id === userId && isEditableStatus(contract.status) && (
                     <Button variant="secondary" icon={Edit3} onClick={startEdit}>
                       Chỉnh sửa
@@ -1055,6 +1135,20 @@ export default function ContractPage({
         onConfirm={handleSubmitForApproval}
         contract={contract}
         submitError={submitError}
+      />
+
+      <CancelContractModal
+        isOpen={isCancelModalOpen}
+        onClose={() => {
+          if (!cancelling) {
+            setCancelError(null);
+            setIsCancelModalOpen(false);
+          }
+        }}
+        onConfirm={handleCancelContract}
+        contract={contract}
+        submitting={cancelling}
+        serverError={cancelError}
       />
     </div>
   );

@@ -29,6 +29,9 @@ public enum ApprovalInstanceStatus
 
     /// <summary>Bị Từ chối; Hồ sơ kết thúc (ADR 0004).</summary>
     Rejected,
+
+    /// <summary>Hồ sơ bị hủy khi đang Chờ duyệt; đóng Lượt duyệt trong cùng transaction (ADR 0005, UC-19).</summary>
+    Cancelled,
 }
 
 /// <summary>Trạng thái của một Bước duyệt trong Lượt duyệt.</summary>
@@ -42,6 +45,9 @@ public enum ApprovalStepStatus
 
     /// <summary>Đã có người xử lý.</summary>
     Completed,
+
+    /// <summary>Bước bị đóng do Lượt duyệt bị hủy (ADR 0005, UC-19).</summary>
+    Cancelled,
 }
 
 /// <summary>Hành vi khi Hồ sơ bị Từ chối, cấu hình trên Loại hồ sơ (ADR 0016).</summary>
