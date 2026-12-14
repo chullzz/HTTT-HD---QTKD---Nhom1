@@ -10,6 +10,9 @@ public class WorkflowDefinition
 
     public required string Name { get; set; }
 
+    /// <summary>Mô tả quy trình, tùy chọn (UC-13 bước 4).</summary>
+    public string? Description { get; set; }
+
     /// <summary>Mã Loại hồ sơ, ví dụ <c>Contract</c>. Mỗi Loại hồ sơ cắm vào module qua interface riêng (ADR 0005).</summary>
     public required string DocumentType { get; set; }
 
