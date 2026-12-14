@@ -794,6 +794,26 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("code");
 
+                    b.Property<DateTimeOffset?>("ConfirmationDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmation_due_at");
+
+                    b.Property<DateTimeOffset?>("ConfirmationSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmation_sent_at");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<int?>("ConfirmedVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("confirmed_version");
+
                     b.Property<int>("ContentVersion")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -829,6 +849,14 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(3)")
                         .HasDefaultValue("VND")
                         .HasColumnName("currency");
+
+                    b.Property<string>("CustomerConfirmationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("customer_confirmation_status");
 
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid")
@@ -895,6 +923,9 @@ namespace Qtkd.Api.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_contracts_code");
 
+                    b.HasIndex("ConfirmedBy")
+                        .HasDatabaseName("ix_contracts_confirmed_by");
+
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_contracts_customer_id");
 
@@ -943,6 +974,58 @@ namespace Qtkd.Api.Migrations
                         .HasDatabaseName("ix_contract_services_contract_id_service_id");
 
                     b.ToTable("contract_services", (string)null);
+                });
+
+            modelBuilder.Entity("Qtkd.Api.CustomerPortal.CustomerPortalIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("action_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CustomerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_account_id");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<string>("ResponseJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("response_json");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_portal_idempotency_keys");
+
+                    b.HasIndex("CustomerAccountId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_portal_idempotency_keys_customer_account_id_idempo");
+
+                    b.ToTable("customer_portal_idempotency_keys", (string)null);
                 });
 
             modelBuilder.Entity("Qtkd.Api.Customers.AuditLog", b =>
@@ -2801,6 +2884,12 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_contracts_user_assigned_accountant_id");
 
+                    b.HasOne("Qtkd.Api.System.CustomerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_contracts_customer_account_confirmed_by");
+
                     b.HasOne("Qtkd.Api.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
@@ -2837,6 +2926,16 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_contract_services_services_service_id");
+                });
+
+            modelBuilder.Entity("Qtkd.Api.CustomerPortal.CustomerPortalIdempotencyKey", b =>
+                {
+                    b.HasOne("Qtkd.Api.System.CustomerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_portal_idempotency_keys_customer_account_customer_");
                 });
 
             modelBuilder.Entity("Qtkd.Api.Customers.AuditLog", b =>

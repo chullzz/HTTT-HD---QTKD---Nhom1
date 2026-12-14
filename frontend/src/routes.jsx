@@ -23,6 +23,7 @@ import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
 import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
 import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
 import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
+import CustomerPendingDocumentsPage from './pages/customer-portal/CustomerPendingDocumentsPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -124,6 +125,8 @@ export const publicRoutes = [
     ),
   },
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
+  { path: '/cong-khach-hang/ho-so-cho-xu-ly', element: <CustomerPendingDocumentsPage /> },
+  { path: '/cong-khach-hang/ho-so-cho-xu-ly/:documentType/:documentId', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },

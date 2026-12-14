@@ -17,6 +17,12 @@ public class Contract
     public string? ServiceTerms { get; set; }
     public string? ChangeTypes { get; set; } // JSONB mảng loại thay đổi nếu là phụ lục
     public ContractStatus Status { get; set; } = ContractStatus.Draft;
+    public CustomerConfirmationStatus CustomerConfirmationStatus { get; set; } = CustomerConfirmationStatus.None;
+    public DateTimeOffset? ConfirmationSentAt { get; set; }
+    public DateTimeOffset? ConfirmationDueAt { get; set; }
+    public Guid? ConfirmedBy { get; set; }
+    public DateTimeOffset? ConfirmedAt { get; set; }
+    public int? ConfirmedVersion { get; set; }
     public int ContentVersion { get; set; } = 1;
     public string Attachments { get; set; } = "[]"; // JSONB array
     public int Version { get; set; } = 1;
@@ -43,4 +49,16 @@ public enum ContractStatus
     Active,
     Expired,
     Cancelled
+}
+
+/// <summary>
+/// Trạng thái phối hợp xác nhận của Khách hàng trước khi ký điện tử (CONTEXT.md, UC-52, UC-53, UC-54),
+/// tách biệt hoàn toàn khỏi trạng thái phê duyệt nội bộ <see cref="ContractStatus"/> (ADR 0003, ADR 0013).
+/// </summary>
+public enum CustomerConfirmationStatus
+{
+    None,
+    PendingConfirmation,
+    Confirmed,
+    FeedbackSubmitted
 }

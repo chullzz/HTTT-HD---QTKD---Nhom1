@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ArrowRight, BadgeCheck, Building2, FileText } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, FileText, Inbox } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
@@ -31,6 +31,7 @@ export default function CustomerDashboardPage() {
   const [account, setAccount] = useState(getCustomerAccount());
   const [contracts, setContracts] = useState(null);
   const [priceLists, setPriceLists] = useState(null);
+  const [pendingCount, setPendingCount] = useState(null);
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -46,9 +47,10 @@ export default function CustomerDashboardPage() {
         if (cancelled || !me) return;
         setAccount(me);
 
-        const [contractResult, priceListResult] = await Promise.allSettled([
+        const [contractResult, priceListResult, pendingResult] = await Promise.allSettled([
           customerFetch('/api/v1/customer-portal/contracts'),
           customerFetch('/api/v1/customer-portal/price-lists'),
+          customerFetch('/api/v1/customer-portal/pending-documents'),
         ]);
         if (cancelled) return;
 
@@ -68,6 +70,12 @@ export default function CustomerDashboardPage() {
           setNotLinked(true);
         } else {
           loadErrors.push(priceListResult.reason?.message ?? 'Không tải được danh sách bảng giá.');
+        }
+
+        if (pendingResult.status === 'fulfilled') {
+          setPendingCount(pendingResult.value?.totalCount ?? 0);
+        } else if (pendingResult.reason?.payload?.code === 'customer_portal.not_linked') {
+          setNotLinked(true);
         }
 
         if (loadErrors.length > 0) {
@@ -155,9 +163,46 @@ export default function CustomerDashboardPage() {
         </Card>
 
         <div className="lg:col-span-2 space-y-4">
+          {!notLinked && (
+            <Card
+              title="Hồ sơ chờ xử lý"
+              subtitle="Hợp đồng và Phụ lục đang chờ quý khách xác nhận hoặc phản hồi."
+              headerAction={
+                <Link
+                  to="/cong-khach-hang/ho-so-cho-xu-ly"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:text-[#115E59]"
+                >
+                  Mở danh sách
+                  <ArrowRight size={14} />
+                </Link>
+              }
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="flex items-center gap-2.5 text-[#334155]">
+                  <Inbox size={18} className="text-[#0F766E]" />
+                  {loading || pendingCount === null ? (
+                    <span>Đang kiểm tra hồ sơ chờ xử lý...</span>
+                  ) : pendingCount > 0 ? (
+                    <span>
+                      Quý khách có <strong className="text-[#0F766E]">{pendingCount}</strong> hồ sơ đang chờ xử lý.
+                    </span>
+                  ) : (
+                    <span>Hiện không có hồ sơ nào đang chờ quý khách xử lý.</span>
+                  )}
+                </div>
+                <Link
+                  to="/cong-khach-hang/ho-so-cho-xu-ly"
+                  className="inline-flex items-center gap-1.5 rounded bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59] transition-colors"
+                >
+                  Xem &amp; xử lý ngay
+                </Link>
+              </div>
+            </Card>
+          )}
+
           <Card
             title="Hợp đồng của Khách hàng"
-            subtitle="Chỉ hiển thị Hợp đồng thuộc Khách hàng đã liên kết với tài khoản."
+            subtitle="Chỉ hiển thị Hợp đồng đã ký điện tử hoàn tất của Khách hàng."
             headerAction={<FileText size={18} className="text-[#64748B]" />}
             bodyClassName="p-0"
           >

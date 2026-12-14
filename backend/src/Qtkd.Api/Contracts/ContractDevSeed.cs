@@ -228,6 +228,11 @@ public sealed class ContractDevSeed(
                 PaymentTerms = spec.PaymentTerms,
                 ServiceTerms = spec.ServiceTerms,
                 Status = spec.Status,
+                CustomerConfirmationStatus = spec.Id == ApprovedContractId
+                    ? CustomerConfirmationStatus.PendingConfirmation
+                    : CustomerConfirmationStatus.None,
+                ConfirmationSentAt = spec.Id == ApprovedContractId ? now.AddHours(-3) : null,
+                ConfirmationDueAt = spec.Id == ApprovedContractId ? now.AddDays(5) : null,
                 Attachments = attachments,
                 CreatedBy = spec.OwnerId,
                 CreatedAt = spec.CreatedAt,

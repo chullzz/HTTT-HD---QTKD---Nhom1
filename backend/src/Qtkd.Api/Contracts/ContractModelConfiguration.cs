@@ -25,6 +25,10 @@ public class ContractConfiguration : IEntityTypeConfiguration<Contract>
         builder.Property(c => c.ContractValue).HasPrecision(18, 2);
         builder.Property(c => c.Currency).HasMaxLength(3).HasDefaultValue("VND");
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(30);
+        builder.Property(c => c.CustomerConfirmationStatus)
+            .HasConversion<string>()
+            .HasMaxLength(30)
+            .HasDefaultValue(CustomerConfirmationStatus.None);
         builder.Property(c => c.ChangeTypes).HasColumnType("jsonb");
         builder.Property(c => c.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(c => c.Version).IsConcurrencyToken().HasDefaultValue(1);
@@ -51,6 +55,11 @@ public class ContractConfiguration : IEntityTypeConfiguration<Contract>
             .WithMany()
             .HasForeignKey(c => c.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Qtkd.Api.System.CustomerAccount>()
+            .WithMany()
+            .HasForeignKey(c => c.ConfirmedBy)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 
