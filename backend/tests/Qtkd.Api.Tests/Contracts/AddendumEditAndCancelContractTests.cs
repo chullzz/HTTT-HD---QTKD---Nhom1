@@ -324,7 +324,7 @@ public class AddendumEditAndCancelContractTests(RealContractApiFactory api) : IA
 
     private async Task<Guid> CreateCustomerAsync()
     {
-        var tax = Interlocked.Increment(ref _taxCode).ToString();
+        var tax = Interlocked.Increment(ref _taxCode).ToString("D10");
         var response = await Client(MinhAnh).PostAsJsonAsync("/api/v1/customers", new
         {
             name = "Công ty TNHH Kiểm thử TASK-59",
