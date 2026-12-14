@@ -21,6 +21,8 @@ public class Contract
     public string Attachments { get; set; } = "[]"; // JSONB array
     public int Version { get; set; } = 1;
     public Guid? AssignedAccountantId { get; set; }
+    public Guid? CreateKey { get; set; } // Idempotency-Key khi tạo Phụ lục (UC-25 A4.2)
+    public string? CreateRequestHash { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }

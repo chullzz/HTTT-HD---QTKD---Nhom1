@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -8,6 +11,7 @@ using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Contracts;
 
@@ -81,6 +85,7 @@ public class ContractsController(
             await SaveFilesAsync(files, now, attachments, cancellationToken);
 
             await SaveWithGeneratedCodeAsync(
+                NextCodeAsync,
                 code => new Contract
                 {
                     Id = contractId,
@@ -141,6 +146,11 @@ public class ContractsController(
         if (contract is null)
         {
             return NotFound();
+        }
+
+        if (contract.IsAddendum)
+        {
+            return AddendumNotHandledHere();
         }
 
         if (contract.CreatedBy != currentUser.Id)
@@ -234,6 +244,11 @@ public class ContractsController(
             return NotFound();
         }
 
+        if (contract.IsAddendum)
+        {
+            return AddendumNotHandledHere();
+        }
+
         // CONTEXT.md: Duy nhất Người phụ trách được sửa và Gửi duyệt hồ sơ
         if (contract.CreatedBy != currentUser.Id)
         {
@@ -306,6 +321,221 @@ public class ContractsController(
 
         var detail = await LoadDetailAsync(id, cancellationToken);
         return Ok(detail);
+    }
+
+    /// <summary>
+    /// Tạo Phụ lục Nháp cho Hợp đồng Đã duyệt hoặc Hiệu lực (PB-27, UC-25, ADR 0014). Hợp đồng gốc không đổi.
+    /// Gửi lại cùng Idempotency-Key và cùng nội dung trả Phụ lục đã tạo; cùng khóa khác nội dung thì 409 (UC-25 A4.2).
+    /// </summary>
+    [HttpPost("{id:guid}/addenda")]
+    [RequirePermission(Permissions.AmendmentCreate)]
+    [RequestSizeLimit(MaxRequestBytes)]
+    public async Task<ActionResult<ContractDetail>> CreateAddendum(
+        Guid id, [FromForm] CreateAddendumRequest request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var parent = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && !c.IsAddendum, cancellationToken);
+        if (parent is null || (!currentUser.HasPermission(Permissions.ContractViewAll) && parent.CreatedBy != currentUser.Id))
+        {
+            return NotFound();
+        }
+
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Thiếu khóa lưu",
+                Detail = "Idempotency-Key phải là UUID; giữ nguyên khóa khi thử lưu lại.",
+            });
+        }
+
+        var hash = await AddendumRequestHashAsync(id, request, cancellationToken);
+        if (await ReplayAddendumAsync(key, hash, cancellationToken) is { } replay)
+        {
+            return replay;
+        }
+
+        // UC-25 A2.1, A2.2: chỉ tạo Phụ lục cho Hợp đồng Đã duyệt hoặc Hiệu lực (CTR-07).
+        if (parent.Status is not (ContractStatus.Approved or ContractStatus.Active))
+        {
+            var problem = new ProblemDetails
+            {
+                Title = "Chưa tạo được phụ lục",
+                Detail = parent.Status is ContractStatus.Draft or ContractStatus.RevisionRequested
+                    ? "Hợp đồng chưa duyệt, hãy sửa trực tiếp hợp đồng."
+                    : "Chỉ tạo phụ lục cho hợp đồng Đã duyệt hoặc Hiệu lực.",
+                Status = StatusCodes.Status409Conflict,
+            };
+            problem.Extensions["currentStatus"] = parent.Status.ToString();
+            return Conflict(problem);
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        var changeTypes = (request.ChangeTypes ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().ToList();
+        if (changeTypes.Count == 0)
+        {
+            errors["changeTypes"] = ["Vui lòng chọn ít nhất một nội dung thay đổi."];
+        }
+        else if (changeTypes.Any(t => !ContractRules.AddendumChangeTypes.Contains(t)))
+        {
+            errors["changeTypes"] = ["Nội dung thay đổi không hợp lệ."];
+        }
+
+        var content = RequireText(request.Content, "content", "Nội dung thay đổi", errors);
+        var effectiveDate = ParseDate(request.EffectiveDate, "effectiveDate", "Ngày hiệu lực", errors);
+        if (effectiveDate is { } start && ToDate(parent.EffectiveDate) is { } parentStart && start < parentStart)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục không được trước ngày hiệu lực của hợp đồng gốc."];
+        }
+
+        DateOnly? newEndDate = null;
+        if (changeTypes.Contains("Term"))
+        {
+            newEndDate = ParseDate(request.NewEndDate, "newEndDate", "Ngày kết thúc mới", errors);
+            if (newEndDate is { } end && ToDate(parent.ExpiryDate) is { } parentEnd && end <= parentEnd)
+            {
+                errors["newEndDate"] = ["Ngày kết thúc mới phải sau ngày kết thúc hiện tại của hợp đồng."];
+            }
+        }
+
+        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn).
+        if (effectiveDate is { } from && !errors.ContainsKey("effectiveDate")
+            && (newEndDate ?? ToDate(parent.ExpiryDate)) is { } lastDay && from > lastDay)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục phải nằm trong thời hạn hợp đồng."];
+        }
+
+        var newPaymentTerms = changeTypes.Contains("PaymentTerms")
+            ? RequireText(request.NewPaymentTerms, "newPaymentTerms", "Điều khoản thanh toán mới", errors)
+            : null;
+        var files = ValidateFiles(request.Files, errors);
+        if (errors.Count > 0)
+        {
+            return ValidationProblem(new ValidationProblemDetails(errors));
+        }
+
+        var addendumId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var attachments = new List<StoredAttachment>();
+        try
+        {
+            await SaveFilesAsync(files, now, attachments, cancellationToken);
+            await SaveWithGeneratedCodeAsync(
+                ct => NextAddendumCodeAsync(parent, ct),
+                code =>
+                {
+                    db.Add(new SystemAuditLog
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = currentUser.Id,
+                        EntityType = nameof(Contract),
+                        EntityId = addendumId,
+                        EntityCode = code,
+                        Action = "CreateAddendum",
+                        StatusAfter = ContractStatus.Draft.ToString(),
+                        Note = $"Phụ lục của hợp đồng {parent.Code}",
+                    });
+                    return new Contract
+                    {
+                        Id = addendumId,
+                        Code = code,
+                        Name = $"Phụ lục {code}",
+                        CustomerId = parent.CustomerId,
+                        DocumentTypeId = DocumentTypeSeed.Addendum.Id,
+                        IsAddendum = true,
+                        ParentContractId = parent.Id,
+                        ChangeTypes = JsonSerializer.Serialize(changeTypes),
+                        EffectiveDate = ToUtcMidnight(effectiveDate!.Value),
+                        ExpiryDate = newEndDate is { } end ? ToUtcMidnight(end) : null,
+                        Currency = parent.Currency,
+                        PaymentTerms = newPaymentTerms,
+                        ServiceTerms = content,
+                        Status = ContractStatus.Draft,
+                        Attachments = StoredAttachments.ToJson(attachments),
+                        CreateKey = key,
+                        CreateRequestHash = hash,
+                        CreatedBy = currentUser.Id,
+                        CreatedAt = now,
+                    };
+                },
+                cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_created_by_create_key"
+        })
+        {
+            // Hai lần lưu cùng khóa chạy song song: lần sau trả kết quả của lần trước.
+            DeleteFiles(attachments);
+            db.ChangeTracker.Clear();
+            return (await ReplayAddendumAsync(key, hash, cancellationToken))!;
+        }
+        catch
+        {
+            DeleteFiles(attachments);
+            throw;
+        }
+
+        var detail = await LoadDetailAsync(addendumId, cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id = addendumId }, detail);
+    }
+
+    /// <summary>Phụ lục được sửa và gửi duyệt ở chức năng Phụ lục, không qua sửa/gửi duyệt Hợp đồng.</summary>
+    private ConflictObjectResult AddendumNotHandledHere() => Conflict(new ProblemDetails
+    {
+        Title = "Đây là phụ lục hợp đồng",
+        Detail = "Phụ lục chưa sửa hoặc gửi duyệt được tại chức năng hợp đồng.",
+        Status = StatusCodes.Status409Conflict,
+    });
+
+    private async Task<ActionResult<ContractDetail>?> ReplayAddendumAsync(Guid key, string hash, CancellationToken cancellationToken)
+    {
+        var existing = await db.Set<Contract>().AsNoTracking()
+            .Where(c => c.CreatedBy == currentUser.Id && c.CreateKey == key)
+            .Select(c => new { c.Id, c.CreateRequestHash })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        return existing.CreateRequestHash == hash
+            ? Ok(await LoadDetailAsync(existing.Id, cancellationToken))
+            : Conflict(new ProblemDetails
+            {
+                Title = "Khóa lưu đã được dùng",
+                Detail = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới.",
+                Status = StatusCodes.Status409Conflict,
+            });
+    }
+
+    private static async Task<string> AddendumRequestHashAsync(Guid parentId, CreateAddendumRequest request, CancellationToken cancellationToken)
+    {
+        var fileHashes = new List<string>();
+        foreach (var file in request.Files ?? [])
+        {
+            await using var input = file.OpenReadStream();
+            fileHashes.Add(file.FileName + ":" + Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken)));
+        }
+
+        var content = JsonSerializer.Serialize(new
+        {
+            parentId,
+            request.ChangeTypes,
+            request.Content,
+            request.EffectiveDate,
+            request.NewEndDate,
+            request.NewPaymentTerms,
+            fileHashes,
+        });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+    }
+
+    /// <summary>Mã Phụ lục là mã Hợp đồng gốc kèm số thứ tự: <c>HD-2026-0001-PL01</c> (ADR 0014).</summary>
+    private async Task<string> NextAddendumCodeAsync(Contract parent, CancellationToken cancellationToken)
+    {
+        var count = await db.Set<Contract>().CountAsync(c => c.ParentContractId == parent.Id, cancellationToken);
+        return $"{parent.Code}-PL{count + 1:D2}";
     }
 
     /// <summary>409 khi Hợp đồng không ở Nháp/Yêu cầu sửa, kèm hướng dẫn theo trạng thái (UC-15 A2.1–A2.4).</summary>
@@ -413,12 +643,13 @@ public class ContractsController(
     }
 
     private async Task SaveWithGeneratedCodeAsync(
+        Func<CancellationToken, Task<string>> nextCode,
         Func<string, Contract> build,
         CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
-            db.Add(build(await NextCodeAsync(cancellationToken)));
+            db.Add(build(await nextCode(cancellationToken)));
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -616,6 +847,18 @@ public class ContractsController(
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
+        // Phụ lục: kèm Hợp đồng gốc và loại thay đổi; Hợp đồng: kèm danh sách Phụ lục (ADR 0014).
+        var parent = c.ParentContractId is { } parentId
+            ? await db.Set<Contract>().AsNoTracking().Where(p => p.Id == parentId)
+                .Select(p => new ContractRef(p.Id, p.Code)).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var addenda = c.IsAddendum
+            ? null
+            : (await db.Set<Contract>().AsNoTracking().Where(a => a.ParentContractId == c.Id).OrderBy(a => a.Code)
+                .Select(a => new { a.Id, a.Code, a.Status, a.EffectiveDate }).ToListAsync(cancellationToken))
+                .Select(a => new AddendumSummary(a.Id, a.Code, a.Status.ToString(), ToDate(a.EffectiveDate))).ToList();
+        var changeTypes = c.ChangeTypes is null ? null : JsonSerializer.Deserialize<List<string>>(c.ChangeTypes);
+
         return new ContractDetail(
             c.Id,
             c.Code,
@@ -633,6 +876,10 @@ public class ContractsController(
             attachments,
             c.Version,
             c.ContentVersion,
-            revisionReason);
+            revisionReason,
+            c.IsAddendum,
+            parent,
+            changeTypes,
+            addenda);
     }
 }

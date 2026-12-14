@@ -805,6 +805,15 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("contract_value");
 
+                    b.Property<Guid?>("CreateKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("create_key");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("create_request_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -886,14 +895,15 @@ namespace Qtkd.Api.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_contracts_code");
 
-                    b.HasIndex("CreatedBy")
-                        .HasDatabaseName("ix_contracts_created_by");
-
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_contracts_customer_id");
 
                     b.HasIndex("ParentContractId")
                         .HasDatabaseName("ix_contracts_parent_contract_id");
+
+                    b.HasIndex("CreatedBy", "CreateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contracts_created_by_create_key");
 
                     b.ToTable("contracts", null, t =>
                         {

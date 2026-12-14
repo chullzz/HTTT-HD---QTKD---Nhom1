@@ -29,6 +29,8 @@ public class ContractConfiguration : IEntityTypeConfiguration<Contract>
         builder.Property(c => c.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(c => c.Version).IsConcurrencyToken().HasDefaultValue(1);
         builder.Property(c => c.ContentVersion).HasDefaultValue(1);
+        builder.Property(c => c.CreateRequestHash).HasMaxLength(64);
+        builder.HasIndex(c => new { c.CreatedBy, c.CreateKey }).IsUnique();
 
         builder.HasOne<Customer>()
             .WithMany()
