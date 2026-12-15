@@ -43,9 +43,11 @@ public static class AddendumRules
             errors["newEndDate"] = ["Ngày kết thúc mới phải sau ngày kết thúc hiện tại của hợp đồng."];
         }
 
-        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn).
+        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn). Ngày kết thúc mới
+        // đã sai thì so với thời hạn hiện tại, để không báo thêm lỗi oan ở ngày hiệu lực.
+        var lastValidEnd = errors.ContainsKey("newEndDate") ? parentEnd : renewedEnd ?? parentEnd;
         if (effectiveDate is { } day && !errors.ContainsKey("effectiveDate")
-            && (renewedEnd ?? parentEnd) is { } lastDay && day > lastDay)
+            && lastValidEnd is { } lastDay && day > lastDay)
         {
             errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục phải nằm trong thời hạn hợp đồng."];
         }
