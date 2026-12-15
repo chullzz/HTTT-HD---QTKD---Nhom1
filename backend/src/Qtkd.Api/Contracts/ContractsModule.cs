@@ -13,6 +13,8 @@ public static class ContractsModule
         services.AddScoped<ContractApprovalHandler>();
         services.AddScoped<IDocumentApprovalHandler, ContractApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, ContractApprovalDocumentReader>();
+        services.AddScoped<IDocumentApprovalHandler, AddendumApprovalHandler>();
+        services.AddScoped<IApprovalDocumentReader, AddendumApprovalDocumentReader>();
         services.AddScoped<ContractLifecycle>();
         services.AddScoped<IDevBusinessSeeder, ContractDevSeed>();
         services.TryAddSingleton(TimeProvider.System);
