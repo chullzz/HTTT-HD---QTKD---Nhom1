@@ -24,6 +24,7 @@ import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import CancelContractModal from '../components/contracts/CancelContractModal';
 import { apiFetch, ApiError } from '../services/api';
+import { takePickedFiles } from '../services/attachmentPicker';
 import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
 import { PERMISSIONS } from '../services/permissions';
@@ -239,8 +240,7 @@ export default function ContractPage({
   };
 
   const handlePickFiles = (event) => {
-    const picked = Array.from(event.target.files ?? []);
-    event.target.value = ''; // cho phép chọn lại cùng một tệp sau khi đã gỡ
+    const picked = takePickedFiles(event.target); // cho phép chọn lại cùng một tệp sau khi đã gỡ
     if (picked.length === 0) return;
     const merged = [...files, ...picked];
     const problem = checkFiles(merged);

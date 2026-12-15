@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch, ApiError } from '../services/api';
 import { ADDENDUM_CHANGE_TYPE_LABELS } from '../data/contractStatus';
+import { takePickedFiles } from '../services/attachmentPicker';
 
 // Giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
 const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg'];
@@ -72,6 +73,13 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
   const toggleChangeType = (type) => setField('changeTypes', form.changeTypes.includes(type)
     ? form.changeTypes.filter(t => t !== type)
     : [...form.changeTypes, type]);
+
+  const handlePickFiles = (event) => {
+    const picked = takePickedFiles(event.target);
+    if (picked.length === 0) return;
+    setFiles(prev => [...prev, ...picked]);
+    setErrors(prev => ({ ...prev, files: undefined }));
+  };
 
   const hasTerm = form.changeTypes.includes('Term');
   const hasPaymentTerms = form.changeTypes.includes('PaymentTerms');
@@ -241,7 +249,7 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
         </div>
       </Card>
 
-      <Card title="Tệp đính kèm" subtitle={`Không bắt buộc. Định dạng ${ALLOWED_EXTENSIONS.join(', ')}.`}>
+      <Card title="Tệp đính kèm" subtitle={`Không bắt buộc khi lưu nháp, cần ít nhất một tệp để gửi duyệt. Định dạng ${ALLOWED_EXTENSIONS.join(', ')}.`}>
         <div className="space-y-3">
           {keptAttachments.length > 0 && (
             <div className="space-y-2 border-b border-[#F1F5F9] pb-3">
@@ -268,7 +276,7 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
               multiple
               accept={ALLOWED_EXTENSIONS.join(',')}
               className="hidden"
-              onChange={e => { setFiles(prev => [...prev, ...e.target.files]); e.target.value = ''; setErrors(prev => ({ ...prev, files: undefined })); }}
+              onChange={handlePickFiles}
             />
           </label>
           {files.map((file, index) => (
