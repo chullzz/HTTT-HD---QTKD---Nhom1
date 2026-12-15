@@ -66,7 +66,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
         var ownCustomer = SeedCustomer(ownTaxCode);
         var otherCustomer = SeedCustomer(otherTaxCode);
 
-        var activeContract = SeedContract(ownCustomer.Id, ContractStatus.Active, code: $"HD-2026-{Guid.NewGuid():N}"[..12]);
+        var activeContract = SeedContract(ownCustomer.Id, ContractStatus.Active);
         var approvedAddendum = SeedContract(
             ownCustomer.Id,
             ContractStatus.Approved,
@@ -81,7 +81,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
             parentContractId: activeContract.Id,
             code: $"{activeContract.Code}-PL02");
 
-        var expiredContract = SeedContract(ownCustomer.Id, ContractStatus.Expired, code: $"HD-2025-{Guid.NewGuid():N}"[..12]);
+        var expiredContract = SeedContract(ownCustomer.Id, ContractStatus.Expired);
         _ = SeedContract(ownCustomer.Id, ContractStatus.Draft);
         _ = SeedContract(ownCustomer.Id, ContractStatus.PendingApproval);
         _ = SeedContract(ownCustomer.Id, ContractStatus.Cancelled);
