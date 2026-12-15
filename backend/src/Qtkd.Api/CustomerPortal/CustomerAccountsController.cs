@@ -154,34 +154,6 @@ public class CustomerAccountsController(
         return Ok(await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken));
     }
 
-    /// <summary>Hợp đồng của Khách hàng đã liên kết; tài khoản chưa liên kết nhận 403.</summary>
-    [HttpGet("contracts")]
-    [Authorize(AuthenticationSchemes = CustomerPortalModule.AuthenticationScheme)]
-    public async Task<IActionResult> Contracts(CancellationToken cancellationToken)
-    {
-        if (currentCustomer.CustomerId is not { } customerId)
-            return NotLinked();
-
-        var contracts = await db.Set<Contract>().AsNoTracking()
-            .Where(contract => contract.CustomerId == customerId
-                && (contract.Status == ContractStatus.Active
-                    || contract.Status == ContractStatus.Approved
-                    || contract.Status == ContractStatus.Expired))
-            .OrderByDescending(contract => contract.CreatedAt)
-            .Select(contract => new
-            {
-                id = contract.Id,
-                code = contract.Code,
-                name = contract.Name,
-                status = contract.Status.ToString(),
-                effectiveDate = contract.EffectiveDate,
-                expiryDate = contract.ExpiryDate
-            })
-            .ToListAsync(cancellationToken);
-
-        return Ok(contracts);
-    }
-
     /// <summary>
     /// Bảng giá của Khách hàng đã liên kết (UC-57, PB-58, TASK-36).
     /// Mặc định chỉ trả phiên bản Đang áp dụng; truyền <c>includeHistory=true</c> để lấy kèm lịch sử phiên bản cũ.
