@@ -219,6 +219,12 @@ public class WorkflowsController(AppDbContext db, IWorkflowVersionService workfl
         {
             return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(
+                detail: "Phiên bản quy trình vừa bị thay đổi bởi thao tác khác, vui lòng tải lại.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
     }
 }
 

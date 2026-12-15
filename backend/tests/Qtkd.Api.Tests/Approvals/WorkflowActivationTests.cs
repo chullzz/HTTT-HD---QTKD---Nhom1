@@ -21,7 +21,7 @@ public class WorkflowActivationTests(ApiFactory api)
     [Fact]
     public async Task Activate_new_version_deactivates_previous_active_and_keeps_only_one_active_per_document_type()
     {
-        const string documentType = "VersionedContract";
+        var documentType = $"Versioned_{Guid.NewGuid():N}"[..24];
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
 
@@ -102,6 +102,7 @@ public class WorkflowActivationTests(ApiFactory api)
     [Fact]
     public async Task Documents_submitted_after_activation_use_new_version_while_running_instances_stay_on_old_version()
     {
+        // Dùng "VersionedContract" vì ApprovalService.SubmitAsync yêu cầu documentType có FakeApprovalHandler trong ApiFactory.
         const string documentType = "VersionedContract";
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
@@ -153,7 +154,7 @@ public class WorkflowActivationTests(ApiFactory api)
     [Fact]
     public async Task Activating_workflow_writes_audit_log_with_before_and_after_versions()
     {
-        const string documentType = "VersionedContract";
+        var documentType = $"AuditWf_{Guid.NewGuid():N}"[..24];
         var v1Id = Guid.NewGuid();
         var v2Id = Guid.NewGuid();
 

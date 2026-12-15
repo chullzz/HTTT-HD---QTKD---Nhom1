@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
@@ -18,6 +19,7 @@ public sealed record WorkflowVersionSummary(
     string Name,
     string DocumentType,
     int VersionNumber,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<WorkflowDefinitionStatus>))]
     WorkflowDefinitionStatus Status,
     int Version,
     IReadOnlyList<WorkflowStepSummary> Steps);
