@@ -3,7 +3,8 @@ import { SendHorizontal, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-r
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import AlertBanner from '../ui/AlertBanner';
-import { validateContractDraft } from '../../services/contractDraft';
+import { validateAddendumDraft, validateContractDraft } from '../../services/contractDraft';
+import { ADDENDUM_CHANGE_TYPE_LABELS } from '../../data/contractStatus';
 
 export default function SubmitApprovalModal({
   isOpen,
@@ -16,8 +17,10 @@ export default function SubmitApprovalModal({
 
   if (!contract) return null;
 
-  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung (PB-03 & Standards #3)
-  const { isValid, errors } = validateContractDraft(contract);
+  const isAddendum = Boolean(contract.isAddendum);
+  const subject = isAddendum ? 'phụ lục' : 'hợp đồng';
+  // Kiểm tra tính đầy đủ thông tin bắt buộc bằng validator dùng chung (PB-03 & Standards #3; Phụ lục: TASK-58.1)
+  const { isValid, errors } = isAddendum ? validateAddendumDraft(contract) : validateContractDraft(contract);
   const isNameValid = !errors.name;
   const isCustomerValid = !errors.customer;
   const isValueValid = !errors.value;
@@ -42,7 +45,7 @@ export default function SubmitApprovalModal({
     <Modal
       isOpen={isOpen}
       onClose={isSubmitting ? () => {} : onClose}
-      title="Gửi duyệt hợp đồng"
+      title={`Gửi duyệt ${subject}`}
       subtitle="Xác nhận chuyển hồ sơ vào quy trình phê duyệt nội bộ"
       maxWidth="max-w-xl"
       footer={
@@ -70,7 +73,7 @@ export default function SubmitApprovalModal({
         {submitError && (
           <AlertBanner
             type="error"
-            title="Không thể gửi duyệt hợp đồng"
+            title={`Không thể gửi duyệt ${subject}`}
             message={apiErrorMessage}
           />
         )}
@@ -80,11 +83,52 @@ export default function SubmitApprovalModal({
           <AlertBanner
             type="error"
             title="Hồ sơ thiếu thông tin bắt buộc (PB-03)"
-            message="Không thể gửi duyệt hợp đồng khi còn thiếu hoặc chưa hợp lệ: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực, Điều khoản hợp đồng hoặc Tệp đính kèm."
+            message={isAddendum
+              ? Object.values(errors).join(' ')
+              : 'Không thể gửi duyệt hợp đồng khi còn thiếu hoặc chưa hợp lệ: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực, Điều khoản hợp đồng hoặc Tệp đính kèm.'}
           />
         )}
 
+        {/* Tóm tắt thông tin Phụ lục (TASK-58.1) */}
+        {isAddendum && (
+          <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
+              <span className="text-[#64748B] font-medium">Mã phụ lục:</span>
+              <span className="font-bold text-[#0F172A] font-mono">{contract.code}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#64748B]">Hợp đồng gốc:</span>
+              <span className="font-semibold text-[#0F172A] font-mono">{contract.parentContract?.code}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#64748B]">Khách hàng:</span>
+              <span className={`font-medium text-right max-w-[280px] ${errors.customer ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                {errors.customer || contract.customer?.name}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#64748B]">Loại thay đổi:</span>
+              <span className={`font-medium text-right max-w-[280px] ${errors.changeTypes ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                {errors.changeTypes || (contract.changeTypes ?? []).map((type) => ADDENDUM_CHANGE_TYPE_LABELS[type] ?? type).join(', ')}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#64748B]">Ngày hiệu lực:</span>
+              <span className={`font-medium tabular-nums ${errors.effectiveDate ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                {errors.effectiveDate || contract.startDate}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#64748B]">Tệp đính kèm:</span>
+              <span className={`font-medium text-right max-w-[280px] ${errors.files ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                {errors.files || `${contract.attachments?.length || 0} tệp`}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Tóm tắt thông tin hồ sơ */}
+        {!isAddendum && (
         <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs space-y-2.5">
           <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
             <span className="text-[#64748B] font-medium">Mã hợp đồng:</span>
@@ -121,6 +165,7 @@ export default function SubmitApprovalModal({
             </span>
           </div>
         </div>
+        )}
 
         {/* Lộ trình duyệt mẫu (Quy trình 2 bước Sprint 1) */}
         <div>
