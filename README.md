@@ -63,13 +63,14 @@ Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phò
 
 ### Bộ dữ liệu nghiệp vụ mẫu (Development)
 
-Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp bộ dữ liệu nghiệp vụ dùng chung (`DevBusinessSeedRunner`, [ADR 0017](docs/adr/0017-giu-postgresql-local-cho-moi-truong-phat-trien.md)) — chạy lại nhiều lần không sinh trùng, và không chạy ở `Test` hoặc `Production`:
+Khi chạy ở môi trường `Development`, backend tự kiểm tra và nạp bộ dữ liệu nghiệp vụ mẫu cho toàn bộ database (`DevBusinessSeedRunner`, [ADR 0017](docs/adr/0017-giu-postgresql-local-cho-moi-truong-phat-trien.md)) — bỏ qua từng bảng nếu đã có dữ liệu (`AnyAsync()`), chạy lại nhiều lần không sinh trùng, không lỗi khóa ngoại khi DB có dữ liệu một phần, và **không chạy ở `Testing` hoặc `Production`**:
 
-- **Danh mục dịch vụ:** 4 Đơn vị tính, 2 Thuế suất (`VAT 8%`, `VAT 10%`) và 4 Dịch vụ đang hoạt động (`DV-BX-01`, `DV-BX-02`, `DV-LK-01`, `DV-VC-01`).
-- **Khách hàng:** `KH-2025-0001` (Tân Cảng — Đang hoạt động), `KH-2025-0002` (Hải An — Đang hoạt động) và `KH-2025-0003` (Mê Kông — Tạm ngưng).
-- **Hợp đồng:** `HD-2025-0001` → `HD-2025-0008` phủ đủ 8 trạng thái (`Draft`, `PendingApproval`, `RevisionRequested`, `Rejected`, `Approved`, `Active` — Hiệu lực, `Expired`, `Cancelled`) kèm tệp PDF đính kèm và Lượt duyệt tương ứng (`minhanh`, `vanbinh` phụ trách; `thuha` xem toàn bộ; `quocminh`/`thitrang` thấy ngay `HD-2025-0002` trong danh sách chờ duyệt).
-- **Bảng giá đã duyệt:** `BG-2025-0001` (`Active` — Đang áp dụng cho Hợp đồng Hiệu lực `HD-2025-0006`) và `BG-2025-0002` (`Approved` — Đã duyệt chờ ngày hiệu lực cho Hợp đồng `HD-2025-0005`).
-- **Phiên ký điện tử & Outbox (TASK-62):** 5 `EsignSession` phủ đủ 5 trạng thái theo ADR 0015 (`PendingSend`, `Signing`, `Signed`, `Failed`, `Cancelled`) theo luồng hai bên Ban Giám đốc → Khách hàng, kèm liên kết gửi lại `PreviousSessionId` và 3 `OutboxEvent` mẫu (`Pending`, `Failed`, `Processed`). Cấu hình Outbox retry nằm ở mục `Outbox` và mock webhook kiểm thử (`/api/v1/dev/esign/mock-webhook/*`, chỉ bật ở `Development`) nằm ở mục `Esign:MockWebhook` trong `appsettings.Development.json`.
+- **Danh mục & Khách hàng:** 10 Đơn vị tính, 6 Thuế suất, 14 Dịch vụ (đủ 4 nhóm), 12 Khách hàng (`KH-2025-0001..0012`, kèm 12 `customer_audit_logs`), 10 Tài khoản Cổng khách hàng (mật khẩu chung `Khachhang@123`), 12 Yêu cầu khách hàng (`YC-2025-0001..0012`).
+- **Hợp đồng, Phụ lục & Bảng giá:** 18 Hợp đồng gốc (`HD-2025-0001..0018`, đủ 8 trạng thái + 4 trạng thái xác nhận KH), 4 Phụ lục (`HD-2025-0006-PL01/PL02`, `HD-2025-0009-PL01`, `HD-2025-0010-PL01`), 34 `contract_services`, 16 Bảng giá (`BG-2025-0001..0016`, đủ 8/8 trạng thái theo ADR 0012) và 43 dòng giá.
+- **Phê duyệt:** 32 `approval_instances`, 50 `approval_instance_steps` và danh sách `approval_step_approvers` khớp toàn bộ Hợp đồng, Phụ lục và Bảng giá đã gửi duyệt (`quocminh`/`thitrang` và `duchung` đều thấy sẵn hồ sơ chờ duyệt).
+- **Sản lượng, Thanh toán & Hạ tầng:** 10 Kỳ sản lượng, 36 dòng Sản lượng, 10 Bảng thanh toán (`TT-2025-0001..0010`), 31 dòng Bảng thanh toán, 7 Công nợ (gắn với 7 Bảng thanh toán đã `Published`, đủ 4 trạng thái `Settled`, `PartiallyPaid`, `Outstanding`, `Overdue`), 10 Phiên ký điện tử (đủ 5 trạng thái), 10 `outbox_events` và 24 `notifications`. Không seed tĩnh `user_sessions`; `system_audit_logs` đồng bộ qua `AuditLogInterceptor`.
+
+Xem danh sách đầy đủ tài khoản đăng nhập (nội bộ `Admin@123`, Cổng khách hàng `Khachhang@123`), bản đồ kịch bản demo và chi tiết từng bảng tại [docs/du-lieu-mau-dev.md](docs/du-lieu-mau-dev.md).
 
 Muốn tắt tự nạp dữ liệu nghiệp vụ mẫu trên máy cá nhân, thêm `Seed__BusinessDataEnabled=false` vào `backend/.env`. Muốn làm mới `qtkd_dev` về đúng dữ liệu mẫu gốc:
 

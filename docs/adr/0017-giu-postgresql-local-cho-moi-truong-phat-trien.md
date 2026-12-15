@@ -8,8 +8,8 @@ Giữ **PostgreSQL local** cho môi trường phát triển của từng thành 
 
 - **Schema** tiếp tục đồng bộ duy nhất qua EF Core migrations ([ADR 0002](0002-ef-core-migrations-la-nguon-chuan-schema.md)).
 - **Dữ liệu nền cố định của hệ thống** (Phòng ban, Vai trò, Người dùng mẫu, Loại hồ sơ, Quy trình phê duyệt mặc định, Nhóm dịch vụ) giữ trong migration (`HasData`).
-- **Dữ liệu nghiệp vụ dùng chung cho phát triển** (Khách hàng, danh mục Dịch vụ/Đơn vị tính/Thuế suất, Hợp đồng đủ 8 trạng thái có Hiệu lực, Bảng giá đã duyệt kèm Lượt duyệt) được nạp lúc khởi động qua `DevBusinessSeedRunner` và các `IDevBusinessSeeder` theo từng module ([ADR 0001](0001-modular-monolith.md)).
-- Bộ seed nghiệp vụ **chỉ chạy khi `ASPNETCORE_ENVIRONMENT=Development`** (và cờ `Seed:BusinessDataEnabled` bật mặc định), chạy lại nhiều lần không sinh bản ghi trùng; tuyệt đối không chạy ở môi trường `Test` hoặc `Production`.
+- **Dữ liệu nghiệp vụ dùng chung cho phát triển** (toàn bộ các bảng nghiệp vụ: Danh mục dịch vụ, Khách hàng, Tài khoản Cổng khách hàng, Yêu cầu khách hàng, Hợp đồng đủ 8 trạng thái và Phụ lục, Bảng giá đủ 8 trạng thái, Lượt duyệt, Phiên ký điện tử, Kỳ sản lượng, Sản lượng, Bảng thanh toán, Công nợ, Thông báo và Outbox — chi tiết tại [docs/du-lieu-mau-dev.md](../du-lieu-mau-dev.md)) được nạp lúc khởi động qua `DevBusinessSeedRunner` và các `IDevBusinessSeeder` theo từng module ([ADR 0001](0001-modular-monolith.md)).
+- Bộ seed nghiệp vụ **chỉ chạy khi `ASPNETCORE_ENVIRONMENT=Development`** (và cờ `Seed:BusinessDataEnabled` bật mặc định), kiểm tra theo từng bảng (`AnyAsync()`) để bỏ qua bảng đã có dữ liệu và bỏ qua an toàn bản ghi con khi thiếu bản ghi cha, chạy lại nhiều lần không sinh bản ghi trùng; tuyệt đối không chạy ở môi trường `Testing` hoặc `Production`.
 
 ## Hệ quả
 

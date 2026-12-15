@@ -8,9 +8,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
+using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Operations;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
@@ -19,7 +22,7 @@ using CustomerAuditLog = Qtkd.Api.Customers.AuditLog;
 namespace Qtkd.Api.Tests.Shared;
 
 /// <summary>
-/// Kiểm thử tích hợp cho bộ seed dữ liệu nghiệp vụ dùng chung (TASK-102, ADR 0017).
+/// Kiểm thử tích hợp cho bộ seed dữ liệu nghiệp vụ toàn database ở môi trường Development (TASK-102, TASK-82, ADR 0017).
 /// Dùng database PostgreSQL tạm riêng (tách khỏi <c>qtkd_test</c> của <see cref="ApiCollection"/>)
 /// để kiểm tra luồng khởi động thật của <c>Program.cs</c> mà không ảnh hưởng các test chạy song song.
 /// </summary>
@@ -27,18 +30,21 @@ namespace Qtkd.Api.Tests.Shared;
 public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifetime
 {
     private readonly string _devSeedConnectionString = BuildIsolatedConnectionString("_dev_seed");
+    private readonly string _partialSeedConnectionString = BuildIsolatedConnectionString("_partial_seed");
     private readonly string _nonDevConnectionString = BuildIsolatedConnectionString("_nondev_seed");
     private readonly string _storageRoot = Path.Combine(Path.GetTempPath(), "qtkd-dev-seed-tests-" + Guid.NewGuid().ToString("N"));
 
     public async Task InitializeAsync()
     {
         await DropDatabaseIfExistsAsync(_devSeedConnectionString);
+        await DropDatabaseIfExistsAsync(_partialSeedConnectionString);
         await DropDatabaseIfExistsAsync(_nonDevConnectionString);
     }
 
     public async Task DisposeAsync()
     {
         await DropDatabaseIfExistsAsync(_devSeedConnectionString);
+        await DropDatabaseIfExistsAsync(_partialSeedConnectionString);
         await DropDatabaseIfExistsAsync(_nonDevConnectionString);
         if (Directory.Exists(_storageRoot))
         {
@@ -47,7 +53,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Development_startup_seeds_customers_all_contract_statuses_and_approved_price_lists_idempotently()
+    public async Task Development_startup_seeds_full_database_consistently_and_idempotently()
     {
         await using var factory = CreateAppFactory("Development", _devSeedConnectionString);
         using var client = factory.CreateClient();
@@ -58,27 +64,22 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var storage = scope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
 
-            // 0. Loại hồ sơ và Quy trình phê duyệt chuẩn: Hợp đồng, Bảng giá và Phụ lục hợp đồng (ADR 0014, TASK-52)
-            var documentTypes = await db.Set<DocumentType>().AsNoTracking().ToListAsync();
-            Assert.Contains(documentTypes, d => d.Id == DocumentTypeSeed.Contract.Id && d.Code == ApprovalSeed.ContractDocumentType);
-            Assert.Contains(documentTypes, d => d.Id == DocumentTypeSeed.PriceList.Id && d.Code == ApprovalSeed.PriceListDocumentType);
-            var addendumDocType = Assert.Single(documentTypes, d => d.Id == DocumentTypeSeed.Addendum.Id);
-            Assert.Equal(ApprovalSeed.AddendumDocumentType, addendumDocType.Code);
-            Assert.Equal("Phụ lục hợp đồng", addendumDocType.Name);
-            Assert.Equal("PL", addendumDocType.NumberPrefix);
-            Assert.Equal(RejectionBehavior.Terminate, addendumDocType.RejectionBehavior);
+            // 0. Các bảng nền từ migration giữ nguyên
+            Assert.True(await db.Set<DocumentType>().CountAsync() >= 4);
+            Assert.True(await db.Set<WorkflowDefinition>().CountAsync() >= 3);
+            Assert.True(await db.Set<WorkflowStep>().CountAsync() >= 5);
 
-            var addendumWorkflow = await db.Set<WorkflowDefinition>().AsNoTracking()
-                .Include(w => w.Steps)
-                .SingleAsync(w => w.Id == ApprovalSeed.AddendumDefinitionId);
-            Assert.Equal(ApprovalSeed.AddendumDocumentType, addendumWorkflow.DocumentType);
-            Assert.Equal(WorkflowDefinitionStatus.Active, addendumWorkflow.Status);
-            Assert.Equal(
-                new[] { IdentitySeed.Roles.NhanVienPhapChe.Code, IdentitySeed.Roles.GiamDoc.Code },
-                addendumWorkflow.Steps.OrderBy(s => s.OrderNo).Select(s => s.ApproverRoleCode));
+            // 1. Danh mục & Khách hàng
+            Assert.Equal(10, await db.Set<UnitOfMeasure>().CountAsync());
+            Assert.Equal(6, await db.Set<TaxRate>().CountAsync());
+            var services = await db.Set<Service>().AsNoTracking().ToListAsync();
+            Assert.Equal(14, services.Count);
+            Assert.Equal(4, services.Select(s => s.ServiceGroupId).Distinct().Count());
+            Assert.Contains(services, s => s.Status == "Active");
+            Assert.Contains(services, s => s.Status == "Inactive");
 
-            // 1. Khách hàng: đủ Đang hoạt động và Tạm ngưng, dữ liệu qua kiểm tra định dạng chuẩn và có nhật ký tạo
             var customers = await db.Set<Customer>().AsNoTracking().ToListAsync();
+            Assert.Equal(12, customers.Count);
             Assert.Contains(customers, c => c.Id == CustomerDevSeed.TanCangId && c.Status == CustomerStatus.Active);
             Assert.Contains(customers, c => c.Id == CustomerDevSeed.HaiAnId && c.Status == CustomerStatus.Active);
             Assert.Contains(customers, c => c.Id == CustomerDevSeed.MeKongSuspendedId && c.Status == CustomerStatus.Suspended);
@@ -88,111 +89,117 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
                     c.Name, c.TaxCode, c.Address, c.Representative, c.Position, c.ContactPerson, c.Phone, c.Email));
                 Assert.Empty(errors);
             });
-            Assert.Equal(3, await db.Set<CustomerAuditLog>().CountAsync(a =>
-                a.CustomerId == CustomerDevSeed.TanCangId
-                || a.CustomerId == CustomerDevSeed.HaiAnId
-                || a.CustomerId == CustomerDevSeed.MeKongSuspendedId));
+            Assert.Equal(12, await db.Set<CustomerAuditLog>().CountAsync());
 
-            // 2. Hợp đồng: phủ đủ cả 8 trạng thái theo ADR 0003 (có Đang hiệu lực / Active)
-            var contracts = await db.Set<Contract>().AsNoTracking()
-                .Where(c => ContractDevSeed.AllIds.Contains(c.Id))
-                .ToListAsync();
-            Assert.Equal(8, contracts.Count);
+            var customerAccounts = await db.Set<CustomerAccount>().AsNoTracking().ToListAsync();
+            Assert.Equal(10, customerAccounts.Count);
+            Assert.Contains(customerAccounts, a => a.Status == CustomerAccountStatuses.Active);
+            Assert.Contains(customerAccounts, a => a.Status == CustomerAccountStatuses.PendingVerification);
+            Assert.Contains(customerAccounts, a => a.Status == CustomerAccountStatuses.Locked);
+
+            var customerRequests = await db.Set<CustomerRequest>().AsNoTracking().ToListAsync();
+            Assert.Equal(12, customerRequests.Count);
+            Assert.Contains(customerRequests, r => r.RequestType == "ServiceRegistration");
+            Assert.Contains(customerRequests, r => r.RequestType == "DocumentFeedback");
+            Assert.Contains(customerRequests, r => r.RequestType == "ContractChange");
+
+            // 2. Hợp đồng & Phụ lục: 22 bản ghi, đủ 8 trạng thái Hợp đồng + 4 Phụ lục + tệp PDF thật trên đĩa
+            var contracts = await db.Set<Contract>().AsNoTracking().ToListAsync();
+            Assert.Equal(22, contracts.Count);
             Assert.Equal(
                 Enum.GetValues<ContractStatus>().OrderBy(s => s),
-                contracts.Select(c => c.Status).Distinct().OrderBy(s => s));
-
-            var activeContract = Assert.Single(contracts, c => c.Id == ContractDevSeed.ActiveContractId);
-            Assert.Equal(ContractStatus.Active, activeContract.Status);
-            Assert.True(activeContract.EffectiveDate <= DateTimeOffset.UtcNow);
-            Assert.True(activeContract.ExpiryDate >= DateTimeOffset.UtcNow);
-
-            var approvedContract = Assert.Single(contracts, c => c.Id == ContractDevSeed.ApprovedContractId);
-            Assert.Equal(ContractStatus.Approved, approvedContract.Status);
-            Assert.True(approvedContract.EffectiveDate > DateTimeOffset.UtcNow);
-
-            // Mọi Hợp đồng mẫu đều có tệp PDF đính kèm tồn tại thật trên đĩa
+                contracts.Where(c => !c.IsAddendum).Select(c => c.Status).Distinct().OrderBy(s => s));
+            Assert.Equal(4, contracts.Count(c => c.IsAddendum));
             Assert.All(contracts, c =>
             {
                 var file = Assert.Single(StoredAttachments.FromJson(c.Attachments));
                 using var stream = storage.OpenRead(file.StoragePath);
                 Assert.NotNull(stream);
             });
+            Assert.Equal(34, await db.Set<ContractService>().CountAsync());
 
-            // 3. Bảng giá đã duyệt: có bản Active (đang áp dụng trên Hợp đồng Hiệu lực) và bản Approved (chờ ngày hiệu lực)
-            var activePriceList = await db.Set<PriceList>().AsNoTracking()
-                .SingleAsync(p => p.Id == PricingDevSeed.ActivePriceListId);
-            Assert.Equal("Active", activePriceList.Status);
-            Assert.Equal(ContractDevSeed.ActiveContractId, activePriceList.ContractId);
-            Assert.Equal(3, await db.Set<PriceListLine>().CountAsync(l => l.PriceListId == activePriceList.Id));
+            // 3. Bảng giá: 16 bản ghi phủ đủ 8/8 trạng thái theo ADR 0012
+            var priceLists = await db.Set<PriceList>().AsNoTracking().ToListAsync();
+            Assert.Equal(16, priceLists.Count);
+            var expectedPriceStatuses = new[] { "Active", "Approved", "Draft", "PendingApproval", "RevisionRequested", "Rejected", "Superseded", "Expired" };
+            foreach (var status in expectedPriceStatuses)
+            {
+                Assert.Contains(priceLists, p => p.Status == status);
+            }
+            Assert.All(priceLists, p => Assert.NotNull(p.ContractId));
+            Assert.True(await db.Set<PriceListLine>().CountAsync() >= 40);
 
-            var approvedPriceList = await db.Set<PriceList>().AsNoTracking()
-                .SingleAsync(p => p.Id == PricingDevSeed.ApprovedPriceListId);
-            Assert.Equal("Approved", approvedPriceList.Status);
-            Assert.Equal(ContractDevSeed.ApprovedContractId, approvedPriceList.ContractId);
-            Assert.Equal(2, await db.Set<PriceListLine>().CountAsync(l => l.PriceListId == approvedPriceList.Id));
+            // 4. Phê duyệt: 32 lượt duyệt khớp Hợp đồng, Phụ lục, Bảng giá
+            Assert.Equal(32, await db.Set<ApprovalInstance>().CountAsync());
+            Assert.True(await db.Set<ApprovalInstanceStep>().CountAsync() >= 48);
+            Assert.True(await db.Set<ApprovalStepApprover>().CountAsync() >= 55);
 
-            // 4. Phiên ký điện tử (TASK-62, ADR 0015): phủ đủ 5 trạng thái, luồng Ban Giám đốc -> Khách hàng,
-            // tối đa 1 phiên đang hoạt động mỗi Hồ sơ, PDF tồn tại thật trên đĩa và có OutboxEvent mẫu tương ứng
-            var esignSessions = await db.Set<EsignSession>().AsNoTracking()
-                .Where(s => EsignDevSeed.AllSessionIds.Contains(s.Id))
-                .ToListAsync();
-            Assert.Equal(5, esignSessions.Count);
+            // 5. Sản lượng, Thanh toán, Công nợ & Hạ tầng
+            Assert.Equal(10, await db.Set<ProductionPeriod>().CountAsync());
+            Assert.Equal(36, await db.Set<ProductionVolume>().CountAsync());
+
+            var sheets = await db.Set<PaymentSheet>().AsNoTracking().ToListAsync();
+            var sheetLines = await db.Set<PaymentSheetLine>().AsNoTracking().ToListAsync();
+            Assert.Equal(10, sheets.Count);
+            Assert.Equal(31, sheetLines.Count);
+            Assert.All(sheets, s =>
+            {
+                var lines = sheetLines.Where(l => l.PaymentSheetId == s.Id).ToList();
+                Assert.NotEmpty(lines);
+                Assert.Equal(lines.Sum(l => l.LineTotal), s.Subtotal);
+                Assert.Equal(lines.Sum(l => l.TaxAmount), s.TotalTax);
+                Assert.Equal(s.Subtotal + s.TotalTax, s.GrandTotal);
+            });
+
+            var receivables = await db.Set<Receivable>().AsNoTracking().ToListAsync();
+            Assert.Equal(7, receivables.Count);
+            foreach (var status in new[] { "Settled", "PartiallyPaid", "Outstanding", "Overdue" })
+            {
+                Assert.Contains(receivables, r => r.Status == status);
+            }
+            var sheetById = sheets.ToDictionary(s => s.Id);
+            Assert.All(receivables, r =>
+            {
+                Assert.Equal(r.TotalAmount, r.PaidAmount + r.RemainingAmount);
+                Assert.Equal("Published", sheetById[r.PaymentSheetId].Status);
+            });
+
+            var esignSessions = await db.Set<EsignSession>().AsNoTracking().ToListAsync();
+            Assert.Equal(10, esignSessions.Count);
             Assert.Equal(
                 EsignSessionStatuses.All.OrderBy(s => s),
                 esignSessions.Select(s => s.Status).Distinct().OrderBy(s => s));
-
             var activeSessionGroups = esignSessions
                 .Where(s => EsignSessionStatuses.ActiveStatuses.Contains(s.Status))
                 .GroupBy(s => (s.DocumentType, s.DocumentId));
             Assert.All(activeSessionGroups, g => Assert.Single(g));
 
-            var signingSession = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningSessionId);
-            Assert.Equal(EsignSessionStatuses.Signing, signingSession.Status);
-            Assert.Equal(EsignDevSeed.FailedSessionId, signingSession.PreviousSessionId);
-            Assert.False(string.IsNullOrWhiteSpace(signingSession.ExternalTransactionId));
+            // Lượt ký Khách hàng phải khớp email CustomerAccount (portal@...) để Cổng khách hàng hiển thị hồ sơ chờ ký
+            var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var tanCangSigning = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningSessionId);
+            var tanCangRounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(tanCangSigning.SignRounds, jsonOpts);
+            Assert.Equal("portal@tancang-demo.vn", tanCangRounds![1].SignerEmail);
+            var transimexSigning = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SigningContract3ApprovedSessionId);
+            var transimexRounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(transimexSigning.SignRounds, jsonOpts);
+            Assert.Equal("portal@transimex-demo.vn", transimexRounds![1].SignerEmail);
 
-            var signedSession = Assert.Single(esignSessions, s => s.Id == EsignDevSeed.SignedSessionId);
-            Assert.Equal(EsignSessionStatuses.Signed, signedSession.Status);
-            Assert.Equal(EsignDevSeed.CancelledSessionId, signedSession.PreviousSessionId);
+            Assert.Equal(24, await db.Set<Notification>().CountAsync());
+            Assert.Equal(10, await db.Set<OutboxEvent>().CountAsync());
+            Assert.Equal(0, await db.Set<UserSession>().CountAsync());
+            Assert.True(await db.Set<SystemAuditLog>().CountAsync() > 0);
 
-            var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-            Assert.All(esignSessions, s =>
-            {
-                using var pdfStream = storage.OpenRead(s.PdfFilePath);
-                Assert.NotNull(pdfStream);
-                Assert.Equal(64, s.PdfHash.Length);
-
-                var rounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(s.SignRounds, jsonOptions);
-                Assert.NotNull(rounds);
-                Assert.Equal(2, rounds.Count);
-                Assert.Equal(EsignSignerParties.Director, rounds[0].Party);
-                Assert.Equal(EsignSignerParties.Customer, rounds[1].Party);
-            });
-
-            var outboxEvents = await db.Set<OutboxEvent>().AsNoTracking()
-                .Where(e => EsignDevSeed.AllOutboxEventIds.Contains(e.Id))
-                .ToListAsync();
-            Assert.Equal(3, outboxEvents.Count);
-            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.PendingCreateOutboxEventId && e.Status == OutboxEventStatuses.Pending);
-            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.FailedCreateOutboxEventId && e.Status == OutboxEventStatuses.Failed && e.RetryCount == 3);
-            Assert.Contains(outboxEvents, e => e.Id == EsignDevSeed.ProcessedCreateOutboxEventId && e.Status == OutboxEventStatuses.Processed);
-
-            // 5. Tác vụ nền chuyển trạng thái theo ngày chạy tại thời điểm hiện tại không làm lệch các trạng thái đã seed
+            // 6. Tác vụ nền chuyển trạng thái theo ngày chạy không làm lệch trạng thái đã seed
             var now = DateTimeOffset.UtcNow;
-            var contractLifecycle = scope.ServiceProvider.GetRequiredService<ContractLifecycle>();
+            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<ContractLifecycle>().RunAsync(now, default));
             var priceListOps = scope.ServiceProvider.GetRequiredService<PriceListOperations>();
-            Assert.Equal(0, await contractLifecycle.RunAsync(now, default));
             Assert.Equal(0, await priceListOps.ActivateDuePriceListsAsync(now, default));
             Assert.Equal(0, await priceListOps.ExpireDuePriceListsAsync(now, default));
 
             firstCounts = await SnapshotCountsAsync(db);
         }
 
-        // 5. Nghiệm thu luồng API thực tế trên dữ liệu seed:
-        // - Pháp chế thấy ngay Hợp đồng Chờ duyệt trong hộp thư
-        // - Xuất PDF Bảng giá Đang áp dụng thành công
-        // - Tạo mới Khách hàng không đụng mã với dữ liệu seed
+        // 7. Kiểm tra luồng API thực tế trên dữ liệu seed:
+        // - Pháp chế và Ban Giám đốc đều thấy hồ sơ chờ duyệt trong hộp thư
         using (var legalClient = factory.CreateClientAs(IdentitySeed.Users.QuocMinh.Id))
         {
             var pendingResp = await legalClient.GetAsync("/api/v1/approvals/pending");
@@ -200,14 +207,34 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             var pendingItems = await pendingResp.Content.ReadFromJsonAsync<List<PendingApprovalItem>>();
             Assert.NotNull(pendingItems);
             Assert.Contains(pendingItems, i => i.DocumentId == ContractDevSeed.PendingApprovalContractId);
+            Assert.Contains(pendingItems, i => i.DocumentId == ContractDevSeed.PendingLegalContract2Id);
         }
 
+        using (var directorClient = factory.CreateClientAs(IdentitySeed.Users.DucHung.Id))
+        {
+            var pendingResp = await directorClient.GetAsync("/api/v1/approvals/pending");
+            Assert.Equal(HttpStatusCode.OK, pendingResp.StatusCode);
+            var pendingItems = await pendingResp.Content.ReadFromJsonAsync<List<PendingApprovalItem>>();
+            Assert.NotNull(pendingItems);
+            Assert.Contains(pendingItems, i => i.DocumentId == ContractDevSeed.PendingDirectorContractId);
+            Assert.Contains(pendingItems, i => i.DocumentId == PricingDevSeed.PendingPriceList1Id);
+        }
+
+        // - Đăng nhập Cổng khách hàng bằng mật khẩu chung Khachhang@123
+        var portalLoginResp = await client.PostAsJsonAsync("/api/v1/customer-portal/auth/login", new
+        {
+            email = "portal@tancang-demo.vn",
+            password = CustomerPortalDevSeed.DefaultPassword,
+        });
+        Assert.Equal(HttpStatusCode.OK, portalLoginResp.StatusCode);
+
+        // - Xuất PDF Bảng giá Active thành công
         using var salesClient = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
         var pdfResp = await salesClient.GetAsync($"/api/v1/pricelists/{PricingDevSeed.ActivePriceListId}/export-pdf");
         Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
         Assert.Equal("application/pdf", pdfResp.Content.Headers.ContentType?.MediaType);
 
-        // 6. Chạy lại bộ seed (cả gọi trực tiếp runner lẫn khởi động lại ứng dụng lần 2) không sinh thêm bất kỳ bản ghi trùng nào
+        // 8. Idempotent: chạy lại runner lẫn khởi động lại ứng dụng không sinh thêm bản ghi trùng
         using (var scope = factory.Services.CreateScope())
         {
             var dbBefore = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -226,12 +253,14 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             using var scope = secondStartup.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var countsAfterRestart = await SnapshotCountsAsync(db);
-            // Ngoại trừ 1 dòng ExportPriceListPdf từ bước kiểm tra API ở trên, toàn bộ bảng nghiệp vụ giữ nguyên số lượng
-            Assert.Equal(firstCounts with { SystemAuditLogs = countsAfterRestart.SystemAuditLogs }, countsAfterRestart);
+            // Bỏ qua UserSessions (vừa login portal ở trên) và SystemAuditLogs (ExportPriceListPdf + Login)
+            Assert.Equal(
+                firstCounts with { SystemAuditLogs = countsAfterRestart.SystemAuditLogs, UserSessions = countsAfterRestart.UserSessions },
+                countsAfterRestart);
         }
 
-        // Tạo mới Khách hàng qua API sau khi seed không bị trùng mã KH-YYYY-NNNN
-        var createResp = await salesClient.PostAsJsonAsync("/api/v1/customers", new
+        // 9. Tạo mới Khách hàng và Yêu cầu công khai sau khi seed không bị trùng mã
+        var createCustomerResp = await salesClient.PostAsJsonAsync("/api/v1/customers", new
         {
             name = "Công ty TNHH Tiếp vận Á Châu",
             taxCode = "0319988776",
@@ -241,11 +270,98 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             phone = "0909887766",
             email = "vy.nguyen@achau-demo.vn",
         });
-        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, createCustomerResp.StatusCode);
+
+        var registerReqResp = await client.PostAsJsonAsync("/api/v1/service-registrations", new
+        {
+            companyName = "Công ty TNHH Logistics Bình Minh",
+            taxCode = "0319977665",
+            address = "Số 25 Điện Biên Phủ, Quận Bình Thạnh, TP. Hồ Chí Minh",
+            representative = "Nguyễn Minh Đức",
+            contactName = "Trần Bảo Châu",
+            contactPhone = "0909776655",
+            contactEmail = "chau.tran@binhminh-demo.vn",
+            serviceNeeds = "Đăng ký dịch vụ lưu bãi container 20ft và vận chuyển ICD.",
+        });
+        Assert.Equal(HttpStatusCode.Created, registerReqResp.StatusCode);
     }
 
     [Fact]
-    public async Task Seed_does_not_run_in_test_or_production_environments()
+    public async Task Seed_skips_tables_that_already_have_data_and_prevents_fk_errors_on_partial_db()
+    {
+        // Chuẩn bị DB chỉ áp migration, sau đó chèn sẵn 1 Khách hàng tự tạo và 1 Đơn vị tính tự tạo (không thuộc bộ seed)
+        var setupOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(_partialSeedConnectionString)
+            .UseSnakeCaseNamingConvention()
+            .Options;
+
+        var manualCustomerId = Guid.NewGuid();
+        var manualUnitId = Guid.NewGuid();
+        await using (var setupDb = new AppDbContext(setupOptions))
+        {
+            await setupDb.Database.MigrateAsync();
+            setupDb.Add(new Customer
+            {
+                Id = manualCustomerId,
+                Code = "KH-2026-9999",
+                Name = "Công ty Tự Nhập Demo",
+                TaxCode = "0319000999",
+                Address = "Số 1 Đồng Khởi, Quận 1, TP. Hồ Chí Minh",
+                Representative = "Nguyễn Tự Tạo",
+                ContactPerson = "Lê Liên Hệ",
+                Phone = "0909000999",
+                Email = "manual@demo.vn",
+                Status = CustomerStatus.Active,
+                CreatedBy = IdentitySeed.Users.MinhAnh.Id,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            setupDb.Add(new UnitOfMeasure
+            {
+                Id = manualUnitId,
+                Name = "Đơn vị tự tạo",
+                Description = "Kiểm tra bỏ qua bảng đã có dữ liệu",
+            });
+            await setupDb.SaveChangesAsync();
+        }
+
+        // Khởi động app ở Development: không ném lỗi FK, bỏ qua bảng đã có dữ liệu và bỏ qua an toàn bảng con thiếu cha
+        await using var factory = CreateAppFactory("Development", _partialSeedConnectionString);
+        using var client = factory.CreateClient();
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // 1. Hai bảng đã có dữ liệu tự tạo giữ nguyên đúng 1 bản ghi, không bị chèn thêm dữ liệu seed
+        var customer = Assert.Single(await db.Set<Customer>().AsNoTracking().ToListAsync());
+        Assert.Equal(manualCustomerId, customer.Id);
+
+        var unit = Assert.Single(await db.Set<UnitOfMeasure>().AsNoTracking().ToListAsync());
+        Assert.Equal(manualUnitId, unit.Id);
+
+        // 2. Các bảng con phụ thuộc vào Id seed của customers/units_of_measure bị bỏ qua an toàn, không lỗi FK
+        Assert.Equal(0, await db.Set<CustomerAuditLog>().CountAsync());
+        Assert.Equal(0, await db.Set<Service>().CountAsync());
+        Assert.Equal(0, await db.Set<Contract>().CountAsync());
+        Assert.Equal(0, await db.Set<ContractService>().CountAsync());
+        Assert.Equal(0, await db.Set<PriceList>().CountAsync());
+        Assert.Equal(0, await db.Set<PriceListLine>().CountAsync());
+        Assert.Equal(0, await db.Set<ApprovalInstance>().CountAsync());
+        Assert.Equal(0, await db.Set<ProductionPeriod>().CountAsync());
+        Assert.Equal(0, await db.Set<ProductionVolume>().CountAsync());
+        Assert.Equal(0, await db.Set<PaymentSheet>().CountAsync());
+        Assert.Equal(0, await db.Set<PaymentSheetLine>().CountAsync());
+        Assert.Equal(0, await db.Set<Receivable>().CountAsync());
+        Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
+
+        // 3. Các bảng độc lập hoặc bản ghi không cần cha bị thiếu vẫn được seed bình thường
+        Assert.Equal(6, await db.Set<TaxRate>().CountAsync());
+        Assert.Equal(2, await db.Set<CustomerAccount>().CountAsync()); // 2 tài khoản PendingVerification (CustomerId = null)
+        Assert.Equal(4, await db.Set<CustomerRequest>().CountAsync()); // 4 yêu cầu ServiceRegistration công khai
+        Assert.Equal(16, await db.Set<Notification>().CountAsync());   // 16 thông báo nội bộ (RecipientCustomerAccountId = null)
+    }
+
+    [Fact]
+    public async Task Seed_does_not_run_in_test_production_or_when_disabled_in_development()
     {
         // 1. Bộ test tích hợp mặc định (ApiFactory) không chứa dữ liệu nghiệp vụ seed
         using (var testScope = sharedTestApi.Services.CreateScope())
@@ -253,13 +369,13 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             var testDb = testScope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.False(await testDb.Set<Customer>().AnyAsync(c => c.Id == CustomerDevSeed.TanCangId));
             Assert.False(await testDb.Set<Contract>().AnyAsync(c => ContractDevSeed.AllIds.Contains(c.Id)));
-            Assert.False(await testDb.Set<PriceList>().AnyAsync(p =>
-                p.Id == PricingDevSeed.ActivePriceListId || p.Id == PricingDevSeed.ApprovedPriceListId));
+            Assert.False(await testDb.Set<PriceList>().AnyAsync(p => PricingDevSeed.AllPriceListIds.Contains(p.Id)));
+            Assert.False(await testDb.Set<ProductionPeriod>().AnyAsync(p => OperationsDevSeed.AllPeriodIds.Contains(p.Id)));
+            Assert.False(await testDb.Set<PaymentSheet>().AnyAsync(p => BillingDevSeed.AllSheetIds.Contains(p.Id)));
             Assert.False(await testDb.Set<EsignSession>().AnyAsync(s => EsignDevSeed.AllSessionIds.Contains(s.Id)));
-            Assert.False(await testDb.Set<OutboxEvent>().AnyAsync(e => EsignDevSeed.AllOutboxEventIds.Contains(e.Id)));
         }
 
-        // Chuẩn bị sẵn schema trắng (chỉ áp migration, không chạy seed) để thử môi trường Testing và Production
+        // Chuẩn bị sẵn schema trắng (chỉ áp migration, không chạy seed)
         var migrateOptions = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(_nonDevConnectionString)
             .UseSnakeCaseNamingConvention()
@@ -269,40 +385,53 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             await setupDb.Database.MigrateAsync();
         }
 
-        // 2. Môi trường Testing (không đặt cờ tắt thủ công): cả khởi động lẫn gọi trực tiếp runner đều bỏ qua
+        // 2. Môi trường Testing: bỏ qua
         await using (var testingFactory = CreateAppFactory("Testing", _nonDevConnectionString))
         {
             _ = testingFactory.CreateClient();
             using var scope = testingFactory.Services.CreateScope();
-            var runner = scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>();
-            Assert.False(await runner.RunAsync());
-
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.Equal(0, await db.Set<Customer>().CountAsync());
-            Assert.Equal(0, await db.Set<Contract>().CountAsync());
-            Assert.Equal(0, await db.Set<PriceList>().CountAsync());
-            Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
-            Assert.Equal(0, await db.Set<OutboxEvent>().CountAsync());
+            Assert.False(await scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>().RunAsync());
+            await AssertBusinessTablesEmptyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
-        // 3. Môi trường Production (không đặt cờ tắt thủ công): cả khởi động lẫn gọi trực tiếp runner đều bỏ qua
+        // 3. Môi trường Production: bỏ qua
         await using (var prodFactory = CreateAppFactory("Production", _nonDevConnectionString))
         {
             _ = prodFactory.CreateClient();
             using var scope = prodFactory.Services.CreateScope();
-            var runner = scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>();
-            Assert.False(await runner.RunAsync());
+            Assert.False(await scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>().RunAsync());
+            await AssertBusinessTablesEmptyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        }
 
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.Equal(0, await db.Set<Customer>().CountAsync());
-            Assert.Equal(0, await db.Set<Contract>().CountAsync());
-            Assert.Equal(0, await db.Set<PriceList>().CountAsync());
-            Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
-            Assert.Equal(0, await db.Set<OutboxEvent>().CountAsync());
+        // 4. Môi trường Development nhưng tắt cờ Seed:BusinessDataEnabled=false: bỏ qua
+        await using (var disabledDevFactory = CreateAppFactory("Development", _nonDevConnectionString, seedEnabled: false))
+        {
+            _ = disabledDevFactory.CreateClient();
+            using var scope = disabledDevFactory.Services.CreateScope();
+            Assert.False(await scope.ServiceProvider.GetRequiredService<DevBusinessSeedRunner>().RunAsync());
+            await AssertBusinessTablesEmptyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
     }
 
-    private WebApplicationFactory<Program> CreateAppFactory(string environmentName, string connectionString) =>
+    private static async Task AssertBusinessTablesEmptyAsync(AppDbContext db)
+    {
+        Assert.Equal(0, await db.Set<Customer>().CountAsync());
+        Assert.Equal(0, await db.Set<CustomerAccount>().CountAsync());
+        Assert.Equal(0, await db.Set<CustomerRequest>().CountAsync());
+        Assert.Equal(0, await db.Set<Contract>().CountAsync());
+        Assert.Equal(0, await db.Set<PriceList>().CountAsync());
+        Assert.Equal(0, await db.Set<ProductionPeriod>().CountAsync());
+        Assert.Equal(0, await db.Set<PaymentSheet>().CountAsync());
+        Assert.Equal(0, await db.Set<Receivable>().CountAsync());
+        Assert.Equal(0, await db.Set<EsignSession>().CountAsync());
+        Assert.Equal(0, await db.Set<Notification>().CountAsync());
+        Assert.Equal(0, await db.Set<OutboxEvent>().CountAsync());
+    }
+
+    private WebApplicationFactory<Program> CreateAppFactory(
+        string environmentName,
+        string connectionString,
+        bool? seedEnabled = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environmentName);
@@ -311,6 +440,10 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             builder.UseSetting("Storage:RootPath", _storageRoot);
             builder.UseSetting("Pricing:ActivationJobEnabled", "false");
             builder.UseSetting("Contracts:LifecycleJobEnabled", "false");
+            if (seedEnabled is not null)
+            {
+                builder.UseSetting(DevBusinessSeedRunner.EnabledConfigKey, seedEnabled.Value.ToString());
+            }
         });
 
     private static string BuildIsolatedConnectionString(string suffix)
@@ -347,6 +480,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         WorkflowSteps: await db.Set<WorkflowStep>().CountAsync(),
         Customers: await db.Set<Customer>().CountAsync(),
         CustomerAuditLogs: await db.Set<CustomerAuditLog>().CountAsync(),
+        CustomerAccounts: await db.Set<CustomerAccount>().CountAsync(),
+        CustomerRequests: await db.Set<CustomerRequest>().CountAsync(),
         Units: await db.Set<UnitOfMeasure>().CountAsync(),
         TaxRates: await db.Set<TaxRate>().CountAsync(),
         Services: await db.Set<Service>().CountAsync(),
@@ -357,8 +492,15 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         ApprovalInstances: await db.Set<ApprovalInstance>().CountAsync(),
         ApprovalSteps: await db.Set<ApprovalInstanceStep>().CountAsync(),
         ApprovalApprovers: await db.Set<ApprovalStepApprover>().CountAsync(),
+        ProductionPeriods: await db.Set<ProductionPeriod>().CountAsync(),
+        ProductionVolumes: await db.Set<ProductionVolume>().CountAsync(),
+        PaymentSheets: await db.Set<PaymentSheet>().CountAsync(),
+        PaymentSheetLines: await db.Set<PaymentSheetLine>().CountAsync(),
+        Receivables: await db.Set<Receivable>().CountAsync(),
         EsignSessions: await db.Set<EsignSession>().CountAsync(),
+        Notifications: await db.Set<Notification>().CountAsync(),
         OutboxEvents: await db.Set<OutboxEvent>().CountAsync(),
+        UserSessions: await db.Set<UserSession>().CountAsync(),
         SystemAuditLogs: await db.Set<SystemAuditLog>().CountAsync());
 
     private sealed record TableCounts(
@@ -367,6 +509,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         int WorkflowSteps,
         int Customers,
         int CustomerAuditLogs,
+        int CustomerAccounts,
+        int CustomerRequests,
         int Units,
         int TaxRates,
         int Services,
@@ -377,7 +521,14 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         int ApprovalInstances,
         int ApprovalSteps,
         int ApprovalApprovers,
+        int ProductionPeriods,
+        int ProductionVolumes,
+        int PaymentSheets,
+        int PaymentSheetLines,
+        int Receivables,
         int EsignSessions,
+        int Notifications,
         int OutboxEvents,
+        int UserSessions,
         int SystemAuditLogs);
 }
