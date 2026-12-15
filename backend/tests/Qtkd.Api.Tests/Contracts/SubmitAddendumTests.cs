@@ -172,6 +172,8 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
     [InlineData("content")]
     [InlineData("effectiveDate")]
     [InlineData("newPaymentTerms")]
+    [InlineData("changeTypes")]
+    [InlineData("newEndDate")]
     public async Task Incomplete_addendum_returns_field_error_and_stays_draft(string field)
     {
         var customerId = field == "customerId" ? await CreateCustomerAsync() : _customerId;
@@ -188,6 +190,11 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.EffectiveDate, new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero))),
             "newPaymentTerms" => db.Set<Contract>().Where(c => c.Id == addendum.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.PaymentTerms, (string?)null)),
+            "changeTypes" => db.Set<Contract>().Where(c => c.Id == addendum.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ChangeTypes, "[]")),
+            // Gia hạn mà ngày kết thúc mới không sau ngày kết thúc 2027-11-30 của Hợp đồng gốc.
+            "newEndDate" => db.Set<Contract>().Where(c => c.Id == addendum.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiryDate, new DateTimeOffset(2027, 11, 30, 0, 0, 0, TimeSpan.Zero))),
             _ => Task.FromResult(0),
         });
 
@@ -219,6 +226,31 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         finally
         {
             await SetWorkflowStatusAsync(activeIds, WorkflowDefinitionStatus.Active);
+        }
+    }
+
+    [Fact]
+    public async Task When_step_one_has_no_valid_approver_submission_is_refused_and_addendum_stays_draft()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        var step = await WithDbAsync(db => db.Set<WorkflowStep>().AsNoTracking()
+            .SingleAsync(s => s.OrderNo == 1
+                && s.WorkflowDefinition.DocumentType == ApprovalSeed.AddendumDocumentType
+                && s.WorkflowDefinition.Status == WorkflowDefinitionStatus.Active));
+        // Bước 1 chỉ định đích danh người gửi; người gửi bị loại khỏi Người duyệt (ADR 0006), nên không còn ai (UC-03 A5).
+        await SetStepApproverAsync(step.Id, null, MinhAnh);
+        try
+        {
+            var response = await SubmitAsync(addendum.Id);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(ContractStatus.Draft, (await LoadAsync(addendum.Id)).Status);
+            Assert.Equal(0, await CountInstancesAsync(addendum.Id));
+        }
+        finally
+        {
+            await SetStepApproverAsync(step.Id, step.ApproverRoleCode, step.ApproverUserId);
         }
     }
 
@@ -369,6 +401,10 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
     private Task SetWorkflowStatusAsync(List<Guid> ids, WorkflowDefinitionStatus status) =>
         WithDbAsync(db => db.Set<WorkflowDefinition>().Where(d => ids.Contains(d.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, status)));
+
+    private Task SetStepApproverAsync(Guid stepId, string? roleCode, Guid? userId) =>
+        WithDbAsync(db => db.Set<WorkflowStep>().Where(s => s.Id == stepId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ApproverRoleCode, roleCode).SetProperty(x => x.ApproverUserId, userId)));
 
     private Task<Contract> LoadAsync(Guid contractId) =>
         WithDbAsync(db => db.Set<Contract>().AsNoTracking().SingleAsync(c => c.Id == contractId));
