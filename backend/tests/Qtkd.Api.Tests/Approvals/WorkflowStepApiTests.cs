@@ -70,6 +70,35 @@ public class WorkflowStepApiTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Deleting_the_last_step_keeps_order_and_writes_no_reorder_log()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            using var client = Admin();
+            var draft = await CreateDraftAsync(client, seed.Code, sourceId: null);
+            draft = await OkAsync(client.PostAsJsonAsync($"{Url}/{draft.Id}/steps", new WorkflowStepInput("Pháp chế", PhapChe, null, draft.Version)));
+            draft = await OkAsync(client.PostAsJsonAsync($"{Url}/{draft.Id}/steps", new WorkflowStepInput("Ban Giám đốc", GiamDoc, null, draft.Version)));
+            var last = draft.Steps[1];
+
+            draft = await OkAsync(client.DeleteAsync($"{Url}/{draft.Id}/steps/{last.Id}?version={draft.Version}"));
+
+            Assert.Equal(["Pháp chế"], draft.Steps.Select(s => s.Name));
+            Assert.Equal([1], draft.Steps.Select(s => s.OrderNo));
+            var deleteLogs = await WithDbAsync(db => db.Set<SystemAuditLog>()
+                .Where(l => l.EntityId == last.Id && l.Action == "DeleteWorkflowStep").CountAsync());
+            Assert.Equal(1, deleteLogs);
+            var reorderLogs = await WithDbAsync(db => db.Set<SystemAuditLog>()
+                .Where(l => l.EntityId == draft.Id && l.Action == "ReorderWorkflowSteps").CountAsync());
+            Assert.Equal(0, reorderLogs);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
     public async Task Reorder_requires_exactly_the_current_steps()
     {
         var seed = await SeedAsync();

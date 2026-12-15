@@ -86,9 +86,11 @@ public class WorkflowStepsController(AppDbContext db, ICurrentUser currentUser) 
         var step = workflow!.Steps.SingleOrDefault(s => s.Id == stepId);
         if (step is null) return NotFound(new { title = "Không tìm thấy Bước duyệt trong phiên bản này." });
 
+        // Các bước sau bước bị xóa đánh lại thứ tự liên tục từ 1 (UC-14 A1.1); xóa bước cuối thì thứ tự không đổi.
+        var remaining = step.OrderNo < workflow.Steps.Max(s => s.OrderNo)
+            ? workflow.Steps.Where(s => s.Id != stepId).OrderBy(s => s.OrderNo).ToList()
+            : null;
         db.Remove(step);
-        // Các bước còn lại đánh lại thứ tự liên tục từ 1 (UC-14 A1.1).
-        var remaining = workflow.Steps.Where(s => s.Id != stepId).OrderBy(s => s.OrderNo).ToList();
         return await SaveAsync(workflow, remaining, ct);
     }
 
