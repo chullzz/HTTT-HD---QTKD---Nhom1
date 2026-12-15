@@ -8,7 +8,7 @@
   - Lưu nhiều lần chỉ tạo một Phụ lục (Idempotency-Key, đề bài 5.5).
   - Hợp đồng gốc giữ nguyên.
 - **Đặc tả**: [UC-25 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-27, [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ADR 0003](../adr/0003-gop-submitted-va-under-review.md).
-- **Triển khai**: TASK-58 (`ContractsController.CreateAddendum`, quyền `Amendment.Create`, test `CreateAddendumTests`). Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52.
+- **Triển khai**: TASK-58 (`ContractsController.CreateAddendum`, quyền `Amendment.Create`, test `CreateAddendumTests`). Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52. Gửi duyệt Phụ lục từ chi tiết Phụ lục: TASK-58.1 (`POST /api/v1/contracts/{id}/submit`, quyền `Amendment.Submit`, test `SubmitAddendumTests`), xem [sequence UC-03](uc-03-submit-document.md). Quy tắc bước 5 nằm ở `AddendumRules`, dùng chung khi tạo, sửa và Gửi duyệt.
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +74,7 @@ sequenceDiagram
                     DB-->>API: Commit
                 end
                 API-->>UI: 201 Created (Phụ lục)
-                UI-->>NVKD: 7. Mở chi tiết Phụ lục (Nháp). Gửi duyệt Phụ lục làm ở chức năng Phụ lục (UC-26, UC-03)
+                UI-->>NVKD: 7. Mở chi tiết Phụ lục (Nháp) kèm nút "Gửi duyệt" (UC-03)
             end
         end
         deactivate API
