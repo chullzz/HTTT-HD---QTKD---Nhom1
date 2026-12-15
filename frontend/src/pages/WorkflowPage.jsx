@@ -233,7 +233,7 @@ export default function WorkflowPage() {
           <legend className="font-medium">Người xử lý *</legend>
           <div className="mt-1 flex gap-6">
             {[['role', 'Theo Vai trò'], ['user', 'Người dùng cụ thể']].map(([kind, label]) => <label key={kind} className="flex items-center gap-2">
-              <input type="radio" name="approver-kind" value={kind} checked={stepEditor?.kind === kind} onChange={() => setStepEditor(previous => ({ ...previous, kind }))} />{label}
+              <input type="radio" name="approver-kind" value={kind} checked={stepEditor?.kind === kind} onChange={() => { setStepEditor(previous => ({ ...previous, kind })); setStepErrors(previous => ({ ...previous, approver: undefined })); }} />{label}
             </label>)}
           </div>
         </fieldset>
