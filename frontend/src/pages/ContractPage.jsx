@@ -118,7 +118,6 @@ export default function ContractPage({
   const canCancelContract = can(PERMISSIONS.ContractCancel);
   const canCreateAddendum = can(PERMISSIONS.AmendmentCreate);
   const canUpdateAddendum = can(PERMISSIONS.AmendmentUpdate);
-  const canSubmitAddendum = can(PERMISSIONS.AmendmentSubmit);
   // Hợp đồng đã lưu (dữ liệu trả về từ API). Có giá trị = trang ở chế độ xem chi tiết, chưa có = form tạo mới.
   const [contract, setContract] = useState(null);
   const [detailLoading, setDetailLoading] = useState(Boolean(contractId));
@@ -384,7 +383,6 @@ export default function ContractPage({
   };
 
   const handleSubmitForApproval = async () => {
-    const subject = contract.isAddendum ? 'phụ lục' : 'hợp đồng';
     try {
       const updated = await apiFetch(`/api/v1/contracts/${contract.id}/submit`, {
         method: 'POST',
@@ -394,29 +392,21 @@ export default function ContractPage({
       setIsSubmitModalOpen(false);
       setSubmitError(null);
       setFormError(null);
-      if (updated.isAddendum) {
-        // TASK-58.1: Phụ lục vào Quy trình phê duyệt Phụ lục; Hợp đồng gốc không đổi (ADR 0014).
-        setNotice({
-          type: 'success',
-          title: 'Đã gửi duyệt phụ lục',
-          message: 'Phụ lục đã chuyển sang Chờ duyệt và được gửi tới người duyệt bước đầu. Hợp đồng gốc giữ nguyên.'
-        });
-      }
     } catch (error) {
       const fieldErrors = error instanceof ApiError ? error.errors : {};
       setSubmitError({
-        message: error instanceof ApiError ? error.message : `Không thể gửi duyệt ${subject}. Vui lòng thử lại.`,
+        message: error instanceof ApiError ? error.message : 'Không thể gửi duyệt hợp đồng. Vui lòng thử lại.',
         errors: fieldErrors
       });
       if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
         setFormError('Backend từ chối gửi duyệt. Vui lòng kiểm tra các lỗi trong cửa sổ xác nhận.');
       } else if (error instanceof ApiError && error.status === 403) {
-        setFormError(`Bạn không có quyền gửi duyệt ${subject} này.`);
+        setFormError('Bạn không có quyền gửi duyệt hợp đồng này.');
       } else if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
         setFormError(error.message);
       } else {
-        setFormError(`Không thể gửi duyệt ${subject}. Vui lòng thử lại.`);
+        setFormError('Không thể gửi duyệt hợp đồng. Vui lòng thử lại.');
       }
     }
   };
@@ -1051,20 +1041,6 @@ export default function ContractPage({
                   >
                       Gửi duyệt
                   </Button>}
-
-                  {/* Gửi duyệt Phụ lục (TASK-58.1, UC-25 bước 7, UC-03): chỉ Người phụ trách khi Nháp hoặc Yêu cầu sửa. */}
-                  {contract.isAddendum && canSubmitAddendum && contract.owner.id === userId && isEditableStatus(contract.status) && (
-                    <Button
-                      variant="primary"
-                      icon={SendHorizontal}
-                      onClick={() => {
-                        setSubmitError(null);
-                        setIsSubmitModalOpen(true);
-                      }}
-                    >
-                      Gửi duyệt
-                    </Button>
-                  )}
                 </div>
               </div>
             </div>

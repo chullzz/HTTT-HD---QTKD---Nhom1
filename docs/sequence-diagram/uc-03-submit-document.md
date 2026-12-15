@@ -5,11 +5,10 @@
 - **Ràng buộc chính**:
   - Chỉ Người phụ trách (`CreatedBy`) được Gửi duyệt (`CONTEXT.md`).
   - CTR-02 (Hợp đồng đủ khách hàng hợp lệ, thời gian hiệu lực, tệp/nội dung bắt buộc); PRC-01/02/03 (Bảng giá).
-  - Phụ lục (TASK-58.1, [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)): cùng endpoint với Hợp đồng, Loại hồ sơ `Addendum`, quyền `Amendment.Submit` (Hợp đồng dùng `Contract.Submit`). Hợp đồng gốc phải còn Đã duyệt hoặc Hiệu lực (CTR-07). Điều kiện gửi là quy tắc nội dung của UC-25 bước 5 (`AddendumRules`) cộng CTR-02: có tệp đính kèm, Khách hàng đang hoạt động (`AddendumSubmissionValidator`). Hợp đồng gốc không đổi ở mọi bước.
   - Double submit (PB-03, ADR 0005): mỗi Hồ sơ có tối đa một `ApprovalInstance` đang `Running` (ràng buộc duy nhất có điều kiện `ux_approval_instances_running_document` ở PostgreSQL); cùng Người phụ trách gửi lại khi đang chạy thì trả về Lượt duyệt hiện có.
   - Từ chối: đọc `RejectionBehavior` của Loại hồ sơ ([ADR 0016](../adr/0016-cau-hinh-tu-choi-theo-loai-ho-so.md)). Hợp đồng (`Terminate`) bị Từ chối không được gửi lại (ADR 0004, CTR-04); Bảng giá (`AllowResubmit`) bị Từ chối sau khi sửa về Nháp được gửi lại (ADR 0009, PRC-06).
   - Chốt Người duyệt bước 1 khi vào bước (ADR 0006): lấy theo `ApproverRoleCode` hoặc `ApproverUserId`, **loại trừ `SubmittedByUserId`**, kiểm tra còn ít nhất một Người dùng đang hoạt động (`!Locked`) và có quyền quyết định phê duyệt.
-- **Đặc tả & Thiết kế**: [UC-03 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs), [AddendumApprovalHandler.cs](../../backend/src/Qtkd.Api/Contracts/AddendumApprovalHandler.cs), [AddendumSubmissionValidator.cs](../../backend/src/Qtkd.Api/Contracts/AddendumSubmissionValidator.cs).
+- **Đặc tả & Thiết kế**: [UC-03 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs).
 
 ```mermaid
 sequenceDiagram
@@ -18,7 +17,7 @@ sequenceDiagram
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as Document Controller<br/>(vd. ContractsController)
     participant Svc as ApprovalService<br/>(Module Phê duyệt)
-    participant Handler as IDocumentApprovalHandler<br/>(vd. ContractApprovalHandler, AddendumApprovalHandler)
+    participant Handler as IDocumentApprovalHandler<br/>(vd. ContractApprovalHandler)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
 
     Owner->>UI: 1. Mở chi tiết hồ sơ & nhấn "Gửi trình duyệt"
@@ -30,18 +29,14 @@ sequenceDiagram
     Ctrl->>DB: Đọc Hồ sơ (Contract) & kiểm tra tồn tại
     alt Không tìm thấy Hồ sơ
         Ctrl-->>UI: 404 Not Found
-    else Thiếu quyền gửi duyệt theo loại (Hợp đồng: Contract.Submit, Phụ lục: Amendment.Submit)
-        Ctrl-->>UI: 403 Forbidden
     else Người dùng không phải Người phụ trách (CreatedBy != currentUser.Id)
         Ctrl-->>UI: 403 Forbidden (Chỉ Người phụ trách mới được gửi duyệt)
     else Hồ sơ đã bị Từ chối và không cho gửi lại (ADR 0004)
         Ctrl-->>UI: 409 Conflict (Hồ sơ đã bị Từ chối, không gửi duyệt lại được)
     else Trạng thái không hợp lệ (không phải Draft / RevisionRequested / PendingApproval)
         Ctrl-->>UI: 400 Bad Request
-    else Phụ lục mà Hợp đồng gốc không còn Đã duyệt hoặc Hiệu lực (CTR-07, ADR 0014)
-        Ctrl-->>UI: 409 Conflict (kèm parentStatus)
     else Kiểm tra điều kiện loại hồ sơ (vd. CTR-02: KH Active, ngày hợp lệ, có tệp/điều khoản)
-        Ctrl->>Ctrl: ContractSubmissionValidator (Hợp đồng)<br/>hoặc AddendumSubmissionValidator (Phụ lục: UC-25 bước 5 + CTR-02)
+        Ctrl->>Ctrl: ContractSubmissionValidator.ValidateAsync(...)
         alt Không đạt điều kiện gửi duyệt (UC-03 A4)
             Ctrl-->>UI: 400 Bad Request (ValidationProblemDetails)
             UI-->>Owner: Liệt kê các điều kiện bắt buộc còn thiếu

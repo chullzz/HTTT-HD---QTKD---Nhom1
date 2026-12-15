@@ -230,12 +230,12 @@ public class ContractsController(
     }
 
     /// <summary>
-    /// Gửi Hợp đồng hoặc Phụ lục vào Quy trình phê duyệt của Loại hồ sơ tương ứng (PB-03, UC-03; Phụ lục: TASK-58.1).
-    /// Kiểm tra tính đầy đủ và hợp lệ theo CTR-02 (Phụ lục thêm UC-25 bước 5), ngăn chặn gửi trùng (idempotent theo PB-03)
-    /// và tích hợp với khung phê duyệt dùng chung (ADR 0005, ADR 0006). Quyền kiểm theo loại hồ sơ:
-    /// Hợp đồng cần <c>Contract.Submit</c>, Phụ lục cần <c>Amendment.Submit</c>.
+    /// Gửi hợp đồng đến bộ phận Pháp chế để phê duyệt (TASK-08 / PB-03).
+    /// Kiểm tra tính đầy đủ và hợp lệ theo CTR-02, ngăn chặn gửi trùng (idempotent theo PB-03)
+    /// và tích hợp với khung phê duyệt dùng chung (ADR 0005, ADR 0006).
     /// </summary>
     [HttpPost("{id:guid}/submit")]
+    [RequirePermission(Permissions.ContractSubmit)]
     public async Task<ActionResult<ContractDetail>> Submit(Guid id, CancellationToken cancellationToken)
     {
         var contract = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
@@ -244,15 +244,9 @@ public class ContractsController(
             return NotFound();
         }
 
-        var subject = contract.IsAddendum ? "Phụ lục" : "Hợp đồng";
-        var permission = contract.IsAddendum ? Permissions.AmendmentSubmit : Permissions.ContractSubmit;
-        if (!currentUser.HasPermission(permission))
+        if (contract.IsAddendum)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Không có quyền gửi duyệt",
-                Detail = $"Bạn không có quyền gửi duyệt {subject.ToLowerInvariant()}."
-            });
+            return AddendumNotHandledHere();
         }
 
         // CONTEXT.md: Duy nhất Người phụ trách được sửa và Gửi duyệt hồ sơ
@@ -261,7 +255,7 @@ public class ContractsController(
             return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
             {
                 Title = "Không có quyền gửi duyệt",
-                Detail = $"Chỉ Người phụ trách {subject.ToLowerInvariant()} mới được gửi duyệt (CONTEXT.md)."
+                Detail = "Chỉ Người phụ trách hợp đồng mới được gửi duyệt (CONTEXT.md)."
             });
         }
 
@@ -270,7 +264,7 @@ public class ContractsController(
             return Conflict(new ProblemDetails
             {
                 Title = "Hồ sơ đã bị từ chối",
-                Detail = $"{subject} đã bị Từ chối, không thể gửi duyệt lại (ADR 0004)."
+                Detail = "Hợp đồng đã bị Từ chối, không thể gửi duyệt lại (ADR 0004)."
             });
         }
 
@@ -279,29 +273,13 @@ public class ContractsController(
             return BadRequest(new ProblemDetails
             {
                 Title = "Trạng thái không hợp lệ",
-                Detail = $"{subject} đang ở trạng thái '{contract.Status}', không thể gửi duyệt."
+                Detail = $"Hợp đồng đang ở trạng thái '{contract.Status}', không thể gửi duyệt."
             });
         }
 
         if (contract.Status != ContractStatus.PendingApproval)
         {
-            Dictionary<string, string[]> errors;
-            if (contract.IsAddendum)
-            {
-                // CTR-07, ADR 0014: Phụ lục chỉ đi tiếp khi Hợp đồng gốc còn Đã duyệt hoặc Hiệu lực.
-                var parent = await db.Set<Contract>().AsNoTracking()
-                    .SingleOrDefaultAsync(c => c.Id == contract.ParentContractId && !c.IsAddendum, cancellationToken);
-                if (parent is null || parent.Status is not (ContractStatus.Approved or ContractStatus.Active))
-                {
-                    return ParentNotSubmittable(parent);
-                }
-
-                errors = await AddendumSubmissionValidator.ValidateAsync(db, contract, parent, cancellationToken);
-            }
-            else
-            {
-                errors = await ContractSubmissionValidator.ValidateAsync(db, contract, cancellationToken);
-            }
+            var errors = await ContractSubmissionValidator.ValidateAsync(db, contract, cancellationToken);
 
             if (errors.Count > 0)
             {
@@ -312,10 +290,9 @@ public class ContractsController(
             }
         }
 
-        var documentType = contract.IsAddendum ? ApprovalSeed.AddendumDocumentType : ApprovalSeed.ContractDocumentType;
         try
         {
-            await approvalService.SubmitAsync(documentType, id, currentUser.Id, cancellationToken);
+            await approvalService.SubmitAsync(ApprovalSeed.ContractDocumentType, id, currentUser.Id, cancellationToken);
         }
         catch (ApprovalForbiddenException ex)
         {
@@ -792,30 +769,13 @@ public class ContractsController(
         return Ok(await LoadDetailAsync(id, cancellationToken));
     }
 
-    /// <summary>Phụ lục được sửa ở chức năng sửa Phụ lục (<c>PUT /{id}/addendum</c>), không qua sửa Hợp đồng.</summary>
+    /// <summary>Phụ lục được sửa và gửi duyệt ở chức năng Phụ lục, không qua sửa/gửi duyệt Hợp đồng.</summary>
     private ConflictObjectResult AddendumNotHandledHere() => Conflict(new ProblemDetails
     {
         Title = "Đây là phụ lục hợp đồng",
-        Detail = "Phụ lục được sửa tại chức năng sửa phụ lục, không sửa tại chức năng hợp đồng.",
+        Detail = "Phụ lục chưa sửa hoặc gửi duyệt được tại chức năng hợp đồng.",
         Status = StatusCodes.Status409Conflict,
     });
-
-    /// <summary>409 khi Gửi duyệt Phụ lục mà Hợp đồng gốc không còn Đã duyệt hoặc Hiệu lực (CTR-07, ADR 0014).</summary>
-    private ConflictObjectResult ParentNotSubmittable(Contract? parent)
-    {
-        var problem = new ProblemDetails
-        {
-            Title = "Không thể gửi duyệt phụ lục",
-            Detail = "Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực.",
-            Status = StatusCodes.Status409Conflict,
-        };
-        if (parent is not null)
-        {
-            problem.Extensions["parentStatus"] = parent.Status.ToString();
-        }
-
-        return Conflict(problem);
-    }
 
     private async Task<ActionResult<ContractDetail>?> ReplayAddendumAsync(Guid key, string hash, CancellationToken cancellationToken)
     {
@@ -950,16 +910,40 @@ public class ContractsController(
         Contract parent, CreateAddendumRequest request, Dictionary<string, string[]> errors)
     {
         var changeTypes = (request.ChangeTypes ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().ToList();
+        if (changeTypes.Count == 0)
+        {
+            errors["changeTypes"] = ["Vui lòng chọn ít nhất một nội dung thay đổi."];
+        }
+        else if (changeTypes.Any(t => !ContractRules.AddendumChangeTypes.Contains(t)))
+        {
+            errors["changeTypes"] = ["Nội dung thay đổi không hợp lệ."];
+        }
+
         var content = RequireText(request.Content, "content", "Nội dung thay đổi", errors);
         var effectiveDate = ParseDate(request.EffectiveDate, "effectiveDate", "Ngày hiệu lực", errors);
-        var newEndDate = changeTypes.Contains(AddendumRules.TermChange)
-            ? ParseDate(request.NewEndDate, "newEndDate", "Ngày kết thúc mới", errors)
-            : null;
+        if (effectiveDate is { } start && ToDate(parent.EffectiveDate) is { } parentStart && start < parentStart)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục không được trước ngày hiệu lực của hợp đồng gốc."];
+        }
 
-        // Cùng quy tắc với Gửi duyệt Phụ lục (AddendumSubmissionValidator).
-        AddendumRules.ValidateTerms(parent, changeTypes, effectiveDate, newEndDate, errors);
+        DateOnly? newEndDate = null;
+        if (changeTypes.Contains("Term"))
+        {
+            newEndDate = ParseDate(request.NewEndDate, "newEndDate", "Ngày kết thúc mới", errors);
+            if (newEndDate is { } end && ToDate(parent.ExpiryDate) is { } parentEnd && end <= parentEnd)
+            {
+                errors["newEndDate"] = ["Ngày kết thúc mới phải sau ngày kết thúc hiện tại của hợp đồng."];
+            }
+        }
 
-        var newPaymentTerms = changeTypes.Contains(AddendumRules.PaymentTermsChange)
+        // Phụ lục có hiệu lực trong thời hạn Hợp đồng (kể cả thời hạn mới khi gia hạn).
+        if (effectiveDate is { } from && !errors.ContainsKey("effectiveDate")
+            && (newEndDate ?? ToDate(parent.ExpiryDate)) is { } lastDay && from > lastDay)
+        {
+            errors["effectiveDate"] = ["Ngày hiệu lực của phụ lục phải nằm trong thời hạn hợp đồng."];
+        }
+
+        var newPaymentTerms = changeTypes.Contains("PaymentTerms")
             ? RequireText(request.NewPaymentTerms, "newPaymentTerms", "Điều khoản thanh toán mới", errors)
             : null;
 

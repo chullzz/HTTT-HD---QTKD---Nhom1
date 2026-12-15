@@ -216,12 +216,13 @@ public class CreateAddendumTests(RealContractApiFactory api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Addendum_cannot_be_parent_nor_edited_as_contract()
+    public async Task Addendum_cannot_be_parent_nor_edited_or_submitted_as_contract()
     {
         var parent = await SeedParentAsync(ContractStatus.Active);
         var addendum = (await (await PostAsync(parent.Id, AddendumForm(["UnitPrice"]))).Content.ReadFromJsonAsync<ContractDetail>())!;
 
         Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(addendum.Id, AddendumForm(["UnitPrice"]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Client(MinhAnh).PostAsync($"/api/v1/contracts/{addendum.Id}/submit", null)).StatusCode);
         var update = new MultipartFormDataContent { { new StringContent(addendum.Version.ToString()), "version" } };
         Assert.Equal(HttpStatusCode.Conflict, (await Client(MinhAnh).PutAsync($"/api/v1/contracts/{addendum.Id}", update)).StatusCode);
         Assert.Equal("Draft", (await LoadAsync(addendum.Id)).Status.ToString());
