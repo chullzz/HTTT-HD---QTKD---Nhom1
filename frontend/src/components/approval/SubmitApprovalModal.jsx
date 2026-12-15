@@ -118,6 +118,22 @@ export default function SubmitApprovalModal({
                 {errors.effectiveDate || contract.startDate}
               </span>
             </div>
+            {contract.changeTypes?.includes('Term') && (
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B]">Ngày kết thúc mới:</span>
+                <span className={`font-medium tabular-nums ${errors.newEndDate ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                  {errors.newEndDate || contract.endDate}
+                </span>
+              </div>
+            )}
+            {contract.changeTypes?.includes('PaymentTerms') && (
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-[#64748B] whitespace-nowrap">Điều khoản thanh toán mới:</span>
+                <span className={`font-medium text-right max-w-[280px] ${errors.newPaymentTerms ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
+                  {errors.newPaymentTerms || contract.paymentTerms}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-[#64748B]">Tệp đính kèm:</span>
               <span className={`font-medium text-right max-w-[280px] ${errors.files ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
