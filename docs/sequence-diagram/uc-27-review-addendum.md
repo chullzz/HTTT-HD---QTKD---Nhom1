@@ -12,7 +12,7 @@
   - **ADR 0004, ADR 0005 & ADR 0014**: `Approve` ở bước trung gian chuyển sang bước tiếp theo (Ban Giám đốc) và chốt `ApprovalStepApprover` của bước đó (trừ người gửi); nếu Pháp chế là bước cuối, Phụ lục chuyển `Approved` (APR-05). `RequestRevision` chuyển Phụ lục sang `RevisionRequested` (sửa ở UC-26, gửi lại UC-03 để chạy Lượt duyệt mới từ bước đầu). `Reject` kết thúc Phụ lục ở `Rejected` (APR-04). Trong mọi nhánh, **Hợp đồng gốc không đổi** (ADR 0014). Mọi thay đổi ở Lượt duyệt, Phụ lục, `SystemAuditLog` và `OutboxEvent` nằm trong cùng transaction.
   - **APR-07**: Lỗi Notification Service không làm hỏng kết quả duyệt đã lưu; sự kiện giữ trong `outbox_events` để gửi lại.
 - **Đặc tả & Thiết kế**: [UC-27 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-29, [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ApprovalQueryService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalQueryService.cs).
-- **Triển khai**: Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52. TASK-58.1 thêm `AddendumApprovalHandler` (đổi trạng thái Phụ lục theo quyết định, Hợp đồng gốc giữ nguyên) và `AddendumApprovalDocumentReader` (Phụ lục hiện trong Hồ sơ chờ xử lý, `SupportsDecisions = false`). Màn hình so sánh Phụ lục – Hợp đồng gốc và bật quyết định trên giao diện triển khai ở TASK-60 trên reader này.
+- **Triển khai**: Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52. TASK-58.1 thêm `AddendumApprovalHandler` (đổi trạng thái Phụ lục theo quyết định, Hợp đồng gốc giữ nguyên) và `AddendumApprovalDocumentReader` (Phụ lục hiện trong Hồ sơ chờ xử lý). TASK-60 bật quyết định trên giao diện cho Loại hồ sơ Phụ lục (áp cho mọi bước, kể cả Ban Giám đốc) và thêm trường `comparison` vào chi tiết duyệt (`GET /api/v1/approvals/{id}`): 4 dòng Thời hạn, Điều khoản thanh toán, Đơn giá / Dịch vụ, Ngày hiệu lực, cờ `isChanged` theo `ChangeTypes`, kèm các Phụ lục đã Hiệu lực của Hợp đồng gốc. Đơn giá và Bổ sung dịch vụ so điều khoản dịch vụ (`ServiceTerms`) của hai bên, không đọc dòng giá Bảng giá (ADR 0014). Hợp đồng và Bảng giá trả `comparison = null`. Test: `SubmitAddendumTests`.
 
 ```mermaid
 sequenceDiagram
@@ -29,7 +29,7 @@ sequenceDiagram
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}
     Ctrl->>DB: Đọc Lượt duyệt + Reader Phụ lục: Phụ lục, Hợp đồng gốc (ParentContractId),<br/>các Phụ lục đã Hiệu lực, Tệp đính kèm, lịch sử các bước
     DB-->>Ctrl: Dữ liệu Phụ lục, Hợp đồng gốc và tiến độ Lượt duyệt
-    Ctrl-->>UI: 200 OK (Dữ liệu so sánh song song, đánh dấu ChangeTypes,<br/>tệp đính kèm, người đang xử lý, bước đã xong / còn lại)
+    Ctrl-->>UI: 200 OK (fields + comparison: dòng so sánh song song có isChanged theo ChangeTypes,<br/>Phụ lục đã Hiệu lực, tệp đính kèm, người đang xử lý, bước đã xong / còn lại)
     UI-->>Legal: 2. Hiển thị song song Hợp đồng gốc và Phụ lục<br/>(đánh dấu Đơn giá, Thời hạn, Thanh toán, Bổ sung dịch vụ)
 
     Legal->>UI: 3-4. Đối chiếu nội dung; chọn Đồng ý / Yêu cầu sửa / Từ chối<br/>& nhập nhận xét/lý do → Xác nhận

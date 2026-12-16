@@ -51,7 +51,8 @@ public record ApprovalInstanceDetail(
     ApprovalRound CurrentRound,
     IReadOnlyList<ApprovalRound> PreviousRounds,
     bool IsActionable,
-    string? StatusMessage);
+    string? StatusMessage,
+    ApprovalDocumentComparison? Comparison = null);
 
 /// <summary>Tệp đính kèm đã mở để tải về; nơi nhận chịu trách nhiệm đóng <see cref="Content"/>.</summary>
 public record ApprovalAttachmentFile(Stream Content, string FileName, string ContentType);

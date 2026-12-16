@@ -10,11 +10,13 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Contracts;
 
 /// <summary>
-/// Cho module Phê duyệt đọc Phụ lục (ADR 0005, TASK-58.1) để Người duyệt thấy Phụ lục trong Hồ sơ chờ xử lý.
-/// Chỉ xem và theo dõi tiến độ: màn hình so sánh với Hợp đồng gốc và quyết định duyệt làm ở TASK-60.
+/// Cho module Phê duyệt đọc Phụ lục (ADR 0005) để Người duyệt xem và quyết định (TASK-58.1, TASK-60).
+/// Kèm so sánh song song với Hợp đồng gốc (UC-27 bước 2); Hợp đồng gốc chỉ được đọc, không đổi.
 /// </summary>
 public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalDocumentReader
 {
+    private const string Unchanged = "Không đổi";
+
     private static readonly Dictionary<string, string> ChangeTypeLabels = new()
     {
         ["UnitPrice"] = "Đơn giá",
@@ -26,8 +28,6 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
     public string DocumentType => ApprovalSeed.AddendumDocumentType;
 
     public string DocumentTypeName => "Phụ lục hợp đồng";
-
-    public bool SupportsDecisions => false;
 
     public async Task<IReadOnlyDictionary<Guid, ApprovalDocumentSummary>> GetSummariesAsync(
         IReadOnlyCollection<Guid> documentIds,
@@ -50,8 +50,7 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
             select new
             {
                 Addendum = addendum,
-                ParentCode = parent.Code,
-                ParentName = parent.Name,
+                Parent = parent,
                 CustomerName = customer.Name,
                 CustomerCode = customer.Code,
                 CustomerTaxCode = customer.TaxCode,
@@ -65,13 +64,14 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
         }
 
         var a = row.Addendum;
-        var changeTypes = a.ChangeTypes is null ? [] : JsonSerializer.Deserialize<List<string>>(a.ChangeTypes) ?? [];
+        var parentContract = row.Parent;
+        var changeTypes = ParseChangeTypes(a.ChangeTypes);
         var fields = new List<ApprovalDocumentField>
         {
-            new("Hợp đồng gốc", $"{row.ParentCode} - {row.ParentName}"),
+            new("Hợp đồng gốc", $"{parentContract.Code} - {parentContract.Name}"),
             new("Khách hàng", $"{row.CustomerName} ({row.CustomerCode})"),
             new("Mã số thuế", row.CustomerTaxCode),
-            new("Loại thay đổi", string.Join(", ", changeTypes.Select(t => ChangeTypeLabels.GetValueOrDefault(t, t)))),
+            new("Loại thay đổi", DescribeChangeTypes(changeTypes)),
             new("Ngày hiệu lực", FormatDate(a.EffectiveDate)),
         };
         if (changeTypes.Contains(AddendumRules.TermChange))
@@ -87,8 +87,42 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
         fields.Add(new("Nội dung thay đổi", a.ServiceTerms ?? "—"));
         fields.Add(new("Người phụ trách", $"{row.OwnerName} - {row.OwnerDepartment}"));
 
-        return new ApprovalDocumentContent(a.Id, a.Code, a.Name, a.CreatedBy, fields, StoredAttachments.FromJson(a.Attachments));
+        var term = changeTypes.Contains(AddendumRules.TermChange);
+        var paymentTerms = changeTypes.Contains(AddendumRules.PaymentTermsChange);
+        // ADR 0014: đơn giá và dịch vụ đi qua phiên bản Bảng giá mới, nên ở đây chỉ so điều khoản dịch vụ.
+        var services = changeTypes.Contains("UnitPrice") || changeTypes.Contains("AddService");
+        var rows = new List<ApprovalComparisonRow>
+        {
+            new("Thời hạn",
+                $"{FormatDate(parentContract.EffectiveDate)} – {FormatDate(parentContract.ExpiryDate)}",
+                term ? $"{FormatDate(parentContract.EffectiveDate)} – {FormatDate(a.ExpiryDate)}" : Unchanged,
+                term),
+            new("Điều khoản thanh toán", parentContract.PaymentTerms ?? "—", paymentTerms ? a.PaymentTerms ?? "—" : Unchanged, paymentTerms),
+            new("Đơn giá / Dịch vụ", parentContract.ServiceTerms ?? "—", services ? a.ServiceTerms ?? "—" : Unchanged, services),
+            new("Ngày hiệu lực", "—", FormatDate(a.EffectiveDate), false),
+        };
+
+        // UC-27 bước 2: nội dung Hợp đồng gốc kèm các Phụ lục đã có hiệu lực.
+        var activeAddenda = await db.Set<Contract>().AsNoTracking()
+            .Where(c => c.IsAddendum && c.ParentContractId == parentContract.Id && c.Id != a.Id && c.Status == ContractStatus.Active)
+            .OrderBy(c => c.EffectiveDate)
+            .Select(c => new { c.Code, c.EffectiveDate, c.ChangeTypes })
+            .ToListAsync(cancellationToken);
+        var related = activeAddenda
+            .Select(c => new ApprovalDocumentField(
+                c.Code,
+                $"Hiệu lực từ {FormatDate(c.EffectiveDate)} · {DescribeChangeTypes(ParseChangeTypes(c.ChangeTypes))}"))
+            .ToList();
+
+        var comparison = new ApprovalDocumentComparison($"Hợp đồng gốc {parentContract.Code}", $"Phụ lục {a.Code}", rows, related);
+        return new ApprovalDocumentContent(a.Id, a.Code, a.Name, a.CreatedBy, fields, StoredAttachments.FromJson(a.Attachments), comparison);
     }
+
+    private static List<string> ParseChangeTypes(string? json) =>
+        json is null ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
+
+    private static string DescribeChangeTypes(List<string> changeTypes) =>
+        string.Join(", ", changeTypes.Select(t => ChangeTypeLabels.GetValueOrDefault(t, t)));
 
     /// <summary>Cùng quy tắc với xem chi tiết Phụ lục: người không được xem mọi Hợp đồng chỉ xem Phụ lục mình phụ trách.</summary>
     public bool CanView(ApprovalDocumentContent document, ICurrentUser user) =>
