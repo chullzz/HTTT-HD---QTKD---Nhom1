@@ -73,7 +73,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
             isAddendum: true,
             parentContractId: activeContract.Id,
             code: $"{activeContract.Code}-PL01",
-            changeTypes: """["ExtendTerm","AdjustValue"]""");
+            changeTypes: """["Term","UnitPrice"]""");
         var draftAddendum = SeedContract(
             ownCustomer.Id,
             ContractStatus.Draft,
@@ -100,7 +100,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
         var addendumItem = Assert.Single(parentItem.Addenda);
         Assert.Equal(approvedAddendum.Id, addendumItem.Id);
         Assert.Equal(activeContract.Id, addendumItem.ParentContractId);
-        Assert.Equal(["ExtendTerm", "AdjustValue"], addendumItem.ChangeTypes);
+        Assert.Equal(["Term", "UnitPrice"], addendumItem.ChangeTypes);
         Assert.DoesNotContain(parentItem.Addenda, a => a.Id == draftAddendum.Id);
 
         var filteredByAddendumCode = (await client.GetFromJsonAsync<List<PortalContractSummaryDto>>(
@@ -133,7 +133,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
             isAddendum: true,
             parentContractId: activeContract.Id,
             code: $"{activeContract.Code}-PL01",
-            changeTypes: """["ChangePaymentTerms"]""");
+            changeTypes: """["PaymentTerms"]""");
         var draftContract = SeedContract(ownCustomer.Id, ContractStatus.Draft);
         var otherContract = SeedContract(otherCustomer.Id, ContractStatus.Active);
 
@@ -153,7 +153,7 @@ public class CustomerPortalContractsTests(ApiFactory api)
         Assert.NotNull(addendumDetail.ParentContract);
         Assert.Equal(activeContract.Id, addendumDetail.ParentContract.Id);
         Assert.Equal(activeContract.Code, addendumDetail.ParentContract.Code);
-        Assert.Equal(["ChangePaymentTerms"], addendumDetail.ChangeTypes);
+        Assert.Equal(["PaymentTerms"], addendumDetail.ChangeTypes);
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/customer-portal/contracts/{draftContract.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/customer-portal/contracts/{otherContract.Id}")).StatusCode);

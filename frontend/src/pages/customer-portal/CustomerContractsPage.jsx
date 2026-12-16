@@ -13,6 +13,7 @@ import {
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { ADDENDUM_CHANGE_TYPE_LABELS } from '../../data/contractStatus';
 import {
   downloadCustomerContractAttachment,
   getCustomerContractDetail,
@@ -141,6 +142,7 @@ export default function CustomerContractsPage() {
     setSubmittedRequest(null);
     setChangeError('');
     setFieldErrors({});
+    setIdempotencyKey(crypto.randomUUID());
 
     getCustomerContractDetail(contractId)
       .then((data) => {
@@ -339,7 +341,7 @@ export default function CustomerContractsPage() {
                               key={type}
                               className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#334155] text-xs font-medium"
                             >
-                              {CHANGE_TYPE_LABELS[type] ?? type}
+                              {ADDENDUM_CHANGE_TYPE_LABELS[type] ?? CHANGE_TYPE_LABELS[type] ?? type}
                             </span>
                           ))}
                         </dd>

@@ -399,30 +399,6 @@ public sealed class CustomerPortalContractsService(
             ? null
             : ComputeHash($"{contractId:N}|{changeType}|{content}|{reason}");
 
-        if (normalizedKey is not null)
-        {
-            var existingKey = await db.Set<CustomerPortalIdempotencyKey>()
-                .AsNoTracking()
-                .SingleOrDefaultAsync(
-                    k => k.CustomerAccountId == customerAccountId
-                        && k.ActionType == ChangeRequestActionType
-                        && k.IdempotencyKey == normalizedKey,
-                    cancellationToken);
-
-            if (existingKey is not null)
-            {
-                if (!string.Equals(existingKey.RequestHash, requestHash, StringComparison.Ordinal))
-                {
-                    return new(StatusCodes.Status409Conflict,
-                        ErrorCode: "customer_portal.idempotency_conflict",
-                        ErrorMessage: "Idempotency-Key đã được sử dụng cho một nội dung đề nghị khác.");
-                }
-
-                var replayed = JsonSerializer.Deserialize<SubmitContractChangeResponse>(existingKey.ResponseJson, CamelCaseJson)!;
-                return new(existingKey.StatusCode, Data: replayed);
-            }
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var contract = await db.Set<Contract>()
@@ -448,8 +424,33 @@ public sealed class CustomerPortalContractsService(
 
         var now = clock.GetUtcNow();
 
-        // Dùng chung khóa advisory với SubmitServiceRegistration và SubmitFeedback để cấp mã YC-YYYY-NNNN duy nhất.
+        // Dùng chung khóa advisory với SubmitServiceRegistration và SubmitFeedback để tuần tự hóa kiểm tra Idempotency-Key và cấp mã YC-YYYY-NNNN duy nhất.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(6006051)", cancellationToken);
+        if (normalizedKey is not null)
+        {
+            var existingKey = await db.Set<CustomerPortalIdempotencyKey>()
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    k => k.CustomerAccountId == customerAccountId
+                        && k.ActionType == ChangeRequestActionType
+                        && k.IdempotencyKey == normalizedKey,
+                    cancellationToken);
+
+            if (existingKey is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                if (!string.Equals(existingKey.RequestHash, requestHash, StringComparison.Ordinal))
+                {
+                    return new(StatusCodes.Status409Conflict,
+                        ErrorCode: "customer_portal.idempotency_conflict",
+                        ErrorMessage: "Idempotency-Key đã được sử dụng cho một nội dung đề nghị khác.");
+                }
+
+                var replayed = JsonSerializer.Deserialize<SubmitContractChangeResponse>(existingKey.ResponseJson, CamelCaseJson)!;
+                return new(existingKey.StatusCode, Data: replayed);
+            }
+        }
+
         var prefix = $"YC-{now.Year}-";
         var sequence = await db.Set<CustomerRequest>()
             .CountAsync(r => r.RequestCode.StartsWith(prefix), cancellationToken) + 1;
