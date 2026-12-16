@@ -12,7 +12,8 @@ public enum EsignError
     Invalid,
     NotFound,
     Conflict,
-    Unauthorized
+    Unauthorized,
+    PayloadTooLarge
 }
 
 public sealed class EsignException(EsignError error, string code, string message) : Exception(message)
@@ -31,6 +32,8 @@ public sealed class EsignService(
     IEsignProvider provider,
     TimeProvider clock)
 {
+    private static readonly TimeSpan MaxCallbackClockSkew = TimeSpan.FromMinutes(5);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>Start dispatch for a prepared session. A provider failure leaves it available for retry.</summary>
@@ -156,7 +159,7 @@ public sealed class EsignService(
         {
             throw Conflict("round_not_current", "Kết quả không thuộc Lượt ký đang chờ xử lý.");
         }
-        if (callback.OccurredAtUtc < session.CreatedAt ||
+        if (session.CreatedAt - callback.OccurredAtUtc > MaxCallbackClockSkew ||
             rounds.Any(item => item.Order < round.Order && item.SignedAt > callback.OccurredAtUtc))
         {
             throw Conflict("invalid_timestamp", "Thời điểm ký không khớp với tiến độ của Phiên ký.");
@@ -232,7 +235,7 @@ public sealed class EsignService(
             string.IsNullOrWhiteSpace(callback.SignerEmail) || callback.PdfHash is not { Length: 64 } ||
             !callback.PdfHash.All(Uri.IsHexDigit) || callback.RoundOrder <= 0 ||
             !EsignCallback.Supports(callback.Outcome) || callback.FailureReason is { Length: > 1000 } ||
-            callback.OccurredAtUtc == default || callback.OccurredAtUtc > now.AddMinutes(5))
+            callback.OccurredAtUtc == default || callback.OccurredAtUtc - now > MaxCallbackClockSkew)
         {
             throw new EsignException(EsignError.Invalid, "esign.webhook.invalid_payload",
                 "Dữ liệu webhook ký điện tử không hợp lệ.");
