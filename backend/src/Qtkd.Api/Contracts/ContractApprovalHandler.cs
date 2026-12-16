@@ -48,19 +48,20 @@ public sealed class ContractApprovalHandler(AppDbContext db) : IDocumentApproval
         return errors.Count == 0;
     }
 
-    public async Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
-        => await SetStatusAsync(documentId, ContractStatus.PendingApproval, cancellationToken);
+    public Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatusAsync(db, documentId, ContractStatus.PendingApproval, cancellationToken);
 
-    public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
-        => await SetStatusAsync(documentId, ContractStatus.Approved, cancellationToken);
+    public Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatusAsync(db, documentId, ContractStatus.Approved, cancellationToken);
 
-    public async Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
-        => await SetStatusAsync(documentId, ContractStatus.RevisionRequested, cancellationToken);
+    public Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatusAsync(db, documentId, ContractStatus.RevisionRequested, cancellationToken);
 
-    public async Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
-        => await SetStatusAsync(documentId, ContractStatus.Rejected, cancellationToken);
+    public Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+        => SetStatusAsync(db, documentId, ContractStatus.Rejected, cancellationToken);
 
-    private async Task SetStatusAsync(Guid documentId, ContractStatus status, CancellationToken cancellationToken)
+    /// <summary>Đổi trạng thái Hợp đồng hoặc Phụ lục theo kết quả Lượt duyệt; dùng chung với <see cref="AddendumApprovalHandler"/>.</summary>
+    internal static async Task SetStatusAsync(AppDbContext db, Guid documentId, ContractStatus status, CancellationToken cancellationToken)
     {
         var contract = await db.Set<Contract>()
             .SingleOrDefaultAsync(c => c.Id == documentId, cancellationToken)

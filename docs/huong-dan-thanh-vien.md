@@ -47,18 +47,19 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 | `docs/sequence-diagram/` | Sequence diagram theo UC; `README.md` là mục lục | Trước khi code luồng có sơ đồ |
 | `docs/design/` | Thiết kế chi tiết theo task | Khi issue dẫn tới |
 | `docs/testing/` | Kế hoạch và bằng chứng kiểm thử theo task, sprint | Khi kiểm thử hoặc demo |
+| `docs/du-lieu-mau-dev.md` | **Hướng dẫn dữ liệu mẫu Development**: mật khẩu tài khoản nội bộ & Cổng KH, danh sách bảng seed, kịch bản demo | Khi chạy dev hoặc chuẩn bị demo |
 | `DESIGN.md` | Quy chuẩn giao diện (màu, layout, sidebar…) | Khi làm frontend |
 | `AGENTS.md`, `CLAUDE.md` | Hướng dẫn cho **AI agent**, được agent tự đọc | Không cần đọc, agent tự đọc |
 | `backend/` | ASP.NET Core Web API .NET 10 (Controller), EF Core + PostgreSQL, test xUnit | |
 | `frontend/` | React + Vite + Tailwind; danh sách trang ở `frontend/src/routes.jsx` | |
-| `.github/` | Mẫu issue, mẫu PR, CI (`workflows/ci.yml`) | |
+| `.github/` | Mẫu issue, mẫu PR, CI (`workflows/`) và script kiểm tra của CI (`scripts/`) | |
 | `docs/adr/0007-nguon-yeu-cau-va-tai-lieu-du-an.md` | Cách duy trì yêu cầu, thuật ngữ, quyết định và phạm vi công việc | Khi bổ sung hoặc chuyển tài liệu |
 
 ### 1.2 Các quyết định đã chốt (đừng làm khác nếu chưa bàn lại với nhóm)
 
 **Kiến trúc**
 - Backend là **một app duy nhất** trong `backend/`, chia thư mục theo nghiệp vụ (`Identity/`, `Customers/`, `Contracts/`, `Approvals/`…). Không tách microservice. (ADR 0001)
-- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0017), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu (Khách hàng, Hợp đồng đủ 8 trạng thái, Bảng giá đã duyệt) tự nạp khi chạy `Development`, xem chi tiết và cách làm mới tại `README.md`, mục "Bộ dữ liệu nghiệp vụ mẫu (Development)".
+- Database phát triển chạy **PostgreSQL local** trên máy từng thành viên (ADR 0017), chỉ đổi schema qua **EF Core migration**, không chạy SQL tay. Khóa chính dùng UUID, bảng tên số nhiều, bảng/cột viết thường có gạch dưới (`users`, `department_id`) theo ADR 0002. Bộ dữ liệu nghiệp vụ mẫu toàn database (tài khoản nội bộ `Admin@123`, Cổng khách hàng `Khachhang@123`, Khách hàng, Hợp đồng, Phụ lục, Bảng giá, Phê duyệt, Sản lượng, Thanh toán, Công nợ, Ký điện tử) tự nạp khi chạy `Development` và bỏ qua bảng đã có dữ liệu — xem chi tiết tại [docs/du-lieu-mau-dev.md](du-lieu-mau-dev.md) và `README.md`.
 - Viết API kiểu **Controller**. Mọi endpoint mặc định yêu cầu đăng nhập.
 - Thêm module backend: tạo `<Module>Module.cs`, thêm **1 dòng** trong `Program.cs`, không sửa `AppDbContext.cs`.
 - Thêm trang frontend: thêm **1 mục** trong `frontend/src/routes.jsx`.
@@ -76,7 +77,7 @@ Chạy thử: xem `README.md`, mục "Chạy ứng dụng". Mở hai terminal, b
 
 ### 1.3 Hàng rào tự động
 
-- **CI** chạy trên mọi PR và gồm 3 check: Backend (build, format, test trên Postgres thật), Frontend (build), Secret scan (phát hiện mật khẩu hoặc token lọt vào commit). **Cả 3 phải xanh mới được merge.**
+- **CI** chạy trên mọi PR và gồm 4 check: Backend (build, format, test trên Postgres thật), Frontend (test, build), Secret scan (phát hiện mật khẩu hoặc token lọt vào commit), No AI attribution (commit và mô tả PR không có trailer `Co-Authored-By` hay dòng "Generated with ..." của công cụ AI). **Cả 4 phải xanh mới được merge.**
 - **Dependabot** cảnh báo khi thư viện có lỗ hổng.
 - Phiên bản thư viện được khóa bằng lock file (`package-lock.json`, `packages.lock.json`), nên máy nào cũng cài đúng cùng phiên bản.
 

@@ -1,0 +1,11 @@
+# Thành viên được workflow auto-assign-reviewer.yml tự request review khi PR Ready for review
+# mà chưa có reviewer. Mỗi dòng một GitHub login. Chủ PR không bao giờ được chọn.
+# Thêm hoặc bớt người bằng một PR như mọi thay đổi khác. Người phải có quyền Write trên repo.
+chullzz
+HDXuan15
+Tramie-Nguyen
+tthoan23
+ltnam23-svg
+ntnghia1612
+vnhao23
+nhuquynh170605

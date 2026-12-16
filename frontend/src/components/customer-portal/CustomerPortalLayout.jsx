@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Anchor, LayoutDashboard, LogOut, Tags, UserRound } from 'lucide-react';
+import { Anchor, Inbox, LayoutDashboard, LogOut, Tags, UserRound } from 'lucide-react';
 import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 
 /**
@@ -47,6 +47,17 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 >
                   <LayoutDashboard size={15} />
                   Trang của tôi
+                </Link>
+                <Link
+                  to="/cong-khach-hang/ho-so-cho-xu-ly"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/ho-so-cho-xu-ly')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Inbox size={15} />
+                  Hồ sơ chờ xử lý
                 </Link>
                 <Link
                   to="/cong-khach-hang/bang-gia"

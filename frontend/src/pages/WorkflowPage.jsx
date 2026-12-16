@@ -1,0 +1,170 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Plus, RefreshCw } from 'lucide-react';
+import Button from '../components/ui/Button';
+import Modal from '../components/ui/Modal';
+import AlertBanner from '../components/ui/AlertBanner';
+import { apiFetch } from '../services/api';
+
+// UC-13, PB-15 (TASK-54): phiên bản Quy trình phê duyệt theo Loại hồ sơ. Sửa bước ở TASK-55, kích hoạt ở TASK-57.
+const url = '/api/v1/workflows';
+const inputClass = 'mt-1 w-full h-10 px-3 rounded border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-[#0284C7]';
+const statusLabels = { Draft: 'Nháp', Active: 'Đang kích hoạt', Inactive: 'Ngừng sử dụng' };
+
+export default function WorkflowPage() {
+  const [types, setTypes] = useState([]);
+  const [documentType, setDocumentType] = useState('');
+  const [rows, setRows] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [editor, setEditor] = useState(null); // { id?, name, description, sourceWorkflowId, version? }
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch('/api/v1/document-types', { signal: controller.signal })
+      .then(data => {
+        setTypes(data);
+        setDocumentType(previous => previous || data[0]?.code || '');
+        if (data.length === 0) setLoading(false);
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError') {
+          setError(err.status === 403 ? 'Chỉ Quản trị hệ thống được cấu hình Quy trình phê duyệt.' : err.message);
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  const load = useCallback(async (signal) => {
+    if (!documentType) return;
+    setLoading(true); setError(null);
+    try { const data = await apiFetch(`${url}?documentType=${encodeURIComponent(documentType)}`, { signal }); setRows(data); return data; }
+    catch (err) { if (err.name !== 'AbortError') { setRows([]); setError(err.message); } }
+    finally { if (!signal?.aborted) setLoading(false); }
+  }, [documentType]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  const selected = rows.find(row => row.id === selectedId) ?? null;
+  const active = rows.find(row => row.status === 'Active');
+  const selectedType = types.find(type => type.code === documentType);
+  // Loại hồ sơ ngừng sử dụng chỉ xem được phiên bản cũ, không tạo phiên bản mới.
+  const typeInactive = selectedType?.status === 'Inactive';
+
+  function open(value) { setErrors({}); setFormError(''); setNotice(''); setEditor(value); }
+  function close() { if (!busy) setEditor(null); }
+
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setErrors({}); setFormError('');
+    try {
+      const saved = await apiFetch(editor.id ? `${url}/${editor.id}` : url, {
+        method: editor.id ? 'PUT' : 'POST',
+        body: JSON.stringify({ documentType, name: editor.name, description: editor.description, sourceWorkflowId: editor.sourceWorkflowId || null, version: editor.version ?? null }),
+      });
+      setEditor(null); setSelectedId(saved.id);
+      setNotice(editor.id ? 'Đã lưu phiên bản Nháp.' : `Đã tạo phiên bản Nháp v${saved.versionNumber}.`);
+      await load();
+    } catch (err) {
+      setFormError(err.message); setErrors(err.errors ?? {});
+      if (err.status === 409 || (err.status === 404 && editor.id)) {
+        const data = await load();
+        if (editor.id && data) {
+          const fresh = data.find(row => row.id === editor.id);
+          if (fresh?.status === 'Draft') {
+            setEditor({ id: fresh.id, name: fresh.name, description: fresh.description ?? '', version: fresh.version });
+          } else {
+            setEditor(null);
+            if (!fresh) setSelectedId(null);
+            setError(err.status === 404 ? 'Phiên bản Nháp này không còn tồn tại (có thể vừa bị xóa).' : err.message);
+          }
+        }
+      }
+    } finally { setBusy(false); }
+  }
+
+  async function remove(row) {
+    if (!window.confirm(`Xóa phiên bản Nháp v${row.versionNumber} "${row.name}"?`)) return;
+    setBusy(true); setNotice(''); setError(null);
+    let removeError = null;
+    try { await apiFetch(`${url}/${row.id}`, { method: 'DELETE' }); setSelectedId(null); setNotice('Đã xóa phiên bản Nháp.'); }
+    catch (err) { removeError = err.message; }
+    finally {
+      await load();
+      if (removeError) setError(removeError);
+      setBusy(false);
+    }
+  }
+
+  return <div className="space-y-6 text-[#0F172A]">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div><h1 className="text-2xl font-heading font-bold">Quy trình phê duyệt</h1><p className="mt-1 text-sm text-[#475569]">Mỗi lần thay đổi quy trình là một phiên bản mới; Hồ sơ đang duyệt vẫn chạy theo phiên bản đã gửi.</p></div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm font-medium text-[#475569]">Loại hồ sơ
+          <select className={inputClass} value={documentType} onChange={e => { setDocumentType(e.target.value); setSelectedId(null); setNotice(''); }}>
+            {types.map(type => <option key={type.id} value={type.code}>{type.name} ({type.code}){type.status === 'Active' ? '' : ' · Ngừng sử dụng'}</option>)}
+          </select>
+        </label>
+        <Button variant="secondary" icon={RefreshCw} disabled={loading || busy || !documentType} onClick={() => load()}>Làm mới</Button>
+        <Button icon={Plus} disabled={loading || busy || !selectedType || typeInactive} title={typeInactive ? 'Loại hồ sơ đã ngừng sử dụng' : undefined} onClick={() => open({ name: '', description: '', sourceWorkflowId: active?.id ?? '' })}>Tạo phiên bản mới</Button>
+      </div>
+    </div>
+    {error && <AlertBanner type="error" title="Có lỗi xảy ra" message={error} />}
+    {notice && <p role="status" className="text-sm text-[#15803D]">{notice}</p>}
+    <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-x-auto"><table className="w-full text-sm text-left">
+      <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]"><tr>{['Phiên bản', 'Tên quy trình', 'Trạng thái', 'Số bước'].map(label => <th className="px-4 py-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
+      <tbody className="divide-y divide-[#E2E8F0]">
+        {(loading || rows.length === 0) && <tr><td colSpan={4} className="p-8 text-center text-[#475569]">{loading ? 'Đang tải…' : 'Loại hồ sơ này chưa có Quy trình phê duyệt.'}</td></tr>}
+        {!loading && rows.map(row => <tr key={row.id} onClick={() => setSelectedId(row.id)} aria-selected={row.id === selectedId} className={`cursor-pointer ${row.id === selectedId ? 'bg-[#E0F2FE]' : 'hover:bg-[#F8FAFC]'}`}>
+          <td className="px-4 py-3"><button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => setSelectedId(row.id)}>v{row.versionNumber}</button></td>
+          <td className="px-4 py-3">{row.name}</td>
+          <td className="px-4 py-3 whitespace-nowrap">{statusLabels[row.status]}</td>
+          <td className="px-4 py-3">{row.steps.length}</td>
+        </tr>)}
+      </tbody>
+    </table></div>
+    {selected && <section className="bg-white border border-[#E2E8F0] rounded-lg p-4 space-y-4" aria-label="Chi tiết phiên bản">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">v{selected.versionNumber} · {selected.name} · {statusLabels[selected.status]}</h2>
+        {selected.status === 'Draft'
+          ? <div className="flex gap-3"><Button size="sm" variant="secondary" disabled={busy} onClick={() => open({ id: selected.id, name: selected.name, description: selected.description ?? '', version: selected.version })}>Sửa</Button><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove(selected)}>Xóa</Button></div>
+          : <p className="text-sm text-[#475569]">Phiên bản đã dùng không sửa được. Muốn thay đổi, hãy tạo phiên bản mới sao chép từ phiên bản này.</p>}
+      </div>
+      {selected.description && <p className="text-sm text-[#475569]">{selected.description}</p>}
+      {selected.steps.length === 0
+        ? <p className="text-sm text-[#475569]">Chưa có Bước duyệt.</p>
+        : <ol className="space-y-2 text-sm">{selected.steps.map(step => <li key={step.id} className="flex gap-3">
+          <span className="font-semibold">Bước {step.orderNo}.</span><span>{step.name}</span>
+          <span className="text-[#475569]">{step.approverRoleCode ? `Vai trò: ${step.approverRoleCode}` : `Người dùng: ${step.approverUserId}`}</span>
+        </li>)}</ol>}
+    </section>}
+    <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Sửa phiên bản Nháp' : 'Tạo phiên bản mới'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="workflow-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
+      <form id="workflow-form" onSubmit={save} className="space-y-4">
+        {formError && <p role="alert" className="text-sm text-[#BE123C]">{formError}</p>}
+        <label className="block text-sm font-medium text-[#475569]">Tên quy trình *
+          <input className={inputClass} required maxLength={200} value={editor?.name ?? ''} onChange={e => setEditor(previous => ({ ...previous, name: e.target.value }))} aria-invalid={!!errors.name} />
+          {errors.name && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.name}</span>}
+        </label>
+        <label className="block text-sm font-medium text-[#475569]">Mô tả
+          <textarea className={`${inputClass} h-20 py-2`} maxLength={1000} value={editor?.description ?? ''} onChange={e => setEditor(previous => ({ ...previous, description: e.target.value }))} placeholder={editor?.id ? '' : 'Để trống thì lấy mô tả của phiên bản sao chép'} />
+          {errors.description && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.description}</span>}
+        </label>
+        {!editor?.id && <label className="block text-sm font-medium text-[#475569]">Bước duyệt ban đầu
+          <select className={inputClass} value={editor?.sourceWorkflowId ?? ''} onChange={e => setEditor(previous => ({ ...previous, sourceWorkflowId: e.target.value }))}>
+            <option value="">Tạo trống</option>
+            {rows.map(row => <option key={row.id} value={row.id}>Sao chép từ v{row.versionNumber} · {row.name} ({statusLabels[row.status]})</option>)}
+          </select>
+          {errors.sourceWorkflowId && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.sourceWorkflowId}</span>}
+        </label>}
+      </form>
+    </Modal>
+  </div>;
+}

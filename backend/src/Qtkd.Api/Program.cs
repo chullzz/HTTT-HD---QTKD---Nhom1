@@ -3,10 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Operations;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Signing;
@@ -42,6 +44,8 @@ builder.Services.AddPricingModule();
 builder.Services.AddSystemModule(builder.Environment, builder.Configuration);
 builder.Services.AddCustomerPortalModule();
 builder.Services.AddSigningModule();
+builder.Services.AddOperationsModule();
+builder.Services.AddBillingModule();
 builder.Services.AddScoped<DevBusinessSeedRunner>();
 
 var app = builder.Build();

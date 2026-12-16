@@ -1,11 +1,13 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users } from 'lucide-react';
+import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
+import WorkflowPage from './pages/WorkflowPage';
 import PriceListPage from './pages/PriceListPage';
 import ContractPage from './pages/ContractPage';
+import AddendumCreatePage from './pages/AddendumCreatePage';
 import ContractListPage from './pages/ContractListPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
@@ -21,6 +23,7 @@ import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
 import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
 import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
 import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
+import CustomerPendingDocumentsPage from './pages/customer-portal/CustomerPendingDocumentsPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -60,6 +63,33 @@ function ContractRoute() {
       onOpenCustomerDetail={(customer) => navigate(customer?.code
         ? `/khach-hang?id=${encodeURIComponent(customer.id)}`
         : '/khach-hang')}
+      onOpenContract={(id) => navigate(`/hop-dong/${id}`)}
+      onCreateAddendum={() => navigate(`/hop-dong/${contractId}/phu-luc/tao-moi`)}
+      onEditAddendum={(id) => navigate(`/hop-dong/${id}/phu-luc/chinh-sua`)}
+    />
+  );
+}
+
+function AddendumCreateRoute() {
+  const navigate = useNavigate();
+  const { contractId } = useParams();
+  return (
+    <AddendumCreatePage
+      contractId={contractId}
+      onBack={() => navigate(`/hop-dong/${contractId}`)}
+      onSaved={(addendum) => navigate(`/hop-dong/${addendum.id}`, { replace: true })}
+    />
+  );
+}
+
+function AddendumEditRoute() {
+  const navigate = useNavigate();
+  const { contractId } = useParams();
+  return (
+    <AddendumCreatePage
+      addendumId={contractId}
+      onBack={() => navigate(`/hop-dong/${contractId}`)}
+      onSaved={(addendum) => navigate(`/hop-dong/${addendum.id}`, { replace: true })}
     />
   );
 }
@@ -70,6 +100,8 @@ export const routes = [
   { path: '/hop-dong', label: 'Hợp đồng', section: 'Kinh doanh', icon: FileText, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.ContractList], element: <ContractListPage /> },
   { path: '/hop-dong/tao-moi', label: 'Tạo hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractCreate], element: <ContractRoute /> },
   { path: '/hop-dong/:contractId', label: 'Chi tiết hợp đồng', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView], element: <ContractRoute /> },
+  { path: '/hop-dong/:contractId/phu-luc/tao-moi', label: 'Tạo phụ lục', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.AmendmentCreate], element: <AddendumCreateRoute /> },
+  { path: '/hop-dong/:contractId/phu-luc/chinh-sua', label: 'Chỉnh sửa phụ lục', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.ContractView, PERMISSIONS.AmendmentUpdate], element: <AddendumEditRoute /> },
 
   { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
   { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },
@@ -82,6 +114,7 @@ export const routes = [
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
   { path: '/loai-ho-so', label: 'Loại hồ sơ', section: 'Quản trị hệ thống', icon: FileCog, requiredPermissions: [PERMISSIONS.SystemManage], element: <DocumentTypePage /> },
+  { path: '/quy-trinh-phe-duyet', label: 'Quy trình phê duyệt', section: 'Quản trị hệ thống', icon: Workflow, requiredPermissions: [PERMISSIONS.SystemManage], element: <WorkflowPage /> },
   { path: '/nguoi-dung', label: 'Người dùng', section: 'Quản trị hệ thống', icon: Users, requiredPermissions: [PERMISSIONS.UserView], element: <UserManagementPage /> },
   { path: '/vai-tro-phan-quyen', label: 'Vai trò và phân quyền', section: 'Quản trị hệ thống', icon: KeyRound, requiredPermissions: [PERMISSIONS.RoleView], element: <RolePermissionsPage /> },
   { path: '/nhat-ky-he-thong', label: 'Nhật ký hệ thống', section: 'Quản trị hệ thống', icon: History, requiredPermissions: [PERMISSIONS.AuditLogView], element: <SystemAuditLogPage /> },
@@ -106,6 +139,8 @@ export const publicRoutes = [
     ),
   },
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
+  { path: '/cong-khach-hang/ho-so-cho-xu-ly', element: <CustomerPendingDocumentsPage /> },
+  { path: '/cong-khach-hang/ho-so-cho-xu-ly/:documentType/:documentId', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },

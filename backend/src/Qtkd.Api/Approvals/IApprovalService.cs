@@ -20,4 +20,10 @@ public interface IApprovalService
 
     /// <summary>Từ chối: kết thúc Lượt duyệt và Hồ sơ vĩnh viễn; bắt buộc lý do (ADR 0004, APR-03).</summary>
     Task<ApprovalInstance> RejectAsync(Guid approvalInstanceId, Guid approverUserId, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Đóng Lượt duyệt đang chạy của Hồ sơ khi Hồ sơ bị hủy (ADR 0005, UC-19). Chạy trên cùng DbContext
+    /// để bên gọi commit trong cùng transaction; trả danh sách UserId của Người duyệt ở bước hiện tại.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> CancelRunningInstanceAsync(string documentType, Guid documentId, Guid cancelledByUserId, string reason, CancellationToken cancellationToken = default);
 }

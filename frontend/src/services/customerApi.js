@@ -46,6 +46,88 @@ export function getCustomerPriceListVersions(id, options) {
   return customerFetch(`/api/v1/customer-portal/price-lists/${encodeURIComponent(id)}/versions`, options);
 }
 
+export function createIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getCustomerPendingDocuments(
+  { documentType = '', actionType = '' } = {},
+  options
+) {
+  const params = new URLSearchParams();
+  if (documentType) params.set('documentType', documentType);
+  if (actionType) params.set('actionType', actionType);
+  const query = params.toString();
+  return customerFetch(`/api/v1/customer-portal/pending-documents${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerPendingDocumentDetail(documentType, id, options) {
+  return customerFetch(
+    `/api/v1/customer-portal/pending-documents/${encodeURIComponent(documentType)}/${encodeURIComponent(id)}`,
+    options
+  );
+}
+
+export function confirmCustomerPendingDocument(documentType, id, body, idempotencyKey) {
+  return customerFetch(
+    `/api/v1/customer-portal/pending-documents/${encodeURIComponent(documentType)}/${encodeURIComponent(id)}/confirm`,
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export function submitCustomerDocumentFeedback(documentType, id, formData, idempotencyKey) {
+  return customerFetch(
+    `/api/v1/customer-portal/pending-documents/${encodeURIComponent(documentType)}/${encodeURIComponent(id)}/feedback`,
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: formData,
+    }
+  );
+}
+
+export function getCustomerFeedbacks(
+  { documentType = '', documentId = '', status = '' } = {},
+  options
+) {
+  const params = new URLSearchParams();
+  if (documentType) params.set('documentType', documentType);
+  if (documentId) params.set('documentId', documentId);
+  if (status) params.set('status', status);
+  const query = params.toString();
+  return customerFetch(`/api/v1/customer-portal/feedbacks${query ? `?${query}` : ''}`, options);
+}
+
+async function fetchCustomerBlob(path) {
+  const response = await customerClient.fetchWithRefresh(path, { method: 'GET' });
+  if (!response) return null;
+  if (!response.ok) {
+    throw await toApiError(response, 'Không tải được tệp đính kèm.');
+  }
+  const blob = await response.blob();
+  const contentType = response.headers.get('Content-Type') || blob.type || 'application/octet-stream';
+  return { blob, contentType };
+}
+
+export function downloadCustomerPendingAttachment(documentType, id, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/pending-documents/${encodeURIComponent(documentType)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
+export function downloadCustomerFeedbackAttachment(requestId, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/feedbacks/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
 async function postJson(path, body) {
   const response = await fetch(path, {
     method: 'POST',

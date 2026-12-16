@@ -41,7 +41,7 @@ sequenceDiagram
         alt Chỉnh sửa
             UI-->>NVKD: 3. Form với dữ liệu hiện tại, nếu Yêu cầu sửa thì kèm góp ý của người duyệt
             NVKD->>UI: 4. Sửa nội dung, ngày hiệu lực, tệp đính kèm → "Lưu"
-            UI->>API: PUT /api/v1/contracts/{id} (payload + version đã đọc)
+            UI->>API: PUT /api/v1/contracts/{id}/addendum (payload + version đã đọc)
             activate API
             API->>API: 5. Kiểm tra như UC-25 bước 5 (Hợp đồng gốc còn Đã duyệt hoặc Hiệu lực)
             alt Không phải Người phụ trách hoặc trạng thái đã đổi
@@ -85,4 +85,5 @@ sequenceDiagram
 ## Ghi chú đối chiếu đặc tả
 
 - Trạng thái theo CONTEXT.md: "Yêu cầu chỉnh sửa" là **Yêu cầu sửa** (`RevisionRequested`), "Hủy" là **Đã hủy** (`Cancelled`).
-- Phụ lục dùng chung bảng và trạng thái với Hợp đồng (ADR 0014), nên sửa và hủy đi qua cùng tài nguyên `/api/v1/contracts/{id}`. Đường dẫn là đề xuất cho TASK-59.
+- Phụ lục dùng chung bảng và trạng thái với Hợp đồng (ADR 0014): hủy đi qua `POST /api/v1/contracts/{id}/cancel`, còn sửa Phụ lục dùng `PUT /api/v1/contracts/{id}/addendum` (tách khỏi `PUT /api/v1/contracts/{id}` để khớp form Phụ lục và quyền `Amendment.Update`).
+- Nhánh "Tạo bản chỉnh sửa" từ Phụ lục bị Từ chối (A2.3) đang hoãn tương tự Hợp đồng (UC-15 A2.3), ghi nhận tại `docs/deferred.md`.

@@ -22,8 +22,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 ## Phê duyệt
 
-- Màn hình cấu hình quy trình (PB-15/16). Hiện quy trình được nạp bằng seed. Loại hồ sơ đã có màn hình ở TASK-53.
-- Màn hình tạo/sửa và kích hoạt phiên bản quy trình mới (PB-15/22, TASK-54/57); engine đã hỗ trợ nhiều phiên bản trên mỗi Loại hồ sơ.
+- Màn hình Quy trình phê duyệt (TASK-54) đã tạo, đổi tên, xóa phiên bản Nháp và xem bước; còn thêm/sửa/xóa Bước duyệt (PB-16, TASK-55) và kích hoạt phiên bản (PB-22, TASK-57).
 - **Đặc tả UC-14 lệch ADR 0006:** UC-14 cho chọn "một người dùng cụ thể hoặc người đứng đầu phòng ban", mỗi bước đúng một người; ADR 0006 và code chọn Vai trò hoặc Người dùng, ai trong danh sách xử lý trước thì bước xong. Sequence UC-14 (TASK-45) theo ADR 0006; nhóm cần sửa UC-14 cho khớp. UC-14 cũng ghi hành vi khi Từ chối không phải tùy chọn, trong khi PB-16 yêu cầu chọn được: đặt ở Loại hồ sơ theo TASK-44.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14): TASK-53 đã khai báo được nhưng chưa áp dụng khi Gửi duyệt; hiện vẫn kiểm tra cứng theo CTR-02.
 - **Xóa cứng Loại hồ sơ** (UC-12 A3): chưa có; chỉ chuyển Ngừng sử dụng qua PUT.
@@ -33,17 +32,19 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): hiện chỉ có lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
 - **Outbox, Notification:** đã có bảng `outbox_events` và `notifications`, chưa có tác vụ nền gửi đi và chưa có màn hình đọc thông báo.
+- **[Nợ kỹ thuật] Nhật ký Gửi duyệt luôn ghi trạng thái trước là Nháp:** `ApprovalService.SubmitAsync` ghi cứng `StatusBefore = "Draft"`, kể cả khi gửi lại từ Yêu cầu sửa. Engine không đọc trạng thái Hồ sơ; muốn ghi đúng cần thêm vào `IDocumentApprovalHandler`, chạm mọi Loại hồ sơ. Phát hiện ở TASK-58.1.
+- **Quyết định duyệt Phụ lục trên giao diện** (UC-27, UC-28): TASK-58.1 đưa Phụ lục vào Hồ sơ chờ xử lý ở chế độ chỉ xem (`AddendumApprovalDocumentReader.SupportsDecisions = false`). Màn hình so sánh và bật quyết định làm ở TASK-60; API quyết định dùng chung đã đổi đúng trạng thái Phụ lục.
 
 ## Hợp đồng
 
-- **Liên kết Phụ lục với Đề nghị thay đổi hợp đồng** (UC-25 A1, UC-26 A1): ADR 0014 lưu đề nghị ở `customer_requests` nhưng chưa có cột nối Phụ lục về đề nghị để báo Khách hàng khi Phụ lục bị hủy. Chốt khi làm TASK-58.
-- **Áp thay đổi của Phụ lục vào Hợp đồng gốc khi Phụ lục Hiệu lực:** TASK-103 chỉ chuyển trạng thái Hợp đồng và Phụ lục theo ngày (ADR 0013). Áp thời hạn, điều khoản thanh toán của Phụ lục vào Hợp đồng gốc làm cùng TASK-58/TASK-61 theo ADR Phụ lục (TASK-47).
+- **Liên kết Phụ lục với Đề nghị thay đổi hợp đồng** (UC-25 A1, UC-26 A1): ADR 0014 lưu đề nghị ở `customer_requests` nhưng chưa có cột nối Phụ lục về đề nghị để báo Khách hàng khi Phụ lục bị hủy. TASK-58 chỉ tạo Phụ lục từ chi tiết Hợp đồng; chốt cột nối khi làm luồng Đề nghị thay đổi (UC-56).
+- **Áp thay đổi của Phụ lục vào Hợp đồng gốc khi Phụ lục Hiệu lực:** TASK-103 chỉ chuyển trạng thái Hợp đồng và Phụ lục theo ngày (ADR 0013). Áp thời hạn, điều khoản thanh toán của Phụ lục vào Hợp đồng gốc theo ADR 0014; TASK-58 chỉ tạo Phụ lục Nháp, TASK-58.1 chỉ gửi duyệt và đổi trạng thái Phụ lục theo quyết định, nên việc này còn mở, làm cùng TASK-61.
 - **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
 - **Chọn điều khoản dịch vụ từ danh mục** (UC-02, UC-10): form Hợp đồng vẫn nhập chữ tự do; danh mục Dịch vụ nay đã có (TASK-30).
 - **[Nợ kỹ thuật] Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
-- **Tạo bản chỉnh sửa từ Hợp đồng bị Từ chối** (UC-15 A2.3): sao chép thành Hợp đồng Nháp mới có liên kết với Hợp đồng cũ. Ngoài nghiệm thu PB-17; sequence diagram UC-15 (TASK-19) chỉ thể hiện việc không cho sửa Hợp đồng Từ chối.
+- **Tạo bản chỉnh sửa từ Hợp đồng / Phụ lục bị Từ chối** (UC-15 A2.3, UC-26 A2.3): sao chép thành bản Nháp mới có liên kết với bản cũ. Ngoài nghiệm thu PB-17 và PB-28; TASK-39 và TASK-59 chặn sửa trực tiếp bản bị Từ chối.
 - **Tệp đính kèm dùng cột JSONB hay bảng riêng:** hiện lưu ở cột `attachments` của từng Hồ sơ; đề xuất bảng riêng `ATTACHMENTS` chưa được chốt.
 
 ## Bảng giá
@@ -80,9 +81,9 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Liên kết do nhân viên Kinh doanh xác nhận** (UC-07.1 A5.3): TASK-24.1 tự liên kết 1:1 theo Mã số thuế khi kích hoạt nếu Hồ sơ Khách hàng đã có và chưa gắn tài khoản khác; chưa có màn hình xác nhận liên kết cho nhân viên Kinh doanh.
 - **Lưu token ở `localStorage`**: chấp nhận cho giai đoạn phát triển; cân nhắc cookie HttpOnly khi triển khai thật.
 - **[Nợ kỹ thuật] Bộ E2E Sprint 1 (`tests/e2e`)** còn dùng header `X-Dev-User` và ô "Đang đóng vai", cần chuyển sang đăng nhập bằng token khi chạy lại nghiệm thu.
-- **Phân loại phạm vi hiển thị Tệp đính kèm trên Cổng khách hàng** (UC-52, UC-55): `StoredAttachment` hiện chưa có trường phân biệt tệp nội bộ và tệp phát hành cho Khách hàng; cần bổ sung thuộc tính (ví dụ `Visibility = Customer | Internal` hoặc `IsCustomerVisible`) khi triển khai TASK-70 để lọc nhất quán tệp nội bộ cho cả UC-52 và UC-55.
+- **Phân loại phạm vi hiển thị Tệp đính kèm trên Cổng khách hàng** (UC-55): TASK-69 đã bổ sung `StoredAttachment.Visibility` (`Customer` | `Internal`) và áp dụng lọc tệp nội bộ cho UC-52; tiếp tục áp dụng nhất quán cho UC-55 khi triển khai TASK-70.
 - **Hiển thị Hợp đồng Đã hủy (`Cancelled`) trên Cổng khách hàng** (UC-55): Hiện TASK-24.1 (`CustomerAccountsController.Contracts`, `CustomerAccountTests`) chỉ trả `Approved`, `Active`, `Expired`. Chốt khi triển khai TASK-70 xem có hiển thị thêm `Cancelled` hoặc bọc response `{items, totalCount}` hay không (nếu đổi thì cập nhật kèm `CustomerAccountTests`).
-- **Schema lưu xác nhận hồ sơ, hạn xử lý (`dueDate`) và `Idempotency-Key` trên Cổng khách hàng** (UC-52, UC-53, UC-54): Các cột/bảng lưu `CustomerConfirmationStatus`, `ConfirmationDueAt`, dấu xác nhận (`ConfirmedBy`, `ConfirmedAt`, `ConfirmedVersion`), tham số thời hạn đối soát sản lượng/Bảng thanh toán (`dueDate`), và bảng lưu `Idempotency-Key` (`UNIQUE (CustomerAccountId, IdempotencyKey)` kèm `RequestHash`) chưa có trong schema hiện tại; bổ sung qua EF Core migration ([ADR 0002](adr/0002-ef-core-migrations-la-nguon-chuan-schema.md)) khi triển khai TASK-70 / TASK-86 / TASK-90.
+- **Tham số thời hạn đối soát (`dueDate`) cho Sản lượng và Bảng thanh toán trên Cổng khách hàng** (UC-52, UC-53, UC-54 — Sprint 4): TASK-69 đã bổ sung schema xác nhận Hợp đồng/Phụ lục (`CustomerConfirmationStatus`, `ConfirmationSentAt`, `ConfirmationDueAt`, `ConfirmedBy`, `ConfirmedAt`, `ConfirmedVersion`) và bảng `customer_portal_idempotency_keys`; phần đối soát Sản lượng và Bảng thanh toán cùng tham số `dueDate` tương ứng sẽ bổ sung khi triển khai TASK-86 / TASK-90.
 - **Quan hệ giữa bước Khách hàng xác nhận trước khi ký (UC-53) và Gửi ký điện tử (UC-16)**: Hiện UC-16 và [ADR 0015 (đề xuất)](adr/0015-shared-electronic-signing-session.md) chỉ kiểm Hợp đồng/Phụ lục ở trạng thái `Approved` mà chưa kiểm `CustomerConfirmationStatus = Confirmed`. Nhóm cần chốt trước khi triển khai TASK-63 / TASK-70 xem xác nhận trước ký là điều kiện bắt buộc để gửi ký hay là bước phối hợp tùy chọn/cảnh báo.
 
 ## Giao diện

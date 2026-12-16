@@ -34,7 +34,10 @@ public sealed class HttpCurrentCustomer(IHttpContextAccessor accessor) : ICurren
 
     public Guid AccountId => Guid.Parse(Get(AppClaimTypes.CustomerAccountId));
 
-    public string Email => Get(AppClaimTypes.Email);
+    public string Email =>
+        Principal.FindFirstValue(AppClaimTypes.Email)
+        ?? Principal.FindFirstValue(ClaimTypes.Email)
+        ?? throw new InvalidOperationException($"Thiếu claim '{AppClaimTypes.Email}'.");
 
     public Guid? CustomerId
     {

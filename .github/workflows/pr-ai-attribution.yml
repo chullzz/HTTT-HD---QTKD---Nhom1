@@ -1,0 +1,45 @@
+name: No AI attribution
+
+# Chặn dấu vết AI trong commit và mô tả PR (CONTRIBUTING.md, Bước 3 và Bước 6). Là workflow riêng
+# vì phải chạy lại khi sửa mô tả PR (`edited`); đặt trong ci.yml thì mỗi lần sửa mô tả hay tiêu đề
+# sẽ chạy lại cả backend và frontend.
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-attribution-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  no-ai-attribution:
+    # Tên job là tên check bắt buộc khi cấu hình ruleset cho `main`.
+    name: No AI attribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Cần toàn bộ lịch sử để liệt kê commit của PR bằng `git log base..head`.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Self-test the checker
+        run: node --test ".github/scripts/*.test.mjs"
+      - name: Check commits and PR description
+        env:
+          # Qua biến môi trường, không chèn thẳng vào lệnh: mô tả PR do người dùng nhập.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/check-ai-attribution.mjs "$BASE_SHA" "$HEAD_SHA"
