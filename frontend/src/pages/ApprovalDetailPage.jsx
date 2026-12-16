@@ -5,6 +5,7 @@ import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
+import ComparisonPanel from '../components/approval/ComparisonPanel';
 import ReasonModal from '../components/approval/ReasonModal';
 import { apiDownload, apiFetch } from '../services/api';
 
@@ -209,6 +210,8 @@ export default function ApprovalDetailPage() {
                   ))}
                 </dl>
               </Card>
+
+              {detail.comparison && <ComparisonPanel comparison={detail.comparison} />}
 
               <Card title={`Tệp đính kèm (${detail.attachments.length})`}>
                 {detail.attachments.length === 0 ? (
