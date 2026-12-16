@@ -9,6 +9,19 @@ public record ApprovalDocumentSummary(Guid DocumentId, string Code, string Name,
 /// <summary>Một dòng nội dung của Hồ sơ; Loại hồ sơ tự quyết định nhãn và cách trình bày.</summary>
 public record ApprovalDocumentField(string Label, string Value);
 
+/// <summary>Một dòng so sánh song song: giá trị ở hồ sơ gốc và ở Hồ sơ đang duyệt.</summary>
+public record ApprovalComparisonRow(string Label, string OriginalValue, string ProposedValue, bool IsChanged);
+
+/// <summary>
+/// So sánh song song Hồ sơ đang duyệt với hồ sơ gốc (ví dụ Phụ lục với Hợp đồng gốc, UC-27).
+/// <see cref="RelatedItems"/> là thông tin tham chiếu kèm hồ sơ gốc, ví dụ các Phụ lục đã Hiệu lực.
+/// </summary>
+public record ApprovalDocumentComparison(
+    string OriginalTitle,
+    string ProposedTitle,
+    IReadOnlyList<ApprovalComparisonRow> Rows,
+    IReadOnlyList<ApprovalDocumentField> RelatedItems);
+
 /// <summary>
 /// Nội dung Hồ sơ để người duyệt xem; module Phê duyệt không cần biết các trường riêng của từng Loại hồ sơ.
 /// Tệp đính kèm lưu trong chính Hồ sơ (cột JSONB <c>attachments</c>), nên Loại hồ sơ trả kèm danh sách tệp.
@@ -19,7 +32,8 @@ public record ApprovalDocumentContent(
     string Name,
     Guid OwnerId,
     IReadOnlyList<ApprovalDocumentField> Fields,
-    IReadOnlyList<StoredAttachment> Attachments);
+    IReadOnlyList<StoredAttachment> Attachments,
+    ApprovalDocumentComparison? Comparison = null);
 
 /// <summary>
 /// Mỗi Loại hồ sơ cài interface này để module Phê duyệt đọc được Hồ sơ mà không truy cập bảng của module khác

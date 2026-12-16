@@ -254,10 +254,10 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         }
     }
 
-    // ---- Người duyệt bước 1 nhận Phụ lục ở chế độ chỉ xem ----
+    // ---- Người duyệt bước 1 nhận Phụ lục và được quyết định (TASK-60) ----
 
     [Fact]
-    public async Task Legal_sees_the_submitted_addendum_in_pending_documents_as_read_only()
+    public async Task Legal_sees_the_submitted_addendum_in_pending_documents()
     {
         var parent = await SeedParentAsync(ContractStatus.Active);
         var addendum = await CreateAddendumAsync(parent.Id);
@@ -270,7 +270,7 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(1, item.StepOrderNo);
 
         var detail = (await Client(QuocMinh).GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{item.InstanceId}"))!;
-        Assert.False(detail.IsActionable);
+        Assert.True(detail.IsActionable);
         Assert.Contains(detail.Fields, f => f.Label == "Hợp đồng gốc" && f.Value.StartsWith(parent.Code));
         Assert.Contains(detail.Fields, f => f.Label == "Loại thay đổi" && f.Value == "Thời hạn, Điều khoản thanh toán");
         Assert.Contains(detail.Fields, f => f.Label == "Ngày hiệu lực" && f.Value == "01/03/2027");
@@ -333,7 +333,108 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
     }
 
+    // ---- TASK-60: Pháp chế so sánh song song Hợp đồng gốc và Phụ lục (UC-27, PB-29) ----
+
+    [Fact]
+    public async Task Legal_sees_parent_contract_and_addendum_side_by_side_with_changed_rows_flagged()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+
+        var comparison = (await LegalDetailAsync(addendum.Id)).Comparison!;
+
+        Assert.Equal($"Hợp đồng gốc {parent.Code}", comparison.OriginalTitle);
+        Assert.Equal($"Phụ lục {addendum.Code}", comparison.ProposedTitle);
+        Assert.Collection(comparison.Rows,
+            r => Assert.Equal(new ApprovalComparisonRow("Thời hạn", "01/01/2027 – 30/11/2027", "01/01/2027 – 30/06/2028", true), r),
+            r => Assert.Equal(new ApprovalComparisonRow("Điều khoản thanh toán", "Thanh toán trong 30 ngày", "Thanh toán trong 45 ngày", true), r),
+            r => Assert.Equal(new ApprovalComparisonRow("Đơn giá / Dịch vụ", "Dịch vụ vận chuyển container", "Không đổi", false), r),
+            r => Assert.Equal(new ApprovalComparisonRow("Ngày hiệu lực", "—", "01/03/2027", false), r));
+        Assert.Empty(comparison.RelatedItems);
+        Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData("UnitPrice")]
+    [InlineData("AddService")]
+    public async Task Unit_price_or_added_service_compares_service_terms(string changeType)
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id, changeTypes: [changeType]);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+
+        var rows = (await LegalDetailAsync(addendum.Id)).Comparison!.Rows;
+
+        Assert.Equal(new ApprovalComparisonRow("Đơn giá / Dịch vụ", "Dịch vụ vận chuyển container", "Gia hạn và đổi hạn thanh toán", true), rows[2]);
+        Assert.False(rows[0].IsChanged);
+        Assert.Equal("Không đổi", rows[1].ProposedValue);
+    }
+
+    [Fact]
+    public async Task Comparison_lists_active_addenda_of_the_parent_contract()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var active = await CreateAddendumAsync(parent.Id, changeTypes: ["UnitPrice"]);
+        await SetStatusAsync(active.Id, ContractStatus.Active);
+        var draft = await CreateAddendumAsync(parent.Id, changeTypes: ["AddService"]);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+
+        var related = (await LegalDetailAsync(addendum.Id)).Comparison!.RelatedItems;
+
+        var item = Assert.Single(related);
+        Assert.Equal(new ApprovalDocumentField(active.Code, "Hiệu lực từ 01/03/2027 · Đơn giá"), item);
+        Assert.DoesNotContain(related, r => r.Label == draft.Code);
+    }
+
+    [Theory]
+    [InlineData("RequestRevision", "")]
+    [InlineData("Reject", "   ")]
+    [InlineData("Reject", null)]
+    public async Task Revision_or_reject_without_reason_is_refused_and_addendum_stays_pending(string decision, string? reason)
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+
+        var response = await DecideAsync(await RunningInstanceIdAsync(addendum.Id), QuocMinh, decision, reason);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Reason_over_1000_characters_is_refused()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+
+        var response = await DecideAsync(await RunningInstanceIdAsync(addendum.Id), QuocMinh, "Reject", new string('x', 1001));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Non_assigned_user_is_forbidden_and_second_decision_conflicts()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(instanceId, DucHung, "Approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(instanceId, QuocMinh, "Reject", "Bấm lại.")).StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
     // ---- Helpers ----
+
+    private async Task<ApprovalInstanceDetail> LegalDetailAsync(Guid addendumId) =>
+        (await Client(QuocMinh).GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{await RunningInstanceIdAsync(addendumId)}"))!;
 
     private Task<HttpResponseMessage> SubmitAsync(Guid id, Guid? user = null) =>
         Client(user ?? MinhAnh).PostAsync($"/api/v1/contracts/{id}/submit", content: null);
@@ -341,18 +442,30 @@ public class SubmitAddendumTests(RealContractApiFactory api) : IAsyncLifetime
     private Task<HttpResponseMessage> DecideAsync(Guid instanceId, Guid userId, string decision, string? reason) =>
         Client(userId).PostAsJsonAsync($"/api/v1/approvals/{instanceId}/decision", new { decision, reason });
 
-    /// <summary>Phụ lục gia hạn đến 2028-06-30 và đổi hạn thanh toán, ngày hiệu lực 2027-03-01, tạo qua API như UC-25.</summary>
-    private async Task<ContractDetail> CreateAddendumAsync(Guid parentId, bool withFile = true)
+    /// <summary>Phụ lục ngày hiệu lực 2027-03-01, tạo qua API như UC-25. Mặc định gia hạn đến 2028-06-30 và đổi hạn thanh toán.</summary>
+    private async Task<ContractDetail> CreateAddendumAsync(Guid parentId, bool withFile = true, string[]? changeTypes = null)
     {
+        changeTypes ??= ["Term", "PaymentTerms"];
         var form = new MultipartFormDataContent
         {
             { new StringContent("Gia hạn và đổi hạn thanh toán"), "content" },
             { new StringContent("2027-03-01"), "effectiveDate" },
-            { new StringContent("Term"), "changeTypes" },
-            { new StringContent("PaymentTerms"), "changeTypes" },
-            { new StringContent("2028-06-30"), "newEndDate" },
-            { new StringContent("Thanh toán trong 45 ngày"), "newPaymentTerms" },
         };
+        foreach (var type in changeTypes)
+        {
+            form.Add(new StringContent(type), "changeTypes");
+        }
+
+        if (changeTypes.Contains("Term"))
+        {
+            form.Add(new StringContent("2028-06-30"), "newEndDate");
+        }
+
+        if (changeTypes.Contains("PaymentTerms"))
+        {
+            form.Add(new StringContent("Thanh toán trong 45 ngày"), "newPaymentTerms");
+        }
+
         if (withFile)
         {
             var bytes = new ByteArrayContent("addendum content"u8.ToArray());
