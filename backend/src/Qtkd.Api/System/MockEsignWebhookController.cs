@@ -49,8 +49,6 @@ public sealed class MockEsignWebhookController(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private const int MaxCallbackBytes = 16 * 1024;
-
     [HttpGet("config")]
     public IActionResult GetConfig()
     {
@@ -177,32 +175,23 @@ public sealed class MockEsignWebhookController(
         }
         catch (EsignException error)
         {
-            return ToResponse(error);
+            return EsignWebhookRequest.ToResponse(error);
         }
     }
 
     [AllowAnonymous]
     [HttpPost("receive")]
-    [HttpPost("/api/v1/esign/webhook/callback")]
     public async Task<IActionResult> ReceiveMockCallback(CancellationToken cancellationToken)
     {
-        if (!provider.Enabled)
+        if (!IsMockWebhookAvailable() || !provider.Enabled)
         {
             return NotFound();
         }
 
-        var buffer = new byte[MaxCallbackBytes + 1];
-        var length = await Request.Body.ReadAtLeastAsync(buffer, buffer.Length,
-            false, cancellationToken);
-        if (length > MaxCallbackBytes)
-        {
-            return StatusCode(StatusCodes.Status413PayloadTooLarge);
-        }
-
         try
         {
-            var callback = provider.ReadCallback(buffer[..length], Request.Headers);
-            if (IsMockWebhookAvailable() && webhookOptions.Value.SimulatedDelayMs > 0)
+            var callback = await EsignWebhookRequest.ReadAsync(Request, provider, cancellationToken);
+            if (webhookOptions.Value.SimulatedDelayMs > 0)
             {
                 await Task.Delay(webhookOptions.Value.SimulatedDelayMs, cancellationToken);
             }
@@ -213,20 +202,8 @@ public sealed class MockEsignWebhookController(
         }
         catch (EsignException error)
         {
-            return ToResponse(error);
+            return EsignWebhookRequest.ToResponse(error);
         }
-    }
-
-    private IActionResult ToResponse(EsignException error)
-    {
-        var body = new { code = error.Code, message = error.Message };
-        return error.Error switch
-        {
-            EsignError.NotFound => NotFound(body),
-            EsignError.Unauthorized => Unauthorized(body),
-            EsignError.Conflict => Conflict(body),
-            _ => BadRequest(body),
-        };
     }
 
     private bool IsMockWebhookAvailable() =>
