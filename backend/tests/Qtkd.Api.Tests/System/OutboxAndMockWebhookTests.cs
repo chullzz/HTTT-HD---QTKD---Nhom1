@@ -396,6 +396,53 @@ public sealed class OutboxAndMockWebhookTests : IAsyncLifetime
             log.EntityId == sessionId && log.Action == "ApplyElectronicSigningCallback"));
     }
 
+    [Theory]
+    [InlineData(30, HttpStatusCode.OK)]
+    [InlineData(300, HttpStatusCode.OK)]
+    [InlineData(301, HttpStatusCode.Conflict)]
+    public async Task Canonical_webhook_accepts_clock_skew_within_five_minutes(int secondsBeforeCreation, HttpStatusCode expected)
+    {
+        await using var factory = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true);
+        using var owner = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var webhook = factory.CreateClient();
+        var sessionId = EsignDevSeed.PendingSendSessionId;
+        using var start = await owner.PostAsync($"/api/v1/dev/esign/mock-webhook/sessions/{sessionId}/start", null);
+        start.EnsureSuccessStatusCode();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var createdAt = await db.Set<EsignSession>().Where(session => session.Id == sessionId)
+            .Select(session => session.CreatedAt).SingleAsync();
+        var built = await BuildCallbackAsync(owner, sessionId, 1);
+        var payload = built.Payload with { OccurredAtUtc = createdAt.AddSeconds(-secondsBeforeCreation) };
+        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var callback = built with
+        {
+            Payload = payload,
+            RawPayload = json,
+            Signature = EsignWebhookSignature.ComputeSignature(json, TestWebhookSigningKey),
+        };
+        using var response = await DeliverCallbackAsync(webhook, callback);
+        Assert.Equal(expected, response.StatusCode);
+
+        if (expected == HttpStatusCode.OK)
+        {
+            var result = await response.Content.ReadFromJsonAsync<EsignWebhookResponse>();
+            Assert.NotNull(result);
+            Assert.False(result.Duplicate);
+            var session = await db.Set<EsignSession>().SingleAsync(item => item.Id == sessionId);
+            var rounds = JsonSerializer.Deserialize<EsignSignRoundItem[]>(session.SignRounds,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.NotNull(rounds);
+            Assert.Equal(payload.OccurredAtUtc, rounds.Single(round => round.Order == 1).SignedAt);
+        }
+        else
+        {
+            using var jsonError = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("esign.webhook.invalid_timestamp", jsonError.RootElement.GetProperty("code").GetString());
+        }
+    }
+
     private static async Task<BuildMockWebhookResponse> BuildCallbackAsync(HttpClient owner, Guid sessionId, int round,
         string outcome = EsignSignRoundStatuses.Signed)
     {
