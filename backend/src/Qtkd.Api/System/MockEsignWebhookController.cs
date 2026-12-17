@@ -1,28 +1,13 @@
-using System.Collections.Concurrent;
-using System.Text;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
 
 namespace Qtkd.Api.System;
-
-/// <summary>
-/// Lưu vết các <c>EventId</c> webhook mô phỏng đã tiếp nhận trong tiến trình Development
-/// để kiểm thử tính chống xử lý trùng (idempotency) của callback ký điện tử (TASK-62, ADR 0015).
-/// </summary>
-public sealed class MockWebhookReceiptStore
-{
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _processedEvents = new(StringComparer.Ordinal);
-
-    public bool TryMarkProcessed(string eventId, DateTimeOffset receivedAtUtc) =>
-        _processedEvents.TryAdd(eventId, receivedAtUtc);
-
-    public bool HasProcessed(string eventId) =>
-        _processedEvents.ContainsKey(eventId);
-}
 
 public sealed record BuildMockWebhookRequest(
     Guid SessionId,
@@ -49,7 +34,7 @@ public sealed record MockWebhookReceiveResponse(
 /// <summary>
 /// Bộ endpoint Mock Webhook dành riêng cho môi trường Development (TASK-62, ADR 0015),
 /// giúp tạo payload có chữ ký HMAC-SHA256 hợp lệ từ dữ liệu <see cref="EsignSession"/> và kiểm thử
-/// tích hợp xác thực chữ ký / chống xử lý trùng webhook. Tự động trả 404 ở Testing hoặc Production.
+/// luồng ký qua callback. Các thao tác mô phỏng chỉ khả dụng ở Development.
 /// </summary>
 [ApiController]
 [Route("api/v1/dev/esign/mock-webhook")]
@@ -58,18 +43,11 @@ public sealed class MockEsignWebhookController(
     IHostEnvironment environment,
     IOptions<EsignMockWebhookOptions> webhookOptions,
     IOptions<OutboxOptions> outboxOptions,
-    MockWebhookReceiptStore receiptStore,
+    IEsignProvider provider,
+    EsignService signing,
     TimeProvider clock) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-    private static readonly string[] AllowedOutcomes =
-    [
-        EsignSignRoundStatuses.Signed,
-        EsignSignRoundStatuses.Declined,
-        EsignSignRoundStatuses.Failed,
-        "Expired",
-    ];
 
     [HttpGet("config")]
     public IActionResult GetConfig()
@@ -116,17 +94,22 @@ public sealed class MockEsignWebhookController(
             return NotFound();
         }
 
-        if (!AllowedOutcomes.Contains(request.Outcome, StringComparer.Ordinal))
+        if (!EsignCallback.Supports(request.Outcome))
         {
             return BadRequest(new
             {
                 code = "esign.mock_webhook.invalid_outcome",
-                message = $"Outcome phải thuộc một trong các giá trị: {string.Join(", ", AllowedOutcomes)}.",
+                message = "Kết quả phải là Signed, Declined, Failed hoặc Expired.",
             });
         }
 
+        if (!Guid.TryParse(User.FindFirstValue(AppClaimTypes.UserId), out var userId))
+        {
+            return NotFound();
+        }
+
         var session = await db.Set<EsignSession>().AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == request.SessionId, cancellationToken);
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.CreatedBy == userId, cancellationToken);
         if (session is null)
         {
             return NotFound(new
@@ -171,90 +154,56 @@ public sealed class MockEsignWebhookController(
             Payload: payload));
     }
 
-    [AllowAnonymous]
-    [HttpPost("receive")]
-    public async Task<IActionResult> ReceiveMockCallback(CancellationToken cancellationToken)
+    [HttpPost("sessions/{sessionId:guid}/start")]
+    public async Task<IActionResult> StartSession(Guid sessionId, CancellationToken cancellationToken)
     {
         if (!IsMockWebhookAvailable())
         {
             return NotFound();
         }
 
-        var options = webhookOptions.Value;
-        if (options.SimulatedDelayMs > 0)
+        if (!Guid.TryParse(User.FindFirstValue(AppClaimTypes.UserId), out var userId) ||
+            !await db.Set<EsignSession>().AnyAsync(session => session.Id == sessionId && session.CreatedBy == userId,
+                cancellationToken))
         {
-            await Task.Delay(options.SimulatedDelayMs, cancellationToken);
+            return NotFound();
         }
 
-        string rawPayload;
-        using (var reader = new StreamReader(Request.Body, Encoding.UTF8))
-        {
-            rawPayload = await reader.ReadToEndAsync(cancellationToken);
-        }
-
-        var signatureHeader = Request.Headers[options.SignatureHeader].FirstOrDefault();
-        if (!EsignWebhookSignature.VerifySignature(rawPayload, signatureHeader, options.SigningKey))
-        {
-            return Unauthorized(new
-            {
-                code = "esign.webhook.invalid_signature",
-                message = "Chữ ký webhook không hợp lệ.",
-            });
-        }
-
-        MockEsignWebhookPayload? payload;
         try
         {
-            payload = JsonSerializer.Deserialize<MockEsignWebhookPayload>(rawPayload, JsonOptions);
+            return Ok(await signing.StartAsync(sessionId, cancellationToken));
         }
-        catch (JsonException)
+        catch (EsignException error)
         {
-            return BadRequest(new
-            {
-                code = "esign.webhook.invalid_payload",
-                message = "Nội dung JSON webhook không hợp lệ.",
-            });
+            return EsignWebhookRequest.ToResponse(error);
         }
+    }
 
-        if (payload is null || string.IsNullOrWhiteSpace(payload.EventId) || payload.SessionId == Guid.Empty)
+    [AllowAnonymous]
+    [HttpPost("receive")]
+    public async Task<IActionResult> ReceiveMockCallback(CancellationToken cancellationToken)
+    {
+        if (!IsMockWebhookAvailable() || !provider.Enabled)
         {
-            return BadRequest(new
-            {
-                code = "esign.webhook.missing_fields",
-                message = "Payload webhook thiếu EventId hoặc SessionId.",
-            });
+            return NotFound();
         }
 
-        var session = await db.Set<EsignSession>().AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == payload.SessionId, cancellationToken);
-        if (session is null)
+        try
         {
-            return NotFound(new
+            var callback = await EsignWebhookRequest.ReadAsync(Request, provider, cancellationToken);
+            if (webhookOptions.Value.SimulatedDelayMs > 0)
             {
-                code = "esign.session.not_found",
-                message = "Không tìm thấy Phiên ký tương ứng trong hệ thống.",
-            });
-        }
+                await Task.Delay(webhookOptions.Value.SimulatedDelayMs, cancellationToken);
+            }
 
-        if (!string.Equals(session.PdfHash, payload.PdfHash, StringComparison.OrdinalIgnoreCase))
+            var result = await signing.ApplyCallbackAsync(callback, cancellationToken);
+            return Ok(new MockWebhookReceiveResponse(
+                callback.EventId, callback.SessionId, result.Status, result.Duplicate, Verified: true, result.ReceivedAtUtc));
+        }
+        catch (EsignException error)
         {
-            return Conflict(new
-            {
-                code = "esign.webhook.hash_mismatch",
-                message = "Mã băm PDF trong callback không khớp với Phiên ký đã lưu.",
-            });
+            return EsignWebhookRequest.ToResponse(error);
         }
-
-        var now = clock.GetUtcNow();
-        var isFirstTime = receiptStore.TryMarkProcessed(payload.EventId, now);
-
-        return Ok(new MockWebhookReceiveResponse(
-            EventId: payload.EventId,
-            SessionId: session.Id,
-            SessionStatus: session.Status,
-            Duplicate: !isFirstTime,
-            Verified: true,
-            ReceivedAtUtc: now));
     }
 
     private bool IsMockWebhookAvailable() =>

@@ -3,13 +3,17 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
 using Qtkd.Api.System;
 
 namespace Qtkd.Api.Tests.System;
@@ -155,7 +159,7 @@ public sealed class OutboxAndMockWebhookTests : IAsyncLifetime
             Assert.NotNull(body1);
             Assert.True(body1.Verified);
             Assert.False(body1.Duplicate);
-            Assert.Equal(EsignSessionStatuses.Signing, body1.SessionStatus);
+            Assert.Equal(EsignSessionStatuses.Signed, body1.SessionStatus);
         }
 
         // 4. Gửi lặp lại đúng EventId lần 2 -> 200 OK, Duplicate=true (chống xử lý trùng theo ADR 0015)
@@ -225,6 +229,263 @@ public sealed class OutboxAndMockWebhookTests : IAsyncLifetime
             var resp = await devClient.GetAsync("/api/v1/dev/esign/mock-webhook/config");
             Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Signing_hashes_pdf_and_records_two_rounds_once_across_concurrent_callbacks_and_restart()
+    {
+        await using var factory = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true);
+        using var owner = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var webhook = factory.CreateClient();
+        var sessionId = EsignDevSeed.PendingSendSessionId;
+
+        string expectedHash;
+        ContractStatus approvalStatus;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var session = await db.Set<EsignSession>().SingleAsync(item => item.Id == sessionId);
+            expectedHash = session.PdfHash;
+            approvalStatus = await db.Set<Contract>().Where(item => item.Id == session.DocumentId)
+                .Select(item => item.Status).SingleAsync();
+            session.PdfHash = string.Empty;
+            await db.SaveChangesAsync();
+        }
+
+        using var start = await owner.PostAsync($"/api/v1/dev/esign/mock-webhook/sessions/{sessionId}/start", null);
+        start.EnsureSuccessStatusCode();
+        var transaction = await start.Content.ReadFromJsonAsync<EsignTransaction>();
+        Assert.NotNull(transaction);
+        Assert.Equal(expectedHash, transaction.PdfHash);
+        Assert.Equal(EsignSessionStatuses.Signing, transaction.Status);
+        using var secondStart = await owner.PostAsync($"/api/v1/dev/esign/mock-webhook/sessions/{sessionId}/start", null);
+        Assert.Equal(transaction, await secondStart.Content.ReadFromJsonAsync<EsignTransaction>());
+
+        var director = await BuildCallbackAsync(owner, sessionId, 1);
+        var customer = await BuildCallbackAsync(owner, sessionId, 2);
+        using (var early = await DeliverCallbackAsync(webhook, customer))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        }
+
+        var deliveries = await Task.WhenAll(
+            DeliverCallbackAsync(webhook, director),
+            DeliverCallbackAsync(webhook, director));
+        var results = new List<MockWebhookReceiveResponse>();
+        foreach (var delivery in deliveries)
+        {
+            using var response = delivery;
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<MockWebhookReceiveResponse>();
+            Assert.NotNull(result);
+            Assert.Equal(EsignSessionStatuses.Signing, result.SessionStatus);
+            results.Add(result);
+        }
+        Assert.Single(results, result => !result.Duplicate);
+
+        using (var delivery = await DeliverCallbackAsync(webhook, customer))
+        {
+            delivery.EnsureSuccessStatusCode();
+            var result = await delivery.Content.ReadFromJsonAsync<MockWebhookReceiveResponse>();
+            Assert.NotNull(result);
+            Assert.False(result.Duplicate);
+            Assert.Equal(EsignSessionStatuses.Signed, result.SessionStatus);
+        }
+
+        await using var restarted = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true);
+        using var restartedWebhook = restarted.CreateClient();
+        using var replay = await DeliverCallbackAsync(restartedWebhook, director);
+        replay.EnsureSuccessStatusCode();
+        var afterRestart = await replay.Content.ReadFromJsonAsync<MockWebhookReceiveResponse>();
+        Assert.NotNull(afterRestart);
+        Assert.True(afterRestart.Duplicate);
+        Assert.Equal(EsignSessionStatuses.Signed, afterRestart.SessionStatus);
+
+        await using var verificationScope = restarted.Services.CreateAsyncScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var persisted = await verificationDb.Set<EsignSession>().SingleAsync(item => item.Id == sessionId);
+        var rounds = JsonSerializer.Deserialize<EsignSignRoundItem[]>(persisted.SignRounds,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(rounds);
+        Assert.Collection(rounds,
+            round =>
+            {
+                Assert.Equal(EsignSignRoundStatuses.Signed, round.Status);
+                Assert.Equal(director.Payload.EventId, round.CallbackEventId);
+                Assert.Equal(director.Payload.OccurredAtUtc, round.SignedAt);
+            },
+            round =>
+            {
+                Assert.Equal(EsignSignRoundStatuses.Signed, round.Status);
+                Assert.Equal(customer.Payload.EventId, round.CallbackEventId);
+                Assert.Equal(customer.Payload.OccurredAtUtc, round.SignedAt);
+            });
+        Assert.Equal(expectedHash, persisted.PdfHash);
+        Assert.Equal(2, await verificationDb.Set<SystemAuditLog>().CountAsync(log =>
+            log.EntityId == sessionId && log.Action == "ApplyElectronicSigningCallback"));
+        Assert.Equal(3, await verificationDb.Set<OutboxEvent>().CountAsync(item =>
+            item.RelatedEntityId == sessionId && item.EventType == EsignOutboxEventTypes.SendNotification));
+        Assert.Equal(approvalStatus, await verificationDb.Set<Contract>().Where(item => item.Id == persisted.DocumentId)
+            .Select(item => item.Status).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Signing_uses_injected_provider_and_preserves_pending_session_after_transient_error()
+    {
+        var provider = new FailingOnceProvider();
+        await using var factory = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true)
+            .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IEsignProvider>();
+                services.AddSingleton<IEsignProvider>(provider);
+            }));
+        var sessionId = EsignDevSeed.PendingSendSessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var signing = scope.ServiceProvider.GetRequiredService<EsignService>();
+            await Assert.ThrowsAsync<HttpRequestException>(() => signing.StartAsync(sessionId, CancellationToken.None));
+
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pending = await db.Set<EsignSession>().AsNoTracking().SingleAsync(item => item.Id == sessionId);
+            Assert.Equal(EsignSessionStatuses.PendingSend, pending.Status);
+            Assert.Null(pending.ExternalTransactionId);
+        }
+
+        await using var retry = factory.Services.CreateAsyncScope();
+        var transaction = await retry.ServiceProvider.GetRequiredService<EsignService>()
+            .StartAsync(sessionId, CancellationToken.None);
+        Assert.Equal("alternate-provider-transaction", transaction.ExternalTransactionId);
+        Assert.Equal(EsignSessionStatuses.Signing, transaction.Status);
+        Assert.Equal([sessionId, sessionId], provider.Attempts);
+        Assert.All(provider.Hashes, hash => Assert.Equal(transaction.PdfHash, hash));
+    }
+
+    [Theory]
+    [InlineData(EsignSignRoundStatuses.Failed, EsignSessionStatuses.Failed)]
+    [InlineData(EsignCallback.Expired, EsignSessionStatuses.Failed)]
+    [InlineData(EsignSignRoundStatuses.Declined, EsignSessionStatuses.Cancelled)]
+    public async Task Signing_records_terminal_outcomes_without_recording_a_signature(string outcome, string status)
+    {
+        await using var factory = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true);
+        using var owner = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var webhook = factory.CreateClient();
+        var sessionId = EsignDevSeed.SigningSessionId;
+        var callback = await BuildCallbackAsync(owner, sessionId, 2, outcome);
+        using var delivery = await DeliverCallbackAsync(webhook, callback);
+        delivery.EnsureSuccessStatusCode();
+        var result = await delivery.Content.ReadFromJsonAsync<MockWebhookReceiveResponse>();
+        Assert.NotNull(result);
+        Assert.Equal(status, result.SessionStatus);
+
+        var late = await BuildCallbackAsync(owner, sessionId, 2);
+        using var replay = await DeliverCallbackAsync(webhook, late);
+        var ignored = await replay.Content.ReadFromJsonAsync<MockWebhookReceiveResponse>();
+        Assert.NotNull(ignored);
+        Assert.True(ignored.Duplicate);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var session = await db.Set<EsignSession>().SingleAsync(item => item.Id == sessionId);
+        Assert.Equal(status, session.Status);
+        Assert.Equal("Kết quả kiểm thử.", session.FailureReason);
+        var rounds = JsonSerializer.Deserialize<EsignSignRoundItem[]>(session.SignRounds,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(rounds);
+        Assert.Null(rounds.Single(round => round.Order == 2).SignedAt);
+        Assert.Equal(1, await db.Set<SystemAuditLog>().CountAsync(log =>
+            log.EntityId == sessionId && log.Action == "ApplyElectronicSigningCallback"));
+    }
+
+    [Theory]
+    [InlineData(30, HttpStatusCode.OK)]
+    [InlineData(300, HttpStatusCode.OK)]
+    [InlineData(301, HttpStatusCode.Conflict)]
+    public async Task Canonical_webhook_accepts_clock_skew_within_five_minutes(int secondsBeforeCreation, HttpStatusCode expected)
+    {
+        await using var factory = CreateAppFactory("Development", _devConnectionString, mockWebhookEnabled: true);
+        using var owner = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        using var webhook = factory.CreateClient();
+        var sessionId = EsignDevSeed.PendingSendSessionId;
+        using var start = await owner.PostAsync($"/api/v1/dev/esign/mock-webhook/sessions/{sessionId}/start", null);
+        start.EnsureSuccessStatusCode();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var createdAt = await db.Set<EsignSession>().Where(session => session.Id == sessionId)
+            .Select(session => session.CreatedAt).SingleAsync();
+        var built = await BuildCallbackAsync(owner, sessionId, 1);
+        var payload = built.Payload with { OccurredAtUtc = createdAt.AddSeconds(-secondsBeforeCreation) };
+        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var callback = built with
+        {
+            Payload = payload,
+            RawPayload = json,
+            Signature = EsignWebhookSignature.ComputeSignature(json, TestWebhookSigningKey),
+        };
+        using var response = await DeliverCallbackAsync(webhook, callback);
+        Assert.Equal(expected, response.StatusCode);
+
+        if (expected == HttpStatusCode.OK)
+        {
+            var result = await response.Content.ReadFromJsonAsync<EsignWebhookResponse>();
+            Assert.NotNull(result);
+            Assert.False(result.Duplicate);
+            var session = await db.Set<EsignSession>().SingleAsync(item => item.Id == sessionId);
+            var rounds = JsonSerializer.Deserialize<EsignSignRoundItem[]>(session.SignRounds,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.NotNull(rounds);
+            Assert.Equal(payload.OccurredAtUtc, rounds.Single(round => round.Order == 1).SignedAt);
+        }
+        else
+        {
+            using var jsonError = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("esign.webhook.invalid_timestamp", jsonError.RootElement.GetProperty("code").GetString());
+        }
+    }
+
+    private static async Task<BuildMockWebhookResponse> BuildCallbackAsync(HttpClient owner, Guid sessionId, int round,
+        string outcome = EsignSignRoundStatuses.Signed)
+    {
+        using var response = await owner.PostAsJsonAsync("/api/v1/dev/esign/mock-webhook/build-payload",
+            new BuildMockWebhookRequest(sessionId, round, outcome, "Kết quả kiểm thử."));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<BuildMockWebhookResponse>())!;
+    }
+
+    private static async Task<HttpResponseMessage> DeliverCallbackAsync(HttpClient client, BuildMockWebhookResponse callback)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, callback.CallbackPath)
+        {
+            Content = new StringContent(callback.RawPayload, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add(callback.SignatureHeader, callback.Signature);
+        return await client.SendAsync(request);
+    }
+
+    private sealed class FailingOnceProvider : IEsignProvider
+    {
+        public bool Enabled => true;
+
+        public List<Guid> Attempts { get; } = [];
+
+        public List<string> Hashes { get; } = [];
+
+        public async Task<string> CreateTransactionAsync(EsignTransactionRequest request, CancellationToken cancellationToken)
+        {
+            Attempts.Add(request.SessionId);
+            Hashes.Add(request.PdfHash);
+            var hash = await global::System.Security.Cryptography.SHA256.HashDataAsync(request.Pdf, cancellationToken);
+            Assert.Equal(request.PdfHash, Convert.ToHexStringLower(hash));
+            Assert.Equal(2, request.Rounds.Count);
+
+            if (Attempts.Count == 1)
+            {
+                throw new HttpRequestException("Temporary provider failure.");
+            }
+            return "alternate-provider-transaction";
+        }
+
+        public EsignCallback ReadCallback(byte[] body, IHeaderDictionary headers) => throw new NotSupportedException();
     }
 
     private WebApplicationFactory<Program> CreateAppFactory(

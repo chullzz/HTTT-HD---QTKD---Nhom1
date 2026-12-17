@@ -72,7 +72,8 @@ public sealed record EsignSignRoundItem(
     Guid? SignerUserId,
     string Status,
     DateTimeOffset? SignedAt,
-    string? Note = null);
+    string? Note = null,
+    string? CallbackEventId = null);
 
 /// <summary>
 /// Cấu hình Mock Webhook cho kiểm thử tích hợp ký điện tử ở môi trường phát triển (TASK-62, ADR 0015).
@@ -150,20 +151,24 @@ public static class EsignWebhookSignature
     public const string Prefix = "sha256=";
 
     public static string ComputeSignature(string rawPayload, string signingKey)
+        => ComputeSignature(Encoding.UTF8.GetBytes(rawPayload), signingKey);
+
+    private static string ComputeSignature(ReadOnlySpan<byte> rawPayload, string signingKey)
     {
-        ArgumentNullException.ThrowIfNull(rawPayload);
         if (string.IsNullOrWhiteSpace(signingKey))
         {
             throw new ArgumentException("Khóa ký webhook không được để trống.", nameof(signingKey));
         }
 
         var keyBytes = Encoding.UTF8.GetBytes(signingKey);
-        var payloadBytes = Encoding.UTF8.GetBytes(rawPayload);
-        var hashBytes = HMACSHA256.HashData(keyBytes, payloadBytes);
+        var hashBytes = HMACSHA256.HashData(keyBytes, rawPayload);
         return Prefix + Convert.ToHexStringLower(hashBytes);
     }
 
     public static bool VerifySignature(string rawPayload, string? signatureHeaderValue, string signingKey)
+        => VerifySignature(Encoding.UTF8.GetBytes(rawPayload), signatureHeaderValue, signingKey);
+
+    public static bool VerifySignature(ReadOnlySpan<byte> rawPayload, string? signatureHeaderValue, string signingKey)
     {
         if (string.IsNullOrWhiteSpace(signatureHeaderValue) || string.IsNullOrWhiteSpace(signingKey))
         {

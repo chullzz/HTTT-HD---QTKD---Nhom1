@@ -16,7 +16,6 @@ public static class SystemModule
         services.AddScoped<IDevBusinessSeeder, EsignDevSeed>();
         services.AddScoped<IDevBusinessSeeder, CustomerRequestDevSeed>();
         services.AddScoped<IDevBusinessSeeder, NotificationDevSeed>();
-        services.AddSingleton<MockWebhookReceiptStore>();
 
         var outboxOptions = new OutboxOptions();
         configuration.GetSection(OutboxOptions.SectionName).Bind(outboxOptions);
