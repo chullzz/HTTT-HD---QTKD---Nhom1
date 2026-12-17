@@ -283,8 +283,7 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
                 CustomerId = customer,
                 ContractId = contract.Id,
                 PeriodId = period.Id,
-                PriceListId = v1Id, // Liên kết với bảng giá v1
-                DocumentTypeId = DocumentTypeSeed.PriceList.Id,
+                DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id,
                 Subtotal = expectedLineTotal,
                 TotalTax = expectedLineTotal * 0.1m,
                 GrandTotal = expectedLineTotal * 1.1m,
@@ -298,6 +297,7 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
                 Id = paymentSheetLineId,
                 PaymentSheetId = paymentSheetId,
                 ServiceId = services[0],
+                PriceListId = v1Id, // Liên kết với bảng giá v1 (ADR 0018)
                 Unit = "Container",
                 Quantity = quantity,
                 UnitPrice = originalUnitPrice, // Đơn giá 100.00
@@ -332,10 +332,10 @@ public partial class PriceListVersionTests(RealContractApiFactory api)
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
             var savedSheet = await db.Set<PaymentSheet>().SingleAsync(ps => ps.Id == paymentSheetId);
-            Assert.Equal(v1Id, savedSheet.PriceListId);
             Assert.Equal(expectedLineTotal, savedSheet.Subtotal);
 
             var savedLine = await db.Set<PaymentSheetLine>().SingleAsync(psl => psl.Id == paymentSheetLineId);
+            Assert.Equal(v1Id, savedLine.PriceListId);
             Assert.Equal(originalUnitPrice, savedLine.UnitPrice);
             Assert.Equal(expectedLineTotal, savedLine.LineTotal);
             Assert.Equal(quantity, savedLine.Quantity);

@@ -1,11 +1,12 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow } from 'lucide-react';
+import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
 import WorkflowPage from './pages/WorkflowPage';
 import PriceListPage from './pages/PriceListPage';
+import PaymentSheetPage from './pages/PaymentSheetPage';
 import ContractPage from './pages/ContractPage';
 import AddendumCreatePage from './pages/AddendumCreatePage';
 import ContractListPage from './pages/ContractListPage';
@@ -109,6 +110,11 @@ export const routes = [
   { path: '/bang-gia', label: 'Bảng giá', section: 'Kinh doanh', icon: Tags, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
   { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },
   { path: '/bang-gia/:priceListId', label: 'Chi tiết bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
+
+  // Khối Kế toán (PB-40, UC-38)
+  { path: '/bang-thanh-toan', label: 'Bảng thanh toán', section: 'Kế toán', icon: Receipt, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
+  { path: '/bang-thanh-toan/lap-moi', label: 'Lập bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementCreate], element: <PaymentSheetPage /> },
+  { path: '/bang-thanh-toan/:paymentSheetId', label: 'Chi tiết bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },

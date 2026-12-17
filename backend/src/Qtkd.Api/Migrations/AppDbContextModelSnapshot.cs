@@ -510,6 +510,15 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
 
+                    b.Property<Guid?>("CreateKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("create_key");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("create_request_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -546,10 +555,6 @@ namespace Qtkd.Api.Migrations
                     b.Property<Guid>("PeriodId")
                         .HasColumnType("uuid")
                         .HasColumnName("period_id");
-
-                    b.Property<Guid>("PriceListId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("price_list_id");
 
                     b.Property<string>("ReconciliationStatus")
                         .HasColumnType("text")
@@ -597,9 +602,6 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("ContractId")
                         .HasDatabaseName("ix_payment_sheets_contract_id");
 
-                    b.HasIndex("CreatedBy")
-                        .HasDatabaseName("ix_payment_sheets_created_by");
-
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_payment_sheets_customer_id");
 
@@ -610,10 +612,13 @@ namespace Qtkd.Api.Migrations
                         .HasDatabaseName("ix_payment_sheets_original_payment_sheet_id");
 
                     b.HasIndex("PeriodId")
-                        .HasDatabaseName("ix_payment_sheets_period_id");
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_sheets_period_id")
+                        .HasFilter("is_adjustment = false");
 
-                    b.HasIndex("PriceListId")
-                        .HasDatabaseName("ix_payment_sheets_price_list_id");
+                    b.HasIndex("CreatedBy", "CreateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_sheets_created_by_create_key");
 
                     b.ToTable("payment_sheets", null, t =>
                         {
@@ -646,6 +651,10 @@ namespace Qtkd.Api.Migrations
                     b.Property<decimal?>("PreviousUnitPrice")
                         .HasColumnType("numeric")
                         .HasColumnName("previous_unit_price");
+
+                    b.Property<Guid>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)
@@ -680,12 +689,15 @@ namespace Qtkd.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_payment_sheet_lines");
 
+                    b.HasIndex("PriceListId")
+                        .HasDatabaseName("ix_payment_sheet_lines_price_list_id");
+
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_payment_sheet_lines_service_id");
 
-                    b.HasIndex("PaymentSheetId", "ServiceId")
+                    b.HasIndex("PaymentSheetId", "ServiceId", "PriceListId")
                         .IsUnique()
-                        .HasDatabaseName("ix_payment_sheet_lines_payment_sheet_id_service_id");
+                        .HasDatabaseName("ix_payment_sheet_lines_payment_sheet_id_service_id_price_list_");
 
                     b.ToTable("payment_sheet_lines", null, t =>
                         {
@@ -2833,13 +2845,6 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_payment_sheets_production_period_period_id");
-
-                    b.HasOne("Qtkd.Api.Pricing.PriceList", null)
-                        .WithMany()
-                        .HasForeignKey("PriceListId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_payment_sheets_price_list_price_list_id");
                 });
 
             modelBuilder.Entity("Qtkd.Api.Billing.PaymentSheetLine", b =>
@@ -2850,6 +2855,13 @@ namespace Qtkd.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_payment_sheet_lines_payment_sheets_payment_sheet_id");
+
+                    b.HasOne("Qtkd.Api.Pricing.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_sheet_lines_price_list_price_list_id");
 
                     b.HasOne("Qtkd.Api.Pricing.Service", null)
                         .WithMany()

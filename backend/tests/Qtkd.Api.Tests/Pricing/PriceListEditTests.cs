@@ -162,16 +162,28 @@ public partial class PriceListVersionTests
                 PeriodStart = DateTimeOffset.Parse("2027-10-01T00:00:00Z"),
                 PeriodEnd = DateTimeOffset.Parse("2027-10-31T23:59:59Z"),
             };
-            db.AddRange(contract, period, new PaymentSheet
+            var sheet = new PaymentSheet
             {
                 Id = Guid.NewGuid(),
                 Code = "BTT-" + Guid.NewGuid().ToString("N")[..8],
                 CustomerId = customer,
                 ContractId = contract.Id,
                 PeriodId = period.Id,
-                PriceListId = id,
-                DocumentTypeId = DocumentTypeSeed.PriceList.Id,
+                DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id,
                 CreatedBy = IdentitySeed.Users.MinhAnh.Id,
+            };
+            db.AddRange(contract, period, sheet, new PaymentSheetLine
+            {
+                Id = Guid.NewGuid(),
+                PaymentSheetId = sheet.Id,
+                ServiceId = services[0],
+                PriceListId = id,
+                Unit = "Container",
+                Quantity = 1,
+                UnitPrice = 100,
+                LineTotal = 100,
+                TaxRate = 0.08m,
+                TaxAmount = 8,
             });
             await db.SaveChangesAsync();
         }

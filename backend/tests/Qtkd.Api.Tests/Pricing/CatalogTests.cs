@@ -255,9 +255,9 @@ public class CatalogTests(ApiFactory api)
             if (usage == "Production") db.Add(new ProductionVolume { Id = Guid.NewGuid(), PeriodId = period.Id, ServiceId = serviceId, OccurrenceDate = DateTimeOffset.UtcNow, Quantity = 3, Unit = "Snapshot unit", CreatedBy = IdentitySeed.Users.MinhAnh.Id });
             if (usage == "Payment")
             {
-                var sheet = new PaymentSheet { Id = Guid.NewGuid(), Code = Unique("BT"), ContractId = contract.Id, CustomerId = customer.Id, PeriodId = period.Id, PriceListId = priceList.Id, DocumentTypeId = DocumentTypeSeed.Contract.Id, CreatedBy = IdentitySeed.Users.MinhAnh.Id };
+                var sheet = new PaymentSheet { Id = Guid.NewGuid(), Code = Unique("BT"), ContractId = contract.Id, CustomerId = customer.Id, PeriodId = period.Id, DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id, CreatedBy = IdentitySeed.Users.MinhAnh.Id };
                 db.Add(sheet);
-                db.Add(new PaymentSheetLine { Id = Guid.NewGuid(), PaymentSheetId = sheet.Id, ServiceId = serviceId, Unit = "Snapshot unit", TaxRate = 0.08m, Quantity = 1, UnitPrice = 100, LineTotal = 100, TaxAmount = 8 });
+                db.Add(new PaymentSheetLine { Id = Guid.NewGuid(), PaymentSheetId = sheet.Id, ServiceId = serviceId, PriceListId = priceList.Id, Unit = "Snapshot unit", TaxRate = 0.08m, Quantity = 1, UnitPrice = 100, LineTotal = 100, TaxAmount = 8 });
             }
         }
         await db.SaveChangesAsync();

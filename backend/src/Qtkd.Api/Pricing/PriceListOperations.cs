@@ -310,8 +310,8 @@ public sealed class PriceListOperations(AppDbContext db)
                     && (s.Action == ApprovalAction.Reject || s.Action == ApprovalAction.RequestRevision))
                 .Select(s => s.Reason).FirstOrDefaultAsync(ct)
             : null;
-        // UC-30 bước 2, PRC-05: báo trước khi mở form sửa.
-        var usedByPaymentSheet = await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct);
+        // UC-30 bước 2, PRC-05, ADR 0018: báo trước khi mở form sửa (kiểm theo từng Dòng thanh toán).
+        var usedByPaymentSheet = await db.Set<PaymentSheetLine>().AnyAsync(l => l.PriceListId == id, ct);
         var allowsResubmitAfterRejection = await db.Set<DocumentType>()
             .AnyAsync(t => t.Id == p.DocumentTypeId && t.RejectionBehavior == RejectionBehavior.AllowResubmit, ct);
         return new(p.Id, p.Code, p.CustomerId, row.CustomerName, p.ContractId, row.ContractCode, p.ServiceGroupId, groupName,
