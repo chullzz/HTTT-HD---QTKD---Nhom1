@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
 import { apiFetch, getDevUserId } from '../services/api';
+import { parseChanges } from '../services/auditChanges';
 
 const ENDPOINT = '/api/v1/audit-logs';
 
@@ -170,41 +171,6 @@ function formatDateTime(isoString) {
     });
   } catch {
     return isoString;
-  }
-}
-
-function formatChangeValue(val) {
-  if (val === undefined) return '—';
-  if (val === null) return 'null';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-  return JSON.stringify(val);
-}
-
-function parseChanges(changesJson) {
-  if (!changesJson) return null;
-  try {
-    const parsed = typeof changesJson === 'string' ? JSON.parse(changesJson) : changesJson;
-    if (typeof parsed !== 'object' || parsed === null) return null;
-
-    // Kiểm tra cấu trúc diff: { field: { old: val, new: val } } hoặc { field: { new: val } }
-    const entries = Object.entries(parsed).map(([key, val]) => {
-      if (val && typeof val === 'object' && ('old' in val || 'new' in val)) {
-        return {
-          field: key,
-          oldValue: formatChangeValue(val.old),
-          newValue: formatChangeValue(val.new)
-        };
-      }
-      return {
-        field: key,
-        oldValue: '—',
-        newValue: formatChangeValue(val)
-      };
-    });
-    return entries;
-  } catch {
-    return null;
   }
 }
 

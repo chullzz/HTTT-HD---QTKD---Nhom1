@@ -11,7 +11,7 @@ namespace Qtkd.Api.Contracts;
 /// Hiệu lực → Hết hạn khi qua ngày kết thúc (ngày kết thúc vẫn còn hiệu lực), Phụ lục hết hạn cùng Hợp đồng gốc.
 /// Không chờ ký điện tử. Chạy lại không đổi thêm gì.
 /// </summary>
-public sealed class ContractLifecycle(AppDbContext db)
+public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle> logger)
 {
     public async Task<int> RunAsync(DateTimeOffset asOf, CancellationToken ct)
     {
@@ -70,8 +70,9 @@ public sealed class ContractLifecycle(AppDbContext db)
             {
                 changeTypes = AddendumRules.ParseChangeTypes(addendum.ChangeTypes);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                logger.LogError(ex, "Invalid change_types JSON on addendum {AddendumId} ({AddendumCode}); skipping activation.", addendum.Id, addendum.Code);
                 continue;
             }
             // Không cho phép Phụ lục gia hạn ghi lùi ngày kết thúc hiện tại của Hợp đồng gốc nếu có phụ lục khác đã kéo dài hơn.

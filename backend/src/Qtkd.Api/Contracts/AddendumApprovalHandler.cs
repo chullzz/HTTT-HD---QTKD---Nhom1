@@ -91,8 +91,8 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         var now = DateTimeOffset.UtcNow;
         SetAddendumStatus(addendum, ContractStatus.Approved, now);
 
-        var (approvalInstanceId, _) = await LoadLatestDecisionAsync(documentId, ApprovalInstanceStatus.Approved, cancellationToken);
-        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, approvalInstanceId, reason: null, now);
+        var (approvalInstanceId, note) = await LoadLatestDecisionAsync(documentId, ApprovalInstanceStatus.Approved, cancellationToken);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, approvalInstanceId, reason: note, now);
 
         // UC-28 hậu điều kiện & ADR 0014: nhắc NVKD tạo phiên bản Bảng giá mới khi Phụ lục đổi Đơn giá hoặc Bổ sung dịch vụ.
         if (changeTypes.Contains(AddendumRules.UnitPriceChange) || changeTypes.Contains(AddendumRules.AddServiceChange))
@@ -133,6 +133,8 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         var latest = await db.Set<ApprovalInstance>().AsNoTracking()
             .Where(i => i.DocumentType == DocumentType && i.DocumentId == addendumId && i.Status == status)
             .OrderByDescending(i => i.CompletedAtUtc)
+            .ThenByDescending(i => i.SubmittedAtUtc)
+            .ThenByDescending(i => i.Id)
             .Select(i => new
             {
                 i.Id,

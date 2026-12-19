@@ -85,6 +85,7 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(parent.Id, payload.RootElement.GetProperty("parentContractId").GetGuid());
         Assert.Equal(instanceId, payload.RootElement.GetProperty("approvalInstanceId").GetGuid());
         Assert.Equal(MinhAnh, payload.RootElement.GetProperty("recipientUserId").GetGuid());
+        Assert.Equal("Đồng ý phương án gia hạn.", payload.RootElement.GetProperty("reason").GetString());
     }
 
     [Theory]

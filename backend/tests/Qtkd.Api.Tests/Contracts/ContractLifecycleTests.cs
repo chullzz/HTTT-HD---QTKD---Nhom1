@@ -429,7 +429,7 @@ public class ContractLifecycleTests(ApiFactory api)
 
         await using (var conflictingDb = new AppDbContext(options))
         {
-            await new ContractLifecycle(conflictingDb).RunAsync(Day("2019-07-01"), default);
+            await new ContractLifecycle(conflictingDb, NullLogger<ContractLifecycle>.Instance).RunAsync(Day("2019-07-01"), default);
         }
 
         // Xung đột ở phụ lục sớm: cả phụ lục muộn lẫn bước hết hạn Hợp đồng gốc phải được hoãn sang lần chạy sau.
