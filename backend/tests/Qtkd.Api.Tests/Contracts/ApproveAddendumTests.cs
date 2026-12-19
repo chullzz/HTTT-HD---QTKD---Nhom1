@@ -152,6 +152,297 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(ApprovalInstanceStatus.Running, (await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking().SingleAsync(i => i.Id == instanceId))).Status);
     }
 
+    [Fact]
+    public async Task Director_sees_addendum_after_legal_approves_with_comparison_and_legal_comment()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", "Pháp lý hợp lệ, trình Ban Giám đốc.")).StatusCode);
+
+        var pending = (await Client(DucHung).GetFromJsonAsync<List<PendingApprovalItem>>("/api/v1/approvals/pending"))!;
+        var item = Assert.Single(pending, p => p.DocumentId == addendum.Id);
+        Assert.Equal(2, item.StepOrderNo);
+        Assert.Equal("Ban Giám đốc", item.StepName);
+
+        var detail = (await Client(DucHung).GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{instanceId}"))!;
+        Assert.True(detail.IsActionable);
+        Assert.Equal(1, detail.CurrentRound.WorkflowVersionNumber);
+        Assert.NotNull(detail.Comparison);
+        Assert.Contains(detail.Comparison.Rows, r => r.Label == "Thời hạn" && r.IsChanged);
+        Assert.Contains(detail.Comparison.Rows, r => r.Label == "Điều khoản thanh toán" && r.IsChanged);
+        Assert.Single(detail.Attachments);
+
+        var step1 = Assert.Single(detail.CurrentRound.Steps, s => s.OrderNo == 1);
+        Assert.Equal("Completed", step1.Status);
+        Assert.Equal("Approve", step1.Action);
+        Assert.Equal("Pháp lý hợp lệ, trình Ban Giám đốc.", step1.Reason);
+    }
+
+    [Fact]
+    public async Task Director_rejection_blocks_resubmit_and_keeps_parent_unchanged()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        var response = await DecideAsync(instanceId, DucHung, "Reject", "Chưa thống nhất điều khoản thanh toán.");
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        Assert.Equal(ContractStatus.Rejected, (await LoadAsync(addendum.Id)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await SubmitAsync(addendum.Id)).StatusCode);
+        Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
+
+        var audit = await WithDbAsync(db => db.Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == addendum.Id && l.Action == "Reject" && l.UserId == DucHung));
+        Assert.Equal("Chưa thống nhất điều khoản thanh toán.", audit.Note);
+    }
+
+    [Fact]
+    public async Task Director_revision_request_returns_addendum_to_owner_and_resubmission_restarts_at_legal()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var firstInstanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(firstInstanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(firstInstanceId, DucHung, "RequestRevision", "Điều chỉnh lại ngày hiệu lực.")).StatusCode);
+        Assert.Equal(ContractStatus.RevisionRequested, (await LoadAsync(addendum.Id)).Status);
+
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var secondInstance = await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking()
+            .Include(i => i.Steps)
+            .SingleAsync(i => i.DocumentId == addendum.Id && i.Status == ApprovalInstanceStatus.Running));
+        Assert.NotEqual(firstInstanceId, secondInstance.Id);
+        Assert.Equal(ApprovalStepStatus.InProgress, secondInstance.Steps.Single(s => s.OrderNo == 1).Status);
+        Assert.Equal(ApprovalStepStatus.Pending, secondInstance.Steps.Single(s => s.OrderNo == 2).Status);
+        Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData("RequestRevision", "")]
+    [InlineData("RequestRevision", "   ")]
+    [InlineData("Reject", null)]
+    [InlineData("Reject", "   ")]
+    public async Task Director_reject_or_revision_without_reason_returns_bad_request(string decision, string? reason)
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        var response = await DecideAsync(instanceId, DucHung, decision, reason);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Director_reason_over_1000_characters_returns_bad_request()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        var response = await DecideAsync(instanceId, DucHung, "Reject", new string('a', 1001));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Non_director_or_submitter_cannot_act_at_director_step()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+
+        // Chưa qua bước 1 Pháp chế: Giám đốc bị 403 Forbidden.
+        Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(instanceId, DucHung, "Approve", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        // Đang ở bước 2 Ban Giám đốc: Người phụ trách bị 403; Pháp chế đã xử lý bước 1 bị 409.
+        Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(instanceId, MinhAnh, "Approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Addendum_approval_uses_versioned_workflow_from_task_56_and_running_instance_keeps_submitted_version()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendumOnV1 = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendumOnV1.Id)).StatusCode);
+        var v1InstanceId = await RunningInstanceIdAsync(addendumOnV1.Id);
+
+        var v2Id = Guid.NewGuid();
+        try
+        {
+            await WithDbAsync(async db =>
+            {
+                await db.Set<WorkflowDefinition>()
+                    .Where(w => w.Id == ApprovalSeed.AddendumDefinitionId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, WorkflowDefinitionStatus.Inactive));
+
+                var v2 = new WorkflowDefinition
+                {
+                    Id = v2Id,
+                    DocumentType = ApprovalSeed.AddendumDocumentType,
+                    Name = "Quy trình Phụ lục v2 (1 bước BGĐ)",
+                    VersionNumber = 2,
+                    Status = WorkflowDefinitionStatus.Active,
+                };
+                v2.Steps.Add(new WorkflowStep
+                {
+                    Id = Guid.NewGuid(),
+                    WorkflowDefinitionId = v2Id,
+                    OrderNo = 1,
+                    Name = "Ban Giám đốc",
+                    ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
+                });
+                db.Add(v2);
+                return await db.SaveChangesAsync();
+            });
+
+            var addendumOnV2 = await CreateAddendumAsync(parent.Id);
+            Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendumOnV2.Id)).StatusCode);
+            var v2InstanceId = await RunningInstanceIdAsync(addendumOnV2.Id);
+
+            var v2Instance = await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking()
+                .Include(i => i.Steps)
+                .SingleAsync(i => i.Id == v2InstanceId));
+            Assert.Equal(v2Id, v2Instance.WorkflowDefinitionId);
+            Assert.Equal(2, v2Instance.WorkflowVersionNumber);
+            Assert.Single(v2Instance.Steps);
+
+            // Phụ lục B (v2) được Ban Giám đốc duyệt ngay trong 1 bước.
+            Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(v2InstanceId, DucHung, "Approve", null)).StatusCode);
+            Assert.Equal(ContractStatus.Approved, (await LoadAsync(addendumOnV2.Id)).Status);
+
+            // Phụ lục A (v1 đang chạy) vẫn phải qua Pháp chế rồi mới tới Ban Giám đốc.
+            Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(v1InstanceId, DucHung, "Approve", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(v1InstanceId, QuocMinh, "Approve", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(v1InstanceId, DucHung, "Approve", null)).StatusCode);
+            Assert.Equal(ContractStatus.Approved, (await LoadAsync(addendumOnV1.Id)).Status);
+            var completedV1 = await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking()
+                .SingleAsync(i => i.Id == v1InstanceId));
+            Assert.Equal(1, completedV1.WorkflowVersionNumber);
+        }
+        finally
+        {
+            await WithDbAsync(async db =>
+            {
+                await db.Set<ApprovalInstance>().Where(i => i.WorkflowDefinitionId == v2Id).ExecuteDeleteAsync();
+                await db.Set<WorkflowDefinition>().Where(w => w.Id == v2Id).ExecuteDeleteAsync();
+                await db.Set<WorkflowDefinition>()
+                    .Where(w => w.Id == ApprovalSeed.AddendumDefinitionId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, WorkflowDefinitionStatus.Active));
+                return true;
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_director_approvals_allow_exactly_one_winner_and_second_gets_conflict()
+    {
+        var secondDirectorId = Guid.NewGuid();
+        await WithDbAsync(async db =>
+        {
+            db.Set<User>().Add(new User
+            {
+                Id = secondDirectorId,
+                FullName = "Phó Giám đốc Kiểm thử",
+                Email = $"director-{secondDirectorId:N}@abc.local",
+                Username = "director_" + secondDirectorId.ToString("N")[..8],
+                DepartmentId = IdentitySeed.Departments.BanGiamDoc.Id,
+                RoleId = IdentitySeed.Roles.GiamDoc.Id,
+                Status = "Active",
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        try
+        {
+            var parent = await SeedParentAsync(ContractStatus.Active);
+            var addendum = await CreateAddendumAsync(parent.Id);
+            Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+            var instanceId = await RunningInstanceIdAsync(addendum.Id);
+            Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+            var versionBeforeDirector = (await LoadAsync(addendum.Id)).Version;
+            var client1 = Client(DucHung);
+            var client2 = Client(secondDirectorId);
+
+            var responses = await Task.WhenAll(
+                client1.PostAsJsonAsync($"/api/v1/approvals/{instanceId}/decision", new { decision = "Approve", reason = "Giám đốc 1 duyệt" }),
+                client2.PostAsJsonAsync($"/api/v1/approvals/{instanceId}/decision", new { decision = "Approve", reason = "Giám đốc 2 duyệt" }));
+
+            var statuses = responses.Select(r => r.StatusCode).Order().ToArray();
+            Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], statuses);
+
+            var approved = await LoadAsync(addendum.Id);
+            Assert.Equal(ContractStatus.Approved, approved.Status);
+            Assert.Equal(versionBeforeDirector + 1, approved.Version);
+        }
+        finally
+        {
+            // Gỡ khỏi vai trò Giám đốc để không ảnh hưởng danh sách Người duyệt của các test khác (giữ user để tôn trọng nhật ký bất biến).
+            await WithDbAsync(db => db.Set<User>()
+                .Where(u => u.Id == secondDirectorId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.RoleId, IdentitySeed.Roles.NhanVienKhaiThac.Id)
+                    .SetProperty(u => u.Status, "Locked")));
+        }
+    }
+
+    [Fact]
+    public async Task Approved_addendum_applies_changes_to_parent_only_when_effective_date_arrives()
+    {
+        // Dùng năm 2019 để ContractLifecycle.RunAsync không chạm dữ liệu năm 2020+ của các test khác trong ApiCollection.
+        var parent = await SeedParentAsync(ContractStatus.Active, start: "2019-01-01", end: "2019-08-31");
+        var addendum = await CreateAddendumAsync(
+            parent.Id,
+            effectiveDate: "2019-04-01",
+            newEndDate: "2019-12-31",
+            newPaymentTerms: "Thanh toán trong 45 ngày");
+
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, DucHung, "Approve", null)).StatusCode);
+
+        // Ngay sau khi Ban Giám đốc duyệt: Phụ lục ở trạng thái Đã duyệt, Hợp đồng gốc chưa thay đổi (ADR 0014).
+        Assert.Equal(ContractStatus.Approved, (await LoadAsync(addendum.Id)).Status);
+        Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
+
+        // Khi tới ngày hiệu lực: tác vụ ngày chuyển Phụ lục sang Hiệu lực và áp Thời hạn + Điều khoản thanh toán vào Hợp đồng gốc.
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ContractLifecycle>()
+                .RunAsync(DateTimeOffset.Parse("2019-04-01T00:00:00Z"), default);
+        }
+
+        Assert.Equal(ContractStatus.Active, (await LoadAsync(addendum.Id)).Status);
+        var updatedParent = await LoadAsync(parent.Id);
+        Assert.Equal(ContractStatus.Active, updatedParent.Status);
+        Assert.Equal(DateTimeOffset.Parse("2019-12-31T00:00:00Z"), updatedParent.ExpiryDate);
+        Assert.Equal("Thanh toán trong 45 ngày", updatedParent.PaymentTerms);
+        Assert.Equal(parent.ContentVersion + 1, updatedParent.ContentVersion);
+        Assert.Equal(parent.Version + 1, updatedParent.Version);
+
+        var applyLog = await WithDbAsync(db => db.Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == parent.Id && l.Action == "ApplyAddendum"));
+        Assert.Contains(addendum.Code, applyLog.Note);
+    }
+
     // ---- Helpers ----
 
     private Task<HttpResponseMessage> SubmitAsync(Guid id, Guid? user = null) =>
