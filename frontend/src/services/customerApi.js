@@ -1,6 +1,6 @@
 // Cổng khách hàng (TASK-24.1, PB-07): phiên đăng nhập của Tài khoản khách hàng tách khỏi phiên
 // nhân viên nội bộ (services/api.js). Email có thể trùng giữa hai bảng nên hai phiên không dùng chung.
-import { createAuthClient, toApiError } from './authClient';
+import { createAuthClient, toApiError } from './authClient.js';
 
 const customerClient = createAuthClient({
   accessTokenKey: 'qtkd.customerAccessToken',
@@ -25,6 +25,7 @@ export function setCustomerSession({ accessToken, refreshToken, account }) {
 
 export const clearCustomerSession = customerClient.clearSession;
 export const customerFetch = customerClient.fetchJson;
+export const customerFetchWithRefresh = customerClient.fetchWithRefresh;
 
 export function getCustomerPriceLists(
   { includeHistory = false, contractId = '', serviceGroupId = '' } = {},

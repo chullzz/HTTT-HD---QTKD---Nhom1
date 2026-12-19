@@ -1,11 +1,12 @@
 import React from 'react';
-import { useLocation } from 'react-router';
+import { matchPath, useLocation } from 'react-router';
 import { Bell, ChevronRight } from 'lucide-react';
 import { routes } from '../../routes';
 
 export default function Header() {
   const { pathname } = useLocation();
-  const current = routes.find((route) => pathname.startsWith(route.path));
+  const current = routes.find((route) => matchPath({ path: route.path, end: true }, pathname))
+    ?? routes.find((route) => pathname.startsWith(route.path));
 
   return (
     <header className="h-16 bg-white border-b border-[#E2E8F0] flex items-center justify-between px-8 sticky top-0 z-20 select-none">
