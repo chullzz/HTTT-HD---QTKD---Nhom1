@@ -12,6 +12,8 @@ public static class SigningModule
         services.AddScoped<CustomerSigningLinkTokenService>();
         services.AddScoped<CustomerSigningService>();
         services.AddScoped<ISigningNotificationDispatcher, DatabaseSigningNotificationDispatcher>();
+        services.AddScoped<SigningOutboxProcessor>();
+        services.AddHostedService<SigningOutboxWorker>();
         return services;
     }
 }
