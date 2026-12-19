@@ -85,7 +85,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
     [
         "AdminLogin",
         "CreateCustomer", "UpdateCustomer", "SuspendCustomer", "ReactivateCustomer", "SubmitServiceRegistration",
-        "SubmitContract", "CancelContract", "ActivateContract", "ExpireContract",
+        "SubmitContract", "CancelContract", "ActivateContract", "ExpireContract", "ApplyAddendum",
         "SubmitPriceList", "ApprovePriceList", "RejectPriceList", "ActivatePriceList", "SupersedePriceList", "ExpirePriceList",
         "SubmitApproval", "ReviewApproval", "Approve", "Reject", "RequestRevision",
         "CreateUser", "LockUser", "UnlockUser", "ResetPassword", "UpdateRole",
@@ -94,7 +94,7 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
 
     private static readonly string[] DefaultEntityTypes =
     [
-        "Customer", "Contract", "PriceList", "User", "Role", "CustomerRequest", "ApprovalInstance"
+        "Customer", "Contract", "Addendum", "PriceList", "User", "Role", "CustomerRequest", "ApprovalInstance"
     ];
 
     private static readonly HashSet<string> ExcludedActions = new(StringComparer.OrdinalIgnoreCase)

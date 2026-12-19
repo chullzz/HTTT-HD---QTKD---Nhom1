@@ -30,6 +30,9 @@ const ACTION_LABELS = {
   ApproveContract: 'Phê duyệt hợp đồng',
   RejectContract: 'Từ chối hợp đồng',
   CancelContract: 'Hủy hợp đồng',
+  CancelAddendum: 'Hủy phụ lục hợp đồng',
+  UpdateAddendum: 'Chỉnh sửa phụ lục hợp đồng',
+  ApplyAddendum: 'Áp dụng phụ lục vào hợp đồng gốc',
   ActivateContract: 'Hợp đồng có hiệu lực',
   ExpireContract: 'Hợp đồng hết hạn',
   ChangeContractStatus: 'Đổi trạng thái hợp đồng',
@@ -87,6 +90,7 @@ const ACTION_LABELS = {
 const ENTITY_TYPE_LABELS = {
   Customer: 'Khách hàng',
   Contract: 'Hợp đồng',
+  Addendum: 'Phụ lục hợp đồng',
   PriceList: 'Bảng giá',
   User: 'Tài khoản',
   Role: 'Vai trò & Quyền',
@@ -109,6 +113,7 @@ const DOCUMENT_STATUS_LABELS = {
 
 const STATUS_LABELS = {
   Contract: { ...DOCUMENT_STATUS_LABELS, Active: 'Hiệu lực', Expired: 'Hết hạn' },
+  Addendum: { ...DOCUMENT_STATUS_LABELS, Active: 'Hiệu lực', Expired: 'Hết hạn' },
   PriceList: { ...DOCUMENT_STATUS_LABELS, Active: 'Đang áp dụng', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' },
   Customer: { Active: 'Đang hoạt động', Suspended: 'Tạm ngưng' },
   User: { Active: 'Đang hoạt động', Locked: 'Đã khóa' },
