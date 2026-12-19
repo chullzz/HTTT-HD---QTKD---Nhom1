@@ -19,12 +19,14 @@ public sealed class ContractLifecycle(AppDbContext db)
             .Where(c => !c.IsAddendum && c.Status == ContractStatus.Approved && c.EffectiveDate <= asOf),
             ContractStatus.Active, "ActivateContract", asOf, ct);
 
-        count += await ActivateAddendaAsync(asOf, ct);
+        var deferredParentIds = new HashSet<Guid>();
+        count += await ActivateAddendaAsync(asOf, deferredParentIds, ct);
 
         var lastValidDay = asOf.AddDays(-1);
         count += await MoveAsync(db.Set<Contract>()
             .Where(c => !c.IsAddendum && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active)
-                && c.ExpiryDate <= lastValidDay), ContractStatus.Expired, "ExpireContract", asOf, ct);
+                && c.ExpiryDate <= lastValidDay
+                && !deferredParentIds.Contains(c.Id)), ContractStatus.Expired, "ExpireContract", asOf, ct);
 
         count += await MoveAsync(db.Set<Contract>()
             .Where(a => a.IsAddendum && (a.Status == ContractStatus.Approved || a.Status == ContractStatus.Active)
@@ -34,7 +36,7 @@ public sealed class ContractLifecycle(AppDbContext db)
         return count;
     }
 
-    private async Task<int> ActivateAddendaAsync(DateTimeOffset asOf, CancellationToken ct)
+    private async Task<int> ActivateAddendaAsync(DateTimeOffset asOf, HashSet<Guid> deferredParentIds, CancellationToken ct)
     {
         // ADR 0014: nhiều Phụ lục cùng tới ngày thì áp theo thứ tự ngày hiệu lực (phá hòa theo CreatedAt, Code).
         var dueAddenda = await db.Set<Contract>()
@@ -45,13 +47,12 @@ public sealed class ContractLifecycle(AppDbContext db)
             .ToListAsync(ct);
 
         var count = 0;
-        var failedParentIds = new HashSet<Guid>();
         foreach (var addendum in dueAddenda)
         {
             Contract? parent = null;
             if (addendum.ParentContractId is { } parentId)
             {
-                if (failedParentIds.Contains(parentId))
+                if (deferredParentIds.Contains(parentId))
                 {
                     continue;
                 }
@@ -65,7 +66,11 @@ public sealed class ContractLifecycle(AppDbContext db)
             }
 
             var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
-            var applyTerm = parent is not null && changeTypes.Contains(AddendumRules.TermChange) && addendum.ExpiryDate.HasValue;
+            // Không cho phép Phụ lục gia hạn ghi lùi ngày kết thúc hiện tại của Hợp đồng gốc nếu có phụ lục khác đã kéo dài hơn.
+            var applyTerm = parent is not null
+                && changeTypes.Contains(AddendumRules.TermChange)
+                && addendum.ExpiryDate.HasValue
+                && (parent.ExpiryDate is null || addendum.ExpiryDate > parent.ExpiryDate);
             var applyPaymentTerms = parent is not null && changeTypes.Contains(AddendumRules.PaymentTermsChange) && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
 
             var activateLog = new SystemAuditLog
@@ -142,7 +147,7 @@ public sealed class ContractLifecycle(AppDbContext db)
                 if (parent is not null)
                 {
                     db.Entry(parent).State = EntityState.Detached;
-                    failedParentIds.Add(parent.Id);
+                    deferredParentIds.Add(parent.Id);
                 }
             }
         }

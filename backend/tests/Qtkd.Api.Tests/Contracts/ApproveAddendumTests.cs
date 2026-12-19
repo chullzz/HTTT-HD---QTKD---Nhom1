@@ -150,6 +150,32 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
         Assert.Equal(ApprovalInstanceStatus.Running, (await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking().SingleAsync(i => i.Id == instanceId))).Status);
+        Assert.False(await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking().AnyAsync(e => e.RelatedEntityId == addendum.Id)));
+    }
+
+    [Fact]
+    public async Task Director_cannot_approve_term_addendum_whose_end_date_is_no_longer_after_parent_expiry()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active, start: "2027-01-01", end: "2027-06-30");
+        var addendum = await CreateAddendumAsync(
+            parent.Id,
+            changeTypes: [AddendumRules.TermChange],
+            effectiveDate: "2027-04-01",
+            newEndDate: "2027-09-30");
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        // Giả lập một phụ lục khác vừa gia hạn Hợp đồng gốc tới 2027-12-31 trước khi Ban Giám đốc duyệt phụ lục này.
+        await WithDbAsync(db => db.Set<Contract>()
+            .Where(c => c.Id == parent.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiryDate, DateTimeOffset.Parse("2027-12-31T00:00:00Z"))));
+
+        var response = await DecideAsync(instanceId, DucHung, "Approve", null);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+        Assert.Equal(ApprovalInstanceStatus.Running, (await WithDbAsync(db => db.Set<ApprovalInstance>().AsNoTracking().SingleAsync(i => i.Id == instanceId))).Status);
+        Assert.False(await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking().AnyAsync(e => e.RelatedEntityId == addendum.Id)));
     }
 
     [Fact]

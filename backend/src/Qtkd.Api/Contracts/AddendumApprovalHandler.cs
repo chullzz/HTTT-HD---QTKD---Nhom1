@@ -58,21 +58,30 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
     public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
     {
         var addendum = await LoadAddendumAsync(documentId, cancellationToken);
-        var parentStatus = await db.Set<Contract>().AsNoTracking()
+        var parent = await db.Set<Contract>().AsNoTracking()
             .Where(c => c.Id == addendum.ParentContractId && !c.IsAddendum)
-            .Select(c => (ContractStatus?)c.Status)
+            .Select(c => new { c.Status, c.ExpiryDate })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (parentStatus is not (ContractStatus.Approved or ContractStatus.Active))
+        if (parent is null || parent.Status is not (ContractStatus.Approved or ContractStatus.Active))
         {
             throw new ApprovalConflictException(
                 "Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực, không thể phê duyệt phụ lục. Hãy chọn Từ chối.");
         }
 
+        var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
+        if (changeTypes.Contains(AddendumRules.TermChange)
+            && addendum.ExpiryDate is { } newEnd
+            && parent.ExpiryDate is { } currentEnd
+            && newEnd <= currentEnd)
+        {
+            throw new ApprovalConflictException(
+                "Ngày kết thúc mới của phụ lục không còn sau ngày kết thúc hiện tại của hợp đồng gốc. Hãy chọn Yêu cầu sửa hoặc Từ chối.");
+        }
+
         var now = DateTimeOffset.UtcNow;
         SetAddendumStatus(addendum, ContractStatus.Approved, now);
 
-        var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
         AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, now);
 
         // UC-28 hậu điều kiện & ADR 0014: nhắc NVKD tạo phiên bản Bảng giá mới khi Phụ lục đổi Đơn giá hoặc Bổ sung dịch vụ.

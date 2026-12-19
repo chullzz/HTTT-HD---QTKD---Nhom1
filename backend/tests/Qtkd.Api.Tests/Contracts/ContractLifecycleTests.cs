@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -258,6 +259,114 @@ public class ContractLifecycleTests(ApiFactory api)
         Assert.Equal(ContractStatus.Active, parent.Status);
         Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
         Assert.Equal(2, parent.ContentVersion);
+    }
+
+    [Fact]
+    public async Task Later_term_addendum_with_shorter_end_date_does_not_shorten_parent_expiry()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
+        var earlierId = await AddContract(
+            ContractStatus.Approved,
+            "2019-03-01",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange]);
+        var laterShorterId = await AddContract(
+            ContractStatus.Approved,
+            "2019-04-01",
+            "2019-09-30",
+            parentId,
+            changeTypes: [AddendumRules.TermChange]);
+
+        await Run("2019-05-01");
+
+        Assert.Equal(ContractStatus.Active, await Status(earlierId));
+        Assert.Equal(ContractStatus.Active, await Status(laterShorterId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
+        Assert.Equal(2, parent.ContentVersion);
+    }
+
+    [Fact]
+    public async Task Concurrency_failure_on_earlier_addendum_skips_later_addendum_and_defers_parent_expiry()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
+        var earlierId = await AddContract(
+            ContractStatus.Approved,
+            "2019-06-10",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 45 ngày");
+        var laterId = await AddContract(
+            ContractStatus.Approved,
+            "2019-06-20",
+            "2020-06-30",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 60 ngày");
+
+        string connectionString;
+        using (var scope = api.Services.CreateScope())
+        {
+            connectionString = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString()!;
+        }
+
+        var conflictInterceptor = new BumpParentVersionOnceInterceptor(connectionString, parentId);
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(connectionString)
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(conflictInterceptor)
+            .Options;
+
+        await using (var conflictingDb = new AppDbContext(options))
+        {
+            await new ContractLifecycle(conflictingDb).RunAsync(Day("2019-07-01"), default);
+        }
+
+        // Xung đột ở phụ lục sớm: cả phụ lục muộn lẫn bước hết hạn Hợp đồng gốc phải được hoãn sang lần chạy sau.
+        Assert.True(conflictInterceptor.Triggered);
+        Assert.Equal(ContractStatus.Approved, await Status(earlierId));
+        Assert.Equal(ContractStatus.Approved, await Status(laterId));
+        var parentAfterConflict = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Active, parentAfterConflict.Status);
+        Assert.Equal(Day("2019-06-30"), parentAfterConflict.ExpiryDate);
+
+        // Lần chạy kế tiếp không còn xung đột: áp đúng thứ tự và Hợp đồng gốc tiếp tục Hiệu lực.
+        await Run("2019-07-01");
+        Assert.Equal(ContractStatus.Active, await Status(earlierId));
+        Assert.Equal(ContractStatus.Active, await Status(laterId));
+        var parentAfterRetry = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Active, parentAfterRetry.Status);
+        Assert.Equal(Day("2020-06-30"), parentAfterRetry.ExpiryDate);
+        Assert.Equal("Thanh toán trong 60 ngày", parentAfterRetry.PaymentTerms);
+    }
+
+    private sealed class BumpParentVersionOnceInterceptor(string connectionString, Guid parentId) : SaveChangesInterceptor
+    {
+        public bool Triggered { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Triggered && eventData.Context is not null
+                && eventData.Context.ChangeTracker.Entries<Contract>().Any(e => e.Entity.Id == parentId && e.State == EntityState.Modified))
+            {
+                Triggered = true;
+                var otherOptions = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseNpgsql(connectionString)
+                    .UseSnakeCaseNamingConvention()
+                    .Options;
+                await using var otherDb = new AppDbContext(otherOptions);
+                await otherDb.Set<Contract>()
+                    .Where(c => c.Id == parentId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Version, c => c.Version + 1), cancellationToken);
+            }
+
+            return await base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     [Fact]
