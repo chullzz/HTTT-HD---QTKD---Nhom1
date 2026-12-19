@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
@@ -5,7 +6,8 @@ using Qtkd.Api.System;
 namespace Qtkd.Api.Contracts;
 
 /// <summary>
-/// Chuyển trạng thái Hợp đồng theo ngày (ADR 0013): Đã duyệt → Hiệu lực khi tới ngày hiệu lực (CTR-05),
+/// Chuyển trạng thái Hợp đồng theo ngày (ADR 0013, ADR 0014): Đã duyệt → Hiệu lực khi tới ngày hiệu lực (CTR-05),
+/// áp Thời hạn và Điều khoản thanh toán của Phụ lục vào Hợp đồng gốc trong cùng transaction,
 /// Hiệu lực → Hết hạn khi qua ngày kết thúc (ngày kết thúc vẫn còn hiệu lực), Phụ lục hết hạn cùng Hợp đồng gốc.
 /// Không chờ ký điện tử. Chạy lại không đổi thêm gì.
 /// </summary>
@@ -14,7 +16,10 @@ public sealed class ContractLifecycle(AppDbContext db)
     public async Task<int> RunAsync(DateTimeOffset asOf, CancellationToken ct)
     {
         var count = await MoveAsync(db.Set<Contract>()
-            .Where(c => c.Status == ContractStatus.Approved && c.EffectiveDate <= asOf), ContractStatus.Active, "ActivateContract", asOf, ct);
+            .Where(c => !c.IsAddendum && c.Status == ContractStatus.Approved && c.EffectiveDate <= asOf),
+            ContractStatus.Active, "ActivateContract", asOf, ct);
+
+        count += await ActivateAddendaAsync(asOf, ct);
 
         var lastValidDay = asOf.AddDays(-1);
         count += await MoveAsync(db.Set<Contract>()
@@ -28,6 +33,125 @@ public sealed class ContractLifecycle(AppDbContext db)
             ContractStatus.Expired, "ExpireContract", asOf, ct);
         return count;
     }
+
+    private async Task<int> ActivateAddendaAsync(DateTimeOffset asOf, CancellationToken ct)
+    {
+        // ADR 0014: nhiều Phụ lục cùng tới ngày thì áp theo thứ tự ngày hiệu lực (phá hòa theo CreatedAt, Code).
+        var dueAddenda = await db.Set<Contract>()
+            .Where(a => a.IsAddendum && a.Status == ContractStatus.Approved && a.EffectiveDate <= asOf)
+            .OrderBy(a => a.EffectiveDate)
+            .ThenBy(a => a.CreatedAt)
+            .ThenBy(a => a.Code)
+            .ToListAsync(ct);
+
+        var count = 0;
+        var failedParentIds = new HashSet<Guid>();
+        foreach (var addendum in dueAddenda)
+        {
+            Contract? parent = null;
+            if (addendum.ParentContractId is { } parentId)
+            {
+                if (failedParentIds.Contains(parentId))
+                {
+                    continue;
+                }
+
+                parent = await db.Set<Contract>().SingleOrDefaultAsync(c => c.Id == parentId, ct);
+                // Hợp đồng gốc đã Hết hạn hoặc Đã hủy thì không kích hoạt / không áp Phụ lục; bước hết hạn sẽ chuyển Phụ lục sang Hết hạn.
+                if (parent is null || parent.Status is not (ContractStatus.Approved or ContractStatus.Active))
+                {
+                    continue;
+                }
+            }
+
+            var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
+            var applyTerm = parent is not null && changeTypes.Contains(AddendumRules.TermChange) && addendum.ExpiryDate.HasValue;
+            var applyPaymentTerms = parent is not null && changeTypes.Contains(AddendumRules.PaymentTermsChange) && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
+
+            var activateLog = new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                EntityType = nameof(Contract),
+                EntityId = addendum.Id,
+                EntityCode = addendum.Code,
+                Action = "ActivateContract",
+                StatusBefore = addendum.Status.ToString(),
+                StatusAfter = ContractStatus.Active.ToString(),
+                CreatedAt = asOf,
+            };
+            db.Add(activateLog);
+            addendum.Status = ContractStatus.Active;
+            addendum.Version++;
+            addendum.UpdatedAt = asOf;
+
+            SystemAuditLog? applyLog = null;
+            if (parent is not null && (applyTerm || applyPaymentTerms))
+            {
+                var before = new Dictionary<string, object?>();
+                var after = new Dictionary<string, object?>();
+
+                if (applyTerm)
+                {
+                    before["expiryDate"] = parent.ExpiryDate;
+                    after["expiryDate"] = addendum.ExpiryDate;
+                    parent.ExpiryDate = addendum.ExpiryDate;
+                }
+
+                if (applyPaymentTerms)
+                {
+                    before["paymentTerms"] = parent.PaymentTerms;
+                    after["paymentTerms"] = addendum.PaymentTerms;
+                    parent.PaymentTerms = addendum.PaymentTerms;
+                }
+
+                parent.ContentVersion++;
+                parent.Version++;
+                parent.UpdatedAt = asOf;
+
+                applyLog = new SystemAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    EntityType = nameof(Contract),
+                    EntityId = parent.Id,
+                    EntityCode = parent.Code,
+                    Action = "ApplyAddendum",
+                    StatusBefore = parent.Status.ToString(),
+                    StatusAfter = parent.Status.ToString(),
+                    ChangesJson = JsonSerializer.Serialize(new { before, after }),
+                    Note = $"Áp dụng phụ lục {addendum.Code}",
+                    CreatedAt = asOf,
+                };
+                db.Add(applyLog);
+            }
+
+            // Lưu Phụ lục, Hợp đồng gốc và Nhật ký thao tác trong cùng transaction; xung đột đồng thời thì bỏ qua cho lượt chạy sau.
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                count++;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.Entry(addendum).State = EntityState.Detached;
+                db.Entry(activateLog).State = EntityState.Detached;
+                if (applyLog is not null)
+                {
+                    db.Entry(applyLog).State = EntityState.Detached;
+                }
+
+                if (parent is not null)
+                {
+                    db.Entry(parent).State = EntityState.Detached;
+                    failedParentIds.Add(parent.Id);
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static List<string> ParseChangeTypes(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     private async Task<int> MoveAsync(IQueryable<Contract> due, ContractStatus to, string action, DateTimeOffset asOf, CancellationToken ct)
     {

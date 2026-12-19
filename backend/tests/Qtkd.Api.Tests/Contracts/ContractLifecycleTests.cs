@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -86,6 +87,180 @@ public class ContractLifecycleTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Activating_term_and_payment_addendum_applies_changes_to_parent_and_writes_apply_addendum_audit_log()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày", serviceTerms: "Vận chuyển container");
+        var addendumId = await AddContract(
+            ContractStatus.Approved,
+            "2019-03-01",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 45 ngày",
+            serviceTerms: "Gia hạn thời hạn và đổi điều khoản thanh toán");
+
+        await Run("2019-02-28");
+        var parentBefore = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Approved, await Status(addendumId));
+        Assert.Equal(Day("2019-06-30"), parentBefore.ExpiryDate);
+        Assert.Equal("Thanh toán trong 30 ngày", parentBefore.PaymentTerms);
+        Assert.Equal(1, parentBefore.ContentVersion);
+        Assert.Equal(1, parentBefore.Version);
+
+        await Run("2019-03-01");
+        // Chạy lại cùng ngày không áp trùng hay ghi trùng nhật ký.
+        await Run("2019-03-01");
+
+        var addendum = await LoadContract(addendumId);
+        var parentAfter = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Active, addendum.Status);
+        Assert.Equal(ContractStatus.Active, parentAfter.Status);
+        Assert.Equal(Day("2019-12-31"), parentAfter.ExpiryDate);
+        Assert.Equal("Thanh toán trong 45 ngày", parentAfter.PaymentTerms);
+        Assert.Equal("Vận chuyển container", parentAfter.ServiceTerms);
+        Assert.Equal(2, parentAfter.ContentVersion);
+        Assert.Equal(2, parentAfter.Version);
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var parentLogs = await db.Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityId == parentId && l.Action != "CreateContract")
+            .ToListAsync();
+        var applyLog = Assert.Single(parentLogs);
+        Assert.Equal("ApplyAddendum", applyLog.Action);
+        Assert.Null(applyLog.UserId);
+        Assert.Equal("Active", applyLog.StatusBefore);
+        Assert.Equal("Active", applyLog.StatusAfter);
+        Assert.Equal(Day("2019-03-01"), applyLog.CreatedAt);
+        Assert.Contains(addendum.Code, applyLog.Note);
+        using var diff = JsonDocument.Parse(applyLog.ChangesJson!);
+        Assert.Equal("Thanh toán trong 30 ngày", diff.RootElement.GetProperty("before").GetProperty("paymentTerms").GetString());
+        Assert.Equal("Thanh toán trong 45 ngày", diff.RootElement.GetProperty("after").GetProperty("paymentTerms").GetString());
+        Assert.Equal(Day("2019-06-30"), diff.RootElement.GetProperty("before").GetProperty("expiryDate").GetDateTimeOffset());
+        Assert.Equal(Day("2019-12-31"), diff.RootElement.GetProperty("after").GetProperty("expiryDate").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Multiple_addenda_due_on_same_run_apply_in_effective_date_order()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
+        // Tạo Phụ lục ngày hiệu lực muộn trước để chứng minh thứ tự áp theo EffectiveDate, không theo thứ tự tạo.
+        var laterId = await AddContract(
+            ContractStatus.Approved,
+            "2019-04-01",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 60 ngày");
+        var earlierId = await AddContract(
+            ContractStatus.Approved,
+            "2019-03-01",
+            "2019-09-30",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 45 ngày");
+
+        await Run("2019-05-01");
+
+        Assert.Equal(ContractStatus.Active, await Status(earlierId));
+        Assert.Equal(ContractStatus.Active, await Status(laterId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
+        Assert.Equal("Thanh toán trong 60 ngày", parent.PaymentTerms);
+        Assert.Equal(3, parent.ContentVersion);
+        Assert.Equal(3, parent.Version);
+
+        using var scope = api.Services.CreateScope();
+        var logs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityId == parentId && l.Action == "ApplyAddendum")
+            .ToListAsync();
+        Assert.Equal(2, logs.Count);
+        var paymentTransitions = logs.Select(l =>
+        {
+            using var doc = JsonDocument.Parse(l.ChangesJson!);
+            return (
+                doc.RootElement.GetProperty("before").GetProperty("paymentTerms").GetString(),
+                doc.RootElement.GetProperty("after").GetProperty("paymentTerms").GetString());
+        }).ToList();
+        Assert.Contains(("Thanh toán trong 30 ngày", "Thanh toán trong 45 ngày"), paymentTransitions);
+        Assert.Contains(("Thanh toán trong 45 ngày", "Thanh toán trong 60 ngày"), paymentTransitions);
+    }
+
+    [Fact]
+    public async Task Unit_price_and_add_service_addendum_activates_without_mutating_parent()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-12-31", paymentTerms: "Thanh toán trong 30 ngày", serviceTerms: "Vận chuyển container");
+        var addendumId = await AddContract(
+            ContractStatus.Approved,
+            "2019-04-01",
+            null,
+            parentId,
+            changeTypes: ["UnitPrice", "AddService"],
+            serviceTerms: "Điều chỉnh đơn giá và bổ sung dịch vụ lưu bãi");
+
+        await Run("2019-04-01");
+
+        Assert.Equal(ContractStatus.Active, await Status(addendumId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Active, parent.Status);
+        Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
+        Assert.Equal("Thanh toán trong 30 ngày", parent.PaymentTerms);
+        Assert.Equal("Vận chuyển container", parent.ServiceTerms);
+        Assert.Equal(1, parent.ContentVersion);
+        Assert.Equal(1, parent.Version);
+
+        using var scope = api.Services.CreateScope();
+        var hasApplyLog = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .AnyAsync(l => l.EntityId == parentId && l.Action == "ApplyAddendum");
+        Assert.False(hasApplyLog);
+    }
+
+    [Theory]
+    [InlineData(ContractStatus.Cancelled)]
+    [InlineData(ContractStatus.Expired)]
+    public async Task Approved_addendum_for_cancelled_or_expired_parent_expires_without_applying_changes(ContractStatus parentStatus)
+    {
+        var parentId = await AddContract(parentStatus, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
+        var addendumId = await AddContract(
+            ContractStatus.Approved,
+            "2019-03-01",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange, AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 45 ngày");
+
+        await Run("2019-03-01");
+
+        Assert.Equal(ContractStatus.Expired, await Status(addendumId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal(parentStatus, parent.Status);
+        Assert.Equal(Day("2019-06-30"), parent.ExpiryDate);
+        Assert.Equal("Thanh toán trong 30 ngày", parent.PaymentTerms);
+        Assert.Equal(1, parent.ContentVersion);
+        Assert.Equal(1, parent.Version);
+    }
+
+    [Fact]
+    public async Task Term_extension_addendum_prevents_parent_from_expiring_in_the_same_run()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
+        var addendumId = await AddContract(
+            ContractStatus.Approved,
+            "2019-06-15",
+            "2019-12-31",
+            parentId,
+            changeTypes: [AddendumRules.TermChange]);
+
+        await Run("2019-07-01");
+
+        Assert.Equal(ContractStatus.Active, await Status(addendumId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal(ContractStatus.Active, parent.Status);
+        Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
+        Assert.Equal(2, parent.ContentVersion);
+    }
+
+    [Fact]
     public async Task Price_list_expires_the_day_after_its_end_date_even_when_approved_late()
     {
         var contract = await AddContract(ContractStatus.Active, "2019-01-01", "2019-12-31");
@@ -152,7 +327,14 @@ public class ContractLifecycleTests(ApiFactory api)
         await scope.ServiceProvider.GetRequiredService<ContractLifecycle>().RunAsync(Day(date), default);
     }
 
-    private async Task<Guid> AddContract(ContractStatus status, string start, string? end, Guid? parentId = null)
+    private async Task<Guid> AddContract(
+        ContractStatus status,
+        string start,
+        string? end,
+        Guid? parentId = null,
+        string[]? changeTypes = null,
+        string? paymentTerms = null,
+        string? serviceTerms = null)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -171,11 +353,21 @@ public class ContractLifecycleTests(ApiFactory api)
             Status = status,
             EffectiveDate = Day(start),
             ExpiryDate = end is null ? null : Day(end),
+            PaymentTerms = paymentTerms,
+            ServiceTerms = serviceTerms,
+            ChangeTypes = changeTypes is null ? null : JsonSerializer.Serialize(changeTypes),
             CreatedBy = IdentitySeed.Users.MinhAnh.Id,
         };
         db.Add(contract);
         await db.SaveChangesAsync();
         return contract.Id;
+    }
+
+    private async Task<Contract> LoadContract(Guid id)
+    {
+        using var scope = api.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Contract>().AsNoTracking()
+            .SingleAsync(c => c.Id == id);
     }
 
     private static async Task<Guid> AddCustomer(AppDbContext db)
