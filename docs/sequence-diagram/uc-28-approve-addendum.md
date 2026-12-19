@@ -9,10 +9,10 @@
   - **APR-02 & PB-12 (Duyệt đồng thời)**: Hai thành viên Ban Giám đốc cùng bấm duyệt đồng thời thì chỉ yêu cầu đầu tiên được ghi nhận; yêu cầu thứ hai nhận `409 Conflict` ("Lượt duyệt đã kết thúc." hoặc "Bước duyệt này đã được xử lý.").
   - **APR-03 (PB-30)**: `RequestRevision` và `Reject` bắt buộc nhập lý do (tối đa 1000 ký tự); `Approve` không bắt buộc nhận xét.
   - **APR-04, APR-05 & ADR 0014 (PB-30)**: `Approve` ở bước cuối chuyển Phụ lục sang `Approved` (Hợp đồng gốc chưa đổi); `Reject` kết thúc Phụ lục ở `Rejected`, Hợp đồng gốc giữ nguyên trạng thái và hiệu lực. Mọi thay đổi ở Lượt duyệt, Phụ lục, `SystemAuditLog` và `OutboxEvent` nằm **trong cùng transaction**.
-  - **ADR 0013 & ADR 0014**: Hợp đồng gốc chỉ nhận thời hạn (`ExpiryDate`) và điều khoản thanh toán (`PaymentTerms`) khi Phụ lục chuyển **Hiệu lực** (`Active`) theo ngày qua `ContractLifecycleJob` (phần áp thay đổi làm ở TASK-58/TASK-61, `docs/deferred.md`). Nếu Phụ lục có loại thay đổi Đơn giá hoặc Bổ sung dịch vụ, thông báo NVKD tạo phiên bản Bảng giá mới gắn Phụ lục ([UC-31](uc-31-create-pricelist-version.md) A1); Bảng giá hiện hành vẫn áp dụng đến khi phiên bản mới có hiệu lực.
+  - **ADR 0013 & ADR 0014**: Hợp đồng gốc chỉ nhận thời hạn (`ExpiryDate`) và điều khoản thanh toán (`PaymentTerms`) khi Phụ lục chuyển **Hiệu lực** (`Active`) theo ngày qua `ContractLifecycleJob` trong cùng transaction, ghi nhật ký `ApplyAddendum` (TASK-61). Nếu Phụ lục có loại thay đổi Đơn giá hoặc Bổ sung dịch vụ, phát sự kiện Outbox nhắc NVKD tạo phiên bản Bảng giá mới gắn Phụ lục ([UC-31](uc-31-create-pricelist-version.md) A1); Bảng giá hiện hành vẫn áp dụng đến khi phiên bản mới có hiệu lực.
   - **APR-07**: Lỗi Notification Service / E-Sign Service không làm hỏng kết quả phê duyệt đã lưu; sự kiện nằm trong `outbox_events` để gửi lại.
 - **Đặc tả & Thiết kế**: [UC-28 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-30, [uc-06-approve-contract.md](uc-06-approve-contract.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
-- **Triển khai**: Engine Phê duyệt đã có (`ApprovalsController`, `ApprovalService`); Reader/Handler cho Loại hồ sơ "Phụ lục hợp đồng" và bước áp thay đổi khi Phụ lục Hiệu lực triển khai ở TASK-52, TASK-60, TASK-61 (`docs/deferred.md`).
+- **Triển khai**: Đã triển khai ở TASK-52, TASK-56, TASK-58.1, TASK-60 và TASK-61: `ApprovalsController`, `ApprovalService`, `AddendumApprovalHandler` (kiểm tra Hợp đồng gốc còn Đã duyệt/Hiệu lực và phát `OutboxEvent`), `AddendumApprovalDocumentReader`, `ContractLifecycle` (áp Thời hạn và Điều khoản thanh toán vào Hợp đồng gốc khi Phụ lục Hiệu lực, ghi nhật ký `ApplyAddendum`), `ApprovalDetailPage` và `ReasonModal`. Kiểm thử tự động: `ApproveAddendumTests`, `ContractLifecycleTests`.
 
 ```mermaid
 sequenceDiagram
@@ -119,7 +119,7 @@ sequenceDiagram
         end
     end
 
-    Note over Handler,DB: Sau duyệt (ADR 0013, ADR 0014): Hợp đồng gốc chỉ nhận Thời hạn và Điều khoản thanh toán mới<br/>khi Phụ lục chuyển Hiệu lực theo ngày qua ContractLifecycleJob (áp thay đổi làm ở TASK-58/TASK-61, xem docs/deferred.md).
+    Note over Handler,DB: Sau duyệt (ADR 0013, ADR 0014, TASK-61): Hợp đồng gốc chỉ nhận Thời hạn và Điều khoản thanh toán mới<br/>khi Phụ lục chuyển Hiệu lực theo ngày qua ContractLifecycleJob, kèm nhật ký ApplyAddendum trong cùng transaction.
 ```
 
 ## Ghi chú đối chiếu đặc tả
