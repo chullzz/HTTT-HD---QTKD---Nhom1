@@ -447,6 +447,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             builder.UseSetting("Storage:RootPath", _storageRoot);
             builder.UseSetting("Pricing:ActivationJobEnabled", "false");
             builder.UseSetting("Contracts:LifecycleJobEnabled", "false");
+            builder.UseSetting("Outbox:WorkerEnabled", "false");
             if (seedEnabled is not null)
             {
                 builder.UseSetting(DevBusinessSeedRunner.EnabledConfigKey, seedEnabled.Value.ToString());

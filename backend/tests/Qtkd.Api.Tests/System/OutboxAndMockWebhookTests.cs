@@ -65,6 +65,17 @@ public sealed class OutboxOptionsAndSignatureTests
     }
 
     [Fact]
+    public void Outbox_options_validates_lease_duration_and_lists_signing_event_types()
+    {
+        var defaults = new OutboxOptions();
+        Assert.Equal(60, defaults.LeaseDurationSeconds);
+        Assert.Throws<InvalidOperationException>(() => new OutboxOptions { LeaseDurationSeconds = 0 }.Validate());
+        Assert.Equal(
+            [EsignOutboxEventTypes.CreateTransaction, EsignOutboxEventTypes.CancelTransaction, EsignOutboxEventTypes.SendNotification],
+            EsignOutboxEventTypes.All);
+    }
+
+    [Fact]
     public void Webhook_signature_verifies_valid_hmac_and_rejects_tampered_payload()
     {
         const string payload = """{"eventId":"evt-1","sessionId":"51000000-0000-0000-0000-000000000003"}""";
@@ -500,6 +511,7 @@ public sealed class OutboxAndMockWebhookTests : IAsyncLifetime
             builder.UseSetting("Storage:RootPath", _storageRoot);
             builder.UseSetting("Pricing:ActivationJobEnabled", "false");
             builder.UseSetting("Contracts:LifecycleJobEnabled", "false");
+            builder.UseSetting("Outbox:WorkerEnabled", "false");
             builder.UseSetting("Outbox:MaxRetries", "4");
             builder.UseSetting("Outbox:InitialRetryDelaySeconds", "5");
             builder.UseSetting("Esign:MockWebhook:Enabled", mockWebhookEnabled.ToString());

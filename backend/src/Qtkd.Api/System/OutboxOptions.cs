@@ -19,6 +19,13 @@ public static class EsignOutboxEventTypes
     public const string CreateTransaction = "EsignSession.CreateTransaction";
     public const string CancelTransaction = "EsignSession.CancelTransaction";
     public const string SendNotification = "EsignSession.SendNotification";
+
+    public static readonly string[] All =
+    [
+        CreateTransaction,
+        CancelTransaction,
+        SendNotification,
+    ];
 }
 
 /// <summary>
@@ -46,6 +53,9 @@ public sealed class OutboxOptions
 
     /// <summary>Số sự kiện tối đa lấy ra trong một đợt quét (mặc định 20).</summary>
     public int BatchSize { get; set; } = 20;
+
+    /// <summary>Thời gian giữ khóa xử lý (lease) cho mỗi sự kiện Outbox tính bằng giây (mặc định 60 giây).</summary>
+    public int LeaseDurationSeconds { get; set; } = 60;
 
     /// <summary>Cho phép bật/tắt tác vụ nền Outbox (để test hoặc cấu hình môi trường chủ động kiểm soát).</summary>
     public bool WorkerEnabled { get; set; } = true;
@@ -111,6 +121,11 @@ public sealed class OutboxOptions
         if (BatchSize <= 0)
         {
             throw new InvalidOperationException("Outbox:BatchSize phải lớn hơn 0.");
+        }
+
+        if (LeaseDurationSeconds <= 0)
+        {
+            throw new InvalidOperationException("Outbox:LeaseDurationSeconds phải lớn hơn 0.");
         }
     }
 }

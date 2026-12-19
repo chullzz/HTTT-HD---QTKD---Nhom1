@@ -89,6 +89,7 @@ public sealed class MockEsignWebhookController(
                 outbox.MaxRetryDelaySeconds,
                 outbox.PollingIntervalSeconds,
                 outbox.BatchSize,
+                outbox.LeaseDurationSeconds,
                 outbox.WorkerEnabled,
             },
         });
