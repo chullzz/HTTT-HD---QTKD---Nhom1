@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, RefreshCw } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch } from '../services/api';
+import {
+  REJECTION_BEHAVIOR_LABELS, approverLabel, moveStepIds, toStepDraft, toStepPayload, validateStepDraft,
+} from '../services/workflowStepHelpers';
 
-// UC-13, PB-15 (TASK-54): phiên bản Quy trình phê duyệt theo Loại hồ sơ. Sửa bước ở TASK-55, kích hoạt ở TASK-57.
+// UC-13, PB-15 (TASK-54): phiên bản Quy trình phê duyệt theo Loại hồ sơ.
+// UC-14, PB-16 (TASK-55): thêm, sửa, xóa, sắp xếp Bước duyệt của bản Nháp. Kích hoạt ở TASK-57.
 const url = '/api/v1/workflows';
 const inputClass = 'mt-1 w-full h-10 px-3 rounded border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-[#0284C7]';
 const statusLabels = { Draft: 'Nháp', Active: 'Đang kích hoạt', Inactive: 'Ngừng sử dụng' };
@@ -22,6 +26,10 @@ export default function WorkflowPage() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [approverOptions, setApproverOptions] = useState(null); // { roles, users }
+  const [stepEditor, setStepEditor] = useState(null); // toStepDraft(...)
+  const [stepErrors, setStepErrors] = useState({});
+  const [stepFormError, setStepFormError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,6 +45,14 @@ export default function WorkflowPage() {
           setLoading(false);
         }
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch(`${url}/approver-options`, { signal: controller.signal })
+      .then(setApproverOptions)
+      .catch(err => { if (err.name !== 'AbortError') setApproverOptions({ roles: [], users: [] }); });
     return () => controller.abort();
   }, []);
 
@@ -91,6 +107,53 @@ export default function WorkflowPage() {
     } finally { setBusy(false); }
   }
 
+  function openStep(step) { setStepErrors({}); setStepFormError(''); setNotice(''); setStepEditor(toStepDraft(step)); }
+  function closeStep() { if (!busy) setStepEditor(null); }
+
+  // Mỗi thao tác trên bước trả về phiên bản mới; 409 (bản không còn Nháp hoặc vừa bị sửa) và 404 thì tải lại.
+  async function changeSteps(request, successMessage) {
+    setBusy(true); setNotice(''); setError(null);
+    try {
+      const saved = await apiFetch(request.path, { method: request.method, body: request.body && JSON.stringify(request.body) });
+      setRows(previous => previous.map(row => (row.id === saved.id ? saved : row)));
+      setNotice(successMessage);
+      return true;
+    } catch (err) {
+      if (err.status === 409 || err.status === 404) { await load(); setError(err.message); return true; }
+      throw err;
+    } finally { setBusy(false); }
+  }
+
+  async function saveStep(event) {
+    event.preventDefault();
+    const clientErrors = validateStepDraft(stepEditor);
+    setStepErrors(clientErrors); setStepFormError('');
+    if (Object.keys(clientErrors).length > 0) return;
+    const path = stepEditor.id ? `${url}/${selected.id}/steps/${stepEditor.id}` : `${url}/${selected.id}/steps`;
+    try {
+      const done = await changeSteps(
+        { path, method: stepEditor.id ? 'PUT' : 'POST', body: toStepPayload(stepEditor, selected.version) },
+        stepEditor.id ? 'Đã lưu Bước duyệt.' : 'Đã thêm Bước duyệt.');
+      if (done) setStepEditor(null);
+    } catch (err) {
+      setStepFormError(err.message);
+      setStepErrors(Object.fromEntries(Object.entries(err.errors ?? {}).map(([key, value]) => [key, [].concat(value).join(' ')])));
+    }
+  }
+
+  async function removeStep(step) {
+    if (!window.confirm(`Xóa Bước ${step.orderNo} "${step.name}"?`)) return;
+    try { await changeSteps({ path: `${url}/${selected.id}/steps/${step.id}?version=${selected.version}`, method: 'DELETE' }, 'Đã xóa Bước duyệt.'); }
+    catch (err) { setError(err.message); }
+  }
+
+  async function moveStep(index, delta) {
+    const stepIds = moveStepIds(selected.steps.map(step => step.id), index, delta);
+    if (!stepIds) return;
+    try { await changeSteps({ path: `${url}/${selected.id}/steps/order`, method: 'PUT', body: { stepIds, version: selected.version } }, 'Đã đổi thứ tự Bước duyệt.'); }
+    catch (err) { setError(err.message); }
+  }
+
   async function remove(row) {
     if (!window.confirm(`Xóa phiên bản Nháp v${row.versionNumber} "${row.name}"?`)) return;
     setBusy(true); setNotice(''); setError(null);
@@ -139,13 +202,58 @@ export default function WorkflowPage() {
           : <p className="text-sm text-[#475569]">Phiên bản đã dùng không sửa được. Muốn thay đổi, hãy tạo phiên bản mới sao chép từ phiên bản này.</p>}
       </div>
       {selected.description && <p className="text-sm text-[#475569]">{selected.description}</p>}
+      {selectedType && <p className="text-sm text-[#475569]">
+        Khi bị Từ chối: <span className="font-semibold text-[#0F172A]">{REJECTION_BEHAVIOR_LABELS[selectedType.rejectionBehavior] ?? selectedType.rejectionBehavior}</span>, áp dụng cho mọi bước; đổi ở màn hình Loại hồ sơ.
+      </p>}
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold">Bước duyệt</h3>
+        {selected.status === 'Draft' && <Button size="sm" icon={Plus} disabled={busy || !approverOptions} onClick={() => openStep(null)}>Thêm bước</Button>}
+      </div>
       {selected.steps.length === 0
-        ? <p className="text-sm text-[#475569]">Chưa có Bước duyệt.</p>
-        : <ol className="space-y-2 text-sm">{selected.steps.map(step => <li key={step.id} className="flex gap-3">
+        ? <p className="text-sm text-[#475569]">Chưa có Bước duyệt.{selected.status === 'Draft' ? ' Phiên bản cần ít nhất một bước để kích hoạt.' : ''}</p>
+        : <ol className="divide-y divide-[#E2E8F0] text-sm">{selected.steps.map((step, index) => <li key={step.id} className="flex flex-wrap items-center gap-3 py-2">
           <span className="font-semibold">Bước {step.orderNo}.</span><span>{step.name}</span>
-          <span className="text-[#475569]">{step.approverRoleCode ? `Vai trò: ${step.approverRoleCode}` : `Người dùng: ${step.approverUserId}`}</span>
+          <span className="text-[#475569]">{approverLabel(step, approverOptions)}</span>
+          {selected.status === 'Draft' && <span className="ml-auto flex gap-2">
+            <Button size="sm" variant="ghost" icon={ArrowUp} aria-label={`Đưa bước ${step.orderNo} lên`} disabled={busy || index === 0} onClick={() => moveStep(index, -1)}>Lên</Button>
+            <Button size="sm" variant="ghost" icon={ArrowDown} aria-label={`Đưa bước ${step.orderNo} xuống`} disabled={busy || index === selected.steps.length - 1} onClick={() => moveStep(index, 1)}>Xuống</Button>
+            <Button size="sm" variant="secondary" disabled={busy || !approverOptions} onClick={() => openStep(step)}>Sửa</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => removeStep(step)}>Xóa</Button>
+          </span>}
         </li>)}</ol>}
     </section>}
+    <Modal isOpen={!!stepEditor} onClose={closeStep} title={stepEditor?.id ? 'Sửa Bước duyệt' : 'Thêm Bước duyệt'} footer={<><Button variant="secondary" onClick={closeStep} disabled={busy}>Hủy</Button><Button type="submit" form="workflow-step-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu bước'}</Button></>}>
+      <form id="workflow-step-form" onSubmit={saveStep} className="space-y-4">
+        {stepFormError && <p role="alert" className="text-sm text-[#BE123C]">{stepFormError}</p>}
+        <label className="block text-sm font-medium text-[#475569]">Tên bước *
+          <input className={inputClass} maxLength={200} value={stepEditor?.name ?? ''} onChange={e => setStepEditor(previous => ({ ...previous, name: e.target.value }))} aria-invalid={!!stepErrors.name} />
+          {stepErrors.name && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{stepErrors.name}</span>}
+        </label>
+        <fieldset className="text-sm text-[#475569]">
+          <legend className="font-medium">Người xử lý *</legend>
+          <div className="mt-1 flex gap-6">
+            {[['role', 'Theo Vai trò'], ['user', 'Người dùng cụ thể']].map(([kind, label]) => <label key={kind} className="flex items-center gap-2">
+              <input type="radio" name="approver-kind" value={kind} checked={stepEditor?.kind === kind} onChange={() => { setStepEditor(previous => ({ ...previous, kind })); setStepErrors(previous => ({ ...previous, approver: undefined })); }} />{label}
+            </label>)}
+          </div>
+        </fieldset>
+        {stepEditor?.kind === 'role'
+          ? <label className="block text-sm font-medium text-[#475569]">Vai trò
+            <select className={inputClass} value={stepEditor.roleCode} onChange={e => setStepEditor(previous => ({ ...previous, roleCode: e.target.value }))} aria-invalid={!!stepErrors.approver}>
+              <option value="">Chọn Vai trò</option>
+              {(approverOptions?.roles ?? []).map(role => <option key={role.code} value={role.code}>{role.name} ({role.approverCount} người duyệt được)</option>)}
+            </select>
+          </label>
+          : <label className="block text-sm font-medium text-[#475569]">Người dùng
+            <select className={inputClass} value={stepEditor?.userId ?? ''} onChange={e => setStepEditor(previous => ({ ...previous, userId: e.target.value }))} aria-invalid={!!stepErrors.approver}>
+              <option value="">Chọn Người dùng</option>
+              {(approverOptions?.users ?? []).filter(user => user.canApprove || user.id === stepEditor?.userId).map(user => <option key={user.id} value={user.id}>{user.fullName} · {user.roleName}{user.canApprove ? '' : ' (không còn duyệt được)'}</option>)}
+            </select>
+          </label>}
+        {stepErrors.approver && <p role="alert" className="text-xs text-[#BE123C]">{stepErrors.approver}</p>}
+        <p className="text-xs text-[#475569]">Mọi người giữ Vai trò đều thấy Hồ sơ ở bước này, ai xử lý trước thì bước hoàn thành; người Gửi duyệt không tự duyệt Hồ sơ của mình.</p>
+      </form>
+    </Modal>
     <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Sửa phiên bản Nháp' : 'Tạo phiên bản mới'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="workflow-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       <form id="workflow-form" onSubmit={save} className="space-y-4">
         {formError && <p role="alert" className="text-sm text-[#BE123C]">{formError}</p>}
