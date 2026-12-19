@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Qtkd.Api.Contracts;
 
 /// <summary>
@@ -6,9 +8,17 @@ namespace Qtkd.Api.Contracts;
 /// </summary>
 public static class AddendumRules
 {
+    public const string UnitPriceChange = "UnitPrice";
+
     public const string TermChange = "Term";
 
     public const string PaymentTermsChange = "PaymentTerms";
+
+    public const string AddServiceChange = "AddService";
+
+    /// <summary>Đọc mảng loại thay đổi từ cột JSONB <c>change_types</c> của Phụ lục.</summary>
+    public static List<string> ParseChangeTypes(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     /// <summary>
     /// Kiểm loại thay đổi và ngày của Phụ lục so với Hợp đồng gốc. Ngày chưa có (null) thì bỏ qua,

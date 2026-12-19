@@ -65,7 +65,15 @@ public sealed class ContractLifecycle(AppDbContext db)
                 }
             }
 
-            var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
+            List<string> changeTypes;
+            try
+            {
+                changeTypes = AddendumRules.ParseChangeTypes(addendum.ChangeTypes);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
             // Không cho phép Phụ lục gia hạn ghi lùi ngày kết thúc hiện tại của Hợp đồng gốc nếu có phụ lục khác đã kéo dài hơn.
             var applyTerm = parent is not null
                 && changeTypes.Contains(AddendumRules.TermChange)
@@ -154,9 +162,6 @@ public sealed class ContractLifecycle(AppDbContext db)
 
         return count;
     }
-
-    private static List<string> ParseChangeTypes(string? json) =>
-        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     private async Task<int> MoveAsync(IQueryable<Contract> due, ContractStatus to, string action, DateTimeOffset asOf, CancellationToken ct)
     {

@@ -58,6 +58,15 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
     public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
     {
         var addendum = await LoadAddendumAsync(documentId, cancellationToken);
+        // Khóa chia sẻ dòng Hợp đồng gốc để chặn race condition với thao tác Hủy / Hết hạn / cập nhật hạn đồng thời (READ COMMITTED).
+        // Thứ tự khóa: approval_instances (FOR UPDATE ở ApprovalService) → contracts (FOR SHARE).
+        if (db.Database.IsNpgsql() && addendum.ParentContractId is { } parentId)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM contracts WHERE id = {parentId} FOR SHARE",
+                cancellationToken);
+        }
+
         var parent = await db.Set<Contract>().AsNoTracking()
             .Where(c => c.Id == addendum.ParentContractId && !c.IsAddendum)
             .Select(c => new { c.Status, c.ExpiryDate })
@@ -69,7 +78,7 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
                 "Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực, không thể phê duyệt phụ lục. Hãy chọn Từ chối.");
         }
 
-        var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
+        var changeTypes = AddendumRules.ParseChangeTypes(addendum.ChangeTypes);
         if (changeTypes.Contains(AddendumRules.TermChange)
             && addendum.ExpiryDate is { } newEnd
             && parent.ExpiryDate is { } currentEnd
@@ -82,12 +91,13 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         var now = DateTimeOffset.UtcNow;
         SetAddendumStatus(addendum, ContractStatus.Approved, now);
 
-        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, now);
+        var (approvalInstanceId, _) = await LoadLatestDecisionAsync(documentId, ApprovalInstanceStatus.Approved, cancellationToken);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, approvalInstanceId, reason: null, now);
 
         // UC-28 hậu điều kiện & ADR 0014: nhắc NVKD tạo phiên bản Bảng giá mới khi Phụ lục đổi Đơn giá hoặc Bổ sung dịch vụ.
-        if (changeTypes.Contains("UnitPrice") || changeTypes.Contains("AddService"))
+        if (changeTypes.Contains(AddendumRules.UnitPriceChange) || changeTypes.Contains(AddendumRules.AddServiceChange))
         {
-            AddOutboxEvent(addendum, AddendumOutboxEventTypes.PriceListUpdateRequired, changeTypes, now);
+            AddOutboxEvent(addendum, AddendumOutboxEventTypes.PriceListUpdateRequired, changeTypes, approvalInstanceId, reason: null, now);
         }
     }
 
@@ -96,7 +106,8 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         var addendum = await LoadAddendumAsync(documentId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
         SetAddendumStatus(addendum, ContractStatus.RevisionRequested, now);
-        AddOutboxEvent(addendum, AddendumOutboxEventTypes.RevisionRequested, ParseChangeTypes(addendum.ChangeTypes), now);
+        var (approvalInstanceId, reason) = await LoadLatestDecisionAsync(documentId, ApprovalInstanceStatus.RevisionRequested, cancellationToken);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.RevisionRequested, AddendumRules.ParseChangeTypes(addendum.ChangeTypes), approvalInstanceId, reason, now);
     }
 
     public async Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
@@ -104,13 +115,38 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         var addendum = await LoadAddendumAsync(documentId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
         SetAddendumStatus(addendum, ContractStatus.Rejected, now);
-        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Rejected, ParseChangeTypes(addendum.ChangeTypes), now);
+        var (approvalInstanceId, reason) = await LoadLatestDecisionAsync(documentId, ApprovalInstanceStatus.Rejected, cancellationToken);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Rejected, AddendumRules.ParseChangeTypes(addendum.ChangeTypes), approvalInstanceId, reason, now);
     }
 
     private async Task<Contract> LoadAddendumAsync(Guid documentId, CancellationToken cancellationToken)
         => await db.Set<Contract>()
             .SingleOrDefaultAsync(c => c.Id == documentId && c.IsAddendum, cancellationToken)
             ?? throw new ApprovalNotFoundException("Không tìm thấy Phụ lục hợp đồng.");
+
+    private async Task<(Guid? ApprovalInstanceId, string? Reason)> LoadLatestDecisionAsync(
+        Guid addendumId,
+        ApprovalInstanceStatus status,
+        CancellationToken cancellationToken)
+    {
+        // ApprovalService đã SaveChanges trạng thái lượt duyệt và lý do bước vừa xong trong cùng transaction trước khi gọi handler.
+        var latest = await db.Set<ApprovalInstance>().AsNoTracking()
+            .Where(i => i.DocumentType == DocumentType && i.DocumentId == addendumId && i.Status == status)
+            .OrderByDescending(i => i.CompletedAtUtc)
+            .Select(i => new
+            {
+                i.Id,
+                Reason = i.Steps
+                    .Where(s => s.Status == ApprovalStepStatus.Completed)
+                    .OrderByDescending(s => s.CompletedAtUtc)
+                    .ThenByDescending(s => s.OrderNo)
+                    .Select(s => s.Reason)
+                    .FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return (latest?.Id, latest?.Reason);
+    }
 
     private static void SetAddendumStatus(Contract addendum, ContractStatus status, DateTimeOffset now)
     {
@@ -119,7 +155,13 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
         addendum.Version++;
     }
 
-    private void AddOutboxEvent(Contract addendum, string eventType, List<string> changeTypes, DateTimeOffset now)
+    private void AddOutboxEvent(
+        Contract addendum,
+        string eventType,
+        List<string> changeTypes,
+        Guid? approvalInstanceId,
+        string? reason,
+        DateTimeOffset now)
     {
         db.Add(new OutboxEvent
         {
@@ -133,14 +175,13 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
                 addendumId = addendum.Id,
                 code = addendum.Code,
                 parentContractId = addendum.ParentContractId,
+                approvalInstanceId,
                 recipientUserId = addendum.CreatedBy,
                 effectiveDate = addendum.EffectiveDate,
                 changeTypes,
+                reason,
             }),
             CreatedAt = now,
         });
     }
-
-    private static List<string> ParseChangeTypes(string? json) =>
-        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 }

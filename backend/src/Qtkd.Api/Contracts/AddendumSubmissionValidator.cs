@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Customers;
@@ -21,9 +20,7 @@ public static class AddendumSubmissionValidator
     {
         var errors = new Dictionary<string, string[]>();
 
-        var changeTypes = addendum.ChangeTypes is null
-            ? []
-            : JsonSerializer.Deserialize<List<string>>(addendum.ChangeTypes) ?? [];
+        var changeTypes = AddendumRules.ParseChangeTypes(addendum.ChangeTypes);
         var effectiveDate = AddendumRules.ToDate(addendum.EffectiveDate);
         var newEndDate = AddendumRules.ToDate(addendum.ExpiryDate);
         AddendumRules.ValidateTerms(parent, changeTypes, effectiveDate, newEndDate, errors);

@@ -85,7 +85,8 @@ public class AuditLogsController(AppDbContext db) : ControllerBase
     [
         "AdminLogin",
         "CreateCustomer", "UpdateCustomer", "SuspendCustomer", "ReactivateCustomer", "SubmitServiceRegistration",
-        "SubmitContract", "CancelContract", "ActivateContract", "ExpireContract", "ApplyAddendum",
+        "SubmitContract", "CancelContract", "ActivateContract", "ExpireContract",
+        "CreateAddendum", "UpdateAddendum", "CancelAddendum", "ApplyAddendum",
         "SubmitPriceList", "ApprovePriceList", "RejectPriceList", "ActivatePriceList", "SupersedePriceList", "ExpirePriceList",
         "SubmitApproval", "ReviewApproval", "Approve", "Reject", "RequestRevision",
         "CreateUser", "LockUser", "UnlockUser", "ResetPassword", "UpdateRole",

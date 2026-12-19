@@ -83,6 +83,7 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         using var payload = JsonDocument.Parse(approvedEvent.Payload);
         Assert.Equal(addendum.Id, payload.RootElement.GetProperty("addendumId").GetGuid());
         Assert.Equal(parent.Id, payload.RootElement.GetProperty("parentContractId").GetGuid());
+        Assert.Equal(instanceId, payload.RootElement.GetProperty("approvalInstanceId").GetGuid());
         Assert.Equal(MinhAnh, payload.RootElement.GetProperty("recipientUserId").GetGuid());
     }
 
@@ -99,12 +100,20 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, DucHung, "Approve", null)).StatusCode);
 
-        var eventTypes = await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking()
+        var outboxEvents = await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking()
             .Where(e => e.RelatedEntityId == addendum.Id)
-            .Select(e => e.EventType)
-            .OrderBy(t => t)
+            .OrderBy(e => e.EventType)
             .ToListAsync());
-        Assert.Equal(["AddendumApproved", "AddendumPriceListUpdateRequired"], eventTypes);
+        Assert.Equal(["AddendumApproved", "AddendumPriceListUpdateRequired"], outboxEvents.Select(e => e.EventType));
+        Assert.All(outboxEvents, e => Assert.Equal(OutboxEventStatuses.Pending, e.Status));
+
+        var reminderEvent = outboxEvents.Single(e => e.EventType == "AddendumPriceListUpdateRequired");
+        using var payload = JsonDocument.Parse(reminderEvent.Payload);
+        Assert.Equal(addendum.Id, payload.RootElement.GetProperty("addendumId").GetGuid());
+        Assert.Equal(parent.Id, payload.RootElement.GetProperty("parentContractId").GetGuid());
+        Assert.Equal(instanceId, payload.RootElement.GetProperty("approvalInstanceId").GetGuid());
+        Assert.Equal(MinhAnh, payload.RootElement.GetProperty("recipientUserId").GetGuid());
+        Assert.Equal([changeType], payload.RootElement.GetProperty("changeTypes").EnumerateArray().Select(x => x.GetString()));
     }
 
     [Fact]
@@ -120,6 +129,12 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         var revisionEvent = await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking()
             .SingleAsync(e => e.RelatedEntityId == revisionAddendum.Id));
         Assert.Equal("AddendumRevisionRequested", revisionEvent.EventType);
+        Assert.Equal(OutboxEventStatuses.Pending, revisionEvent.Status);
+        using (var revPayload = JsonDocument.Parse(revisionEvent.Payload))
+        {
+            Assert.Equal(revInstanceId, revPayload.RootElement.GetProperty("approvalInstanceId").GetGuid());
+            Assert.Equal("Cần bổ sung phụ lục đơn giá.", revPayload.RootElement.GetProperty("reason").GetString());
+        }
 
         var rejectedAddendum = await CreateAddendumAsync(parent.Id);
         Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(rejectedAddendum.Id)).StatusCode);
@@ -130,7 +145,43 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         var rejectEvent = await WithDbAsync(db => db.Set<OutboxEvent>().AsNoTracking()
             .SingleAsync(e => e.RelatedEntityId == rejectedAddendum.Id));
         Assert.Equal("AddendumRejected", rejectEvent.EventType);
+        Assert.Equal(OutboxEventStatuses.Pending, rejectEvent.Status);
+        using (var rejPayload = JsonDocument.Parse(rejectEvent.Payload))
+        {
+            Assert.Equal(rejInstanceId, rejPayload.RootElement.GetProperty("approvalInstanceId").GetGuid());
+            Assert.Equal("Chưa đạt biên lợi nhuận tối thiểu.", rejPayload.RootElement.GetProperty("reason").GetString());
+        }
         Assert.Equivalent(parent, await LoadAsync(parent.Id), strict: true);
+    }
+
+    [Fact]
+    public async Task Director_approve_without_note_stores_null_and_note_over_1000_chars_returns_bad_request()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await DecideAsync(instanceId, DucHung, "Approve", new string('a', 1001))).StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, DucHung, "Approve", "   ")).StatusCode);
+        var directorAudit = await WithDbAsync(db => db.Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == addendum.Id && l.Action == "Approve" && l.UserId == DucHung));
+        Assert.Null(directorAudit.Note);
+    }
+
+    [Fact]
+    public async Task Audit_log_metadata_includes_addendum_entity_type_and_actions()
+    {
+        var metadata = await Client(IdentitySeed.Users.Admin.Id).GetFromJsonAsync<AuditLogMetadata>("/api/v1/audit-logs/metadata");
+        Assert.NotNull(metadata);
+        Assert.Contains("Addendum", metadata.EntityTypes);
+        Assert.Contains("CreateAddendum", metadata.Actions);
+        Assert.Contains("UpdateAddendum", metadata.Actions);
+        Assert.Contains("CancelAddendum", metadata.Actions);
+        Assert.Contains("ApplyAddendum", metadata.Actions);
     }
 
     [Theory]
@@ -432,7 +483,7 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
     [Fact]
     public async Task Approved_addendum_applies_changes_to_parent_only_when_effective_date_arrives()
     {
-        // Dùng năm 2019 để ContractLifecycle.RunAsync không chạm dữ liệu năm 2020+ của các test khác trong ApiCollection.
+        // Dùng năm 2019 (trước ngày hiện tại) để xác nhận kể cả khi EffectiveDate <= hôm nay, duyệt xong vẫn dừng ở Approved cho tới khi ContractLifecycle chạy.
         var parent = await SeedParentAsync(ContractStatus.Active, start: "2019-01-01", end: "2019-08-31");
         var addendum = await CreateAddendumAsync(
             parent.Id,

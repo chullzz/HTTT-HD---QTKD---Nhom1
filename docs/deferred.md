@@ -45,6 +45,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **[Nợ kỹ thuật] Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
 - **Tạo bản chỉnh sửa từ Hợp đồng / Phụ lục bị Từ chối** (UC-15 A2.3, UC-26 A2.3): sao chép thành bản Nháp mới có liên kết với bản cũ. Ngoài nghiệm thu PB-17 và PB-28; TASK-39 và TASK-59 chặn sửa trực tiếp bản bị Từ chối.
 - **Tệp đính kèm dùng cột JSONB hay bảng riêng:** hiện lưu ở cột `attachments` của từng Hồ sơ; đề xuất bảng riêng `ATTACHMENTS` chưa được chốt.
+- **[Nợ kỹ thuật] Phân tách `EntityType` của Phụ lục trong Nhật ký hệ thống:** `ApprovalService` ghi `EntityType = "Addendum"` (từ mã Loại hồ sơ) cho các bước phê duyệt, trong khi `ContractsController` và `ContractLifecycle` ghi `EntityType = "Contract"` cho `CreateAddendum`, `UpdateAddendum`, `CancelAddendum`, `ActivateContract`, `ExpireContract`, `ApplyAddendum`; cần chuẩn hóa về một `EntityType` thống nhất khi rà soát màn hình tra cứu nhật ký để lọc theo `Addendum` không bỏ sót thao tác ngoài luồng phê duyệt.
 
 ## Bảng giá
 

@@ -258,7 +258,7 @@ export default function ApprovalDetailPage() {
                     {detail.previousRounds.map((round) => (
                       <div key={round.instanceId}>
                         <p className="text-xs font-semibold text-[#475569] mb-2">
-                          {formatDateTime(round.submittedAtUtc)} · {ROUND_STATUS_LABELS[round.status] ?? round.status}
+                          {formatDateTime(round.submittedAtUtc)} · {ROUND_STATUS_LABELS[round.status] ?? round.status} · Quy trình v{round.workflowVersionNumber ?? 1}
                         </p>
                         <RoundSteps round={round} />
                       </div>
@@ -298,9 +298,14 @@ export default function ApprovalDetailPage() {
                 Bạn xác nhận Đồng ý ở bước hiện tại? Hồ sơ sẽ chuyển sang bước duyệt tiếp theo, hoặc chuyển Đã duyệt nếu đây là bước cuối.
               </p>
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#0F172A]">
-                  Nhận xét (không bắt buộc)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[#0F172A]">
+                    Nhận xét (không bắt buộc)
+                  </label>
+                  <span className="text-[11px] font-mono text-[#64748B]">
+                    {approveNote.length}/1000
+                  </span>
+                </div>
                 <textarea
                   value={approveNote}
                   onChange={(e) => setApproveNote(e.target.value)}
