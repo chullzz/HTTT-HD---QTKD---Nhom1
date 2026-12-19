@@ -18,8 +18,8 @@
     - Theo [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), liên kết `PriceListId` được đặt trên từng `PaymentSheetLine` (unique `(PaymentSheetId, ServiceId, PriceListId)`), bỏ `PaymentSheet.PriceListId`.
     - Mỗi `PaymentSheetLine` lưu cứng `PriceListId`, `Unit`, `Quantity`, `UnitPrice`, `LineTotal`, `TaxRate`, `TaxAmount` tại thời điểm tính; bảng giá phiên bản mới hoặc thuế suất mới tạo sau không làm thay đổi Bảng thanh toán đã lập.
     - Mọi Bảng giá có `PriceListId` nằm trong `payment_sheet_lines` không được sửa trực tiếp (`PRC-05`, `UC-30`).
-- **Đặc tả & Schema**: [UC-38 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-40, PAY-01, PAY-02, PAY-03, PRC-05, [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ADR 0018 (đề xuất)](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [PaymentSheetLine.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetLine.cs), [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs), [PriceList.cs](../../backend/src/Qtkd.Api/Pricing/PriceList.cs).
-- **Triển khai**: Đường dẫn API và migration schema dự kiến triển khai ở TASK-89 (Sprint 4).
+- **Đặc tả & Schema**: [UC-38 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-40, PAY-01, PAY-02, PAY-03, PRC-05, [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [PaymentSheetLine.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetLine.cs), [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs), [PriceList.cs](../../backend/src/Qtkd.Api/Pricing/PriceList.cs).
+- **Triển khai**: Đã triển khai ở TASK-89 (PB-40, Sprint 4) với [PaymentSheetsController.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetsController.cs), [PaymentSheetOperations.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetOperations.cs) và migration `MovePriceListIdToPaymentSheetLines`.
 
 ```mermaid
 sequenceDiagram
@@ -89,7 +89,7 @@ sequenceDiagram
                         API-->>UI: 409 Conflict (kèm existingPaymentSheetId)
                     else Hợp lệ
                         API->>DB: Tái đọc Contract (Active), ProductionPeriod (IsLocked & Agreed),<br/>ProductionVolumes, PriceLists & TaxRates để tính lại chính xác
-                        API->>DB: 8. Cấp mã BTT-YYYY-NNNN & INSERT payment_sheets<br/>(CustomerId, ContractId, PeriodId, DocumentTypeId, Subtotal, TotalTax, GrandTotal,<br/>Status = 'Draft', CreatedBy = currentUser.Id)
+                        API->>DB: 8. Cấp mã TT-YYYY-NNNN & INSERT payment_sheets<br/>(CustomerId, ContractId, PeriodId, DocumentTypeId, Subtotal, TotalTax, GrandTotal,<br/>Status = 'Draft', CreatedBy = currentUser.Id)
                         API->>DB: INSERT payment_sheet_lines cho từng cặp (ServiceId, PriceListId)<br/>(Snapshot PriceListId, Unit, Quantity, UnitPrice, LineTotal, TaxRate, TaxAmount - PAY-03)
                         API->>DB: INSERT system_audit_logs (Action = 'CreatePaymentSheet',<br/>EntityType = 'PaymentSheet', StatusAfter = 'Draft')
                         DB-->>API: Commit
@@ -108,8 +108,8 @@ sequenceDiagram
 
 ## Ghi chú đối chiếu đặc tả
 
-- **Đóng `UC-50` (`PB-51`)**: Theo [ADR 0018 (đề xuất)](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), `UC-50` được đánh dấu đóng trong [docs/suc/suc49-66.md](../suc/suc49-66.md); Nhân viên Kế toán có quyền `Settlement.Create` trực tiếp chọn Hợp đồng và Kỳ sản lượng đã khóa để thực hiện `UC-38`.
-- **Nhiều Bảng giá và đổi giá giữa kỳ**: Sơ đồ thiết kế theo [ADR 0018 (đề xuất)](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md): dời `PriceListId` xuống `PaymentSheetLine`, đổi unique index thành `(PaymentSheetId, ServiceId, PriceListId)` và tra Bảng giá theo `OccurrenceDate` của từng bản ghi Sản lượng.
+- **Đóng `UC-50` (`PB-51`)**: Theo [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), `UC-50` được đánh dấu đóng trong [docs/suc/suc49-66.md](../suc/suc49-66.md); Nhân viên Kế toán có quyền `Settlement.Create` trực tiếp chọn Hợp đồng và Kỳ sản lượng đã khóa để thực hiện `UC-38`.
+- **Nhiều Bảng giá và đổi giá giữa kỳ**: Sơ đồ thiết kế theo [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md): dời `PriceListId` xuống `PaymentSheetLine`, đổi unique index thành `(PaymentSheetId, ServiceId, PriceListId)` và tra Bảng giá theo `OccurrenceDate` của từng bản ghi Sản lượng.
 - **Kỳ sản lượng điều chỉnh sau khóa kỳ (`UC-46`)**: Khi kỳ đã khóa nhưng vừa bị điều chỉnh ở `UC-46`, trạng thái đối soát chuyển sang `PendingReReconciliation`; bước 2 của `UC-38` chặn lập mới cho tới khi Khách hàng đồng ý lại (`ReconciliationStatus = 'Agreed'` qua `UC-36`, khớp `PAY-02`).
 - **Tái tính từ nguồn khi bấm Lưu**: Bước `POST /api/v1/payment-sheets` không tin tưởng số tiền/đơn giá gửi từ client mà đọc lại Sản lượng, Bảng giá và Thuế suất trong transaction để đảm bảo toàn vẹn số liệu và tránh sai lệch nếu dữ liệu vừa thay đổi giữa bước xem trước và bước lưu.
-- **Endpoint dự kiến**: `GET /api/v1/payment-sheets/lookups`, `POST /api/v1/payment-sheets/preview` và `POST /api/v1/payment-sheets` là đề xuất cho TASK-89 (Sprint 4), chưa có trong code.
+- **Endpoint đã triển khai**: `GET /api/v1/payment-sheets/lookups`, `POST /api/v1/payment-sheets/preview` và `POST /api/v1/payment-sheets` (cùng `GET /api/v1/payment-sheets` và `GET /api/v1/payment-sheets/{id}`) đã triển khai ở TASK-89 (Sprint 4), sinh mã theo `DocumentTypeSeed.PaymentSheet.NumberPrefix` (`TT-YYYY-NNNN`).

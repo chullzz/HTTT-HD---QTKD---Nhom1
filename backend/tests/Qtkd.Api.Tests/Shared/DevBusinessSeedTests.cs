@@ -135,13 +135,17 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.True(await db.Set<ApprovalStepApprover>().CountAsync() >= 55);
 
             // 5. Sản lượng, Thanh toán, Công nợ & Hạ tầng
-            Assert.Equal(10, await db.Set<ProductionPeriod>().CountAsync());
-            Assert.Equal(36, await db.Set<ProductionVolume>().CountAsync());
+            var periods = await db.Set<ProductionPeriod>().AsNoTracking().ToListAsync();
+            Assert.Equal(11, periods.Count);
+            Assert.Equal(40, await db.Set<ProductionVolume>().CountAsync());
+            Assert.DoesNotContain(periods, p => p.ReconciliationStatus == "Reconciled");
 
             var sheets = await db.Set<PaymentSheet>().AsNoTracking().ToListAsync();
             var sheetLines = await db.Set<PaymentSheetLine>().AsNoTracking().ToListAsync();
             Assert.Equal(10, sheets.Count);
             Assert.Equal(31, sheetLines.Count);
+            var usedPeriodIds = sheets.Where(s => !s.IsAdjustment).Select(s => s.PeriodId).ToHashSet();
+            Assert.Contains(periods, p => p.IsLocked && p.ReconciliationStatus == "Agreed" && !usedPeriodIds.Contains(p.Id));
             Assert.All(sheets, s =>
             {
                 var lines = sheetLines.Where(l => l.PaymentSheetId == s.Id).ToList();

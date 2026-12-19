@@ -1,6 +1,6 @@
 # Bảng thanh toán gắn nhiều Bảng giá theo Dòng thanh toán và đóng UC-50
 
-**Trạng thái — Đề xuất.** Nhóm duyệt ADR này trước khi bắt đầu TASK-89 (Sprint 4).
+**Trạng thái — Đã chấp nhận.** Triển khai ở TASK-89 (PB-40, Sprint 4).
 
 ## Bối cảnh
 

@@ -135,16 +135,36 @@ namespace Qtkd.Api.Migrations
                 name: "create_request_hash",
                 table: "payment_sheets");
 
-            migrationBuilder.DropColumn(
-                name: "price_list_id",
-                table: "payment_sheet_lines");
-
             migrationBuilder.AddColumn<Guid>(
                 name: "price_list_id",
                 table: "payment_sheets",
                 type: "uuid",
+                nullable: true);
+
+            migrationBuilder.Sql(
+                """
+                UPDATE payment_sheets ps
+                SET price_list_id = sub.price_list_id
+                FROM (
+                    SELECT DISTINCT ON (payment_sheet_id) payment_sheet_id, price_list_id
+                    FROM payment_sheet_lines
+                    ORDER BY payment_sheet_id, id
+                ) sub
+                WHERE ps.id = sub.payment_sheet_id;
+                """);
+
+            migrationBuilder.AlterColumn<Guid>(
+                name: "price_list_id",
+                table: "payment_sheets",
+                type: "uuid",
                 nullable: false,
-                defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
+                oldClrType: typeof(Guid),
+                oldType: "uuid",
+                oldNullable: true);
+
+            migrationBuilder.DropColumn(
+                name: "price_list_id",
+                table: "payment_sheet_lines");
 
             migrationBuilder.CreateIndex(
                 name: "ix_payment_sheets_created_by",

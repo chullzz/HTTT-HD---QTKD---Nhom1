@@ -76,7 +76,7 @@ public sealed class BillingDevSeed(
         {
             // 1. Published + Settled (Tân Cảng T-2)
             new(Sheet1Id, "TT-2025-0001", ContractDevSeed.ActiveContractId, OperationsDevSeed.TanCangPeriod1Id, PricingDevSeed.ActivePriceListId,
-                "Published", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-57),
+                "Published", "Agreed", IdentitySeed.Users.ThuHuong.Id, Day(-57),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 48m, 1_350_000m),
                     (PricingDevSeed.YardStorageServiceId, 220m, 180_000m),
@@ -85,7 +85,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 2. Published + PartiallyPaid (Tân Cảng T-1)
             new(Sheet2Id, "TT-2025-0002", ContractDevSeed.ActiveContractId, OperationsDevSeed.TanCangPeriod2Id, PricingDevSeed.ActivePriceListId,
-                "Published", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-27),
+                "Published", "Agreed", IdentitySeed.Users.ThuHuong.Id, Day(-27),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 62m, 1_350_000m),
                     (PricingDevSeed.YardStorageServiceId, 310m, 180_000m),
@@ -94,7 +94,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 3. Published + Settled (Hải An T-2)
             new(Sheet3Id, "TT-2025-0003", ContractDevSeed.ActiveContract2Id, OperationsDevSeed.HaiAnPeriod1Id, PricingDevSeed.ActivePriceList2Id,
-                "Published", "Reconciled", IdentitySeed.Users.BaoNgoc.Id, Day(-56),
+                "Published", "Agreed", IdentitySeed.Users.BaoNgoc.Id, Day(-56),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 42m, 1_280_000m),
                     (PricingDevSeed.Container40HandlingServiceId, 26m, 1_950_000m),
@@ -103,7 +103,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 4. Published + Overdue (Hải An T-1 — quá hạn thanh toán)
             new(Sheet4Id, "TT-2025-0004", ContractDevSeed.ActiveContract2Id, OperationsDevSeed.HaiAnPeriod2Id, PricingDevSeed.ActivePriceList2Id,
-                "Published", "Reconciled", IdentitySeed.Users.BaoNgoc.Id, Day(-26),
+                "Published", "Agreed", IdentitySeed.Users.BaoNgoc.Id, Day(-26),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 50m, 1_280_000m),
                     (PricingDevSeed.Container40HandlingServiceId, 32m, 1_950_000m),
@@ -112,7 +112,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 5. Published + PartiallyPaid (Gemadept T-1)
             new(Sheet5Id, "TT-2025-0005", ContractDevSeed.ActiveContract3Id, OperationsDevSeed.GemadeptPeriod1Id, PricingDevSeed.ActivePriceList3Id,
-                "Published", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-25),
+                "Published", "Agreed", IdentitySeed.Users.ThuHuong.Id, Day(-25),
                 [
                     (PricingDevSeed.Container40HandlingServiceId, 40m, 2_100_000m),
                     (PricingDevSeed.ReeferStorageServiceId, 180m, 420_000m),
@@ -120,14 +120,14 @@ public sealed class BillingDevSeed(
                 ]),
             // 6. Published + Outstanding (Sotrans T-1 — chưa đến hạn thanh toán)
             new(Sheet6Id, "TT-2025-0006", ContractDevSeed.ActiveContract4Id, OperationsDevSeed.SotransPeriod1Id, PricingDevSeed.ActivePriceList4Id,
-                "Published", "Reconciled", IdentitySeed.Users.BaoNgoc.Id, Day(-10),
+                "Published", "Agreed", IdentitySeed.Users.BaoNgoc.Id, Day(-10),
                 [
                     (PricingDevSeed.BondedWarehouseServiceId, 1450m, 65_000m),
                     (PricingDevSeed.YardLiftServiceId, 95m, 320_000m),
                 ]),
             // 7. Published + Overdue (Tân Cảng T0 đã phát hành sớm, quá hạn 3 ngày sau đợt tạm thanh toán 25%)
             new(Sheet7Id, "TT-2025-0007", ContractDevSeed.ActiveContractId, OperationsDevSeed.TanCangPeriod3Id, PricingDevSeed.ActivePriceListId,
-                "Published", "Reconciled", IdentitySeed.Users.ThuHuong.Id, Day(-18),
+                "Published", "Agreed", IdentitySeed.Users.ThuHuong.Id, Day(-18),
                 [
                     (PricingDevSeed.ContainerHandlingServiceId, 55m, 1_350_000m),
                     (PricingDevSeed.YardStorageServiceId, 260m, 180_000m),

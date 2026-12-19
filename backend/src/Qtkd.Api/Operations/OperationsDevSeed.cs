@@ -8,8 +8,8 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Operations;
 
 /// <summary>
-/// Nạp 10 Kỳ sản lượng (<see cref="ProductionPeriod"/>) và 36 dòng Sản lượng thực hiện (<see cref="ProductionVolume"/>)
-/// cho 4 Hợp đồng Hiệu lực ở môi trường Development (TASK-82).
+/// Nạp 11 Kỳ sản lượng (<see cref="ProductionPeriod"/>) và 40 dòng Sản lượng thực hiện (<see cref="ProductionVolume"/>)
+/// cho 4 Hợp đồng Hiệu lực ở môi trường Development (TASK-82, TASK-89).
 /// </summary>
 public sealed class OperationsDevSeed(
     AppDbContext db,
@@ -26,6 +26,7 @@ public sealed class OperationsDevSeed(
     public static readonly Guid GemadeptPeriod2Id = Guid.Parse("61000000-0000-0000-0000-000000000008");
     public static readonly Guid SotransPeriod1Id = Guid.Parse("61000000-0000-0000-0000-000000000009");
     public static readonly Guid SotransPeriod2Id = Guid.Parse("61000000-0000-0000-0000-000000000010");
+    public static readonly Guid TanCangPeriod4ReadyId = Guid.Parse("61000000-0000-0000-0000-000000000011");
 
     public static readonly Guid[] AllPeriodIds =
     [
@@ -39,6 +40,7 @@ public sealed class OperationsDevSeed(
         GemadeptPeriod2Id,
         SotransPeriod1Id,
         SotransPeriod2Id,
+        TanCangPeriod4ReadyId,
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -72,30 +74,32 @@ public sealed class OperationsDevSeed(
                 string ReconciliationStatus,
                 object[] LogEntries)[]
             {
-                // Tân Cảng (HD-2025-0006): 3 kỳ (2 đã khóa + 1 đang mở)
-                (TanCangPeriod1Id, ContractDevSeed.ActiveContractId, "Kỳ sản lượng T-2 (Tân Cảng)", Day(-90), Day(-61), true, IdentitySeed.Users.MinhHoang.Id, Day(-59), "Reconciled",
+                // Tân Cảng (HD-2025-0006): 4 kỳ (2 đã khóa có BTT + 1 đang mở + 1 đã khóa/Agreed sẵn sàng lập mới BTT)
+                (TanCangPeriod1Id, ContractDevSeed.ActiveContractId, "Kỳ sản lượng T-2 (Tân Cảng)", Day(-90), Day(-61), true, IdentitySeed.Users.MinhHoang.Id, Day(-59), "Agreed",
                     [new { at = Day(-59), by = "Vũ Minh Hoàng", action = "Khóa kỳ và xác nhận đối soát hoàn tất với Tân Cảng." }]),
-                (TanCangPeriod2Id, ContractDevSeed.ActiveContractId, "Kỳ sản lượng T-1 (Tân Cảng)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Reconciled",
+                (TanCangPeriod2Id, ContractDevSeed.ActiveContractId, "Kỳ sản lượng T-1 (Tân Cảng)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Agreed",
                     [new { at = Day(-29), by = "Vũ Minh Hoàng", action = "Khóa kỳ sản lượng T-1, chuyển Kế toán lập Bảng thanh toán." }]),
                 (TanCangPeriod3Id, ContractDevSeed.ActiveContractId, "Kỳ sản lượng hiện tại T0 (Tân Cảng)", Day(-30), Day(0), false, null, null, "PendingReconciliation",
                     [new { at = Day(-5), by = "Vũ Minh Hoàng", action = "Đang tổng hợp chứng từ cuối kỳ trước khi gửi đối soát." }]),
+                (TanCangPeriod4ReadyId, ContractDevSeed.ActiveContractId, "Kỳ sản lượng T0 đợt 1 (Tân Cảng)", Day(-20), Day(-6), true, IdentitySeed.Users.MinhHoang.Id, Day(-5), "Agreed",
+                    [new { at = Day(-5), by = "Vũ Minh Hoàng", action = "Khách hàng đã đồng ý bảng kê và đã khóa kỳ, sẵn sàng lập Bảng thanh toán." }]),
 
                 // Hải An (HD-2025-0009): 3 kỳ (2 đã khóa + 1 đang mở có chênh lệch đối soát)
-                (HaiAnPeriod1Id, ContractDevSeed.ActiveContract2Id, "Kỳ sản lượng T-2 (Hải An)", Day(-90), Day(-61), true, IdentitySeed.Users.MinhHoang.Id, Day(-58), "Reconciled",
+                (HaiAnPeriod1Id, ContractDevSeed.ActiveContract2Id, "Kỳ sản lượng T-2 (Hải An)", Day(-90), Day(-61), true, IdentitySeed.Users.MinhHoang.Id, Day(-58), "Agreed",
                     [new { at = Day(-58), by = "Vũ Minh Hoàng", action = "Hai bên đã chốt sản lượng tuyến Hải Phòng." }]),
-                (HaiAnPeriod2Id, ContractDevSeed.ActiveContract2Id, "Kỳ sản lượng T-1 (Hải An)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-28), "Reconciled",
+                (HaiAnPeriod2Id, ContractDevSeed.ActiveContract2Id, "Kỳ sản lượng T-1 (Hải An)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-28), "Agreed",
                     [new { at = Day(-28), by = "Vũ Minh Hoàng", action = "Hoàn tất khóa kỳ sản lượng T-1 Hải An." }]),
                 (HaiAnPeriod3Id, ContractDevSeed.ActiveContract2Id, "Kỳ sản lượng hiện tại T0 (Hải An)", Day(-30), Day(0), false, null, null, "Disputed",
                     [new { at = Day(-2), by = "Phạm Thu Thủy (Hải An)", action = "Đề nghị kiểm tra lại số lượt vận chuyển ngày T-6 trên vận đơn BL-HA-2025-09." }]),
 
                 // Gemadept (HD-2025-0010): 2 kỳ (1 đã khóa + 1 đang mở)
-                (GemadeptPeriod1Id, ContractDevSeed.ActiveContract3Id, "Kỳ sản lượng T-1 (Gemadept)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Reconciled",
+                (GemadeptPeriod1Id, ContractDevSeed.ActiveContract3Id, "Kỳ sản lượng T-1 (Gemadept)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Agreed",
                     [new { at = Day(-29), by = "Vũ Minh Hoàng", action = "Xác nhận giờ cẩu STS và ngày cắm điện container lạnh." }]),
                 (GemadeptPeriod2Id, ContractDevSeed.ActiveContract3Id, "Kỳ sản lượng hiện tại T0 (Gemadept)", Day(-30), Day(0), false, null, null, "PendingReconciliation",
                     [new { at = Day(-3), by = "Vũ Minh Hoàng", action = "Đã cập nhật bảng kê container lạnh tuần 3." }]),
 
                 // Sotrans (HD-2025-0011): 2 kỳ (1 đã khóa + 1 đang mở)
-                (SotransPeriod1Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng T-1 (Sotrans)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Reconciled",
+                (SotransPeriod1Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng T-1 (Sotrans)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Agreed",
                     [new { at = Day(-29), by = "Vũ Minh Hoàng", action = "Chốt thể tích lưu kho ngoại quan và lượt nâng hạ bãi." }]),
                 (SotransPeriod2Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng hiện tại T0 (Sotrans)", Day(-30), Day(0), false, null, null, "PendingReconciliation",
                     [new { at = Day(-1), by = "Vũ Minh Hoàng", action = "Đang kiểm tra biên bản giao nhận kho ngoại quan." }]),
@@ -220,6 +224,12 @@ public sealed class OperationsDevSeed(
                 // Sotrans T0 (2 dòng)
                 (SotransPeriod2Id, PricingDevSeed.BondedWarehouseServiceId, -18, 1620m, "KNQ-ST-2025-0201", null, null),
                 (SotransPeriod2Id, PricingDevSeed.RoadTransportServiceId, -8, 42m, "VC-ST-2025-0202", null, null),
+
+                // Tân Cảng T0 đợt 1 (4 dòng, sẵn sàng lập mới Bảng thanh toán ở UC-38)
+                (TanCangPeriod4ReadyId, PricingDevSeed.ContainerHandlingServiceId, -18, 30m, "BL-TC-2025-0401", null, null),
+                (TanCangPeriod4ReadyId, PricingDevSeed.YardStorageServiceId, -14, 150m, "DO-TC-2025-0402", null, null),
+                (TanCangPeriod4ReadyId, PricingDevSeed.RoadTransportServiceId, -10, 22m, "VC-TC-2025-0403", null, null),
+                (TanCangPeriod4ReadyId, PricingDevSeed.Container40HandlingServiceId, -7, 16m, "BL-TC-2025-0404", null, null),
             };
 
             var volumes = new List<ProductionVolume>();

@@ -73,7 +73,7 @@ function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString('vi-VN');
+  return date.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
 }
 
 function generateIdempotencyKey() {
@@ -199,10 +199,8 @@ export default function PaymentSheetPage() {
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
 
   useEffect(() => {
-    if (location.state?.flashMessage) {
-      setFlashMessage(location.state.flashMessage);
-    }
-  }, [location.state]);
+    setFlashMessage(location.state?.flashMessage ?? '');
+  }, [location.state, paymentSheetId, isCreateMode]);
 
   useEffect(() => {
     if (isCreateMode || isDetailMode) return;
@@ -248,6 +246,10 @@ export default function PaymentSheetPage() {
     if (!isCreateMode) return;
     let active = true;
     setLookupsLoading(true);
+    setCustomerId('');
+    setContractId('');
+    setPeriodId('');
+    setIdempotencyKey(generateIdempotencyKey());
     setFormError('');
     setMissingPrices([]);
     setConflictSheet(null);
