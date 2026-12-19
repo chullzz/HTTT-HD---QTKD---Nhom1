@@ -26,6 +26,7 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
 {
     private const string TestWebhookSigningKey = "test-only-esign-worker-signing-key-0001"; // gitleaks:allow
     private static readonly byte[] MinimalPdfBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    private static int _taxCodeSequence;
 
     private readonly string _connectionString = BuildIsolatedConnectionString("_esign_outbox_worker");
     private readonly string _storageRoot = Path.Combine(Path.GetTempPath(), "qtkd-esign-worker-tests-" + Guid.NewGuid().ToString("N"));
@@ -987,12 +988,13 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             .Select(d => d.Id)
             .FirstAsync();
 
+        var taxSeq = Interlocked.Increment(ref _taxCodeSequence);
         db.Set<Customer>().Add(new Customer
         {
             Id = customerId,
             Code = $"KH-{suffix}",
             Name = $"Khách hàng {suffix}",
-            TaxCode = "0312345678",
+            TaxCode = $"0312{taxSeq:D6}",
             Address = "TP.HCM",
             Representative = "Nguyễn Văn A",
             ContactPerson = "Nguyễn Văn A",

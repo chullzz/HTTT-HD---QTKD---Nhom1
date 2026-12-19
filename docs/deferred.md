@@ -31,7 +31,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **Sửa Hợp đồng, Phụ lục, Bảng thanh toán sau khi bị Từ chối:** ADR 0016 cho đặt `AllowResubmit` theo Loại hồ sơ, nhưng chỉ Bảng giá có luồng sửa về Nháp; đặt cho các loại khác chưa có tác dụng.
 - **Đánh dấu thay đổi so với lần trình trước** (UC-05 bước 2): hiện chỉ có lịch sử các lượt duyệt trước, chưa so sánh từng trường hay tệp đính kèm.
 - Góc nhìn "Hồ sơ của tôi" cho Kinh doanh và "Toàn bộ hồ sơ": PB-04 chỉ yêu cầu danh sách của người duyệt.
-- **Outbox, Notification:** đã có bảng `outbox_events` và `notifications`, chưa có tác vụ nền gửi đi và chưa có màn hình đọc thông báo.
+- **Outbox, Notification:** TASK-64 đã bổ sung tác vụ nền `SigningOutboxWorker` cho 3 sự kiện ký điện tử (`CreateTransaction`, `CancelTransaction`, `SendNotification`) và ghi thông báo ký vào `notifications` chống trùng theo sự kiện/người nhận. Tác vụ nền gửi email/sự kiện của các module khác và màn hình đọc thông báo vẫn còn hoãn.
 - **[Nợ kỹ thuật] Nhật ký Gửi duyệt luôn ghi trạng thái trước là Nháp:** `ApprovalService.SubmitAsync` ghi cứng `StatusBefore = "Draft"`, kể cả khi gửi lại từ Yêu cầu sửa. Engine không đọc trạng thái Hồ sơ; muốn ghi đúng cần thêm vào `IDocumentApprovalHandler`, chạm mọi Loại hồ sơ. Phát hiện ở TASK-58.1.
 
 ## Hợp đồng

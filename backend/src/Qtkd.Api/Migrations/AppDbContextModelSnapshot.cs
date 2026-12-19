@@ -2570,6 +2570,15 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("PreviousSessionId")
                         .HasDatabaseName("ix_esign_sessions_previous_session_id");
 
+                    b.HasIndex("DocumentType", "DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_esign_sessions_active_document")
+                        .HasFilter("status IN ('PendingSend', 'Signing')");
+
+                    b.HasIndex("DocumentType", "DocumentId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_esign_sessions_idempotency_key");
+
                     b.ToTable("esign_sessions", (string)null);
                 });
 
@@ -2658,10 +2667,27 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_attempt_at");
 
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("payload");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
 
                     b.Property<Guid?>("RelatedEntityId")
                         .HasColumnType("uuid")
@@ -2685,6 +2711,9 @@ namespace Qtkd.Api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_outbox_events");
+
+                    b.HasIndex("Status", "NextAttemptAt", "LockedUntil", "CreatedAt")
+                        .HasDatabaseName("ix_outbox_events_due_poll");
 
                     b.ToTable("outbox_events", (string)null);
                 });
