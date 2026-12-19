@@ -1,12 +1,26 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Shared;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Contracts;
 
 /// <summary>
-/// Nối Phụ lục hợp đồng với module Phê duyệt dùng chung (ADR 0005, ADR 0014, TASK-58.1).
-/// Trạng thái Phụ lục đổi trong cùng transaction với Lượt duyệt; Hợp đồng gốc không đổi ở bất kỳ quyết định nào.
+/// Hằng số loại sự kiện Outbox của luồng phê duyệt Phụ lục hợp đồng (UC-28, APR-05, APR-07, TASK-61).
+/// </summary>
+public static class AddendumOutboxEventTypes
+{
+    public const string Approved = "AddendumApproved";
+    public const string PriceListUpdateRequired = "AddendumPriceListUpdateRequired";
+    public const string RevisionRequested = "AddendumRevisionRequested";
+    public const string Rejected = "AddendumRejected";
+}
+
+/// <summary>
+/// Nối Phụ lục hợp đồng với module Phê duyệt dùng chung (ADR 0005, ADR 0014, TASK-58.1, TASK-61).
+/// Trạng thái Phụ lục và sự kiện Outbox được lưu trong cùng transaction với Lượt duyệt;
+/// Hợp đồng gốc không đổi ở bất kỳ quyết định nào.
 /// </summary>
 public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApprovalHandler
 {
@@ -41,12 +55,83 @@ public sealed class AddendumApprovalHandler(AppDbContext db) : IDocumentApproval
     public Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
         => ContractApprovalHandler.SetStatusAsync(db, documentId, ContractStatus.PendingApproval, cancellationToken);
 
-    public Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
-        => ContractApprovalHandler.SetStatusAsync(db, documentId, ContractStatus.Approved, cancellationToken);
+    public async Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var addendum = await LoadAddendumAsync(documentId, cancellationToken);
+        var parentStatus = await db.Set<Contract>().AsNoTracking()
+            .Where(c => c.Id == addendum.ParentContractId && !c.IsAddendum)
+            .Select(c => (ContractStatus?)c.Status)
+            .SingleOrDefaultAsync(cancellationToken);
 
-    public Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
-        => ContractApprovalHandler.SetStatusAsync(db, documentId, ContractStatus.RevisionRequested, cancellationToken);
+        if (parentStatus is not (ContractStatus.Approved or ContractStatus.Active))
+        {
+            throw new ApprovalConflictException(
+                "Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực, không thể phê duyệt phụ lục. Hãy chọn Từ chối.");
+        }
 
-    public Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
-        => ContractApprovalHandler.SetStatusAsync(db, documentId, ContractStatus.Rejected, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        SetAddendumStatus(addendum, ContractStatus.Approved, now);
+
+        var changeTypes = ParseChangeTypes(addendum.ChangeTypes);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Approved, changeTypes, now);
+
+        // UC-28 hậu điều kiện & ADR 0014: nhắc NVKD tạo phiên bản Bảng giá mới khi Phụ lục đổi Đơn giá hoặc Bổ sung dịch vụ.
+        if (changeTypes.Contains("UnitPrice") || changeTypes.Contains("AddService"))
+        {
+            AddOutboxEvent(addendum, AddendumOutboxEventTypes.PriceListUpdateRequired, changeTypes, now);
+        }
+    }
+
+    public async Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var addendum = await LoadAddendumAsync(documentId, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        SetAddendumStatus(addendum, ContractStatus.RevisionRequested, now);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.RevisionRequested, ParseChangeTypes(addendum.ChangeTypes), now);
+    }
+
+    public async Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var addendum = await LoadAddendumAsync(documentId, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        SetAddendumStatus(addendum, ContractStatus.Rejected, now);
+        AddOutboxEvent(addendum, AddendumOutboxEventTypes.Rejected, ParseChangeTypes(addendum.ChangeTypes), now);
+    }
+
+    private async Task<Contract> LoadAddendumAsync(Guid documentId, CancellationToken cancellationToken)
+        => await db.Set<Contract>()
+            .SingleOrDefaultAsync(c => c.Id == documentId && c.IsAddendum, cancellationToken)
+            ?? throw new ApprovalNotFoundException("Không tìm thấy Phụ lục hợp đồng.");
+
+    private static void SetAddendumStatus(Contract addendum, ContractStatus status, DateTimeOffset now)
+    {
+        addendum.Status = status;
+        addendum.UpdatedAt = now;
+        addendum.Version++;
+    }
+
+    private void AddOutboxEvent(Contract addendum, string eventType, List<string> changeTypes, DateTimeOffset now)
+    {
+        db.Add(new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = eventType,
+            RelatedEntityType = nameof(Contract),
+            RelatedEntityId = addendum.Id,
+            Status = OutboxEventStatuses.Pending,
+            Payload = JsonSerializer.Serialize(new
+            {
+                addendumId = addendum.Id,
+                code = addendum.Code,
+                parentContractId = addendum.ParentContractId,
+                recipientUserId = addendum.CreatedBy,
+                effectiveDate = addendum.EffectiveDate,
+                changeTypes,
+            }),
+            CreatedAt = now,
+        });
+    }
+
+    private static List<string> ParseChangeTypes(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 }
