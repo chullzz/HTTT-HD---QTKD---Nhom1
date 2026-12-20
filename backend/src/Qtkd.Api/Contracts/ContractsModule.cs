@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
 
 namespace Qtkd.Api.Contracts;
 
@@ -15,6 +16,8 @@ public static class ContractsModule
         services.AddScoped<IApprovalDocumentReader, ContractApprovalDocumentReader>();
         services.AddScoped<IDocumentApprovalHandler, AddendumApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, AddendumApprovalDocumentReader>();
+        services.AddScoped<ISigningDocumentHandler, ContractSigningDocumentHandler>();
+        services.AddScoped<ISigningDocumentHandler, AddendumSigningDocumentHandler>();
         services.AddScoped<ContractLifecycle>();
         services.AddScoped<IDevBusinessSeeder, ContractDevSeed>();
         services.TryAddSingleton(TimeProvider.System);

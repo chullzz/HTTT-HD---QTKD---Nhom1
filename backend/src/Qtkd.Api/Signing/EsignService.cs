@@ -13,6 +13,7 @@ public enum EsignError
     NotFound,
     Conflict,
     Unauthorized,
+    Forbidden,
     PayloadTooLarge
 }
 
@@ -30,7 +31,8 @@ public sealed class EsignService(
     AppDbContext db,
     IAttachmentStorage storage,
     IEsignProvider provider,
-    TimeProvider clock)
+    TimeProvider clock,
+    IEnumerable<ISigningDocumentHandler>? documentHandlers = null)
 {
     private static readonly TimeSpan MaxCallbackClockSkew = TimeSpan.FromMinutes(5);
 
@@ -179,6 +181,13 @@ public sealed class EsignService(
             if (next is null)
             {
                 session.Status = EsignSessionStatuses.Signed;
+                var documentHandler = documentHandlers?.FirstOrDefault(item =>
+                    string.Equals(item.DocumentType, session.DocumentType, StringComparison.Ordinal));
+                if (documentHandler is not null)
+                {
+                    await documentHandler.OnSigningCompletedAsync(session.DocumentId, now, cancellationToken);
+                }
+
                 AddEvent(session, EsignOutboxEventTypes.SendNotification, "SigningCompleted", round.Order, now);
             }
             else
