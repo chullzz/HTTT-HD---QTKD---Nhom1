@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, Plus, RefreshCw } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
@@ -30,6 +30,7 @@ export default function WorkflowPage() {
   const [stepEditor, setStepEditor] = useState(null); // toStepDraft(...)
   const [stepErrors, setStepErrors] = useState({});
   const [stepFormError, setStepFormError] = useState('');
+  const [activation, setActivation] = useState(null); // { row, loading, preview, error, stepErrors }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -78,6 +79,55 @@ export default function WorkflowPage() {
 
   function open(value) { setErrors({}); setFormError(''); setNotice(''); setEditor(value); }
   function close() { if (!busy) setEditor(null); }
+  function closeActivation() { if (!busy) setActivation(null); }
+
+  async function openActivate(row) {
+    setNotice('');
+    setError(null);
+    setActivation({ row, loading: true, preview: null, error: '', stepErrors: [] });
+    try {
+      const preview = await apiFetch(`${url}/${row.id}/activation-preview`);
+      setActivation({ row, loading: false, preview, error: '', stepErrors: [] });
+    } catch (err) {
+      setActivation({
+        row,
+        loading: false,
+        preview: null,
+        error: err.message || 'Không kiểm tra được điều kiện kích hoạt.',
+        stepErrors: err.payload?.stepErrors ?? [],
+      });
+    }
+  }
+
+  async function confirmActivate() {
+    if (!activation?.preview || busy) return;
+    setBusy(true);
+    setActivation(prev => prev ? { ...prev, error: '', stepErrors: [] } : null);
+    try {
+      const target = activation.preview.targetWorkflow;
+      const result = await apiFetch(`${url}/${target.id}/activate`, {
+        method: 'POST',
+        body: JSON.stringify({ version: target.version }),
+      });
+      setActivation(null);
+      setSelectedId(result.activatedWorkflow.id);
+      setNotice(
+        result.previousActiveVersionNumber
+          ? `Đã kích hoạt phiên bản v${result.activatedWorkflow.versionNumber} (thay cho v${result.previousActiveVersionNumber}).`
+          : `Đã kích hoạt phiên bản v${result.activatedWorkflow.versionNumber}.`
+      );
+      await load();
+    } catch (err) {
+      setActivation(prev => prev ? {
+        ...prev,
+        error: err.message || 'Không thể kích hoạt phiên bản quy trình.',
+        stepErrors: err.payload?.stepErrors ?? [],
+      } : null);
+      if (err.status === 409 || err.status === 404) await load();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save(event) {
     event.preventDefault(); setBusy(true); setErrors({}); setFormError('');
@@ -198,7 +248,7 @@ export default function WorkflowPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">v{selected.versionNumber} · {selected.name} · {statusLabels[selected.status]}</h2>
         {selected.status === 'Draft'
-          ? <div className="flex gap-3"><Button size="sm" variant="secondary" disabled={busy} onClick={() => open({ id: selected.id, name: selected.name, description: selected.description ?? '', version: selected.version })}>Sửa</Button><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove(selected)}>Xóa</Button></div>
+          ? <div className="flex flex-wrap gap-2"><Button size="sm" icon={CheckCircle2} disabled={busy} onClick={() => openActivate(selected)}>Kích hoạt</Button><Button size="sm" variant="secondary" disabled={busy} onClick={() => open({ id: selected.id, name: selected.name, description: selected.description ?? '', version: selected.version })}>Sửa</Button><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove(selected)}>Xóa</Button></div>
           : <p className="text-sm text-[#475569]">Phiên bản đã dùng không sửa được. Muốn thay đổi, hãy tạo phiên bản mới sao chép từ phiên bản này.</p>}
       </div>
       {selected.description && <p className="text-sm text-[#475569]">{selected.description}</p>}
@@ -273,6 +323,80 @@ export default function WorkflowPage() {
           {errors.sourceWorkflowId && <span role="alert" className="block mt-1 text-xs text-[#BE123C]">{errors.sourceWorkflowId}</span>}
         </label>}
       </form>
+    </Modal>
+    <Modal
+      isOpen={!!activation}
+      onClose={closeActivation}
+      title={activation ? `Kích hoạt quy trình v${activation.row.versionNumber}` : 'Kích hoạt quy trình'}
+      footer={
+        <>
+          <Button variant="secondary" onClick={closeActivation} disabled={busy}>Đóng</Button>
+          {activation?.preview && (
+            <Button icon={CheckCircle2} onClick={confirmActivate} disabled={busy || activation.loading}>
+              {busy ? 'Đang kích hoạt…' : 'Xác nhận kích hoạt'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {activation?.loading && <p className="text-sm text-[#475569]">Đang kiểm tra điều kiện kích hoạt…</p>}
+      {activation?.error && (
+        <div className="space-y-2">
+          <AlertBanner type="error" title="Không thể kích hoạt phiên bản" message={activation.error} />
+          {activation.stepErrors?.length > 0 && (
+            <ul className="list-disc pl-5 text-xs text-[#BE123C] space-y-1">
+              {activation.stepErrors.map((se, index) => (
+                <li key={`${se.orderNo}-${index}`}>
+                  Bước {se.orderNo} ({se.stepName}): {se.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {activation?.preview && (
+        <div className="space-y-4 text-sm">
+          <AlertBanner
+            type={activation.preview.runningInstanceCount > 0 ? 'warning' : 'info'}
+            title={`Có ${activation.preview.runningInstanceCount} hồ sơ đang chờ duyệt`}
+            message="Hồ sơ đang duyệt sẽ tiếp tục chạy theo phiên bản cũ đến khi hoàn tất; hồ sơ gửi duyệt mới sau khi kích hoạt sẽ áp dụng phiên bản mới."
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+              <p className="text-xs font-semibold text-[#64748B] uppercase">Phiên bản đang áp dụng</p>
+              {activation.preview.currentActiveWorkflow ? (
+                <>
+                  <p className="font-semibold">
+                    v{activation.preview.currentActiveWorkflow.versionNumber} · {activation.preview.currentActiveWorkflow.name}
+                  </p>
+                  <ol className="space-y-1 text-xs text-[#475569]">
+                    {activation.preview.currentActiveWorkflow.steps.map(step => (
+                      <li key={step.id}>
+                        Bước {step.orderNo}: {step.name} ({step.approverRoleCode || step.approverUserId})
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : (
+                <p className="text-xs text-[#64748B]">Chưa có phiên bản nào đang kích hoạt.</p>
+              )}
+            </div>
+            <div className="rounded border border-[#BAE6FD] bg-[#F0F9FF] p-3 space-y-2">
+              <p className="text-xs font-semibold text-[#0369A1] uppercase">Phiên bản sẽ kích hoạt</p>
+              <p className="font-semibold">
+                v{activation.preview.targetWorkflow.versionNumber} · {activation.preview.targetWorkflow.name}
+              </p>
+              <ol className="space-y-1 text-xs text-[#0F172A]">
+                {activation.preview.targetWorkflow.steps.map(step => (
+                  <li key={step.id}>
+                    Bước {step.orderNo}: {step.name} ({step.approverRoleCode || step.approverUserId})
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </div>
+      )}
     </Modal>
   </div>;
 }
