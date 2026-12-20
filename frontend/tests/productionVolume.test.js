@@ -78,4 +78,3 @@ test('every reconciliation status has a Vietnamese label', () => {
     'Agreed', 'Disputed', 'PendingCustomerReconciliation', 'PendingReReconciliation', 'PendingReconciliation',
   ]);
 });
-
