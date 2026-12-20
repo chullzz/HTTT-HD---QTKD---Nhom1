@@ -157,6 +157,94 @@ public class RecordProductionVolumeTests(ApiFactory api)
     }
 
     [Theory]
+    [InlineData("2027-03-01", "2027-03-30")]
+    [InlineData("2027-03-02", "2027-03-31")]
+    [InlineData("2027-02-15", "2027-03-10")]
+    [InlineData("2027-03-31", "2027-04-30")]
+    [InlineData("2027-01-01", "2027-12-31")]
+    public async Task Rejects_a_range_that_overlaps_a_locked_period(string start, string end)
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        await ProductionVolumeFixture.SeedPeriodAsync(api, f.ContractId, locked: true);
+        using var client = ProductionVolumeFixture.Operator(api);
+        var day = start == "2027-03-31" ? "2027-03-31" : "2027-03-10";
+
+        using var response = await ProductionVolumeFixture.RecordAsync(
+            client, ProductionVolumeFixture.ManualForm(f, occurrence: day, start: start, end: end), Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PeriodLocked", body.GetProperty("reason").GetString());
+        Assert.Contains("01/03/2027 - 31/03/2027", body.GetProperty("detail").GetString());
+        Assert.Single(await ProductionVolumeFixture.PeriodsAsync(api, f.ContractId));
+        Assert.Empty(await ProductionVolumeFixture.VolumesAsync(api, f.ContractId));
+    }
+
+    [Fact]
+    public async Task Rejects_a_range_that_overlaps_an_open_period_and_names_that_period()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        await ProductionVolumeFixture.SeedPeriodAsync(api, f.ContractId);
+        using var client = ProductionVolumeFixture.Operator(api);
+
+        using var response = await ProductionVolumeFixture.RecordAsync(
+            client, ProductionVolumeFixture.ManualForm(f, end: "2027-03-30"), Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PeriodOverlap", body.GetProperty("reason").GetString());
+        Assert.Contains("Kỳ 03/2027", body.GetProperty("detail").GetString());
+        Assert.Single(await ProductionVolumeFixture.PeriodsAsync(api, f.ContractId));
+        Assert.Empty(await ProductionVolumeFixture.VolumesAsync(api, f.ContractId));
+    }
+
+    [Fact]
+    public async Task Accepts_a_period_adjacent_to_a_locked_one()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        await ProductionVolumeFixture.SeedPeriodAsync(api, f.ContractId, locked: true);
+        using var client = ProductionVolumeFixture.Operator(api);
+
+        using var response = await ProductionVolumeFixture.RecordAsync(
+            client,
+            ProductionVolumeFixture.ManualForm(f, occurrence: "2027-04-01", start: "2027-04-01", end: "2027-04-30"),
+            Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(2, (await ProductionVolumeFixture.PeriodsAsync(api, f.ContractId)).Count);
+    }
+
+    [Fact]
+    public async Task Concurrent_submits_for_overlapping_ranges_create_a_single_period()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        using var client = ProductionVolumeFixture.Operator(api);
+        string[] ends = ["2027-03-28", "2027-03-29", "2027-03-30", "2027-03-31"];
+
+        var responses = await Task.WhenAll(ends.Select(end =>
+            ProductionVolumeFixture.RecordAsync(client, ProductionVolumeFixture.ManualForm(f, end: end), Guid.NewGuid())));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(3, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        Assert.Single(await ProductionVolumeFixture.PeriodsAsync(api, f.ContractId));
+    }
+
+    [Fact]
+    public async Task Period_context_rejects_a_range_that_overlaps_another_period()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        await ProductionVolumeFixture.SeedPeriodAsync(api, f.ContractId);
+        using var client = ProductionVolumeFixture.Operator(api);
+
+        using var response = await client.GetAsync(
+            $"/api/v1/production-periods/context?contractId={f.ContractId}&periodStart=2027-03-15&periodEnd=2027-04-15");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PeriodOverlap", body.GetProperty("reason").GetString());
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("-3")]
     [InlineData("abc")]

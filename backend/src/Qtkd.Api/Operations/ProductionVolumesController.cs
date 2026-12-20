@@ -24,7 +24,8 @@ namespace Qtkd.Api.Operations;
 public class ProductionVolumesController(
     AppDbContext db,
     ICurrentUser currentUser,
-    IAttachmentStorage storage) : ControllerBase
+    IAttachmentStorage storage,
+    ILogger<ProductionVolumesController> logger) : ControllerBase
 {
     private const long MaxManualRequestBytes = (AttachmentRules.MaxFilesPerUpload * AttachmentRules.MaxFileSizeBytes) + (1024 * 1024);
 
@@ -75,10 +76,10 @@ public class ProductionVolumesController(
             return failure;
         }
 
-        var existing = await FindPeriodAsync(input, cancellationToken);
-        if (existing?.IsLocked == true)
+        var (existing, periodFailure) = await CheckPeriodAsync(input, cancellationToken);
+        if (periodFailure is not null)
         {
-            return PeriodLocked();
+            return periodFailure;
         }
 
         var services = await LoadServicesAsync(cancellationToken);
@@ -240,10 +241,10 @@ public class ProductionVolumesController(
                 return ValidationProblem(new ValidationProblemDetails(ToFieldErrors(validation.Errors)));
             }
 
-            var period = await LockPeriodAsync(input, periodName, now, cancellationToken);
-            if (period.IsLocked)
+            var (period, periodFailure) = await LockPeriodAsync(input, periodName, now, cancellationToken);
+            if (period is null)
             {
-                return PeriodLocked();
+                return periodFailure!;
             }
 
             var row = validation.Row;
@@ -331,9 +332,10 @@ public class ProductionVolumesController(
             return failure;
         }
 
-        if ((await FindPeriodAsync(input, cancellationToken))?.IsLocked == true)
+        var (_, periodFailure) = await CheckPeriodAsync(input, cancellationToken);
+        if (periodFailure is not null)
         {
-            return PeriodLocked();
+            return periodFailure;
         }
 
         await using var stream = request.File!.OpenReadStream();
@@ -423,10 +425,10 @@ public class ProductionVolumesController(
             return UnprocessableEntity(new ImportPreviewResult(raws.Count, 0, errorRows.Count, [], errorRows));
         }
 
-        var period = await LockPeriodAsync(input, periodName, now, cancellationToken);
-        if (period.IsLocked)
+        var (period, periodFailure) = await LockPeriodAsync(input, periodName, now, cancellationToken);
+        if (period is null)
         {
-            return PeriodLocked();
+            return periodFailure!;
         }
 
         foreach (var row in valid)
@@ -574,18 +576,34 @@ public class ProductionVolumesController(
         return BadRequest(problem);
     }
 
-    private ConflictObjectResult PeriodLocked()
+    private ConflictObjectResult PeriodLocked(ProductionPeriod period)
     {
         var problem = new ProblemDetails
         {
             Title = "Kỳ sản lượng đã khóa",
-            Detail = "Kỳ sản lượng đã khóa, không ghi nhận thêm được. Hãy dùng chức năng điều chỉnh sản lượng sau khóa kỳ.",
+            Detail = $"{DescribePeriod(period)} đã khóa, không ghi nhận thêm được. Hãy dùng chức năng điều chỉnh sản lượng sau khóa kỳ.",
             Status = StatusCodes.Status409Conflict,
         };
         problem.Extensions["reason"] = "PeriodLocked";
         problem.Extensions["suggestion"] = "AdjustLockedVolume";
         return Conflict(problem);
     }
+
+    private ConflictObjectResult PeriodOverlap(ProductionPeriod period)
+    {
+        var problem = new ProblemDetails
+        {
+            Title = "Kỳ sản lượng chồng lấn",
+            Detail = $"Khoảng ngày đã chọn chồng lấn với {DescribePeriod(period)} của Hợp đồng. Hãy chọn đúng ngày bắt đầu và kết thúc của kỳ đó, hoặc một khoảng ngày không giao với kỳ nào.",
+            Status = StatusCodes.Status409Conflict,
+        };
+        problem.Extensions["reason"] = "PeriodOverlap";
+        return Conflict(problem);
+    }
+
+    private static string DescribePeriod(ProductionPeriod period) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"Kỳ \"{period.PeriodName}\" ({period.PeriodStart:dd'/'MM'/'yyyy} - {period.PeriodEnd:dd'/'MM'/'yyyy})");
 
     private Task<ProductionPeriod?> FindPeriodAsync(PeriodInput input, CancellationToken cancellationToken)
     {
@@ -596,23 +614,64 @@ public class ProductionVolumesController(
             cancellationToken);
     }
 
-    /// <summary>
-    /// Khóa hàng Kỳ sản lượng trong giao dịch (<c>SELECT ... FOR UPDATE</c>) để Khóa kỳ (UC-37) chạy đồng thời phải chờ;
-    /// chưa có kỳ thì tạo mới. Khóa advisory theo (hợp đồng, kỳ) bảo đảm hai request cùng tạo kỳ không đụng ràng buộc duy nhất.
-    /// </summary>
-    private async Task<ProductionPeriod> LockPeriodAsync(PeriodInput input, string? periodName, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>Kiểm tra Kỳ sản lượng khi chưa ghi gì: kỳ chưa khóa và không chồng lấn kỳ khác của Hợp đồng.</summary>
+    private async Task<(ProductionPeriod? Existing, IActionResult? Failure)> CheckPeriodAsync(PeriodInput input, CancellationToken cancellationToken)
     {
         var start = ToUtcMidnight(input.Start);
         var end = ToUtcMidnight(input.End);
-        var lockKey = $"production-period:{input.ContractId}:{input.Start:yyyyMMdd}:{input.End:yyyyMMdd}";
+        var intersecting = await db.Set<ProductionPeriod>().AsNoTracking()
+            .Where(p => p.ContractId == input.ContractId && p.PeriodStart <= end && p.PeriodEnd >= start)
+            .ToListAsync(cancellationToken);
+        return ResolvePeriod(intersecting, start, end);
+    }
+
+    /// <summary>
+    /// Các Kỳ sản lượng của một Hợp đồng không được chồng lấn ngày: chỉ nhận kỳ trùng đúng hai đầu ngày và chưa khóa,
+    /// hoặc một khoảng ngày chưa giao với kỳ nào. Nếu không, người dùng ghi tiếp được vào tháng đã khóa bằng cách đổi một đầu ngày.
+    /// </summary>
+    private (ProductionPeriod? Existing, IActionResult? Failure) ResolvePeriod(
+        IReadOnlyList<ProductionPeriod> intersecting, DateTimeOffset start, DateTimeOffset end)
+    {
+        var exact = intersecting.SingleOrDefault(p => p.PeriodStart == start && p.PeriodEnd == end);
+        if (exact is not null)
+        {
+            return (exact, exact.IsLocked ? PeriodLocked(exact) : null);
+        }
+
+        var other = intersecting.OrderByDescending(p => p.IsLocked).ThenBy(p => p.PeriodStart).FirstOrDefault();
+        if (other is null)
+        {
+            return (null, null);
+        }
+
+        return (null, other.IsLocked ? PeriodLocked(other) : PeriodOverlap(other));
+    }
+
+    /// <summary>
+    /// Khóa hàng Kỳ sản lượng trong giao dịch (<c>SELECT ... FOR UPDATE</c>) để Khóa kỳ (UC-37) chạy đồng thời phải chờ;
+    /// chưa có kỳ thì tạo mới. Khóa advisory theo Hợp đồng để hai request đồng thời không tạo ra hai kỳ trùng hoặc chồng lấn.
+    /// Trả về <c>Period = null</c> kèm lỗi 409 khi không được ghi.
+    /// </summary>
+    private async Task<(ProductionPeriod? Period, IActionResult? Failure)> LockPeriodAsync(
+        PeriodInput input, string? periodName, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var start = ToUtcMidnight(input.Start);
+        var end = ToUtcMidnight(input.End);
+        var lockKey = $"production-period:{input.ContractId}";
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
 
-        var locked = await db.Set<ProductionPeriod>()
-            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE contract_id = {input.ContractId} AND period_start = {start} AND period_end = {end} FOR UPDATE")
+        var intersecting = await db.Set<ProductionPeriod>()
+            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE contract_id = {input.ContractId} AND period_start <= {end} AND period_end >= {start} FOR UPDATE")
             .ToListAsync(cancellationToken);
-        if (locked.Count > 0)
+        var (existing, failure) = ResolvePeriod(intersecting, start, end);
+        if (failure is not null)
         {
-            return locked[0];
+            return (null, failure);
+        }
+
+        if (existing is not null)
+        {
+            return (existing, null);
         }
 
         var period = new ProductionPeriod
@@ -625,7 +684,7 @@ public class ProductionVolumesController(
             CreatedAt = now,
         };
         db.Add(period);
-        return period;
+        return (period, null);
     }
 
     /// <summary>Kỳ đang chờ khách hàng đối soát hoặc đã đồng ý mà bị thêm sản lượng thì hủy bản kê cũ (UC-33 A8).</summary>
@@ -822,7 +881,14 @@ public class ProductionVolumesController(
     {
         foreach (var attachment in attachments)
         {
-            storage.Delete(attachment.StoragePath);
+            try
+            {
+                storage.Delete(attachment.StoragePath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(exception, "Không dọn được tệp {StoragePath} sau khi hủy giao dịch.", attachment.StoragePath);
+            }
         }
     }
 

@@ -397,4 +397,25 @@ public class ImportProductionVolumeTests(ApiFactory api)
             [ProductionExcel.ColumnServiceCode, ProductionExcel.ColumnOccurrenceDate, ProductionExcel.ColumnQuantity, ProductionExcel.ColumnDocumentNumber, ProductionExcel.ColumnDocumentDate],
             header);
     }
+
+    [Fact]
+    public async Task Preview_and_confirm_reject_a_range_that_overlaps_another_period()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        using var client = ProductionVolumeFixture.Operator(api);
+        using var recorded = await ProductionVolumeFixture.RecordAsync(
+            client, ProductionVolumeFixture.ManualForm(f, end: "2027-03-30"), Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Created, recorded.StatusCode);
+
+        // Hai helper import dùng kỳ 01/03 - 31/03, chồng lên kỳ 01/03 - 30/03 vừa tạo.
+        using var preview = await ProductionVolumeFixture.PreviewAsync(
+            client, f, ProductionVolumeFixture.Workbook([f.ServiceCode, "2027-03-05", "10", "CT-1", null]));
+        using var confirm = await ProductionVolumeFixture.ConfirmAsync(
+            client, f, [ProductionVolumeFixture.Row(2, f.ServiceCode)], Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.Conflict, preview.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, confirm.StatusCode);
+        Assert.Single(await ProductionVolumeFixture.VolumesAsync(api, f.ContractId));
+        Assert.Single(await ProductionVolumeFixture.PeriodsAsync(api, f.ContractId));
+    }
 }

@@ -207,6 +207,14 @@ internal static class ProductionVolumeFixture
             .SingleOrDefaultAsync(p => p.ContractId == contractId);
     }
 
+    public static async Task<List<ProductionPeriod>> PeriodsAsync(ApiFactory api, Guid contractId)
+    {
+        using var scope = api.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<ProductionPeriod>().AsNoTracking()
+            .Where(p => p.ContractId == contractId)
+            .ToListAsync();
+    }
+
     public static async Task SeedPeriodAsync(ApiFactory api, Guid contractId, bool locked = false, string status = "PendingReconciliation")
     {
         using var scope = api.Services.CreateScope();

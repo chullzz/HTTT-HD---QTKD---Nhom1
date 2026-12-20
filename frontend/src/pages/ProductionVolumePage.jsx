@@ -131,7 +131,7 @@ export default function ProductionVolumePage() {
   function showResult(result) {
     const text = [];
     if (result.reconciliationReset) {
-      text.push(`Kết quả đối soát trước đó đã bị hủy, kỳ chuyển sang "${RECONCILIATION_STATUS_LABELS[result.reconciliationStatus]}". Hãy gửi lại đối soát cho khách hàng (UC-36).`);
+      text.push(`Kết quả đối soát trước đó đã bị hủy, kỳ chuyển sang "${RECONCILIATION_STATUS_LABELS[result.reconciliationStatus]}". Hãy gửi lại đối soát cho khách hàng.`);
     }
     return text.join(' ');
   }

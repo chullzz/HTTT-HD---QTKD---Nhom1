@@ -4,6 +4,7 @@ export const RECONCILIATION_STATUS_LABELS = Object.freeze({
   PendingReconciliation: 'Chưa đối soát',
   PendingCustomerReconciliation: 'Chờ khách hàng đối soát',
   Agreed: 'Khách hàng đã đồng ý',
+  Disputed: 'Khách hàng báo sai',
   PendingReReconciliation: 'Chờ đối soát lại',
 });
 
@@ -49,8 +50,8 @@ export function validateImportFile(file) {
 }
 
 /**
- * Chuyển lỗi API của Hợp đồng/Kỳ (400 A4a, 409 A4b) thành nội dung hiển thị.
- * Trả về null nếu không phải hai lỗi này.
+ * Chuyển lỗi API của Hợp đồng/Kỳ (400 A4a, 409 A4b, 409 kỳ chồng lấn) thành nội dung hiển thị.
+ * Trả về null nếu không phải các lỗi này.
  */
 export function describePeriodProblem(error) {
   const reason = error?.payload?.reason;
@@ -63,7 +64,13 @@ export function describePeriodProblem(error) {
   if (reason === 'PeriodLocked') {
     return {
       title: 'Kỳ sản lượng đã khóa',
-      message: `${error.payload.detail ?? error.message} (UC-46: Điều chỉnh sản lượng sau khóa kỳ do Trưởng phòng Khai thác thực hiện.)`,
+      message: `${error.payload.detail ?? error.message} Việc điều chỉnh sau khóa kỳ do Trưởng phòng Khai thác thực hiện.`,
+    };
+  }
+  if (reason === 'PeriodOverlap') {
+    return {
+      title: 'Kỳ sản lượng chồng lấn',
+      message: error.payload.detail ?? error.message,
     };
   }
   return null;

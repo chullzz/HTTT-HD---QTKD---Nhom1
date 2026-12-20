@@ -8,6 +8,7 @@ import {
   toConfirmRows,
   validateImportFile,
   validatePeriodInput,
+  RECONCILIATION_STATUS_LABELS,
 } from '../src/services/productionVolume.js';
 
 test('buildPeriodQuery encodes the three period parameters', () => {
@@ -36,7 +37,10 @@ test('describePeriodProblem maps contract and locked-period errors, ignores othe
   const contract = describePeriodProblem({ payload: { reason: 'ContractNotActiveInPeriod', detail: 'Hết hạn.' }, message: 'x' });
   assert.equal(contract.message, 'Hết hạn.');
   const locked = describePeriodProblem({ payload: { reason: 'PeriodLocked', detail: 'Đã khóa.' }, message: 'x' });
-  assert.match(locked.message, /UC-46/);
+  assert.match(locked.message, /Trưởng phòng Khai thác/);
+  assert.doesNotMatch(locked.message, /UC-/);
+  const overlap = describePeriodProblem({ payload: { reason: 'PeriodOverlap', detail: 'Chồng lấn kỳ 03/2027.' }, message: 'x' });
+  assert.equal(overlap.message, 'Chồng lấn kỳ 03/2027.');
   assert.equal(describePeriodProblem({ payload: { reason: 'Other' } }), null);
   assert.equal(describePeriodProblem(null), null);
 });
@@ -68,3 +72,10 @@ test('nextIdempotencyKey keeps the key for the same content and renews it when c
   assert.equal(nextIdempotencyKey(first, 'a', generate).key, first.key);
   assert.notEqual(nextIdempotencyKey(first, 'b', generate).key, first.key);
 });
+
+test('every reconciliation status has a Vietnamese label', () => {
+  assert.deepEqual(Object.keys(RECONCILIATION_STATUS_LABELS).sort(), [
+    'Agreed', 'Disputed', 'PendingCustomerReconciliation', 'PendingReReconciliation', 'PendingReconciliation',
+  ]);
+});
+

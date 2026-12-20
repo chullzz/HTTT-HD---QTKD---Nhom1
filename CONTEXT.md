@@ -309,7 +309,7 @@ Sự kiện lưu cùng transaction với thao tác nghiệp vụ để tác vụ
 ## Sản lượng
 
 **Kỳ sản lượng** (`ProductionPeriod`):
-Khoảng thời gian ghi nhận và đối soát Sản lượng của một Hợp đồng.
+Khoảng thời gian ghi nhận và đối soát Sản lượng của một Hợp đồng. Các Kỳ sản lượng của cùng một Hợp đồng không chồng lấn ngày.
 
 **Sản lượng** (`ProductionVolume`):
 Lượng Dịch vụ thực tế đã thực hiện trong một Kỳ sản lượng, do phòng Khai thác ghi nhận kèm chứng từ.
