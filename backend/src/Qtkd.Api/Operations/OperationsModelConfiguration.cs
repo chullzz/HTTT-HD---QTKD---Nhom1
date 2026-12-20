@@ -31,6 +31,25 @@ public class ProductionPeriodConfiguration : IEntityTypeConfiguration<Production
     }
 }
 
+public class ProductionEntryRequestConfiguration : IEntityTypeConfiguration<ProductionEntryRequest>
+{
+    public void Configure(EntityTypeBuilder<ProductionEntryRequest> builder)
+    {
+        builder.ToTable("production_entry_requests");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Kind).HasMaxLength(20).IsRequired();
+        builder.Property(r => r.RequestHash).HasMaxLength(64).IsRequired();
+        builder.Property(r => r.ResultJson).HasColumnType("jsonb").IsRequired();
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(r => r.CreatedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => new { r.CreatedBy, r.IdempotencyKey }).IsUnique();
+    }
+}
+
 public class ProductionVolumeConfiguration : IEntityTypeConfiguration<ProductionVolume>
 {
     public void Configure(EntityTypeBuilder<ProductionVolume> builder)

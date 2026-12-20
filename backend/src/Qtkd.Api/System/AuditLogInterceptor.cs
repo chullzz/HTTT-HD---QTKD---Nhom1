@@ -121,6 +121,13 @@ public class AuditLogInterceptor(IHttpContextAccessor? httpContextAccessor = nul
                 continue;
             }
 
+            // Ghi nhận sản lượng có nhật ký thủ công trong controller (một bản ghi cho cả đợt import, không sinh mỗi dòng một nhật ký);
+            // ProductionEntryRequest chỉ là bản ghi chống gửi trùng.
+            if ((entry.Entity is Operations.ProductionVolume && entry.State == EntityState.Added) || entry.Entity is Operations.ProductionEntryRequest)
+            {
+                continue;
+            }
+
             // Bảng giá Nháp có nhật ký thủ công trong controller.
             if (entry.Entity is Pricing.PriceList priceList && entry.State == EntityState.Added && priceList.Status == "Draft")
             {

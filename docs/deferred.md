@@ -86,6 +86,14 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Tham số thời hạn đối soát (`dueDate`) cho Sản lượng và Bảng thanh toán trên Cổng khách hàng** (UC-52, UC-53, UC-54 — Sprint 4): TASK-69 đã bổ sung schema xác nhận Hợp đồng/Phụ lục (`CustomerConfirmationStatus`, `ConfirmationSentAt`, `ConfirmationDueAt`, `ConfirmedBy`, `ConfirmedAt`, `ConfirmedVersion`) và bảng `customer_portal_idempotency_keys`; phần đối soát Sản lượng và Bảng thanh toán cùng tham số `dueDate` tương ứng sẽ bổ sung khi triển khai TASK-86 / TASK-90.
 - **Quan hệ giữa bước Khách hàng xác nhận trước khi ký (UC-53) và Gửi ký điện tử (UC-16)**: Hiện UC-16 và [ADR 0015 (đề xuất)](adr/0015-shared-electronic-signing-session.md) chỉ kiểm Hợp đồng/Phụ lục ở trạng thái `Approved` mà chưa kiểm `CustomerConfirmationStatus = Confirmed`. Nhóm cần chốt trước khi triển khai TASK-63 / TASK-70 xem xác nhận trước ký là điều kiện bắt buộc để gửi ký hay là bước phối hợp tùy chọn/cảnh báo.
 
+## Sản lượng
+
+- **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34, sau khi khóa kỳ thuộc UC-46.
+- **Dịch vụ ngoài Bảng giá của Hợp đồng:** UC-33 chỉ ưu tiên hiển thị Dịch vụ thuộc Bảng giá đang hiệu lực (ADR 0012, ADR 0014) và chấp nhận mọi Dịch vụ đang hoạt động; việc chặn hoặc cảnh báo thuộc UC-35 (kiểm tra dữ liệu sản lượng).
+- **Giới hạn import Excel:** chỉ đọc trang tính đầu tiên của tệp `.xlsx`, tối đa 2.000 dòng dữ liệu và 10 MB; chưa hỗ trợ `.xls`, import chạy nền cho tệp lớn hay đính kèm chứng từ theo từng dòng.
+- **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
+- **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
+
 ## Giao diện
 
 - **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `ReasonModal`, `SubmitApprovalModal`, `ApprovalDetailPage`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.

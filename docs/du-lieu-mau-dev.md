@@ -69,7 +69,7 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | 60 | `esign_sessions` | 10 | Phủ đủ **5/5 trạng thái** (`PendingSend`, `Failed`, `Signing`, `Cancelled`, `Signed`) cho Hợp đồng & Phụ lục, tối đa 1 phiên đang hoạt động mỗi Hồ sơ |
 | 60 | `outbox_events` | 10 | Phủ đủ `Pending`, `Failed` (retry), `Processed` cho ký điện tử & email thông báo |
 | 65 | `customer_requests` | 12 | Mã `YC-2025-0001..0012`: 4 `ServiceRegistration`, 4 `DocumentFeedback`, 4 `ContractChange` |
-| 70 | `production_periods` | 11 | Kỳ sản lượng T-2, T-1, T0 của 4 Hợp đồng Hiệu lực (có cả đã khóa/đang mở và `Agreed`, `PendingReconciliation`, `Disputed`; riêng kỳ `T0 đợt 1 (Tân Cảng)` đã khóa & `Agreed` chưa có Bảng thanh toán để demo UC-38) |
+| 70 | `production_periods` | 11 | Kỳ sản lượng T-2, T-1, T0 của 4 Hợp đồng Hiệu lực (có cả đã khóa/đang mở và `Agreed`, `PendingReconciliation`, `Disputed`; riêng kỳ `T-2 (Gemadept)` đã khóa & `Agreed` chưa có Bảng thanh toán để demo UC-38; các kỳ của cùng một Hợp đồng không chồng lấn ngày) |
 | 70 | `production_volumes` | 40 | Sản lượng chi tiết có số vận đơn/chứng từ và 3 dòng lịch sử điều chỉnh số lượng |
 | 80 | `payment_sheets` | 10 | Mã `TT-2025-0001..0010`, phủ `Draft`, `CustomerDisputed`, `PendingApproval`, `Published`, cộng trừ khớp 100% từng dòng |
 | 80 | `payment_sheet_lines` | 31 | Tính tự động từ số lượng × đơn giá Bảng giá × thuế suất |

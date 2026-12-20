@@ -137,6 +137,9 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             // 5. Sản lượng, Thanh toán, Công nợ & Hạ tầng
             var periods = await db.Set<ProductionPeriod>().AsNoTracking().ToListAsync();
             Assert.Equal(11, periods.Count);
+            Assert.All(periods, p => Assert.DoesNotContain(periods, other =>
+                other.Id != p.Id && other.ContractId == p.ContractId
+                && other.PeriodStart <= p.PeriodEnd && other.PeriodEnd >= p.PeriodStart));
             Assert.Equal(40, await db.Set<ProductionVolume>().CountAsync());
             Assert.DoesNotContain(periods, p => p.ReconciliationStatus == "Reconciled");
 
