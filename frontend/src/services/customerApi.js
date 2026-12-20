@@ -129,6 +129,42 @@ export function downloadCustomerFeedbackAttachment(requestId, attachmentId) {
   );
 }
 
+export function getCustomerContracts({ q = '', status = '' } = {}, options) {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (status) params.set('status', status);
+  const query = params.toString();
+  return customerFetch(`/api/v1/customer-portal/contracts${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerContractDetail(id, options) {
+  return customerFetch(`/api/v1/customer-portal/contracts/${encodeURIComponent(id)}`, options);
+}
+
+export function downloadCustomerContractAttachment(id, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/contracts/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
+export function submitCustomerContractChangeRequest(id, payload, idempotencyKey) {
+  return customerFetch(`/api/v1/customer-portal/contracts/${encodeURIComponent(id)}/change-requests`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getCustomerContractChangeRequests(contractId = '', options) {
+  const params = new URLSearchParams();
+  if (contractId) params.set('contractId', contractId);
+  const query = params.toString();
+  return customerFetch(`/api/v1/customer-portal/change-requests${query ? `?${query}` : ''}`, options);
+}
+
 async function postJson(path, body) {
   const response = await fetch(path, {
     method: 'POST',

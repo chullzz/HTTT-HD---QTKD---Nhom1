@@ -24,6 +24,7 @@ import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
 import CustomerRegisterPage from './pages/customer-portal/CustomerRegisterPage';
 import CustomerActivatePage from './pages/customer-portal/CustomerActivatePage';
 import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage';
+import CustomerContractsPage from './pages/customer-portal/CustomerContractsPage';
 import CustomerPendingDocumentsPage from './pages/customer-portal/CustomerPendingDocumentsPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
 import CustomerSigningPage from './pages/customer-portal/CustomerSigningPage';
@@ -171,6 +172,8 @@ export const publicRoutes = [
     ),
   },
   { path: '/cong-khach-hang', element: <CustomerDashboardPage /> },
+  { path: '/cong-khach-hang/hop-dong', element: <CustomerContractsPage /> },
+  { path: '/cong-khach-hang/hop-dong/:contractId', element: <CustomerContractsPage /> },
   { path: '/cong-khach-hang/ho-so-cho-xu-ly', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/ho-so-cho-xu-ly/:documentType/:documentId', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },

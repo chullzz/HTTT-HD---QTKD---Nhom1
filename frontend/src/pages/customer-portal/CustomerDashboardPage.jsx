@@ -202,8 +202,16 @@ export default function CustomerDashboardPage() {
 
           <Card
             title="Hợp đồng của Khách hàng"
-            subtitle="Chỉ hiển thị Hợp đồng đã ký điện tử hoàn tất của Khách hàng."
-            headerAction={<FileText size={18} className="text-[#64748B]" />}
+            subtitle="Hợp đồng và phụ lục đã duyệt, đang hiệu lực hoặc đã hết hạn."
+            headerAction={
+              <Link
+                to="/cong-khach-hang/hop-dong"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                Tra cứu &amp; phụ lục
+                <ArrowRight size={14} />
+              </Link>
+            }
             bodyClassName="p-0"
           >
             {loading ? (
@@ -223,7 +231,11 @@ export default function CustomerDashboardPage() {
                 <tbody className="divide-y divide-[#F1F5F9]">
                   {contracts.map((contract) => (
                     <tr key={contract.id}>
-                      <td className="px-6 py-3 font-semibold text-[#0F172A]">{contract.code}</td>
+                      <td className="px-6 py-3 font-semibold text-[#0F766E]">
+                        <Link to={`/cong-khach-hang/hop-dong/${contract.id}`} className="hover:underline">
+                          {contract.code}
+                        </Link>
+                      </td>
                       <td className="px-6 py-3 text-[#334155]">{contract.name}</td>
                       <td className="px-6 py-3 text-[#475569]">
                         {formatDate(contract.effectiveDate)} – {formatDate(contract.expiryDate)}
