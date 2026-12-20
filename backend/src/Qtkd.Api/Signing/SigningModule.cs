@@ -7,6 +7,7 @@ public static class SigningModule
         services.AddScoped<IEsignProvider, MockEsignProvider>();
         services.AddScoped<EsignService>();
         services.AddScoped<InternalSigningService>();
+        services.AddScoped<ContractSigningService>();
         return services;
     }
 }

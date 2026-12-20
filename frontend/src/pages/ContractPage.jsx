@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Paperclip,
   FilePlus2,
+  PenTool,
   Ban,
   X
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import CancelContractModal from '../components/contracts/CancelContractModal';
+import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import { apiFetch, ApiError } from '../services/api';
 import { takePickedFiles } from '../services/attachmentPicker';
 import useAuthUser from '../hooks/useAuthUser';
@@ -140,6 +142,8 @@ export default function ContractPage({
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
+  const [isSignModalOpen, setIsSignModalOpen] = useState(false);
+  const [signSuccessMessage, setSignSuccessMessage] = useState('');
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -1001,10 +1005,21 @@ export default function ContractPage({
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                 <div className="flex items-center text-sm text-[#15803D]">
                   <CheckCircle2 size={16} className="mr-2 text-[#16A34A] shrink-0" />
-                  <span className="font-medium">Thông tin đã được lưu</span>
+                  <span className="font-medium">{signSuccessMessage || 'Thông tin đã được lưu'}</span>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+                  {/* UC-16, PB-18, TASK-66: chỉ Người phụ trách có quyền gửi duyệt gửi ký điện tử khi Đã duyệt. */}
+                  {contract.status === 'Approved' && contract.owner.id === userId && (contract.isAddendum ? canSubmitAddendum : canSubmitContract) && (
+                    <Button
+                      variant="primary"
+                      icon={PenTool}
+                      onClick={() => setIsSignModalOpen(true)}
+                    >
+                      Gửi ký điện tử
+                    </Button>
+                  )}
+
                   {/* PB-17: chỉ Người phụ trách có quyền Contract.Update sửa được, và chỉ ở Nháp hoặc Yêu cầu sửa. */}
                   {/* Phụ lục hợp đồng (UC-25): chỉ lập cho Hợp đồng Đã duyệt hoặc Hiệu lực. */}
                   {canCreateAddendum && !contract.isAddendum && (contract.status === 'Approved' || contract.status === 'Active') && (
@@ -1173,6 +1188,13 @@ export default function ContractPage({
         contract={contract}
         submitting={cancelling}
         serverError={cancelError}
+      />
+
+      <SendForSigningModal
+        isOpen={isSignModalOpen}
+        onClose={() => setIsSignModalOpen(false)}
+        contract={contract}
+        onSent={(result) => setSignSuccessMessage(result.message)}
       />
     </div>
   );
