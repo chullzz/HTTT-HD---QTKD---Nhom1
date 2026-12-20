@@ -106,6 +106,29 @@ test('normalizeEsignSession sorts signRounds by orderNo and supports PascalCase 
   assert.equal(normalizeEsignSession(null), null);
 });
 
+test('normalizeEsignSession maps backend canonical Signing/Signed and round InProgress statuses', () => {
+  const fromBackend = normalizeEsignSession({
+    id: 'sess-backend',
+    status: 'Signing',
+    signRounds: [
+      { order: 2, party: 'Customer', status: 'Pending' },
+      { order: 1, party: 'Director', status: 'InProgress' },
+    ],
+  });
+  assert.equal(fromBackend.status, ESIGN_SESSION_STATUSES.InProgress);
+  assert.equal(fromBackend.signRounds[0].status, 'Waiting');
+  assert.equal(fromBackend.currentRound.orderNo, 1);
+
+  const completedBackend = normalizeEsignSession({
+    id: 'sess-backend-done',
+    status: 'Signed',
+    signRounds: [
+      { order: 1, party: 'Director', status: 'Signed' },
+    ],
+  });
+  assert.equal(completedBackend.status, ESIGN_SESSION_STATUSES.Completed);
+});
+
 test('evaluateSigningCapabilities grants sign and decline only to designated active signer', () => {
   const session = normalizeEsignSession(BASE_SESSION);
   const directorOwn = evaluateSigningCapabilities(session, {

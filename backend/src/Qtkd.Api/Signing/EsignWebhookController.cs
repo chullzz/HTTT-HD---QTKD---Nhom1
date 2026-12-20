@@ -67,6 +67,7 @@ internal static class EsignWebhookRequest
         {
             EsignError.NotFound => StatusCodes.Status404NotFound,
             EsignError.Unauthorized => StatusCodes.Status401Unauthorized,
+            EsignError.Forbidden => StatusCodes.Status403Forbidden,
             EsignError.Conflict => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };

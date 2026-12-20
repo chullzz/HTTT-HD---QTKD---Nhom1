@@ -27,9 +27,24 @@ function normalizeParty(rawParty) {
   return value;
 }
 
+function normalizeSessionStatus(rawStatus) {
+  const value = String(rawStatus ?? '').trim();
+  if (!value) return ESIGN_SESSION_STATUSES.PendingSend;
+  if (value === 'Signing') return ESIGN_SESSION_STATUSES.InProgress;
+  if (value === 'Signed') return ESIGN_SESSION_STATUSES.Completed;
+  return value;
+}
+
+function normalizeRoundStatus(rawStatus) {
+  const value = String(rawStatus ?? '').trim();
+  if (!value) return SIGN_ROUND_STATUSES.Pending;
+  if (value === 'InProgress') return SIGN_ROUND_STATUSES.Waiting;
+  return value;
+}
+
 function normalizeRound(raw, index) {
   const party = normalizeParty(pick(raw, 'party', 'Party', 'signerParty', 'SignerParty'));
-  const orderNo = Number(pick(raw, 'orderNo', 'OrderNo', 'roundOrder', 'RoundOrder') ?? index + 1);
+  const orderNo = Number(pick(raw, 'orderNo', 'OrderNo', 'order', 'Order', 'roundOrder', 'RoundOrder') ?? index + 1);
   return {
     id: pick(raw, 'id', 'Id') ?? `round-${orderNo}`,
     orderNo: Number.isFinite(orderNo) ? orderNo : index + 1,
@@ -41,7 +56,7 @@ function normalizeRound(raw, index) {
     signerName: pick(raw, 'signerName', 'SignerName') ?? 'Chưa chỉ định',
     signerEmail: pick(raw, 'signerEmail', 'SignerEmail') ?? '',
     signerTitle: pick(raw, 'signerTitle', 'SignerTitle') ?? '',
-    status: pick(raw, 'status', 'Status') ?? SIGN_ROUND_STATUSES.Pending,
+    status: normalizeRoundStatus(pick(raw, 'status', 'Status')),
     signedAtUtc: pick(raw, 'signedAtUtc', 'SignedAtUtc') ?? null,
     declinedAtUtc: pick(raw, 'declinedAtUtc', 'DeclinedAtUtc') ?? null,
     reason: pick(raw, 'reason', 'Reason', 'failureReason', 'FailureReason') ?? null,
@@ -58,7 +73,7 @@ export function normalizeEsignSession(raw, options = {}) {
     ? rawRounds.map((item, idx) => normalizeRound(item, idx)).sort((a, b) => a.orderNo - b.orderNo)
     : [];
 
-  const status = pick(raw, 'status', 'Status') ?? ESIGN_SESSION_STATUSES.PendingSend;
+  const status = normalizeSessionStatus(pick(raw, 'status', 'Status'));
   const documentType = pick(raw, 'documentType', 'DocumentType') ?? 'Contract';
   const waitingRound = signRounds.find((r) => r.status === SIGN_ROUND_STATUSES.Waiting) ?? null;
   const fallbackRound = waitingRound
