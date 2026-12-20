@@ -5,6 +5,7 @@ public class PaymentSheetLine
     public Guid Id { get; set; }
     public Guid PaymentSheetId { get; set; }
     public Guid ServiceId { get; set; }
+    public Guid PriceListId { get; set; }
     public required string Unit { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }

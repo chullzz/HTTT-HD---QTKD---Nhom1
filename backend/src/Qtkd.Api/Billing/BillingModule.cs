@@ -8,6 +8,7 @@ public static class BillingModule
     public static IServiceCollection AddBillingModule(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<PaymentSheetOperations>();
         services.AddScoped<IDevBusinessSeeder, BillingDevSeed>();
         return services;
     }

@@ -7,7 +7,6 @@ public class PaymentSheet
     public Guid CustomerId { get; set; }
     public Guid ContractId { get; set; }
     public Guid PeriodId { get; set; }
-    public Guid PriceListId { get; set; }
     public Guid DocumentTypeId { get; set; }
     public bool IsAdjustment { get; set; }
     public Guid? OriginalPaymentSheetId { get; set; }
@@ -20,6 +19,8 @@ public class PaymentSheet
     public Guid? AssignedTo { get; set; }
     public string Attachments { get; set; } = "[]"; // JSONB array
     public int Version { get; set; } = 1;
+    public Guid? CreateKey { get; set; }
+    public string? CreateRequestHash { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }

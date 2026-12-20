@@ -1,0 +1,113 @@
+namespace Qtkd.Api.Billing;
+
+public sealed record PaymentSheetCalculationRequest(Guid CustomerId, Guid ContractId, Guid PeriodId);
+
+public sealed record MissingServicePriceItem(
+    Guid ServiceId,
+    string ServiceCode,
+    string ServiceName,
+    string OccurrenceDate);
+
+public sealed record PaymentSheetLineItem(
+    Guid Id,
+    Guid ServiceId,
+    string ServiceCode,
+    string ServiceName,
+    Guid PriceListId,
+    string PriceListCode,
+    int PriceListVersionNumber,
+    string Unit,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal LineTotal,
+    decimal TaxRate,
+    decimal TaxAmount);
+
+public sealed record PaymentSheetPreviewResponse(
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    Guid ContractId,
+    string ContractCode,
+    string ContractName,
+    Guid PeriodId,
+    string PeriodName,
+    DateTimeOffset PeriodStart,
+    DateTimeOffset PeriodEnd,
+    decimal Subtotal,
+    decimal TotalTax,
+    decimal GrandTotal,
+    IReadOnlyList<PaymentSheetLineItem> Lines);
+
+public sealed record PaymentSheetListItem(
+    Guid Id,
+    string Code,
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    Guid ContractId,
+    string ContractCode,
+    Guid PeriodId,
+    string PeriodName,
+    string Status,
+    string? ReconciliationStatus,
+    decimal Subtotal,
+    decimal TotalTax,
+    decimal GrandTotal,
+    int LineCount,
+    Guid CreatedBy,
+    string? CreatedByName,
+    DateTimeOffset CreatedAt);
+
+public sealed record PaymentSheetDetail(
+    Guid Id,
+    string Code,
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    Guid ContractId,
+    string ContractCode,
+    string ContractName,
+    Guid PeriodId,
+    string PeriodName,
+    DateTimeOffset PeriodStart,
+    DateTimeOffset PeriodEnd,
+    string Status,
+    string? ReconciliationStatus,
+    bool IsAdjustment,
+    decimal Subtotal,
+    decimal TotalTax,
+    decimal GrandTotal,
+    int Version,
+    Guid CreatedBy,
+    string? CreatedByName,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    IReadOnlyList<PaymentSheetLineItem> Lines);
+
+public sealed record PaymentSheetLookupCustomer(Guid Id, string Code, string Name);
+
+public sealed record PaymentSheetLookupContract(
+    Guid Id,
+    string Code,
+    string Name,
+    Guid CustomerId,
+    string Status,
+    DateTimeOffset? EffectiveDate,
+    DateTimeOffset? ExpiryDate);
+
+public sealed record PaymentSheetLookupPeriod(
+    Guid Id,
+    Guid ContractId,
+    string PeriodName,
+    DateTimeOffset PeriodStart,
+    DateTimeOffset PeriodEnd,
+    bool IsLocked,
+    string ReconciliationStatus,
+    Guid? ExistingPaymentSheetId,
+    string? ExistingPaymentSheetCode);
+
+public sealed record PaymentSheetLookupsResponse(
+    IReadOnlyList<PaymentSheetLookupCustomer> Customers,
+    IReadOnlyList<PaymentSheetLookupContract> Contracts,
+    IReadOnlyList<PaymentSheetLookupPeriod> Periods);

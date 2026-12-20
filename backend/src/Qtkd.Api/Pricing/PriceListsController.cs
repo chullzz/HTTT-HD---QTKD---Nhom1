@@ -196,7 +196,7 @@ public sealed class PriceListsController(AppDbContext db, ICurrentUser user, Pri
         if (p.Status == "Rejected" && !await db.Set<DocumentType>().AnyAsync(
                 t => t.Id == p.DocumentTypeId && t.RejectionBehavior == RejectionBehavior.AllowResubmit, ct))
             return BadRequest(new { title = "Bảng giá đã bị Từ chối và Loại hồ sơ không cho sửa để gửi lại." });
-        if (await db.Set<PaymentSheet>().AnyAsync(s => s.PriceListId == id, ct))
+        if (await db.Set<PaymentSheetLine>().AnyAsync(l => l.PriceListId == id, ct))
             return BadRequest(new { title = "Bảng giá đã được dùng để lập Bảng thanh toán nên không sửa được. Hãy tạo phiên bản mới." });
         if (request.Version != p.Version) return Conflict(new { title = StaleMessage });
 
