@@ -3,7 +3,7 @@
 export const RECONCILIATION_STATUS_LABELS = Object.freeze({
   PendingReconciliation: 'Chưa đối soát',
   PendingCustomerReconciliation: 'Chờ khách hàng đối soát',
-  Agreed: 'Khách hàng đã đồng ý',
+  Agreed: 'Đã đồng ý',
   Disputed: 'Khách hàng báo sai',
   PendingReReconciliation: 'Chờ đối soát lại',
 });
@@ -102,6 +102,21 @@ export function toConfirmRows(validRows) {
     documentNumber: row.documentNumber,
     documentDate: row.documentDate ?? null,
   }));
+}
+
+/**
+ * Đổi số lượng người dùng gõ (kiểu Việt Nam) sang dạng API nhận. "1.000" không được đoán là 1 hay 1000:
+ * báo lỗi để người dùng ghi rõ.
+ */
+export function parseQuantityInput(text) {
+  const raw = (text ?? '').trim();
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(raw)) {
+    return { error: `Số lượng "${raw}" dễ hiểu nhầm. Không dùng dấu chấm hàng nghìn; phần thập phân dùng dấu phẩy (ví dụ 12,5).` };
+  }
+  if (/^[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(raw)) {
+    return { value: raw.replaceAll('.', '').replace(',', '.') };
+  }
+  return { value: raw.replace(',', '.') };
 }
 
 export function formatQuantity(value) {

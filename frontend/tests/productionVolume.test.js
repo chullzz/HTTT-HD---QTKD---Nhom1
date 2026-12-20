@@ -5,6 +5,7 @@ import {
   describePeriodProblem,
   groupErrorsByRow,
   nextIdempotencyKey,
+  parseQuantityInput,
   toConfirmRows,
   validateImportFile,
   validatePeriodInput,
@@ -77,4 +78,18 @@ test('every reconciliation status has a Vietnamese label', () => {
   assert.deepEqual(Object.keys(RECONCILIATION_STATUS_LABELS).sort(), [
     'Agreed', 'Disputed', 'PendingCustomerReconciliation', 'PendingReReconciliation', 'PendingReconciliation',
   ]);
+});
+
+test('parseQuantityInput never reads a thousands separator as a decimal point', () => {
+  assert.ok(parseQuantityInput('1.000').error);
+  assert.ok(parseQuantityInput(' 12.500.000 ').error);
+  assert.deepEqual(parseQuantityInput('1.000,5'), { value: '1000.5' });
+  assert.deepEqual(parseQuantityInput('12,125'), { value: '12.125' });
+  assert.deepEqual(parseQuantityInput('1.5'), { value: '1.5' });
+  assert.deepEqual(parseQuantityInput('0.125'), { value: '0.125' });
+  assert.deepEqual(parseQuantityInput('1000'), { value: '1000' });
+});
+
+test('the agreed status uses the glossary name', () => {
+  assert.equal(RECONCILIATION_STATUS_LABELS.Agreed, 'Đã đồng ý');
 });

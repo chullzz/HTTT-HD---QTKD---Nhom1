@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Qtkd.Api.Operations;
 
@@ -9,7 +10,8 @@ public record RawVolumeRow(
     string? OccurrenceDate,
     string? Quantity,
     string? DocumentNumber,
-    string? DocumentDate);
+    string? DocumentDate,
+    bool QuantityIsText = false);
 
 /// <summary>Thông tin Dịch vụ dùng để đối chiếu từng dòng.</summary>
 public record VolumeServiceRef(Guid Id, string Code, string Name, string Status, string Unit);
@@ -31,6 +33,8 @@ public record RowValidation(ValidVolumeRow? Row, List<ImportRowError> Errors);
 /// </summary>
 public sealed class VolumeRowValidator
 {
+    private static readonly Regex DotGroupedNumber = new(@"^[1-9]\d{0,2}(\.\d{3})+$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+
     public const string FieldServiceCode = "serviceCode";
     public const string FieldOccurrenceDate = "occurrenceDate";
     public const string FieldQuantity = "quantity";
@@ -137,6 +141,15 @@ public sealed class VolumeRowValidator
         if (string.IsNullOrWhiteSpace(raw.Quantity))
         {
             errors.Add(new ImportRowError(raw.RowNumber, FieldQuantity, "Vui lòng nhập số lượng."));
+            return null;
+        }
+
+        // Người Việt viết "1.000" là một nghìn; đọc theo dạng máy sẽ lưu thành 1 mà không ai biết (UC-33 A7b).
+        // Chỉ áp cho giá trị người dùng gõ dạng chữ: ô số của Excel và bước xác nhận gửi số thật.
+        if (raw.QuantityIsText && DotGroupedNumber.IsMatch(raw.Quantity.Trim()))
+        {
+            errors.Add(new ImportRowError(raw.RowNumber, FieldQuantity,
+                $"Số lượng \"{raw.Quantity.Trim()}\" dễ hiểu nhầm. Không dùng dấu chấm phân cách hàng nghìn, hoặc định dạng ô kiểu số."));
             return null;
         }
 

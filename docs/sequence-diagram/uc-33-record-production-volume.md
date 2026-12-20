@@ -236,6 +236,7 @@ sequenceDiagram
   - `GET /api/v1/production-volumes/lookups`, `GET /api/v1/production-periods/context`, `GET /api/v1/production-volumes` (liệt kê sản lượng của kỳ), quyền `Volume.View`.
   - `POST /api/v1/production-volumes`, `POST /api/v1/production-volumes/import/preview`, `POST /api/v1/production-volumes/import`, `GET /api/v1/production-volumes/import/template`, quyền `Volume.Import`.
 - **Điểm triển khai khác với sơ đồ gốc**:
+  - Số lượng người dùng gõ dạng `1.000` (form hoặc ô Excel kiểu chữ) bị từ chối theo A7b thay vì đọc thành 1; ô Excel kiểu số không bị ảnh hưởng.
   - Chống double submit lưu ở bảng mới `production_entry_requests` (`UNIQUE (CreatedBy, IdempotencyKey)` kèm `RequestHash`, lưu sẵn phản hồi để trả lại khi gửi lại). Cùng khóa khác nội dung thì 409; thiếu khóa thì 400. Kiểm tra khóa nằm trong transaction, trước khi kiểm tra Hợp đồng/Kỳ, nên gửi lại sau khi kỳ đã khóa vẫn nhận kết quả cũ.
   - Các Kỳ sản lượng của một Hợp đồng không chồng lấn ngày. Khoảng ngày giao với một kỳ đã có mà không trùng đúng hai đầu thì trả 409: `PeriodLocked` nếu kỳ đó đã khóa, `PeriodOverlap` nếu chưa khóa. Khóa advisory khi tạo/khóa kỳ tính theo Hợp đồng; luồng Khóa kỳ (UC-37) phải dùng cùng khóa `production-period:{contractId}`.
   - Hợp đồng không tồn tại trả 404. Bước xác nhận import nhận thêm `periodName`, `fileName`, `skippedRowCount` (số dòng lỗi người dùng đã thấy và bỏ qua, chỉ để ghi nhật ký và báo kết quả); `skippedErrorCount` trả về gồm cả dòng lỗi phát hiện khi kiểm tra lại.

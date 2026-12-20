@@ -13,6 +13,7 @@ import {
   buildPeriodQuery,
   describePeriodProblem,
   formatQuantity,
+  parseQuantityInput,
   groupErrorsByRow,
   nextIdempotencyKey,
   toConfirmRows,
@@ -31,6 +32,26 @@ function FieldLabel({ label, required, error, children }) {
       {children}
       {error && <span className="text-xs text-[#BE123C]">{error}</span>}
     </label>
+  );
+}
+
+function RowErrorTable({ groups }) {
+  return (
+    <div className="border border-[#FECDD3] rounded-lg overflow-hidden">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-[#FFF1F2] text-[#BE123C]"><tr><th className="px-4 py-2 w-24">Dòng Excel</th><th className="px-4 py-2">Lỗi</th></tr></thead>
+        <tbody className="divide-y divide-[#FECDD3]">
+          {groups.map((group) => (
+            <tr key={group.rowNumber}>
+              <td className="px-4 py-2 tabular-nums font-semibold">{group.rowNumber}</td>
+              <td className="px-4 py-2">
+                <ul className="space-y-0.5">{group.errors.map((e) => <li key={e.field}><span className="font-medium">{e.label}:</span> {e.message}</li>)}</ul>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -119,7 +140,6 @@ export default function ProductionVolumePage() {
     try {
       const data = await apiFetch(`/api/v1/production-periods/context?${buildPeriodQuery(period.contractId, periodIso.start, periodIso.end)}`);
       setContext(data);
-      if (!period.name) setPeriod((current) => ({ ...current, name: data.periodName }));
       await loadVolumes(period.contractId, periodIso.start, periodIso.end);
     } catch (err) {
       setPeriodProblem(describePeriodProblem(err) ?? { title: 'Không kiểm tra được kỳ sản lượng', message: err.message });
@@ -147,7 +167,9 @@ export default function ProductionVolumePage() {
     if (!form.serviceId) local.serviceId = 'Vui lòng chọn dịch vụ.';
     if (!form.occurrenceDate) local.occurrenceDate = 'Vui lòng nhập ngày phát sinh.';
     else if (!dmyToIso(form.occurrenceDate)) local.occurrenceDate = 'Ngày phát sinh không hợp lệ (DD/MM/YYYY).';
+    const quantity = parseQuantityInput(form.quantity);
     if (!form.quantity.trim()) local.quantity = 'Vui lòng nhập số lượng.';
+    else if (quantity.error) local.quantity = quantity.error;
     if (!form.documentNumber.trim()) local.documentNumber = 'Vui lòng nhập số chứng từ.';
     if (form.documentDate && !dmyToIso(form.documentDate)) local.documentDate = 'Ngày chứng từ không hợp lệ (DD/MM/YYYY).';
     if (Object.keys(local).length > 0) {
@@ -162,7 +184,7 @@ export default function ProductionVolumePage() {
     body.append('PeriodEnd', periodIso.end);
     body.append('ServiceId', form.serviceId);
     body.append('OccurrenceDate', dmyToIso(form.occurrenceDate));
-    body.append('Quantity', form.quantity.trim().replace(',', '.'));
+    body.append('Quantity', quantity.value);
     body.append('DocumentNumber', form.documentNumber.trim());
     if (form.documentDate) body.append('DocumentDate', dmyToIso(form.documentDate));
     files.forEach((file) => body.append('Files', file));
@@ -255,7 +277,7 @@ export default function ProductionVolumePage() {
       periodStart: periodIso.start,
       periodEnd: periodIso.end,
       fileName: excel?.name ?? null,
-      skippedRowCount: preview.errorCount,
+      skippedRowCount: errorGroups.length,
       rows,
     };
     confirmKey.current = nextIdempotencyKey(confirmKey.current, JSON.stringify(payload));
@@ -268,6 +290,7 @@ export default function ProductionVolumePage() {
         type: 'success',
         title: `Đã lưu ${result.savedCount} dòng hợp lệ${skipped}`,
         message: showResult(result),
+        skippedRows: groupErrorsByRow([...(preview.errorRows ?? []), ...(result.errorRows ?? [])]),
       });
       cancelPreview();
       await loadVolumes(period.contractId, periodIso.start, periodIso.end);
@@ -318,7 +341,7 @@ export default function ProductionVolumePage() {
           </div>
           <DateField label="Từ ngày" required value={period.start} onChange={(value) => changePeriod({ start: value })} error={periodErrors.periodStart} />
           <DateField label="Đến ngày" required value={period.end} onChange={(value) => changePeriod({ end: value })} error={periodErrors.periodEnd} />
-          <InputField label="Tên kỳ" className="md:col-span-2" value={period.name} maxLength={100}
+          <InputField label="Tên kỳ" className="md:col-span-2" value={period.name} maxLength={100} placeholder={context?.periodName}
             onChange={(e) => setPeriod((current) => ({ ...current, name: e.target.value }))} helperText="Không bắt buộc. Để trống thì hệ thống tự đặt theo ngày." />
           <div className="md:col-span-2 md:pt-7">
             <Button icon={Search} onClick={checkPeriod} disabled={checking}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra kỳ'}</Button>
@@ -334,6 +357,7 @@ export default function ProductionVolumePage() {
       </Card>
 
       {notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message || undefined} />}
+      {notice?.skippedRows?.length > 0 && <RowErrorTable groups={notice.skippedRows} />}
 
       {context && canImport && (
         <Card title="2. Nhập sản lượng"
@@ -399,35 +423,19 @@ export default function ProductionVolumePage() {
 
               {preview && (
                 <div className="space-y-4">
-                  <AlertBanner type={preview.validCount > 0 ? (preview.errorCount > 0 ? 'warning' : 'success') : 'error'}
-                    title={`Tệp có ${preview.totalRows} dòng: ${preview.validCount} hợp lệ, ${preview.errorCount} lỗi`}
+                  <AlertBanner type={preview.validCount > 0 ? (errorGroups.length > 0 ? 'warning' : 'success') : 'error'}
+                    title={`Tệp có ${preview.totalRows} dòng: ${preview.validCount} hợp lệ, ${errorGroups.length} dòng lỗi`}
                     message={preview.validCount > 0
                       ? 'Chỉ các dòng hợp lệ được lưu. Dòng lỗi bị bỏ qua; sửa tệp và import lại nếu cần.'
                       : 'Không có dòng nào hợp lệ để lưu. Hãy sửa tệp rồi kiểm tra lại.'} />
 
-                  {errorGroups.length > 0 && (
-                    <div className="border border-[#FECDD3] rounded-lg overflow-hidden">
-                      <table className="w-full text-left text-sm">
-                        <thead className="bg-[#FFF1F2] text-[#BE123C]"><tr><th className="px-4 py-2 w-24">Dòng Excel</th><th className="px-4 py-2">Lỗi</th></tr></thead>
-                        <tbody className="divide-y divide-[#FECDD3]">
-                          {errorGroups.map((group) => (
-                            <tr key={group.rowNumber}>
-                              <td className="px-4 py-2 tabular-nums font-semibold">{group.rowNumber}</td>
-                              <td className="px-4 py-2">
-                                <ul className="space-y-0.5">{group.errors.map((e) => <li key={e.field}><span className="font-medium">{e.label}:</span> {e.message}</li>)}</ul>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                  {errorGroups.length > 0 && <RowErrorTable groups={errorGroups} />}
 
                   {preview.validRows.length > 0 && (
                     <div className="border border-[#E2E8F0] rounded-lg overflow-x-auto">
                       <table className="w-full text-left text-sm">
                         <thead className="bg-[#F8FAFC] text-[#475569]">
-                          <tr>{['Dòng', 'Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ'].map((h) => <th key={h} className="px-4 py-2 whitespace-nowrap">{h}</th>)}</tr>
+                          <tr>{['Dòng', 'Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ'].map((h) => <th key={h} className={`px-4 py-2 whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>)}</tr>
                         </thead>
                         <tbody className="divide-y divide-[#E2E8F0]">
                           {preview.validRows.map((row) => (
@@ -435,7 +443,7 @@ export default function ProductionVolumePage() {
                               <td className="px-4 py-2 tabular-nums">{row.rowNumber}</td>
                               <td className="px-4 py-2">{row.serviceCode} — {row.serviceName}</td>
                               <td className="px-4 py-2 tabular-nums">{isoToDmy(row.occurrenceDate)}</td>
-                              <td className="px-4 py-2 tabular-nums">{formatQuantity(row.quantity)} {row.unit}</td>
+                              <td className="px-4 py-2 tabular-nums text-right">{formatQuantity(row.quantity)} {row.unit}</td>
                               <td className="px-4 py-2">{row.documentNumber}</td>
                               <td className="px-4 py-2 tabular-nums">{isoToDmy(row.documentDate)}</td>
                             </tr>
@@ -471,7 +479,7 @@ export default function ProductionVolumePage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]">
-                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Tệp'].map((h) => <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">{h}</th>)}</tr>
+                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Tệp'].map((h) => <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {volumes.length === 0 ? (
@@ -480,7 +488,7 @@ export default function ProductionVolumePage() {
                   <tr key={v.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3">{v.serviceCode} — {v.serviceName}</td>
                     <td className="px-4 py-3 tabular-nums">{isoToDmy(v.occurrenceDate)}</td>
-                    <td className="px-4 py-3 tabular-nums">{formatQuantity(v.quantity)} {v.unit}</td>
+                    <td className="px-4 py-3 tabular-nums text-right">{formatQuantity(v.quantity)} {v.unit}</td>
                     <td className="px-4 py-3">{v.documentNumber}</td>
                     <td className="px-4 py-3 tabular-nums">{isoToDmy(v.documentDate)}</td>
                     <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>

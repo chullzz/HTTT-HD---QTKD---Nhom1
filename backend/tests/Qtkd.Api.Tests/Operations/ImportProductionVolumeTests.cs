@@ -53,6 +53,47 @@ public class ImportProductionVolumeTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Preview_reports_a_text_quantity_that_could_mean_a_thousand_but_keeps_numeric_cells()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        using var client = ProductionVolumeFixture.Operator(api);
+        var file = ProductionVolumeFixture.Workbook(
+            [f.ServiceCode, "2027-03-05", "1.000", "CT-1", null],
+            [f.ServiceCode, "2027-03-06", null, "CT-2", null]);
+        using var book = new XLWorkbook(new MemoryStream(file));
+        book.Worksheet(1).Cell(3, 3).Value = 1.125;
+        using var output = new MemoryStream();
+        book.SaveAs(output);
+
+        using var response = await ProductionVolumeFixture.PreviewAsync(client, f, output.ToArray());
+
+        var preview = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var error = Assert.Single(preview.GetProperty("errorRows").EnumerateArray());
+        Assert.Equal(2, error.GetProperty("rowNumber").GetInt32());
+        Assert.Equal("quantity", error.GetProperty("field").GetString());
+        var valid = Assert.Single(preview.GetProperty("validRows").EnumerateArray());
+        Assert.Equal(1.125m, valid.GetProperty("quantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Confirm_counts_skipped_rows_not_individual_errors()
+    {
+        var f = await ProductionVolumeFixture.CreateAsync(api);
+        using var client = ProductionVolumeFixture.Operator(api);
+        object[] rows =
+        [
+            ProductionVolumeFixture.Row(2, f.ServiceCode, "2027-03-05", 10, "CT-1"),
+            ProductionVolumeFixture.Row(3, f.ServiceCode, "2027-05-05", -4, "CT-2"),
+        ];
+
+        using var response = await ProductionVolumeFixture.ConfirmAsync(client, f, rows, Guid.NewGuid());
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, result.GetProperty("skippedErrorCount").GetInt32());
+        Assert.Equal(2, result.GetProperty("errorRows").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Preview_saves_nothing()
     {
         var f = await ProductionVolumeFixture.CreateAsync(api);

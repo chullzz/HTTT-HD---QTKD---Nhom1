@@ -448,7 +448,7 @@ public class ProductionVolumesController(
             });
         }
 
-        var skipped = skippedByUser + errorRows.Count;
+        var skipped = skippedByUser + errorRows.Select(e => e.RowNumber).Distinct().Count();
         var statusBefore = period.ReconciliationStatus;
         var reset = ApplyReconciliationReset(period, "VolumeImported", "Import bổ sung sản lượng sau khi đã gửi đối soát.", now);
 

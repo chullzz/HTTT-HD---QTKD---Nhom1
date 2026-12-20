@@ -57,7 +57,8 @@ public static class ProductionExcel
                     CellText(sheet, rowNumber, columns, ColumnOccurrenceDate),
                     CellText(sheet, rowNumber, columns, ColumnQuantity),
                     CellText(sheet, rowNumber, columns, ColumnDocumentNumber),
-                    CellText(sheet, rowNumber, columns, ColumnDocumentDate));
+                    CellText(sheet, rowNumber, columns, ColumnDocumentDate),
+                    QuantityIsText: sheet.Cell(rowNumber, columns[ColumnQuantity]).DataType == XLDataType.Text);
 
                 // Dòng trống hoàn toàn (thường là dòng thừa cuối tệp) không phải dữ liệu.
                 if (row.ServiceCode is null && row.OccurrenceDate is null && row.Quantity is null
