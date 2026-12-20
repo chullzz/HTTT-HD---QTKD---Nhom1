@@ -111,8 +111,8 @@ test('normalizeEsignSession maps backend canonical Signing/Signed and round InPr
     id: 'sess-backend',
     status: 'Signing',
     signRounds: [
-      { order: 1, party: 'Director', status: 'InProgress' },
       { order: 2, party: 'Customer', status: 'Pending' },
+      { order: 1, party: 'Director', status: 'InProgress' },
     ],
   });
   assert.equal(fromBackend.status, ESIGN_SESSION_STATUSES.InProgress);

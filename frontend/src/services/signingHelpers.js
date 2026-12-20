@@ -44,7 +44,7 @@ function normalizeRoundStatus(rawStatus) {
 
 function normalizeRound(raw, index) {
   const party = normalizeParty(pick(raw, 'party', 'Party', 'signerParty', 'SignerParty'));
-  const orderNo = Number(pick(raw, 'orderNo', 'OrderNo', 'roundOrder', 'RoundOrder') ?? index + 1);
+  const orderNo = Number(pick(raw, 'orderNo', 'OrderNo', 'order', 'Order', 'roundOrder', 'RoundOrder') ?? index + 1);
   return {
     id: pick(raw, 'id', 'Id') ?? `round-${orderNo}`,
     orderNo: Number.isFinite(orderNo) ? orderNo : index + 1,

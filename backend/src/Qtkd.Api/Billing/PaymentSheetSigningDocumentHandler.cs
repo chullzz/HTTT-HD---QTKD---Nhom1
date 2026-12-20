@@ -25,6 +25,16 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
 
     public string DocumentTypeName => "Bảng thanh toán";
 
+    public string AlreadySignedGuidance =>
+        "Muốn điều chỉnh Bảng thanh toán đã ký, vui lòng lập Hồ sơ điều chỉnh.";
+
+    public SigningBlockReason? GetResendBlockReason(SigningDocumentInfo document) =>
+        string.Equals(document.Status, RevisionRequestedStatus, StringComparison.Ordinal)
+            ? new SigningBlockReason(
+                "esign.resend.payment_sheet_revision_requested",
+                "Bảng thanh toán đang ở trạng thái Yêu cầu sửa. Nhân viên Kế toán cần chỉnh sửa và gửi phê duyệt lại trước khi gửi ký điện tử.")
+            : null;
+
     public async Task<SigningDocumentInfo?> GetDocumentAsync(Guid documentId, CancellationToken cancellationToken)
     {
         var row = await (

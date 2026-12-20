@@ -4,7 +4,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Attachments;
-using Qtkd.Api.Billing;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
@@ -314,7 +313,7 @@ public sealed class InternalSigningService(
                 "Phiên ký chưa có mã giao dịch từ Dịch vụ ký điện tử.");
         }
 
-        if (request.HasReviewedDocument == false)
+        if (request.HasReviewedDocument != true)
         {
             throw new EsignException(EsignError.Invalid, "esign.sign.review_required",
                 "Vui lòng xem lại toàn bộ nội dung văn bản PDF trước khi xác nhận ký.");
@@ -576,56 +575,18 @@ public sealed class InternalSigningService(
         string? idempotencyKey,
         CancellationToken cancellationToken)
     {
-        var snapshot = await db.Set<EsignSession>().AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == sessionId, cancellationToken)
-            ?? throw SessionNotFound();
+        var trimmedReason = ValidateRequiredReason(request?.Reason, "esign.cancel");
+        var normalizedKey = NormalizeOptionalIdempotencyKey(idempotencyKey);
 
-        var (handler, document) = await LoadDocumentAsync(snapshot, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var session = await LoadForUpdateAsync(sessionId, cancellationToken);
+        var (handler, document) = await LoadDocumentAsync(session, cancellationToken);
+
         if (!handler.CanManageSigning(document, currentUser))
         {
             throw new EsignException(EsignError.Forbidden, "esign.cancel.forbidden_not_owner",
                 "Chỉ Người phụ trách Hồ sơ mới được hủy Phiên ký.");
         }
-
-        var trimmedReason = ValidateRequiredReason(request?.Reason, "esign.cancel");
-        var normalizedKey = NormalizeOptionalIdempotencyKey(idempotencyKey);
-
-        if (snapshot.Status == EsignSessionStatuses.Cancelled && normalizedKey is not null)
-        {
-            var replayed = await HasMatchingAuditKeyAsync(
-                snapshot.Id,
-                currentUser.Id,
-                "CancelElectronicSigningSession",
-                normalizedKey,
-                cancellationToken);
-            if (replayed)
-            {
-                return await GetSessionAsync(sessionId, cancellationToken);
-            }
-        }
-
-        if (snapshot.Status == EsignSessionStatuses.Signed)
-        {
-            throw AlreadySignedConflict("esign.cancel.already_signed", snapshot.DocumentType, "hủy");
-        }
-
-        if (!EsignSessionStatuses.ActiveStatuses.Contains(snapshot.Status))
-        {
-            throw new EsignException(EsignError.Conflict, "esign.cancel.session_not_active",
-                "Chỉ có thể hủy Phiên ký đang ở trạng thái Chờ gửi ký hoặc Đang ký.");
-        }
-
-        // UC-18 bước 4: Hủy giao dịch trên Dịch vụ ký điện tử với khóa chống hủy trùng trước khi chốt Hủy ký.
-        if (!string.IsNullOrWhiteSpace(snapshot.ExternalTransactionId))
-        {
-            var cancelKey = normalizedKey ?? $"cancel-session-{snapshot.Id:N}";
-            await provider.CancelTransactionAsync(
-                new EsignCancelTransactionRequest(snapshot.Id, snapshot.ExternalTransactionId, cancelKey, trimmedReason),
-                cancellationToken);
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var session = await LoadForUpdateAsync(sessionId, cancellationToken);
 
         if (session.Status == EsignSessionStatuses.Cancelled && normalizedKey is not null)
         {
@@ -644,13 +605,13 @@ public sealed class InternalSigningService(
 
         if (session.Status == EsignSessionStatuses.Signed)
         {
-            throw AlreadySignedConflict("esign.cancel.already_signed", session.DocumentType, "hủy");
+            throw AlreadySignedConflict("esign.cancel.already_signed", handler, "hủy");
         }
 
         if (!EsignSessionStatuses.ActiveStatuses.Contains(session.Status))
         {
             throw new EsignException(EsignError.Conflict, "esign.cancel.session_not_active",
-                "Trạng thái Phiên ký đã thay đổi và không còn ở trạng thái đang chờ ký để hủy.");
+                "Chỉ có thể hủy Phiên ký đang ở trạng thái Chờ gửi ký hoặc Đang ký.");
         }
 
         var now = clock.GetUtcNow();
@@ -691,6 +652,25 @@ public sealed class InternalSigningService(
                 pendingEvent.Status = OutboxEventStatuses.Processed;
                 pendingEvent.LastAttemptAt = now;
             }
+        }
+        else if (!string.IsNullOrWhiteSpace(session.ExternalTransactionId))
+        {
+            // Đồng bộ hủy giao dịch trên Dịch vụ ký điện tử qua Outbox trong cùng transaction với FOR UPDATE (UC-18 bước 4, ADR 0015).
+            db.Set<OutboxEvent>().Add(new OutboxEvent
+            {
+                Id = Guid.NewGuid(),
+                EventType = EsignOutboxEventTypes.CancelTransaction,
+                RelatedEntityType = nameof(EsignSession),
+                RelatedEntityId = session.Id,
+                Payload = JsonSerializer.Serialize(new
+                {
+                    sessionId = session.Id,
+                    externalTransactionId = session.ExternalTransactionId,
+                    reason = trimmedReason,
+                    idempotencyKey = normalizedKey ?? $"cancel-session-{session.Id:N}",
+                }, JsonOptions),
+                CreatedAt = now,
+            });
         }
 
         db.Set<SystemAuditLog>().Add(new SystemAuditLog
@@ -783,9 +763,9 @@ public sealed class InternalSigningService(
         if (providedKey is not null)
         {
             var existingByKey = await db.Set<EsignSession>().AsNoTracking()
-                .SingleOrDefaultAsync(
-                    item => item.CreatedBy == currentUser.Id && item.IdempotencyKey == providedKey,
-                    cancellationToken);
+                .Where(item => item.CreatedBy == currentUser.Id && item.IdempotencyKey == providedKey)
+                .OrderByDescending(item => item.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (existingByKey is not null)
             {
@@ -806,7 +786,7 @@ public sealed class InternalSigningService(
         // UC-18 A3.3: Phiên ký đã Ký thành công không được hủy hoặc gửi lại.
         if (previousSession.Status == EsignSessionStatuses.Signed)
         {
-            throw AlreadySignedConflict("esign.resend.already_signed", previousSession.DocumentType, "gửi lại");
+            throw AlreadySignedConflict("esign.resend.already_signed", handler, "gửi lại");
         }
 
         // Cũng chặn nếu Hồ sơ đã có một Phiên ký khác Ký thành công.
@@ -817,15 +797,13 @@ public sealed class InternalSigningService(
             cancellationToken);
         if (anySignedSession)
         {
-            throw AlreadySignedConflict("esign.resend.already_signed", previousSession.DocumentType, "gửi lại");
+            throw AlreadySignedConflict("esign.resend.already_signed", handler, "gửi lại");
         }
 
-        // UC-18 A6: Bảng thanh toán đã chuyển Yêu cầu sửa do Ban Giám đốc từ chối ký phải sửa và gửi duyệt lại.
-        if (previousSession.DocumentType == PaymentSheetSigningDocumentHandler.DocumentTypeCode
-            && document.Status == PaymentSheetSigningDocumentHandler.RevisionRequestedStatus)
+        // UC-18 A6: Kiểm tra trạng thái đặc biệt từ module sở hữu (ví dụ Bảng thanh toán Yêu cầu sửa).
+        if (handler.GetResendBlockReason(document) is { } resendBlock)
         {
-            throw new EsignException(EsignError.Conflict, "esign.resend.payment_sheet_revision_requested",
-                "Bảng thanh toán đang ở trạng thái Yêu cầu sửa. Nhân viên Kế toán cần chỉnh sửa và gửi phê duyệt lại trước khi gửi ký điện tử.");
+            throw new EsignException(EsignError.Conflict, resendBlock.Code, resendBlock.Message);
         }
 
         if (!document.IsApprovedForSigning || document.IsRevoked)
@@ -943,9 +921,9 @@ public sealed class InternalSigningService(
             if (providedKey is not null)
             {
                 var winner = await db.Set<EsignSession>().AsNoTracking()
-                    .SingleOrDefaultAsync(
-                        item => item.CreatedBy == currentUser.Id && item.IdempotencyKey == providedKey,
-                        cancellationToken);
+                    .Where(item => item.CreatedBy == currentUser.Id && item.IdempotencyKey == providedKey)
+                    .OrderByDescending(item => item.CreatedAt)
+                    .FirstOrDefaultAsync(cancellationToken);
                 if (winner is not null && winner.PreviousSessionId == previousSession.Id)
                 {
                     var winnerDto = await GetSessionAsync(winner.Id, cancellationToken);
@@ -995,26 +973,33 @@ public sealed class InternalSigningService(
                     "Thứ tự các Lượt ký phải là số nguyên dương và không được trùng nhau.");
             }
 
-            // Hỗ trợ cả gửi toàn bộ danh sách Lượt ký lẫn chỉ gửi các Lượt ký cần cập nhật người ký (ví dụ đổi người ký Khách hàng ở lượt 2).
-            var requestedByOrder = requestedRounds.ToDictionary(item => item.Order);
-            if (orderedPrevious.Count > 0 && orderedPrevious.All(prev => requestedByOrder.ContainsKey(prev.Order) || requestedRounds.Count < orderedPrevious.Count))
+            if (orderedPrevious.Count > 0)
             {
-                var unknownOrder = requestedRounds.FirstOrDefault(req => orderedPrevious.All(prev => prev.Order != req.Order));
-                if (unknownOrder is not null && requestedRounds.Count < orderedPrevious.Count)
+                var requestedByOrder = requestedRounds.ToDictionary(item => item.Order);
+                var unknownRound = requestedRounds.FirstOrDefault(req => orderedPrevious.All(prev => prev.Order != req.Order));
+                if (unknownRound is not null)
                 {
                     throw new EsignException(EsignError.Invalid, "esign.resend.unknown_round_order",
-                        $"Lượt ký thứ {unknownOrder.Order} không tồn tại trong cấu hình Phiên ký trước.");
+                        $"Lượt ký thứ {unknownRound.Order} không tồn tại trong cấu hình Phiên ký trước.");
                 }
-            }
 
-            if (orderedPrevious.Count > 0 && requestedRounds.Count < orderedPrevious.Count &&
-                requestedRounds.All(req => orderedPrevious.Any(prev => prev.Order == req.Order)))
-            {
+                // Khóa cấu trúc bên ký theo phiên trước (UC-18 bước 5: chỉ cập nhật người ký trên cấu hình Lượt ký sẵn có).
+                foreach (var overrideRound in requestedRounds)
+                {
+                    var prev = orderedPrevious.First(item => item.Order == overrideRound.Order);
+                    if (!string.IsNullOrWhiteSpace(overrideRound.Party)
+                        && !string.Equals(NormalizeParty(overrideRound.Party), prev.Party, StringComparison.Ordinal))
+                    {
+                        throw new EsignException(EsignError.Invalid, "esign.resend.party_mismatch",
+                            $"Không thể thay đổi bên ký ở Lượt {prev.Order} (cố định là {prev.Party}).");
+                    }
+                }
+
                 effectiveInputs = orderedPrevious
                     .Select(prev => requestedByOrder.TryGetValue(prev.Order, out var overrideRound)
                         ? new ResendSignerRoundInput(
                             Order: prev.Order,
-                            Party: string.IsNullOrWhiteSpace(overrideRound.Party) ? prev.Party : overrideRound.Party,
+                            Party: prev.Party,
                             SignerUserId: overrideRound.SignerUserId ?? prev.SignerUserId,
                             SignerName: overrideRound.SignerName ?? prev.SignerName,
                             SignerEmail: overrideRound.SignerEmail ?? prev.SignerEmail)
@@ -1058,7 +1043,7 @@ public sealed class InternalSigningService(
                     from user in db.Set<User>().AsNoTracking()
                     join role in db.Set<Role>().AsNoTracking() on user.RoleId equals role.Id
                     where user.Id == directorId.Value
-                    select new { user.Id, user.FullName, user.Email, user.Status, role.Permissions })
+                    select new { user.Id, user.FullName, user.Email, user.Status, RoleCode = role.Code, role.Permissions })
                     .SingleOrDefaultAsync(cancellationToken);
 
                 if (director is null || !string.Equals(director.Status, "Active", StringComparison.OrdinalIgnoreCase))
@@ -1067,12 +1052,13 @@ public sealed class InternalSigningService(
                         "Người ký Ban Giám đốc được chọn không tồn tại hoặc không còn ở trạng thái Đang hoạt động.");
                 }
 
+                var isDirectorRole = string.Equals(director.RoleCode, RoleCodes.GiamDoc, StringComparison.Ordinal);
                 var hasApprovePermission = (director.Permissions ?? [])
                     .Contains(Permissions.ApprovalApprove, StringComparer.Ordinal);
-                if (!hasApprovePermission)
+                if (!isDirectorRole || !hasApprovePermission)
                 {
                     throw new EsignException(EsignError.Invalid, "esign.resend.invalid_director_signer",
-                        "Người ký nội bộ được chọn không có thẩm quyền phê duyệt / ký đại diện Ban Giám đốc.");
+                        "Người ký nội bộ được chọn không thuộc Ban Giám đốc hoặc không có thẩm quyền ký đại diện.");
                 }
 
                 result.Add(new EsignSignRoundItem(
@@ -1088,8 +1074,8 @@ public sealed class InternalSigningService(
             }
             else if (party == EsignSignerParties.Customer)
             {
-                var name = input.SignerName?.Trim();
-                var email = input.SignerEmail?.Trim();
+                var name = (input.SignerName ?? prevForOrder?.SignerName)?.Trim();
+                var email = (input.SignerEmail ?? prevForOrder?.SignerEmail)?.Trim();
 
                 if (string.IsNullOrWhiteSpace(name) || name.Length > MaxSignerNameLength)
                 {
@@ -1261,7 +1247,7 @@ public sealed class InternalSigningService(
         var activeUsers = await (
             from user in db.Set<User>().AsNoTracking()
             join role in db.Set<Role>().AsNoTracking() on user.RoleId equals role.Id
-            where user.Status == "Active"
+            where user.Status == "Active" && role.Code == RoleCodes.GiamDoc
             orderby user.FullName
             select new { user.Id, user.FullName, user.Email, user.JobTitle, role.Permissions })
             .ToListAsync(cancellationToken);
@@ -1522,15 +1508,9 @@ public sealed class InternalSigningService(
         }
     }
 
-    private static EsignException AlreadySignedConflict(string code, string documentType, string actionVerb)
-    {
-        var guidance = string.Equals(documentType, PaymentSheetSigningDocumentHandler.DocumentTypeCode, StringComparison.OrdinalIgnoreCase)
-            ? "Muốn điều chỉnh Bảng thanh toán đã ký, vui lòng lập Hồ sơ điều chỉnh."
-            : "Muốn thay đổi nội dung Hợp đồng hoặc Phụ lục đã ký, vui lòng tạo Phụ lục hợp đồng.";
-
-        return new EsignException(EsignError.Conflict, code,
-            $"Phiên ký đã Ký thành công, không thể {actionVerb}. {guidance}");
-    }
+    private static EsignException AlreadySignedConflict(string code, ISigningDocumentHandler handler, string actionVerb) =>
+        new(EsignError.Conflict, code,
+            $"Phiên ký đã Ký thành công, không thể {actionVerb}. {handler.AlreadySignedGuidance}");
 
     private static List<EsignSignRoundItem> ReadRounds(EsignSession session) =>
         JsonSerializer.Deserialize<List<EsignSignRoundItem>>(session.SignRounds, JsonOptions) ?? [];

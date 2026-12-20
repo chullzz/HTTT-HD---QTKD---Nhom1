@@ -17,6 +17,9 @@ public sealed class ContractSigningDocumentHandler(AppDbContext db) : ISigningDo
 
     public string DocumentTypeName => "Hợp đồng";
 
+    public string AlreadySignedGuidance =>
+        "Muốn thay đổi nội dung Hợp đồng hoặc Phụ lục đã ký, vui lòng tạo Phụ lục hợp đồng.";
+
     public Task<SigningDocumentInfo?> GetDocumentAsync(Guid documentId, CancellationToken cancellationToken) =>
         ContractSigningDocumentQuery.LoadAsync(db, documentId, isAddendum: false, DocumentType, DocumentTypeName, cancellationToken);
 
@@ -51,6 +54,9 @@ public sealed class AddendumSigningDocumentHandler(AppDbContext db) : ISigningDo
     public string DocumentType => ApprovalSeed.AddendumDocumentType;
 
     public string DocumentTypeName => "Phụ lục hợp đồng";
+
+    public string AlreadySignedGuidance =>
+        "Muốn thay đổi nội dung Hợp đồng hoặc Phụ lục đã ký, vui lòng tạo Phụ lục hợp đồng.";
 
     public Task<SigningDocumentInfo?> GetDocumentAsync(Guid documentId, CancellationToken cancellationToken) =>
         ContractSigningDocumentQuery.LoadAsync(db, documentId, isAddendum: true, DocumentType, DocumentTypeName, cancellationToken);

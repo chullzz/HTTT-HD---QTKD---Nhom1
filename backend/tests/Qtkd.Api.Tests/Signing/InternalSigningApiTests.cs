@@ -109,7 +109,12 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
         var forbiddenView = await otherSalesClient.GetAsync($"/api/v1/signing-sessions/{sessionId}");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenView.StatusCode);
 
-        // 4. Kiểm tra xác nhận đã xem tài liệu & đối chiếu mã băm, phiên bản
+        // 4. Kiểm tra xác nhận đã xem tài liệu & đối chiếu mã băm, phiên bản (kể cả khi HasReviewedDocument = null)
+        var nullReviewed = await directorClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{sessionId}/sign",
+            new InitiateDirectorSignRequest(pdfHash, DocumentVersion: 1, HasReviewedDocument: null));
+        Assert.Equal(HttpStatusCode.BadRequest, nullReviewed.StatusCode);
+
         var notReviewed = await directorClient.PostAsJsonAsync(
             $"/api/v1/signing-sessions/{sessionId}/sign",
             new InitiateDirectorSignRequest(pdfHash, DocumentVersion: 1, HasReviewedDocument: false));
@@ -167,6 +172,151 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var contract = await db.Set<Contract>().AsNoTracking().SingleAsync(c => c.Id == contractId);
         Assert.Equal(ContractStatus.Approved, contract.Status);
+    }
+
+    [Fact]
+    public async Task PaymentSheet_signing_completion_and_director_decline_via_webhook_update_sheet_status_and_block_resend()
+    {
+        await using var factory = CreateAppFactory();
+        using var accountantClient = factory.CreateClientAs(IdentitySeed.Users.ThuHuong.Id);
+        using var webhookClient = factory.CreateClient();
+
+        // 1. Callback Signed lượt cuối cho Bảng thanh toán -> chuyển SigningComplete
+        var (completedSheetId, completedSessionId) = await SeedApprovedPaymentSheetWithSigningSessionAsync(factory);
+        await DeliverSignedCallbackAsync(factory, webhookClient, completedSessionId, roundOrder: 1, IdentitySeed.Users.DucHung.Email);
+        await DeliverSignedCallbackAsync(factory, webhookClient, completedSessionId, roundOrder: 2, "nam@haian.vn");
+
+        await using (var verifyScope1 = factory.Services.CreateAsyncScope())
+        {
+            var db = verifyScope1.ServiceProvider.GetRequiredService<AppDbContext>();
+            var completedSheet = await db.Set<PaymentSheet>().AsNoTracking().SingleAsync(s => s.Id == completedSheetId);
+            Assert.Equal(PaymentSheetSigningDocumentHandler.SigningCompleteStatus, completedSheet.Status);
+        }
+
+        // 2. Callback Declined từ Ban Giám đốc -> Phiên ký Cancelled, lượt sau Cancelled, Bảng thanh toán chuyển RevisionRequested, và POST /resend trả 409 (UC-18 A6)
+        var (declinedSheetId, declinedSessionId) = await SeedApprovedPaymentSheetWithSigningSessionAsync(factory);
+        var declinedPayload = new MockEsignWebhookPayload(
+            EventId: $"evt-decline-{Guid.NewGuid():N}",
+            ExternalTransactionId: $"MOCK-ESIGN-TX-{declinedSessionId:N}",
+            SessionId: declinedSessionId,
+            PdfHash: await GetSessionHashAsync(factory, declinedSessionId),
+            RoundOrder: 1,
+            SignerEmail: IdentitySeed.Users.DucHung.Email,
+            Outcome: EsignSignRoundStatuses.Declined,
+            FailureReason: "Số liệu thuế chưa khớp kỳ đối soát.",
+            OccurredAtUtc: DateTimeOffset.UtcNow);
+        await SendWebhookAsync(webhookClient, declinedPayload);
+
+        await using (var verifyScope2 = factory.Services.CreateAsyncScope())
+        {
+            var db = verifyScope2.ServiceProvider.GetRequiredService<AppDbContext>();
+            var declinedSession = await db.Set<EsignSession>().AsNoTracking().SingleAsync(s => s.Id == declinedSessionId);
+            Assert.Equal(EsignSessionStatuses.Cancelled, declinedSession.Status);
+            var rounds = JsonSerializer.Deserialize<EsignSignRoundItem[]>(declinedSession.SignRounds, JsonOptions);
+            Assert.NotNull(rounds);
+            Assert.Equal(EsignSignRoundStatuses.Declined, rounds[0].Status);
+            Assert.Equal(EsignSignRoundStatuses.Cancelled, rounds[1].Status);
+
+            var declinedSheet = await db.Set<PaymentSheet>().AsNoTracking().SingleAsync(s => s.Id == declinedSheetId);
+            Assert.Equal(PaymentSheetSigningDocumentHandler.RevisionRequestedStatus, declinedSheet.Status);
+        }
+
+        var resendBlockedResp = await accountantClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{declinedSessionId}/resend",
+            new ResendSigningSessionRequest());
+        Assert.Equal(HttpStatusCode.Conflict, resendBlockedResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancel_pending_send_marks_create_outbox_processed_and_resend_enforces_director_role_and_round_structure()
+    {
+        await using var factory = CreateAppFactory();
+        using var ownerClient = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+
+        var (_, contractId, pendingSessionId, _) = await SeedApprovedContractWithSigningSessionAsync(
+            factory,
+            EsignSessionStatuses.PendingSend,
+            round1Status: EsignSignRoundStatuses.Pending,
+            round2Status: EsignSignRoundStatuses.Pending);
+
+        Guid createOutboxId;
+        await using (var seedOutboxScope = factory.Services.CreateAsyncScope())
+        {
+            var db = seedOutboxScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            createOutboxId = Guid.NewGuid();
+            db.Set<OutboxEvent>().Add(new OutboxEvent
+            {
+                Id = createOutboxId,
+                EventType = EsignOutboxEventTypes.CreateTransaction,
+                RelatedEntityType = nameof(EsignSession),
+                RelatedEntityId = pendingSessionId,
+                Status = OutboxEventStatuses.Pending,
+                Payload = "{}",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // 1. CandidateDirectors không bao gồm admin (QuanTriHeThong)
+        var docSessions = await ownerClient.GetFromJsonAsync<DocumentSigningSessionsDto>(
+            $"/api/v1/signing-sessions?documentType={ApprovalSeed.ContractDocumentType}&documentId={contractId}");
+        Assert.NotNull(docSessions);
+        Assert.DoesNotContain(docSessions.CandidateDirectors, d => d.UserId == IdentitySeed.Users.Admin.Id);
+        Assert.Contains(docSessions.CandidateDirectors, d => d.UserId == IdentitySeed.Users.DucHung.Id);
+
+        // 2. Hủy phiên đang PendingSend -> OutboxEvent CreateTransaction chuyển Processed
+        var cancelPendingResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{pendingSessionId}/cancel",
+            new CancelSigningSessionRequest("Hủy trước khi worker tạo giao dịch."));
+        cancelPendingResp.EnsureSuccessStatusCode();
+
+        await using (var verifyOutboxScope = factory.Services.CreateAsyncScope())
+        {
+            var db = verifyOutboxScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var evt = await db.Set<OutboxEvent>().AsNoTracking().SingleAsync(e => e.Id == createOutboxId);
+            Assert.Equal(OutboxEventStatuses.Processed, evt.Status);
+        }
+
+        // 3. Gửi lại gán admin làm Director -> 400 Bad Request
+        var adminDirectorResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{pendingSessionId}/resend",
+            new ResendSigningSessionRequest(
+            [
+                new(Order: 1, Party: EsignSignerParties.Director, SignerUserId: IdentitySeed.Users.Admin.Id),
+            ]));
+        Assert.Equal(HttpStatusCode.BadRequest, adminDirectorResp.StatusCode);
+
+        // 4. Đổi Party hoặc thêm lượt -> 400 Bad Request
+        var swapPartyResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{pendingSessionId}/resend",
+            new ResendSigningSessionRequest(
+            [
+                new(Order: 1, Party: EsignSignerParties.Customer, SignerName: "Khách", SignerEmail: "k@demo.vn"),
+            ]));
+        Assert.Equal(HttpStatusCode.BadRequest, swapPartyResp.StatusCode);
+
+        var extraRoundResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{pendingSessionId}/resend",
+            new ResendSigningSessionRequest(
+            [
+                new(Order: 1, Party: EsignSignerParties.Director, SignerUserId: IdentitySeed.Users.DucHung.Id),
+                new(Order: 2, Party: EsignSignerParties.Customer, SignerName: "Khách", SignerEmail: "k@demo.vn"),
+                new(Order: 3, Party: EsignSignerParties.Customer, SignerName: "Thêm", SignerEmail: "them@demo.vn"),
+            ]));
+        Assert.Equal(HttpStatusCode.BadRequest, extraRoundResp.StatusCode);
+
+        // 5. Gửi đủ mảng nhưng bỏ trống SignerName/SignerEmail ở lượt Customer -> fallback từ phiên trước
+        var fallbackResendResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{pendingSessionId}/resend",
+            new ResendSigningSessionRequest(
+            [
+                new(Order: 1, Party: EsignSignerParties.Director),
+                new(Order: 2, Party: EsignSignerParties.Customer, SignerName: null, SignerEmail: "moi@tancang.vn"),
+            ]));
+        Assert.Equal(HttpStatusCode.Created, fallbackResendResp.StatusCode);
+        var fallbackResent = await fallbackResendResp.Content.ReadFromJsonAsync<ResendSigningSessionResponse>();
+        Assert.NotNull(fallbackResent);
+        Assert.Equal("Trần Minh Khôi", fallbackResent.Session.SignRounds[1].SignerName);
+        Assert.Equal("moi@tancang.vn", fallbackResent.Session.SignRounds[1].SignerEmail);
     }
 
     [Fact]
@@ -521,20 +671,6 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
             LockedAt = DateTimeOffset.UtcNow,
         });
 
-        var priceListId = Guid.NewGuid();
-        db.Set<PriceList>().Add(new PriceList
-        {
-            Id = priceListId,
-            Code = $"BG-2026-{Random.Shared.Next(1000, 9999)}",
-            CustomerId = customerId,
-            ContractId = contractId,
-            DocumentTypeId = DocumentTypeSeed.PriceList.Id,
-            EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-60),
-            EffectiveTo = DateTimeOffset.UtcNow.AddDays(60),
-            Status = "Active",
-            CreatedBy = IdentitySeed.Users.MinhAnh.Id,
-        });
-
         var sheetId = Guid.NewGuid();
         db.Set<PaymentSheet>().Add(new PaymentSheet
         {
@@ -543,7 +679,6 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
             CustomerId = customerId,
             ContractId = contractId,
             PeriodId = periodId,
-            PriceListId = priceListId,
             DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id,
             Status = PaymentSheetSigningDocumentHandler.ApprovedStatus,
             CreatedBy = IdentitySeed.Users.ThuHuong.Id,

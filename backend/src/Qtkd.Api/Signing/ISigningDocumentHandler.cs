@@ -20,6 +20,8 @@ public sealed record SigningDocumentInfo(
     bool IsApprovedForSigning,
     bool IsRevoked);
 
+public sealed record SigningBlockReason(string Code, string Message);
+
 /// <summary>
 /// Mỗi Loại hồ sơ (Hợp đồng, Phụ lục hợp đồng, Bảng thanh toán) cài interface công khai này
 /// để module <c>Signing/</c> đọc thông tin, kiểm quyền và cập nhật trạng thái nghiệp vụ
@@ -32,6 +34,12 @@ public interface ISigningDocumentHandler
 
     /// <summary>Tên hiển thị tiếng Việt của Loại hồ sơ theo CONTEXT.md.</summary>
     string DocumentTypeName { get; }
+
+    /// <summary>Hướng dẫn nghiệp vụ khi Phiên ký đã Ký thành công nên không thể hủy hoặc gửi lại.</summary>
+    string AlreadySignedGuidance => "Muốn thay đổi nội dung Hồ sơ đã ký, vui lòng thực hiện theo quy trình điều chỉnh tương ứng.";
+
+    /// <summary>Trả về lý do chặn gửi lại Phiên ký (nếu Hồ sơ đang ở trạng thái đặc biệt như Yêu cầu sửa).</summary>
+    SigningBlockReason? GetResendBlockReason(SigningDocumentInfo document) => null;
 
     /// <summary>Đọc thông tin hiện tại của Hồ sơ (không theo dõi thay đổi EF).</summary>
     Task<SigningDocumentInfo?> GetDocumentAsync(Guid documentId, CancellationToken cancellationToken);

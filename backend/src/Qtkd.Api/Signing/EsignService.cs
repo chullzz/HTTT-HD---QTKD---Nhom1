@@ -168,6 +168,9 @@ public sealed class EsignService(
         }
 
         var previousStatus = session.Status;
+        var documentHandler = documentHandlers?.FirstOrDefault(item =>
+            string.Equals(item.DocumentType, session.DocumentType, StringComparison.OrdinalIgnoreCase));
+
         if (callback.Outcome == EsignSignRoundStatuses.Signed)
         {
             rounds[index] = round with
@@ -181,8 +184,6 @@ public sealed class EsignService(
             if (next is null)
             {
                 session.Status = EsignSessionStatuses.Signed;
-                var documentHandler = documentHandlers?.FirstOrDefault(item =>
-                    string.Equals(item.DocumentType, session.DocumentType, StringComparison.Ordinal));
                 if (documentHandler is not null)
                 {
                     await documentHandler.OnSigningCompletedAsync(session.DocumentId, now, cancellationToken);
@@ -215,6 +216,29 @@ public sealed class EsignService(
                 Note = message,
                 CallbackEventId = callback.EventId,
             };
+
+            if (declined)
+            {
+                for (var i = 0; i < rounds.Count; i++)
+                {
+                    if (rounds[i].Status == EsignSignRoundStatuses.Pending)
+                    {
+                        rounds[i] = rounds[i] with { Status = EsignSignRoundStatuses.Cancelled };
+                    }
+                }
+
+                if (string.Equals(round.Party, EsignSignerParties.Director, StringComparison.OrdinalIgnoreCase)
+                    && documentHandler is not null)
+                {
+                    await documentHandler.OnDirectorDeclinedSigningAsync(
+                        session.DocumentId,
+                        round.SignerUserId ?? Guid.Empty,
+                        message,
+                        now,
+                        cancellationToken);
+                }
+            }
+
             session.Status = declined ? EsignSessionStatuses.Cancelled : EsignSessionStatuses.Failed;
             session.FailureReason = message;
             AddEvent(session, EsignOutboxEventTypes.SendNotification, "SigningStopped", round.Order, now);
