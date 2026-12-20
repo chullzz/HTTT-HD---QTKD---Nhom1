@@ -14,6 +14,7 @@ public static class ApprovalsModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IApprovalService, ApprovalService>();
         services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
+        services.AddScoped<IWorkflowVersionService, WorkflowVersionService>();
         services.AddScoped<ApprovalPermissionImpact>();
         services.AddScoped<IDevBusinessSeeder, ApprovalDevSeed>();
         return services;
