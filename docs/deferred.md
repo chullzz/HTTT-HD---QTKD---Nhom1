@@ -22,7 +22,6 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 ## Phê duyệt
 
-- Màn hình Quy trình phê duyệt: TASK-54 tạo, đổi tên, xóa phiên bản Nháp; TASK-55 thêm, sửa, xóa, sắp xếp Bước duyệt; còn kích hoạt phiên bản (PB-22, TASK-57).
 - **Giới hạn hành động cho phép theo Bước duyệt** (UC-14 bước 4): mọi bước đang cho đủ Đồng ý, Yêu cầu sửa, Từ chối. Làm thì cần thêm cột vào `workflow_steps` và chặn trong `ApprovalService`.
 - **Đặc tả UC-14 lệch ADR 0006:** UC-14 cho chọn "một người dùng cụ thể hoặc người đứng đầu phòng ban", mỗi bước đúng một người; ADR 0006 và code chọn Vai trò hoặc Người dùng, ai trong danh sách xử lý trước thì bước xong. Sequence UC-14 (TASK-45) theo ADR 0006; nhóm cần sửa UC-14 cho khớp. UC-14 cũng ghi hành vi khi Từ chối không phải tùy chọn, trong khi PB-16 yêu cầu chọn được: đặt ở Loại hồ sơ theo TASK-44.
 - Danh sách thông tin/tệp bắt buộc theo Loại hồ sơ (PB-14): TASK-53 đã khai báo được nhưng chưa áp dụng khi Gửi duyệt; hiện vẫn kiểm tra cứng theo CTR-02.

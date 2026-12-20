@@ -10,13 +10,13 @@ namespace Qtkd.Api.Approvals;
 /// <summary>
 /// UC-13, PB-15: tạo và sửa Quy trình phê duyệt theo Loại hồ sơ. Chỉ phiên bản Nháp được sửa/xóa;
 /// muốn đổi quy trình đang dùng thì tạo phiên bản Nháp mới (sao chép bước), nên Lượt duyệt đang chạy
-/// vẫn giữ phiên bản cũ. Sửa bước ở UC-14, kích hoạt ở UC-20.
+/// vẫn giữ phiên bản cũ. Sửa bước ở UC-14, kích hoạt ở UC-20 (PB-22).
 /// Nhật ký trước/sau do <c>AuditLogInterceptor</c> ghi trong cùng SaveChanges.
 /// </summary>
 [ApiController]
 [Route("api/v1/workflows")]
 [RequirePermission(Permissions.SystemManage)]
-public class WorkflowsController(AppDbContext db) : ControllerBase
+public class WorkflowsController(AppDbContext db, IWorkflowVersionService workflowVersions, ICurrentUser currentUser) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] string? documentType, CancellationToken ct)
@@ -164,6 +164,68 @@ public class WorkflowsController(AppDbContext db) : ControllerBase
 
     private ConflictObjectResult StaleConflict() =>
         Conflict(new { title = "Quy trình vừa được người khác cập nhật. Hãy tải lại.", code = "workflow.stale" });
+
+    [HttpGet("{workflowId:guid}/activation-preview")]
+    public async Task<ActionResult<WorkflowActivationPreview>> GetActivationPreview(
+        Guid workflowId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await workflowVersions.GetActivationPreviewAsync(workflowId, cancellationToken));
+        }
+        catch (ApprovalNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (WorkflowStepValidationException ex)
+        {
+            return BadRequest(new { title = ex.Message, stepErrors = ex.StepErrors });
+        }
+        catch (ApprovalValidationException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (ApprovalConflictException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
+    [HttpPost("{workflowId:guid}/activate")]
+    public async Task<ActionResult<WorkflowActivationResult>> Activate(
+        Guid workflowId,
+        ActivateWorkflowRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await workflowVersions.ActivateAsync(workflowId, request.Version, currentUser.Id, cancellationToken);
+            return Ok(result);
+        }
+        catch (ApprovalNotFoundException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        catch (WorkflowStepValidationException ex)
+        {
+            return BadRequest(new { title = ex.Message, stepErrors = ex.StepErrors });
+        }
+        catch (ApprovalValidationException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (ApprovalConflictException ex)
+        {
+            return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(
+                detail: "Phiên bản quy trình vừa bị thay đổi bởi thao tác khác, vui lòng tải lại.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 }
 
 /// <summary><c>DocumentType</c> và <c>SourceWorkflowId</c> chỉ dùng khi tạo; <c>Version</c> chỉ dùng khi sửa.</summary>
@@ -190,3 +252,5 @@ public sealed class WorkflowStepDetails
     public string? ApproverRoleCode { get; init; }
     public Guid? ApproverUserId { get; init; }
 }
+
+public sealed record ActivateWorkflowRequest(int Version);
