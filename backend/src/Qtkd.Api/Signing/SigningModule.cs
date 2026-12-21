@@ -8,6 +8,9 @@ public static class SigningModule
         services.AddScoped<EsignService>();
         services.AddScoped<InternalSigningService>();
         services.AddScoped<ContractSigningService>();
+        services.AddSingleton<CustomerSigningOtpStore>();
+        services.AddScoped<CustomerSigningLinkTokenService>();
+        services.AddScoped<CustomerSigningService>();
         return services;
     }
 }
