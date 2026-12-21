@@ -10,6 +10,8 @@ const DEMO_ACCOUNTS = [
   { username: 'minhanh', role: 'Nhân viên Kinh doanh', name: 'Nguyễn Minh Anh' },
   { username: 'thuha', role: 'Trưởng phòng Kinh doanh', name: 'Lê Thu Hà' },
   { username: 'quocminh', role: 'Nhân viên Pháp chế', name: 'Phạm Quốc Minh' },
+  { username: 'minhhoang', role: 'Nhân viên Khai thác', name: 'Vũ Minh Hoàng' },
+  { username: 'quanghuy', role: 'Trưởng phòng Khai thác', name: 'Lê Quang Huy' },
   { username: 'duchung', role: 'Giám đốc', name: 'Hoàng Đức Hùng' },
 ];
 

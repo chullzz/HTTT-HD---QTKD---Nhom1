@@ -46,6 +46,7 @@ const DOC_TYPE_LABELS = {
 
 const PENDING_STATUS_META = {
   PendingConfirmation: { badge: 'warning', label: 'Chờ xác nhận' },
+  PendingCustomerReconciliation: { badge: 'warning', label: 'Chờ đối soát sản lượng' },
   WaitingCustomerSign: { badge: 'pending', label: 'Chờ ký điện tử' },
 };
 
@@ -602,17 +603,28 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                   </div>
                 )}
                 <div>
-                  <dt className="text-xs text-[#64748B]">Thời gian hiệu lực</dt>
+                  <dt className="text-xs text-[#64748B]">
+                    {detail.documentType === 'ProductionPeriod' ? 'Khoảng thời gian kỳ sản lượng' : 'Thời gian hiệu lực'}
+                  </dt>
                   <dd className="mt-0.5 text-[#0F172A] tabular-nums">
                     {formatDate(detail.effectiveDate)} – {formatDate(detail.expiryDate)}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-xs text-[#64748B]">Giá trị hợp đồng</dt>
-                  <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
-                    {formatMoney(detail.contractValue, detail.currency)}
-                  </dd>
-                </div>
+                {detail.documentType === 'ProductionPeriod' ? (
+                  <div>
+                    <dt className="text-xs text-[#64748B]">Phiên bản bản kê</dt>
+                    <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
+                      v{detail.version} ({detail.productionVolumeLines?.length ?? 0} dòng chứng từ)
+                    </dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt className="text-xs text-[#64748B]">Giá trị hợp đồng</dt>
+                    <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
+                      {formatMoney(detail.contractValue, detail.currency)}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-xs text-[#64748B]">Ngày gửi</dt>
                   <dd className="mt-0.5 text-[#0F172A] tabular-nums">{formatDateTime(detail.sentAt)}</dd>
@@ -630,20 +642,105 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                     <dd className="mt-0.5 text-[#0F172A]">{detail.ownerName}</dd>
                   </div>
                 )}
-                <div className="sm:col-span-2 pt-2 border-t border-[#F1F5F9]">
-                  <dt className="text-xs font-medium text-[#64748B]">Điều khoản thanh toán</dt>
-                  <dd className="mt-1 whitespace-pre-line text-[#334155]">
-                    {detail.paymentTerms || 'Không có ghi chú.'}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs font-medium text-[#64748B]">Điều khoản dịch vụ</dt>
-                  <dd className="mt-1 whitespace-pre-line text-[#334155]">
-                    {detail.serviceTerms || 'Không có ghi chú.'}
-                  </dd>
-                </div>
+                {detail.documentType !== 'ProductionPeriod' && (
+                  <>
+                    <div className="sm:col-span-2 pt-2 border-t border-[#F1F5F9]">
+                      <dt className="text-xs font-medium text-[#64748B]">Điều khoản thanh toán</dt>
+                      <dd className="mt-1 whitespace-pre-line text-[#334155]">
+                        {detail.paymentTerms || 'Không có ghi chú.'}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-medium text-[#64748B]">Điều khoản dịch vụ</dt>
+                      <dd className="mt-1 whitespace-pre-line text-[#334155]">
+                        {detail.serviceTerms || 'Không có ghi chú.'}
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
             </Card>
+
+            {detail.documentType === 'ProductionPeriod' && (
+              <>
+                <Card
+                  title="Tổng hợp sản lượng theo dịch vụ"
+                  subtitle="Số liệu cộng dồn theo từng dịch vụ phát sinh trong kỳ để quý khách đối chiếu"
+                  bodyClassName="p-0"
+                >
+                  {!detail.productionSummaryLines || detail.productionSummaryLines.length === 0 ? (
+                    <p className="p-6 text-sm text-[#64748B]">Chưa có dữ liệu tổng hợp sản lượng.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-[#F8FAFC] text-xs font-semibold text-[#64748B] border-b border-[#E2E8F0]">
+                          <tr>
+                            <th className="px-4 py-2.5">Mã dịch vụ</th>
+                            <th className="px-4 py-2.5">Tên dịch vụ</th>
+                            <th className="px-4 py-2.5">ĐVT</th>
+                            <th className="px-4 py-2.5 text-right">Số dòng</th>
+                            <th className="px-4 py-2.5 text-right">Tổng số lượng</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9]">
+                          {detail.productionSummaryLines.map((line) => (
+                            <tr key={line.serviceId}>
+                              <td className="px-4 py-2.5 font-semibold text-[#0F172A]">{line.serviceCode}</td>
+                              <td className="px-4 py-2.5 text-[#0F172A]">{line.serviceName}</td>
+                              <td className="px-4 py-2.5 text-[#475569]">{line.unit}</td>
+                              <td className="px-4 py-2.5 text-right tabular-nums text-[#334155]">{line.voucherCount}</td>
+                              <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-[#0F172A]">
+                                {Number(line.totalQuantity).toLocaleString('vi-VN')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+
+                <Card
+                  title={`Chi tiết chứng từ sản lượng (${detail.productionVolumeLines?.length ?? 0})`}
+                  subtitle="Danh sách chi tiết từng lần thực hiện dịch vụ trong kỳ"
+                  bodyClassName="p-0"
+                >
+                  {!detail.productionVolumeLines || detail.productionVolumeLines.length === 0 ? (
+                    <p className="p-6 text-sm text-[#64748B]">Chưa có dòng chứng từ chi tiết.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-[#F8FAFC] text-xs font-semibold text-[#64748B] border-b border-[#E2E8F0]">
+                          <tr>
+                            <th className="px-4 py-2.5">Ngày phát sinh</th>
+                            <th className="px-4 py-2.5">Dịch vụ</th>
+                            <th className="px-4 py-2.5">Số chứng từ</th>
+                            <th className="px-4 py-2.5 text-right">Số lượng</th>
+                            <th className="px-4 py-2.5">ĐVT</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9]">
+                          {detail.productionVolumeLines.map((row) => (
+                            <tr key={row.id}>
+                              <td className="px-4 py-2.5 tabular-nums whitespace-nowrap">{formatDate(row.occurrenceDate)}</td>
+                              <td className="px-4 py-2.5">
+                                <span className="font-semibold text-[#0F172A]">{row.serviceCode}</span>
+                                <span className="text-[#475569]"> — {row.serviceName}</span>
+                              </td>
+                              <td className="px-4 py-2.5 text-[#0F172A]">{row.documentNumber || '—'}</td>
+                              <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-[#0F172A]">
+                                {Number(row.quantity).toLocaleString('vi-VN')}
+                              </td>
+                              <td className="px-4 py-2.5 text-[#475569]">{row.unit}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+              </>
+            )}
 
             <Card
               title="Tệp đính kèm"
@@ -1030,7 +1127,7 @@ function CustomerPendingDocumentsOverview() {
   return (
     <CustomerPortalLayout
       title="Hồ sơ chờ xử lý"
-      subtitle="Xem danh sách Hợp đồng và Phụ lục đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
+      subtitle="Xem danh sách Hợp đồng, Phụ lục và Bản kê sản lượng đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
     >
       {error && <AlertBanner type="error" title={error} className="mb-4" />}
 
@@ -1105,9 +1202,10 @@ function CustomerPendingDocumentsOverview() {
                   onChange={(event) => setDocTypeFilter(event.target.value)}
                   className="w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                 >
-                  <option value="">Tất cả (Hợp đồng &amp; Phụ lục)</option>
+                  <option value="">Tất cả (Hợp đồng, Phụ lục &amp; Sản lượng)</option>
                   <option value="Contract">Hợp đồng</option>
                   <option value="Addendum">Phụ lục</option>
+                  <option value="ProductionPeriod">Sản lượng</option>
                 </select>
               </div>
             </div>
@@ -1130,7 +1228,7 @@ function CustomerPendingDocumentsOverview() {
                   <p className="mt-1 text-xs text-[#64748B]">
                     {searchText.trim() || docTypeFilter
                       ? 'Hãy thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.'
-                      : 'Khi bộ phận phụ trách gửi Hợp đồng hoặc Phụ lục cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
+                      : 'Khi bộ phận phụ trách gửi Hợp đồng, Phụ lục hoặc Bản kê sản lượng cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
                   </p>
                 </div>
               </Card>
