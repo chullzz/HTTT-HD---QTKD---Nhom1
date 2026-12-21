@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Operations;
+using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -31,8 +35,8 @@ public static class PortalDocumentTypes
         };
     }
 
-    public static bool IsSupportedInSprint3(string documentType) =>
-        documentType is Contract or Addendum;
+    public static bool IsSupported(string documentType) =>
+        documentType is Contract or Addendum or ProductionPeriod;
 }
 
 public static class PortalPendingActions
@@ -104,6 +108,24 @@ public record PortalFeedbackListDto(
     List<PortalFeedbackItemDto> Items,
     int TotalCount);
 
+public record PortalProductionSummaryLineDto(
+    Guid ServiceId,
+    string ServiceCode,
+    string ServiceName,
+    string Unit,
+    decimal TotalQuantity,
+    int VoucherCount);
+
+public record PortalProductionVolumeLineDto(
+    Guid Id,
+    string ServiceCode,
+    string ServiceName,
+    string OccurrenceDate,
+    decimal Quantity,
+    string Unit,
+    string? DocumentNumber,
+    string? DocumentDate);
+
 public record PortalPendingDocumentDetailDto(
     string DocumentType,
     Guid DocumentId,
@@ -129,7 +151,12 @@ public record PortalPendingDocumentDetailDto(
     string? OwnerName,
     List<PortalPendingAttachmentDto> Attachments,
     List<string> AllowedActions,
-    List<PortalFeedbackItemDto> FeedbackHistory);
+    List<PortalFeedbackItemDto> FeedbackHistory,
+    string? PeriodStart = null,
+    string? PeriodEnd = null,
+    bool? IsPeriodLocked = null,
+    List<PortalProductionSummaryLineDto>? ProductionSummaryLines = null,
+    List<PortalProductionVolumeLineDto>? ProductionVolumeLines = null);
 
 public record ConfirmDocumentInput(
     int ExpectedVersion,
@@ -210,131 +237,138 @@ public sealed class CustomerPortalDocumentService(
     {
         var normalizedDocType = PortalDocumentTypes.Normalize(documentTypeFilter);
         if (!string.IsNullOrWhiteSpace(documentTypeFilter)
-            && (normalizedDocType is null || !PortalDocumentTypes.IsSupportedInSprint3(normalizedDocType)))
+            && (normalizedDocType is null || !PortalDocumentTypes.IsSupported(normalizedDocType)))
         {
             return new PortalPendingDocumentListDto([], 0);
         }
-
-        var contractsQuery = db.Set<Contract>()
-            .AsNoTracking()
-            .Where(c => c.CustomerId == customerId
-                && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active));
-
-        if (normalizedDocType == PortalDocumentTypes.Contract)
-        {
-            contractsQuery = contractsQuery.Where(c => !c.IsAddendum);
-        }
-        else if (normalizedDocType == PortalDocumentTypes.Addendum)
-        {
-            contractsQuery = contractsQuery.Where(c => c.IsAddendum);
-        }
-
-        var candidateContracts = await contractsQuery.ToListAsync(cancellationToken);
-        if (candidateContracts.Count == 0)
-        {
-            return new PortalPendingDocumentListDto([], 0);
-        }
-
-        var contractIds = candidateContracts.Select(c => c.Id).ToList();
-
-        // Loại bỏ các Hợp đồng/Phụ lục đã ký điện tử hoàn tất (Signed) khỏi danh sách chờ xử lý.
-        var signedContractIds = (await db.Set<EsignSession>()
-            .AsNoTracking()
-            .Where(s => contractIds.Contains(s.DocumentId)
-                && (s.DocumentType == PortalDocumentTypes.Contract || s.DocumentType == PortalDocumentTypes.Addendum)
-                && s.Status == "Signed")
-            .Select(s => s.DocumentId)
-            .Distinct()
-            .ToListAsync(cancellationToken))
-            .ToHashSet();
-
-        // Kiểm tra các Phiên ký đang chạy ở lượt Khách hàng (ADR 0015) nếu có dữ liệu ký điện tử.
-        var activeSignSessions = await db.Set<EsignSession>()
-            .AsNoTracking()
-            .Where(s => contractIds.Contains(s.DocumentId)
-                && (s.DocumentType == PortalDocumentTypes.Contract || s.DocumentType == PortalDocumentTypes.Addendum)
-                && (s.Status == "InProgress" || s.Status == "Signing"))
-            .ToListAsync(cancellationToken);
-
-        var signingByDocId = new Dictionary<Guid, DateTimeOffset?>();
-        foreach (var session in activeSignSessions)
-        {
-            if (TryMatchCustomerSignRound(session.SignRounds, customerAccountId, customerEmail, out var expiresAt))
-            {
-                signingByDocId[session.DocumentId] = expiresAt;
-            }
-        }
-
-        // Lấy mã Hợp đồng gốc cho các Phụ lục.
-        var parentIds = candidateContracts
-            .Where(c => c.ParentContractId.HasValue)
-            .Select(c => c.ParentContractId!.Value)
-            .Distinct()
-            .ToList();
-
-        var parentCodes = parentIds.Count > 0
-            ? await db.Set<Contract>()
-                .AsNoTracking()
-                .Where(c => parentIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => c.Code, cancellationToken)
-            : new Dictionary<Guid, string>();
 
         var items = new List<PortalPendingDocumentItemDto>();
-        foreach (var contract in candidateContracts)
+
+        if (normalizedDocType is null or PortalDocumentTypes.Contract or PortalDocumentTypes.Addendum)
         {
-            if (signedContractIds.Contains(contract.Id))
+            var contractsQuery = db.Set<Contract>()
+                .AsNoTracking()
+                .Where(c => c.CustomerId == customerId
+                    && (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Active));
+
+            if (normalizedDocType == PortalDocumentTypes.Contract)
             {
-                continue;
+                contractsQuery = contractsQuery.Where(c => !c.IsAddendum);
+            }
+            else if (normalizedDocType == PortalDocumentTypes.Addendum)
+            {
+                contractsQuery = contractsQuery.Where(c => c.IsAddendum);
             }
 
-            var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
-            var isWaitingCustomerSign = signingByDocId.TryGetValue(contract.Id, out var signExpiresAt);
-
-            if (!isPendingConfirmation && !isWaitingCustomerSign)
+            var candidateContracts = await contractsQuery.ToListAsync(cancellationToken);
+            if (candidateContracts.Count > 0)
             {
-                continue;
+                var contractIds = candidateContracts.Select(c => c.Id).ToList();
+
+                // Loại bỏ các Hợp đồng/Phụ lục đã ký điện tử hoàn tất (Signed) khỏi danh sách chờ xử lý.
+                var signedContractIds = (await db.Set<EsignSession>()
+                    .AsNoTracking()
+                    .Where(s => contractIds.Contains(s.DocumentId)
+                        && (s.DocumentType == PortalDocumentTypes.Contract || s.DocumentType == PortalDocumentTypes.Addendum)
+                        && s.Status == "Signed")
+                    .Select(s => s.DocumentId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken))
+                    .ToHashSet();
+
+                // Kiểm tra các Phiên ký đang chạy ở lượt Khách hàng (ADR 0015) nếu có dữ liệu ký điện tử.
+                var activeSignSessions = await db.Set<EsignSession>()
+                    .AsNoTracking()
+                    .Where(s => contractIds.Contains(s.DocumentId)
+                        && (s.DocumentType == PortalDocumentTypes.Contract || s.DocumentType == PortalDocumentTypes.Addendum)
+                        && (s.Status == "InProgress" || s.Status == "Signing"))
+                    .ToListAsync(cancellationToken);
+
+                var signingByDocId = new Dictionary<Guid, DateTimeOffset?>();
+                foreach (var session in activeSignSessions)
+                {
+                    if (TryMatchCustomerSignRound(session.SignRounds, customerAccountId, customerEmail, out var expiresAt))
+                    {
+                        signingByDocId[session.DocumentId] = expiresAt;
+                    }
+                }
+
+                // Lấy mã Hợp đồng gốc cho các Phụ lục.
+                var parentIds = candidateContracts
+                    .Where(c => c.ParentContractId.HasValue)
+                    .Select(c => c.ParentContractId!.Value)
+                    .Distinct()
+                    .ToList();
+
+                var parentCodes = parentIds.Count > 0
+                    ? await db.Set<Contract>()
+                        .AsNoTracking()
+                        .Where(c => parentIds.Contains(c.Id))
+                        .ToDictionaryAsync(c => c.Id, c => c.Code, cancellationToken)
+                    : new Dictionary<Guid, string>();
+
+                foreach (var contract in candidateContracts)
+                {
+                    if (signedContractIds.Contains(contract.Id))
+                    {
+                        continue;
+                    }
+
+                    var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
+                    var isWaitingCustomerSign = signingByDocId.TryGetValue(contract.Id, out var signExpiresAt);
+
+                    if (!isPendingConfirmation && !isWaitingCustomerSign)
+                    {
+                        continue;
+                    }
+
+                    var actions = new List<string>();
+                    if (isPendingConfirmation)
+                    {
+                        actions.Add(PortalPendingActions.Confirm);
+                    }
+
+                    if (isWaitingCustomerSign)
+                    {
+                        actions.Add(PortalPendingActions.Sign);
+                    }
+
+                    actions.Add(PortalPendingActions.Feedback);
+
+                    if (!string.IsNullOrWhiteSpace(actionTypeFilter)
+                        && !actions.Any(a => string.Equals(a, actionTypeFilter.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    var docType = contract.IsAddendum ? PortalDocumentTypes.Addendum : PortalDocumentTypes.Contract;
+                    var pendingStatus = isPendingConfirmation ? "PendingConfirmation" : "WaitingCustomerSign";
+                    var sentAt = contract.ConfirmationSentAt ?? contract.UpdatedAt ?? contract.CreatedAt;
+                    var dueDate = isPendingConfirmation ? contract.ConfirmationDueAt : signExpiresAt;
+
+                    parentCodes.TryGetValue(contract.ParentContractId ?? Guid.Empty, out var parentCode);
+
+                    items.Add(new PortalPendingDocumentItemDto(
+                        DocumentType: docType,
+                        DocumentId: contract.Id,
+                        DocumentCode: contract.Code,
+                        Title: contract.Name,
+                        ContractStatus: contract.Status.ToString(),
+                        Status: pendingStatus,
+                        SentAt: sentAt,
+                        DueDate: dueDate,
+                        Version: contract.Version,
+                        ContentVersion: contract.ContentVersion,
+                        AllowedActions: actions,
+                        ParentContractId: contract.ParentContractId,
+                        ParentContractCode: parentCode));
+                }
             }
+        }
 
-            var actions = new List<string>();
-            if (isPendingConfirmation)
-            {
-                actions.Add(PortalPendingActions.Confirm);
-            }
-
-            if (isWaitingCustomerSign)
-            {
-                actions.Add(PortalPendingActions.Sign);
-            }
-
-            actions.Add(PortalPendingActions.Feedback);
-
-            if (!string.IsNullOrWhiteSpace(actionTypeFilter)
-                && !actions.Any(a => string.Equals(a, actionTypeFilter.Trim(), StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            var docType = contract.IsAddendum ? PortalDocumentTypes.Addendum : PortalDocumentTypes.Contract;
-            var pendingStatus = isPendingConfirmation ? "PendingConfirmation" : "WaitingCustomerSign";
-            var sentAt = contract.ConfirmationSentAt ?? contract.UpdatedAt ?? contract.CreatedAt;
-            var dueDate = isPendingConfirmation ? contract.ConfirmationDueAt : signExpiresAt;
-
-            parentCodes.TryGetValue(contract.ParentContractId ?? Guid.Empty, out var parentCode);
-
-            items.Add(new PortalPendingDocumentItemDto(
-                DocumentType: docType,
-                DocumentId: contract.Id,
-                DocumentCode: contract.Code,
-                Title: contract.Name,
-                ContractStatus: contract.Status.ToString(),
-                Status: pendingStatus,
-                SentAt: sentAt,
-                DueDate: dueDate,
-                Version: contract.Version,
-                ContentVersion: contract.ContentVersion,
-                AllowedActions: actions,
-                ParentContractId: contract.ParentContractId,
-                ParentContractCode: parentCode));
+        if (normalizedDocType is null or PortalDocumentTypes.ProductionPeriod)
+        {
+            await AppendPendingProductionPeriodsAsync(customerId, actionTypeFilter, items, cancellationToken);
         }
 
         // Sắp xếp theo hạn xử lý tăng dần (có hạn lên trước), sau đó ngày gửi mới nhất.
@@ -363,10 +397,15 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupportedInSprint3(normalizedDocType))
+        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
         {
             return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xử lý Hợp đồng và Phụ lục.");
+                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xử lý Hợp đồng, Phụ lục và Kỳ sản lượng.");
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
+        {
+            return await GetPendingProductionPeriodDetailAsync(customerId, documentId, cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -467,10 +506,15 @@ public sealed class CustomerPortalDocumentService(
         CancellationToken cancellationToken)
     {
         var normalizedDocType = PortalDocumentTypes.Normalize(documentTypeRaw);
-        if (normalizedDocType is null || !PortalDocumentTypes.IsSupportedInSprint3(normalizedDocType))
+        if (normalizedDocType is null || !PortalDocumentTypes.IsSupported(normalizedDocType))
         {
             return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.attachment_not_found",
                 ErrorMessage: "Tệp đính kèm không còn khả dụng.");
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
+        {
+            return await OpenPendingProductionPeriodAttachmentAsync(customerId, documentId, attachmentId, cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -535,10 +579,10 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupportedInSprint3(normalizedDocType))
+        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
         {
             return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xác nhận Hợp đồng và Phụ lục.");
+                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xác nhận Hợp đồng, Phụ lục và Kỳ sản lượng.");
         }
 
         var idempotencyKey = idempotencyKeyRaw?.Trim();
@@ -557,7 +601,7 @@ public sealed class CustomerPortalDocumentService(
             errors["expectedVersion"] = ["Phiên bản hồ sơ không hợp lệ."];
         }
 
-        if (input.ContentVersion < 1)
+        if (normalizedDocType != PortalDocumentTypes.ProductionPeriod && input.ContentVersion < 1)
         {
             errors["contentVersion"] = ["Phiên bản nội dung hồ sơ không hợp lệ."];
         }
@@ -581,6 +625,20 @@ public sealed class CustomerPortalDocumentService(
         if (existingKey is not null)
         {
             return ResolveExistingIdempotency<ConfirmDocumentResponse>(existingKey, requestHash);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
+        {
+            return await ConfirmProductionPeriodAsync(
+                customerId,
+                customerAccountId,
+                ipAddress,
+                documentId,
+                idempotencyKey!,
+                requestHash,
+                input.ExpectedVersion,
+                note,
+                cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -783,10 +841,10 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupportedInSprint3(normalizedDocType))
+        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
         {
             return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ phản hồi cho Hợp đồng và Phụ lục.");
+                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ phản hồi cho Hợp đồng, Phụ lục và Kỳ sản lượng.");
         }
 
         var idempotencyKey = idempotencyKeyRaw?.Trim();
@@ -837,7 +895,7 @@ public sealed class CustomerPortalDocumentService(
             errors["expectedVersion"] = ["Phiên bản hồ sơ không hợp lệ."];
         }
 
-        if (input.ContentVersion < 1)
+        if (normalizedDocType != PortalDocumentTypes.ProductionPeriod && input.ContentVersion < 1)
         {
             errors["contentVersion"] = ["Phiên bản nội dung hồ sơ không hợp lệ."];
         }
@@ -858,6 +916,23 @@ public sealed class CustomerPortalDocumentService(
         if (existingKey is not null)
         {
             return ResolveExistingIdempotency<SubmitFeedbackResponse>(existingKey, requestHash);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
+        {
+            return await SubmitProductionPeriodFeedbackAsync(
+                customerId,
+                customerAccountId,
+                ipAddress,
+                documentId,
+                idempotencyKey!,
+                requestHash,
+                feedbackType!,
+                targetSection,
+                content!,
+                input.ExpectedVersion,
+                files,
+                cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -1190,14 +1265,37 @@ public sealed class CustomerPortalDocumentService(
                 .ToDictionaryAsync(c => c.Id, c => new { c.Code, c.Name }, cancellationToken)
             : [];
 
+        var periodIds = requests
+            .Where(r => r.RelatedEntityId.HasValue && r.RelatedEntityType == PortalDocumentTypes.ProductionPeriod)
+            .Select(r => r.RelatedEntityId!.Value)
+            .Distinct()
+            .ToList();
+
+        var periodLookup = periodIds.Count > 0
+            ? await (
+                from p in db.Set<ProductionPeriod>().AsNoTracking()
+                join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.Id
+                where periodIds.Contains(p.Id)
+                select new { p.Id, Code = c.Code, Name = p.PeriodName })
+                .ToDictionaryAsync(x => x.Id, x => new { x.Code, x.Name }, cancellationToken)
+            : [];
+
         var items = requests.Select(r =>
         {
             string? docCode = null;
             string? docTitle = null;
-            if (r.RelatedEntityId.HasValue && contractLookup.TryGetValue(r.RelatedEntityId.Value, out var doc))
+            if (r.RelatedEntityId.HasValue)
             {
-                docCode = doc.Code;
-                docTitle = doc.Name;
+                if (contractLookup.TryGetValue(r.RelatedEntityId.Value, out var doc))
+                {
+                    docCode = doc.Code;
+                    docTitle = doc.Name;
+                }
+                else if (periodLookup.TryGetValue(r.RelatedEntityId.Value, out var pDoc))
+                {
+                    docCode = pDoc.Code;
+                    docTitle = pDoc.Name;
+                }
             }
 
             return ToFeedbackDto(r, docCode, docTitle);
@@ -1552,4 +1650,758 @@ public sealed class CustomerPortalDocumentService(
             CreatedAt: request.CreatedAt,
             Attachments: attachments);
     }
+
+    // ---------------------------------------------------------------- Kỳ sản lượng trên Cổng khách hàng (UC-36, UC-52, UC-53, UC-54, TASK-86)
+
+    private async Task AppendPendingProductionPeriodsAsync(
+        Guid customerId,
+        string? actionTypeFilter,
+        List<PortalPendingDocumentItemDto> items,
+        CancellationToken cancellationToken)
+    {
+        var actions = new List<string> { PortalPendingActions.Confirm, PortalPendingActions.Feedback };
+        if (!string.IsNullOrWhiteSpace(actionTypeFilter)
+            && !actions.Any(a => string.Equals(a, actionTypeFilter.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var rows = await (
+            from p in db.Set<ProductionPeriod>().AsNoTracking()
+            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.Id
+            where c.CustomerId == customerId
+                && !c.IsAddendum
+                && p.ReconciliationStatus == ReconciliationStatuses.PendingCustomerReconciliation
+            select new { Period = p, Contract = c })
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in rows)
+        {
+            var statementVersion = Math.Max(row.Period.StatementVersion, 1);
+            var sentAt = row.Period.ReconciliationSentAt ?? row.Period.UpdatedAt ?? row.Period.CreatedAt;
+            items.Add(new PortalPendingDocumentItemDto(
+                DocumentType: PortalDocumentTypes.ProductionPeriod,
+                DocumentId: row.Period.Id,
+                DocumentCode: row.Contract.Code,
+                Title: row.Period.PeriodName,
+                ContractStatus: row.Contract.Status.ToString(),
+                Status: ReconciliationStatuses.PendingCustomerReconciliation,
+                SentAt: sentAt,
+                DueDate: row.Period.ReconciliationDueAt,
+                Version: statementVersion,
+                ContentVersion: statementVersion,
+                AllowedActions: [.. actions],
+                ParentContractId: row.Contract.Id,
+                ParentContractCode: row.Contract.Code));
+        }
+    }
+
+    private async Task<PortalOperationResult<PortalPendingDocumentDetailDto>> GetPendingProductionPeriodDetailAsync(
+        Guid customerId,
+        Guid periodId,
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+            from p in db.Set<ProductionPeriod>().AsNoTracking()
+            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.Id
+            where p.Id == periodId && c.CustomerId == customerId && !c.IsAddendum
+            select new { Period = p, Contract = c })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (row is null)
+        {
+            return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+        }
+
+        if (row.Period.ReconciliationStatus != ReconciliationStatuses.PendingCustomerReconciliation)
+        {
+            return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_pending",
+                ErrorMessage: "Bản kê sản lượng đã được xử lý hoặc đã hết hiệu lực. Vui lòng chờ bản kê mới.");
+        }
+
+        var volumeRows = await (
+            from v in db.Set<ProductionVolume>().AsNoTracking()
+            join s in db.Set<Service>().AsNoTracking() on v.ServiceId equals s.Id
+            where v.PeriodId == row.Period.Id
+            orderby v.OccurrenceDate, v.CreatedAt, v.Id
+            select new { Volume = v, ServiceCode = s.Code, ServiceName = s.Name })
+            .ToListAsync(cancellationToken);
+
+        var summaryLines = volumeRows
+            .GroupBy(x => new { x.Volume.ServiceId, x.ServiceCode, x.ServiceName, x.Volume.Unit })
+            .OrderBy(g => g.Key.ServiceCode, StringComparer.Ordinal)
+            .Select(g => new PortalProductionSummaryLineDto(
+                g.Key.ServiceId,
+                g.Key.ServiceCode,
+                g.Key.ServiceName,
+                g.Key.Unit,
+                g.Sum(x => x.Volume.Quantity),
+                g.Count()))
+            .ToList();
+
+        var volumeLines = volumeRows
+            .Select(x => new PortalProductionVolumeLineDto(
+                x.Volume.Id,
+                x.ServiceCode,
+                x.ServiceName,
+                FormatIsoDate(x.Volume.OccurrenceDate),
+                x.Volume.Quantity,
+                x.Volume.Unit,
+                x.Volume.DocumentNumber,
+                x.Volume.DocumentDate is { } docDate ? FormatIsoDate(docDate) : null))
+            .ToList();
+
+        var statementAttachments = StoredAttachments.FromJson(row.Period.StatementAttachments)
+            .Where(AttachmentVisibilities.IsCustomerVisible)
+            .Select(ToAttachmentDto)
+            .ToList();
+
+        var feedbacks = await LoadFeedbackHistoryForDocumentAsync(
+            customerId,
+            PortalDocumentTypes.ProductionPeriod,
+            row.Period.Id,
+            row.Contract.Code,
+            row.Period.PeriodName,
+            cancellationToken);
+
+        var statementVersion = Math.Max(row.Period.StatementVersion, 1);
+        var sentAt = row.Period.ReconciliationSentAt ?? row.Period.UpdatedAt ?? row.Period.CreatedAt;
+
+        var detail = new PortalPendingDocumentDetailDto(
+            DocumentType: PortalDocumentTypes.ProductionPeriod,
+            DocumentId: row.Period.Id,
+            DocumentCode: row.Contract.Code,
+            Title: row.Period.PeriodName,
+            ContractStatus: row.Contract.Status.ToString(),
+            CustomerConfirmationStatus: row.Period.ReconciliationStatus,
+            Status: ReconciliationStatuses.PendingCustomerReconciliation,
+            Version: statementVersion,
+            ContentVersion: statementVersion,
+            SentAt: sentAt,
+            DueDate: row.Period.ReconciliationDueAt,
+            EffectiveDate: row.Period.PeriodStart,
+            ExpiryDate: row.Period.PeriodEnd,
+            ContractValue: null,
+            Currency: row.Contract.Currency,
+            PaymentTerms: null,
+            ServiceTerms: null,
+            ChangeTypes: null,
+            ParentContractId: row.Contract.Id,
+            ParentContractCode: row.Contract.Code,
+            ParentContractName: row.Contract.Name,
+            OwnerName: null,
+            Attachments: statementAttachments,
+            AllowedActions: [PortalPendingActions.Confirm, PortalPendingActions.Feedback],
+            FeedbackHistory: feedbacks,
+            PeriodStart: FormatIsoDate(row.Period.PeriodStart),
+            PeriodEnd: FormatIsoDate(row.Period.PeriodEnd),
+            IsPeriodLocked: row.Period.IsLocked,
+            ProductionSummaryLines: summaryLines,
+            ProductionVolumeLines: volumeLines);
+
+        return new(StatusCodes.Status200OK, Data: detail);
+    }
+
+    private async Task<PortalOperationResult<PortalAttachmentDownload>> OpenPendingProductionPeriodAttachmentAsync(
+        Guid customerId,
+        Guid periodId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+            from p in db.Set<ProductionPeriod>().AsNoTracking()
+            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.Id
+            where p.Id == periodId && c.CustomerId == customerId && !c.IsAddendum
+            select p)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (row is null || row.ReconciliationStatus != ReconciliationStatuses.PendingCustomerReconciliation)
+        {
+            return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.attachment_not_found",
+                ErrorMessage: "Tệp đính kèm không còn khả dụng.");
+        }
+
+        var attachment = StoredAttachments.FromJson(row.StatementAttachments)
+            .SingleOrDefault(a => a.Id == attachmentId && AttachmentVisibilities.IsCustomerVisible(a));
+
+        if (attachment is null)
+        {
+            return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.attachment_not_found",
+                ErrorMessage: "Tệp đính kèm không còn khả dụng.");
+        }
+
+        var stream = storage.OpenRead(attachment.StoragePath);
+        if (stream is null)
+        {
+            return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.attachment_not_found",
+                ErrorMessage: "Tệp đính kèm không còn khả dụng.");
+        }
+
+        return new(StatusCodes.Status200OK, Data: new PortalAttachmentDownload(
+            stream,
+            string.IsNullOrWhiteSpace(attachment.ContentType) ? "application/octet-stream" : attachment.ContentType,
+            attachment.FileName));
+    }
+
+    private async Task<PortalOperationResult<ConfirmDocumentResponse>> ConfirmProductionPeriodAsync(
+        Guid customerId,
+        Guid customerAccountId,
+        string? ipAddress,
+        Guid periodId,
+        string idempotencyKey,
+        string requestHash,
+        int expectedVersion,
+        string? note,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var period = await db.Set<ProductionPeriod>()
+                .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (period is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                    ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+            }
+
+            var contract = await db.Set<Contract>().AsNoTracking()
+                .SingleOrDefaultAsync(c => c.Id == period.ContractId && c.CustomerId == customerId && !c.IsAddendum, cancellationToken);
+
+            if (contract is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                    ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+            }
+
+            if (period.ReconciliationStatus != ReconciliationStatuses.PendingCustomerReconciliation)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_confirmable",
+                    ErrorMessage: "Bản kê sản lượng không còn chờ xác nhận hoặc đã hết hiệu lực. Vui lòng chờ bản kê mới.");
+            }
+
+            var currentVersion = Math.Max(period.StatementVersion, 1);
+            if (currentVersion != expectedVersion)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.version_mismatch",
+                    ErrorMessage: "Bản kê sản lượng đã thay đổi phiên bản. Vui lòng tải lại bản kê mới nhất trước khi xác nhận.");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var statusBefore = period.ReconciliationStatus;
+            period.ReconciliationStatus = ReconciliationStatuses.Agreed;
+            period.StatementVersion = currentVersion;
+            period.UpdatedAt = now;
+
+            AppendPortalReconciliationLog(
+                period,
+                action: "CustomerPortalConfirmed",
+                previousStatus: statusBefore,
+                newStatus: ReconciliationStatuses.Agreed,
+                statementVersion: currentVersion,
+                note: note ?? "Khách hàng xác nhận đồng ý bảng kê sản lượng trên Cổng khách hàng.",
+                requestCode: null,
+                customerAccountId: customerAccountId,
+                at: now);
+
+            var nextStepText = period.IsLocked
+                ? "Đã ghi nhận xác nhận đối soát lại. Bộ phận Kế toán sẽ tiếp tục lập Bảng thanh toán."
+                : "Đã ghi nhận khách hàng đồng ý bảng kê sản lượng. Phòng Khai thác sẽ tiếp tục khóa kỳ sản lượng.";
+
+            var response = new ConfirmDocumentResponse(
+                DocumentType: PortalDocumentTypes.ProductionPeriod,
+                DocumentId: period.Id,
+                DocumentCode: contract.Code,
+                ConfirmedBy: customerAccountId,
+                ConfirmedAt: now,
+                ConfirmedVersion: currentVersion,
+                Result: "Confirmed",
+                NextStep: nextStepText);
+
+            db.Add(new CustomerPortalIdempotencyKey
+            {
+                Id = Guid.NewGuid(),
+                CustomerAccountId = customerAccountId,
+                IdempotencyKey = idempotencyKey,
+                ActionType = ConfirmActionType,
+                RequestHash = requestHash,
+                StatusCode = StatusCodes.Status200OK,
+                ResponseJson = JsonSerializer.Serialize(response, CamelCaseJson),
+                CreatedAt = now,
+            });
+
+            if (period.IsLocked)
+            {
+                var accountantIds = await LoadActiveAccountantIdsAsync(cancellationToken);
+                foreach (var userId in accountantIds)
+                {
+                    db.Add(new Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        RecipientUserId = userId,
+                        Title = $"Khách hàng đã đồng ý lại sản lượng kỳ {period.PeriodName} ({contract.Code})",
+                        Message = $"Khách hàng đã xác nhận đồng ý bảng kê sản lượng phiên bản v{currentVersion} của kỳ \"{period.PeriodName}\" ({contract.Code}). Kỳ đã sẵn sàng lập Bảng thanh toán.",
+                        NotificationType = "ProductionPeriodReadyForBilling",
+                        RelatedEntityType = nameof(ProductionPeriod),
+                        RelatedEntityId = period.Id,
+                        CreatedAt = now,
+                    });
+                }
+
+                db.Add(new OutboxEvent
+                {
+                    Id = Guid.NewGuid(),
+                    EventType = "ProductionPeriodReadyForBilling",
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        documentType = PortalDocumentTypes.ProductionPeriod,
+                        documentId = period.Id,
+                        contractCode = contract.Code,
+                        periodName = period.PeriodName,
+                        customerId,
+                        customerAccountId,
+                        confirmedVersion = currentVersion,
+                        confirmedAt = now,
+                        recipientUserIds = accountantIds,
+                    }, CamelCaseJson),
+                    RelatedEntityType = nameof(ProductionPeriod),
+                    RelatedEntityId = period.Id,
+                    Status = "Pending",
+                    CreatedAt = now,
+                });
+            }
+            else
+            {
+                var opsUserIds = await LoadActiveOperationsUserIdsAsync(cancellationToken);
+                foreach (var userId in opsUserIds)
+                {
+                    db.Add(new Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        RecipientUserId = userId,
+                        Title = $"Khách hàng đã đồng ý sản lượng kỳ {period.PeriodName} ({contract.Code})",
+                        Message = $"Khách hàng đã xác nhận đồng ý bảng kê sản lượng phiên bản v{currentVersion} của kỳ \"{period.PeriodName}\" ({contract.Code}). Kỳ đủ điều kiện khóa kỳ.",
+                        NotificationType = "DocumentConfirmed",
+                        RelatedEntityType = PortalDocumentTypes.ProductionPeriod,
+                        RelatedEntityId = period.Id,
+                        CreatedAt = now,
+                    });
+                }
+
+                db.Add(new OutboxEvent
+                {
+                    Id = Guid.NewGuid(),
+                    EventType = "DocumentConfirmed",
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        documentType = PortalDocumentTypes.ProductionPeriod,
+                        documentId = period.Id,
+                        documentCode = contract.Code,
+                        periodName = period.PeriodName,
+                        customerId,
+                        customerAccountId,
+                        confirmedVersion = currentVersion,
+                        confirmedAt = now,
+                        recipientUserIds = opsUserIds,
+                    }, CamelCaseJson),
+                    RelatedEntityType = PortalDocumentTypes.ProductionPeriod,
+                    RelatedEntityId = period.Id,
+                    Status = "Pending",
+                    CreatedAt = now,
+                });
+            }
+
+            db.Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                CustomerAccountId = customerAccountId,
+                Action = ConfirmActionType,
+                EntityType = nameof(ProductionPeriod),
+                EntityId = period.Id,
+                EntityCode = contract.Code,
+                StatusBefore = statusBefore,
+                StatusAfter = ReconciliationStatuses.Agreed,
+                Note = note,
+                IpAddress = ipAddress,
+                ChangesJson = JsonSerializer.Serialize(new
+                {
+                    before = new { reconciliationStatus = statusBefore },
+                    after = new
+                    {
+                        reconciliationStatus = ReconciliationStatuses.Agreed,
+                        confirmedBy = customerAccountId,
+                        confirmedAt = now,
+                        statementVersion = currentVersion,
+                    },
+                }, CamelCaseJson),
+                CreatedAt = now,
+            });
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return new(StatusCodes.Status200OK, Data: response);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+
+            var racedKey = await FindIdempotencyKeyAsync(customerAccountId, idempotencyKey, cancellationToken);
+            if (racedKey is not null)
+            {
+                return ResolveExistingIdempotency<ConfirmDocumentResponse>(racedKey, requestHash);
+            }
+
+            return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.concurrency_conflict",
+                ErrorMessage: "Yêu cầu đang được xử lý đồng thời. Vui lòng tải lại.");
+        }
+    }
+
+    private async Task<PortalOperationResult<SubmitFeedbackResponse>> SubmitProductionPeriodFeedbackAsync(
+        Guid customerId,
+        Guid customerAccountId,
+        string? ipAddress,
+        Guid periodId,
+        string idempotencyKey,
+        string requestHash,
+        string feedbackType,
+        string? targetSection,
+        string content,
+        int expectedVersion,
+        IReadOnlyList<IFormFile> files,
+        CancellationToken cancellationToken)
+    {
+        var precheck = await (
+            from p in db.Set<ProductionPeriod>().AsNoTracking()
+            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.Id
+            where p.Id == periodId && c.CustomerId == customerId && !c.IsAddendum
+            select new { Period = p, Contract = c })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (precheck is null)
+        {
+            return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+        }
+
+        if (precheck.Period.ReconciliationStatus != ReconciliationStatuses.PendingCustomerReconciliation)
+        {
+            return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_feedbackable",
+                ErrorMessage: "Bản kê sản lượng không còn chờ phản hồi hoặc đã hết hiệu lực. Vui lòng chờ bản kê mới.");
+        }
+
+        if (Math.Max(precheck.Period.StatementVersion, 1) != expectedVersion)
+        {
+            return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.version_mismatch",
+                ErrorMessage: "Bản kê sản lượng đã thay đổi phiên bản. Vui lòng tải lại bản kê mới nhất trước khi gửi phản hồi.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var savedAttachments = new List<StoredAttachment>();
+
+        try
+        {
+            foreach (var file in files)
+            {
+                var attachmentId = Guid.NewGuid();
+                var stored = await storage.SaveAsync(attachmentId, file, cancellationToken);
+                savedAttachments.Add(new StoredAttachment(
+                    Id: attachmentId,
+                    FileName: AttachmentRules.SafeFileName(file.FileName),
+                    ContentType: string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+                    SizeBytes: stored.SizeBytes,
+                    ChecksumSha256: stored.ChecksumSha256,
+                    StoragePath: stored.StoragePath,
+                    UploadedById: customerAccountId,
+                    UploadedAt: now,
+                    Visibility: AttachmentVisibilities.Customer));
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                var period = await db.Set<ProductionPeriod>()
+                    .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                if (period is null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    DeleteFiles(savedAttachments);
+                    return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                        ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+                }
+
+                var contract = await db.Set<Contract>().AsNoTracking()
+                    .SingleOrDefaultAsync(c => c.Id == period.ContractId && c.CustomerId == customerId && !c.IsAddendum, cancellationToken);
+
+                if (contract is null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    DeleteFiles(savedAttachments);
+                    return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.document_not_found",
+                        ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
+                }
+
+                if (period.ReconciliationStatus != ReconciliationStatuses.PendingCustomerReconciliation)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    DeleteFiles(savedAttachments);
+                    return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_feedbackable",
+                        ErrorMessage: "Bản kê sản lượng không còn chờ phản hồi hoặc đã hết hiệu lực. Vui lòng chờ bản kê mới.");
+                }
+
+                var currentVersion = Math.Max(period.StatementVersion, 1);
+                if (currentVersion != expectedVersion)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    DeleteFiles(savedAttachments);
+                    return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.version_mismatch",
+                        ErrorMessage: "Bản kê sản lượng đã thay đổi phiên bản. Vui lòng tải lại bản kê mới nhất trước khi gửi phản hồi.");
+                }
+
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(6006051)", cancellationToken);
+                var prefix = $"YC-{now.Year}-";
+                var sequence = await db.Set<CustomerRequest>()
+                    .CountAsync(r => r.RequestCode.StartsWith(prefix), cancellationToken) + 1;
+                var requestCode = $"{prefix}{sequence:D4}";
+
+                var reasonText = string.IsNullOrWhiteSpace(targetSection)
+                    ? feedbackType
+                    : $"{feedbackType} — {targetSection}";
+
+                var request = new CustomerRequest
+                {
+                    Id = Guid.NewGuid(),
+                    RequestCode = requestCode,
+                    RequestType = DocumentFeedbackRequestType,
+                    CustomerAccountId = customerAccountId,
+                    CustomerId = customerId,
+                    RelatedEntityType = PortalDocumentTypes.ProductionPeriod,
+                    RelatedEntityId = period.Id,
+                    Reason = reasonText,
+                    Content = content,
+                    Attachments = StoredAttachments.ToJson(savedAttachments),
+                    Status = SubmittedStatus,
+                    CreatedAt = now,
+                };
+                db.Add(request);
+
+                var statusBefore = period.ReconciliationStatus;
+                period.ReconciliationStatus = ReconciliationStatuses.Disputed;
+                period.StatementVersion = currentVersion;
+                period.UpdatedAt = now;
+
+                AppendPortalReconciliationLog(
+                    period,
+                    action: "CustomerPortalDisputed",
+                    previousStatus: statusBefore,
+                    newStatus: ReconciliationStatuses.Disputed,
+                    statementVersion: currentVersion,
+                    note: content,
+                    requestCode: requestCode,
+                    customerAccountId: customerAccountId,
+                    at: now);
+
+                var attachmentDtos = savedAttachments.Select(ToAttachmentDto).ToList();
+                var response = new SubmitFeedbackResponse(
+                    Id: request.Id,
+                    RequestCode: request.RequestCode,
+                    Status: request.Status,
+                    DocumentType: PortalDocumentTypes.ProductionPeriod,
+                    DocumentId: period.Id,
+                    DocumentCode: contract.Code,
+                    FeedbackType: feedbackType,
+                    TargetSection: targetSection,
+                    Content: content,
+                    CreatedAt: now,
+                    Attachments: attachmentDtos);
+
+                db.Add(new CustomerPortalIdempotencyKey
+                {
+                    Id = Guid.NewGuid(),
+                    CustomerAccountId = customerAccountId,
+                    IdempotencyKey = idempotencyKey,
+                    ActionType = FeedbackActionType,
+                    RequestHash = requestHash,
+                    StatusCode = StatusCodes.Status201Created,
+                    ResponseJson = JsonSerializer.Serialize(response, CamelCaseJson),
+                    CreatedAt = now,
+                });
+
+                var opsUserIds = await LoadActiveOperationsUserIdsAsync(cancellationToken);
+                foreach (var userId in opsUserIds)
+                {
+                    db.Add(new Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        RecipientUserId = userId,
+                        Title = $"Khách hàng báo sai sản lượng kỳ {period.PeriodName} ({contract.Code})",
+                        Message = $"Khách hàng gửi phản hồi báo sai cho kỳ sản lượng \"{period.PeriodName}\" của hợp đồng {contract.Code} (Mã tiếp nhận {request.RequestCode}).",
+                        NotificationType = "DocumentFeedbackSubmitted",
+                        RelatedEntityType = nameof(CustomerRequest),
+                        RelatedEntityId = request.Id,
+                        CreatedAt = now,
+                    });
+                }
+
+                db.Add(new OutboxEvent
+                {
+                    Id = Guid.NewGuid(),
+                    EventType = "DocumentFeedbackSubmitted",
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        requestId = request.Id,
+                        requestCode = request.RequestCode,
+                        documentType = PortalDocumentTypes.ProductionPeriod,
+                        documentId = period.Id,
+                        documentCode = contract.Code,
+                        periodName = period.PeriodName,
+                        customerId,
+                        customerAccountId,
+                        feedbackType,
+                        targetSection,
+                        recipientUserIds = opsUserIds,
+                        createdAt = now,
+                    }, CamelCaseJson),
+                    RelatedEntityType = nameof(CustomerRequest),
+                    RelatedEntityId = request.Id,
+                    Status = "Pending",
+                    CreatedAt = now,
+                });
+
+                db.Add(new SystemAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    CustomerAccountId = customerAccountId,
+                    Action = FeedbackActionType,
+                    EntityType = nameof(CustomerRequest),
+                    EntityId = request.Id,
+                    EntityCode = request.RequestCode,
+                    StatusAfter = SubmittedStatus,
+                    Note = reasonText,
+                    IpAddress = ipAddress,
+                    ChangesJson = JsonSerializer.Serialize(new
+                    {
+                        after = new
+                        {
+                            requestCode = request.RequestCode,
+                            documentType = PortalDocumentTypes.ProductionPeriod,
+                            documentId = period.Id,
+                            documentCode = contract.Code,
+                            periodName = period.PeriodName,
+                            feedbackType,
+                            targetSection,
+                            content,
+                            attachmentCount = savedAttachments.Count,
+                        },
+                    }, CamelCaseJson),
+                    CreatedAt = now,
+                });
+
+                db.Add(new SystemAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    CustomerAccountId = customerAccountId,
+                    Action = "MarkProductionPeriodDisputed",
+                    EntityType = nameof(ProductionPeriod),
+                    EntityId = period.Id,
+                    EntityCode = contract.Code,
+                    StatusBefore = statusBefore,
+                    StatusAfter = ReconciliationStatuses.Disputed,
+                    Note = $"Phản hồi {request.RequestCode}",
+                    IpAddress = ipAddress,
+                    CreatedAt = now,
+                });
+
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return new(StatusCodes.Status201Created, Data: response);
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                DeleteFiles(savedAttachments);
+                db.ChangeTracker.Clear();
+
+                var racedKey = await FindIdempotencyKeyAsync(customerAccountId, idempotencyKey, cancellationToken);
+                if (racedKey is not null)
+                {
+                    return ResolveExistingIdempotency<SubmitFeedbackResponse>(racedKey, requestHash);
+                }
+
+                return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.concurrency_conflict",
+                    ErrorMessage: "Yêu cầu đang được xử lý đồng thời. Vui lòng tải lại.");
+            }
+        }
+        catch
+        {
+            DeleteFiles(savedAttachments);
+            throw;
+        }
+    }
+
+    private static void AppendPortalReconciliationLog(
+        ProductionPeriod period,
+        string action,
+        string previousStatus,
+        string newStatus,
+        int statementVersion,
+        string? note,
+        string? requestCode,
+        Guid customerAccountId,
+        DateTimeOffset at)
+    {
+        JsonArray log;
+        try
+        {
+            log = JsonNode.Parse(string.IsNullOrWhiteSpace(period.ReconciliationLog) ? "[]" : period.ReconciliationLog) as JsonArray ?? [];
+        }
+        catch (JsonException)
+        {
+            log = [];
+        }
+
+        var entry = new JsonObject
+        {
+            ["action"] = action,
+            ["previousStatus"] = previousStatus,
+            ["newStatus"] = newStatus,
+            ["statementVersion"] = statementVersion,
+            ["note"] = note,
+            ["requestCode"] = requestCode,
+            ["by"] = customerAccountId,
+            ["at"] = at,
+        };
+        log.Add(entry);
+        period.ReconciliationLog = log.ToJsonString();
+    }
+
+    private Task<List<Guid>> LoadActiveOperationsUserIdsAsync(CancellationToken cancellationToken) =>
+        db.Set<User>().AsNoTracking()
+            .Where(u => u.Status == UserStatuses.Active
+                && (RoleCodes.KhaiThacRoles.Contains(u.Role.Code) || u.DepartmentId == IdentitySeed.Departments.KhaiThac.Id))
+            .Select(u => u.Id)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+    private Task<List<Guid>> LoadActiveAccountantIdsAsync(CancellationToken cancellationToken) =>
+        db.Set<User>().AsNoTracking()
+            .Where(u => u.Status == UserStatuses.Active
+                && (RoleCodes.KeToanRoles.Contains(u.Role.Code) || u.DepartmentId == IdentitySeed.Departments.KeToan.Id))
+            .Select(u => u.Id)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+    private static string FormatIsoDate(DateTimeOffset value) =>
+        DateOnly.FromDateTime(value.UtcDateTime).ToString(ProductionVolumeRules.DateFormat, CultureInfo.InvariantCulture);
 }

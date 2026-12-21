@@ -127,6 +127,8 @@ public sealed class OperationsDevSeed(
                     LockedBy = p.LockedBy,
                     LockedAt = p.LockedAt,
                     ReconciliationStatus = p.ReconciliationStatus,
+                    StatementVersion = p.ReconciliationStatus is "Agreed" or "Disputed" ? 1 : 0,
+                    ReconciliationSentAt = p.ReconciliationStatus is "Agreed" or "Disputed" ? (p.LockedAt?.AddDays(-1) ?? now.AddDays(-3)) : null,
                     ReconciliationLog = JsonSerializer.Serialize(p.LogEntries, JsonOptions),
                     Warnings = p.ReconciliationStatus == "Disputed"
                         ? JsonSerializer.Serialize(new[] { "Có 1 dòng sản lượng đang chờ xác nhận lại số chứng từ với Khách hàng." }, JsonOptions)

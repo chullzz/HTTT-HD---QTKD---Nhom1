@@ -31,6 +31,7 @@ public static class ReconciliationStatuses
     public const string PendingReconciliation = "PendingReconciliation";
     public const string PendingCustomerReconciliation = "PendingCustomerReconciliation";
     public const string Agreed = "Agreed";
+    public const string Disputed = "Disputed";
     public const string PendingReReconciliation = "PendingReReconciliation";
 
     /// <summary>Bổ sung sản lượng ở hai trạng thái này thì bản kê đối soát cũ bị hủy (UC-33 A8).</summary>

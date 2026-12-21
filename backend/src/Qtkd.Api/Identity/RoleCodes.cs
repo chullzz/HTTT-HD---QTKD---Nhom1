@@ -22,4 +22,10 @@ public static class RoleCodes
 
     /// <summary>Nhân viên và Trưởng phòng Kinh doanh, dạng danh sách dùng trong truy vấn.</summary>
     public static readonly IReadOnlyList<string> KinhDoanhRoles = [NhanVienKinhDoanh, TruongPhongKinhDoanh];
+
+    /// <summary>Nhân viên và Trưởng phòng Khai thác, dạng danh sách dùng trong truy vấn.</summary>
+    public static readonly IReadOnlyList<string> KhaiThacRoles = [NhanVienKhaiThac, TruongPhongKhaiThac];
+
+    /// <summary>Nhân viên và Trưởng phòng Kế toán, dạng danh sách dùng trong truy vấn.</summary>
+    public static readonly IReadOnlyList<string> KeToanRoles = [NhanVienKeToan, TruongPhongKeToan];
 }
