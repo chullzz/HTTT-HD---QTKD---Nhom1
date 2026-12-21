@@ -410,6 +410,12 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         Assert.Equal(sessionId, resent.PreviousSessionId);
         Assert.NotEqual(sessionId, resent.Session.Id);
 
+        // Phiên ký cũ đã bị thay thế bởi phiên mới -> Khách hàng không được đề nghị gửi lại trên phiên cũ nữa (409)
+        var supersededResendResp = await customerClient.PostAsJsonAsync(
+            $"/api/v1/customer-portal/signing-sessions/{sessionId}/resend-request",
+            new RequestCustomerResendRequest("Thử đề nghị trên phiên cũ đã được thay thế."));
+        Assert.Equal(HttpStatusCode.Conflict, supersededResendResp.StatusCode);
+
         // 4. Với Bảng thanh toán (PAY-07, ADR 0015): Khách hàng từ chối ký VẪN giữ nguyên kết quả phê duyệt nội bộ (Approved)
         var (sheetId, sheetSessionId) = await SeedApprovedPaymentSheetWaitingCustomerAsync(factory, customerId, portalEmail);
         var sheetDeclineResp = await customerClient.PostAsJsonAsync(

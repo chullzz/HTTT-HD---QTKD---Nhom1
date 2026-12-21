@@ -117,15 +117,14 @@ public sealed class CustomerSigningService(
             .SingleOrDefaultAsync(item => item.Id == sessionId, cancellationToken)
             ?? throw SessionNotFound();
 
-        var (_, document) = await LoadDocumentAsync(session, cancellationToken);
+        var (handler, document) = await LoadDocumentAsync(session, cancellationToken);
         var rounds = ReadRounds(session);
         EnsureCanViewSession(document, rounds, actor);
 
         var latestResend = await LoadLatestResendRequestAsync(session.Id, cancellationToken);
-        var hasSignedOther = session.Status != EsignSessionStatuses.Signed &&
-            await HasAnySignedSessionForDocumentAsync(session.DocumentType, session.DocumentId, cancellationToken);
+        var (hasSignedOther, isSuperseded) = await CheckDocumentSigningStateAsync(session, cancellationToken);
 
-        return BuildDetailDto(session, document, rounds, actor, latestResend, hasSignedOther);
+        return BuildDetailDto(session, document, handler, rounds, actor, latestResend, hasSignedOther, isSuperseded);
     }
 
     public async Task<SigningPdfFileResult> OpenPdfAsync(
@@ -201,26 +200,27 @@ public sealed class CustomerSigningService(
         var snapshotRounds = ReadRounds(snapshot);
         EnsureCanViewSession(document, snapshotRounds, actor);
 
-        // Chống gửi trùng (double submit) khi Khách hàng gửi lại cùng Idempotency-Key sau khi đã ký thành công.
+        // Chống gửi trùng (double submit) khi Khách hàng gửi lại cùng Idempotency-Key sau khi lượt ký đã được ghi nhận.
         if (normalizedKey is not null)
         {
-            var replayed = await HasMatchingCustomerAuditKeyAsync(
+            var customerRound = snapshotRounds.FirstOrDefault(r =>
+                string.Equals(r.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(r.SignerEmail, actor.Email, StringComparison.OrdinalIgnoreCase));
+            var alreadySignedByCustomer = snapshot.Status == EsignSessionStatuses.Signed
+                || customerRound?.Status == EsignSignRoundStatuses.Signed;
+
+            if (alreadySignedByCustomer && await HasMatchingCustomerAuditKeyAsync(
                 snapshot.Id,
                 "CustomerConfirmElectronicSigning",
                 normalizedKey,
-                cancellationToken);
-            if (replayed)
+                cancellationToken))
             {
-                var customerRound = snapshotRounds.FirstOrDefault(r =>
-                    string.Equals(r.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(r.SignerEmail, actor.Email, StringComparison.OrdinalIgnoreCase));
                 return new SubmitCustomerSignResponse(
                     SessionId: snapshot.Id,
                     RoundOrder: customerRound?.Order ?? 2,
                     ExternalTransactionId: snapshot.ExternalTransactionId ?? string.Empty,
                     Status: snapshot.Status,
-                    AwaitingCallback: snapshot.Status == EsignSessionStatuses.Signing &&
-                        customerRound?.Status != EsignSignRoundStatuses.Signed,
+                    AwaitingCallback: false,
                     SigningUrl: null,
                     SignedAtUtc: customerRound?.SignedAt);
             }
@@ -286,31 +286,8 @@ public sealed class CustomerSigningService(
             ? $"customer-otp-evt-{snapshot.Id:N}-{activeRound.Order}-{normalizedKey}"
             : $"customer-otp-evt-{Guid.NewGuid():N}";
 
-        // Ghi nhận nhật ký xác nhận ký (không lưu OTP hay token theo ADR 0015).
-        db.Set<SystemAuditLog>().Add(new SystemAuditLog
-        {
-            Id = Guid.NewGuid(),
-            CustomerAccountId = actor.CustomerAccountId,
-            Action = "CustomerConfirmElectronicSigning",
-            EntityType = nameof(EsignSession),
-            EntityId = snapshot.Id,
-            EntityCode = document.Code,
-            StatusBefore = snapshot.Status,
-            StatusAfter = snapshot.Status,
-            Note = normalizedKey,
-            ChangesJson = JsonSerializer.Serialize(new
-            {
-                roundOrder = activeRound.Order,
-                signatureMethod,
-                authChannel = actor.IsLinkToken ? "SigningLinkToken" : "CustomerPortalAccount",
-                pdfHash = snapshot.PdfHash,
-            }, JsonOptions),
-            CreatedAt = now,
-        });
-        await db.SaveChangesAsync(cancellationToken);
-
-        // Chuyển kết quả xác thực ký về EsignService qua cơ chế callback chuẩn (lưu SignedAt, CallbackEventId,
-        // tách biệt trạng thái phiên ký với phê duyệt nội bộ và xử lý PaymentSheet trong cùng transaction).
+        // Chuyển kết quả xác thực ký về EsignService qua cơ chế callback chuẩn trước khi ghi nhật ký xác nhận,
+        // đảm bảo nếu callback lỗi sẽ không để lại audit log mồ côi làm sai lệch Idempotency-Key khi thử lại.
         var callback = new EsignCallback(
             EventId: eventId,
             ExternalTransactionId: snapshot.ExternalTransactionId,
@@ -323,6 +300,29 @@ public sealed class CustomerSigningService(
             OccurredAtUtc: now);
 
         var callbackResult = await esignService.ApplyCallbackAsync(callback, cancellationToken);
+
+        // Ghi nhận nhật ký xác nhận ký sau khi callback đã commit thành công (không lưu OTP hay token theo ADR 0015).
+        db.Set<SystemAuditLog>().Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            CustomerAccountId = actor.CustomerAccountId,
+            Action = "CustomerConfirmElectronicSigning",
+            EntityType = nameof(EsignSession),
+            EntityId = snapshot.Id,
+            EntityCode = document.Code,
+            StatusBefore = snapshot.Status,
+            StatusAfter = callbackResult.Status,
+            Note = normalizedKey,
+            ChangesJson = JsonSerializer.Serialize(new
+            {
+                roundOrder = activeRound.Order,
+                signatureMethod,
+                authChannel = actor.IsLinkToken ? "SigningLinkToken" : "CustomerPortalAccount",
+                pdfHash = snapshot.PdfHash,
+            }, JsonOptions),
+            CreatedAt = now,
+        });
+        await db.SaveChangesAsync(cancellationToken);
 
         return new SubmitCustomerSignResponse(
             SessionId: snapshot.Id,
@@ -473,7 +473,7 @@ public sealed class CustomerSigningService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await LoadForUpdateAsync(sessionId, cancellationToken);
-        var (_, document) = await LoadDocumentAsync(session, cancellationToken);
+        var (handler, document) = await LoadDocumentAsync(session, cancellationToken);
         var rounds = ReadRounds(session);
         EnsureCanViewSession(document, rounds, actor);
 
@@ -496,10 +496,9 @@ public sealed class CustomerSigningService(
             }
         }
 
-        var hasSignedOther = session.Status != EsignSessionStatuses.Signed &&
-            await HasAnySignedSessionForDocumentAsync(session.DocumentType, session.DocumentId, cancellationToken);
+        var (hasSignedOther, isSuperseded) = await CheckDocumentSigningStateAsync(session, cancellationToken);
 
-        EnsureCanRequestResend(session, document, rounds, actor, hasSignedOther);
+        EnsureCanRequestResend(session, document, handler, rounds, actor, hasSignedOther, isSuperseded);
 
         var now = clock.GetUtcNow();
 
@@ -590,10 +589,12 @@ public sealed class CustomerSigningService(
     private CustomerSigningSessionDetailDto BuildDetailDto(
         EsignSession session,
         SigningDocumentInfo document,
+        ISigningDocumentHandler handler,
         List<EsignSignRoundItem> rounds,
         CustomerSigningActor actor,
         CustomerRequest? latestResend,
-        bool hasSignedOther)
+        bool hasSignedOther,
+        bool isSuperseded)
     {
         var activeRound = FindActiveRound(rounds);
         var isDesignatedActiveCustomer = session.Status == EsignSessionStatuses.Signing
@@ -606,7 +607,7 @@ public sealed class CustomerSigningService(
             && !string.IsNullOrWhiteSpace(session.ExternalTransactionId);
 
         var canDecline = isDesignatedActiveCustomer && !document.IsRevoked;
-        var canRequestResend = CanRequestResend(session, document, rounds, actor, hasSignedOther);
+        var canRequestResend = CanRequestResend(session, document, handler, rounds, actor, hasSignedOther, isSuperseded);
 
         var completedAt = session.Status == EsignSessionStatuses.Signed
             ? rounds.Where(r => r.SignedAt.HasValue).Select(r => r.SignedAt!.Value).DefaultIfEmpty().Max()
@@ -730,11 +731,13 @@ public sealed class CustomerSigningService(
     private static bool CanRequestResend(
         EsignSession session,
         SigningDocumentInfo document,
+        ISigningDocumentHandler handler,
         List<EsignSignRoundItem> rounds,
         CustomerSigningActor actor,
-        bool hasSignedOther)
+        bool hasSignedOther,
+        bool isSuperseded)
     {
-        if (document.IsRevoked || hasSignedOther)
+        if (document.IsRevoked || hasSignedOther || isSuperseded)
         {
             return false;
         }
@@ -744,8 +747,7 @@ public sealed class CustomerSigningService(
             return false;
         }
 
-        if (string.Equals(document.DocumentType, "PaymentSheet", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(document.Status, "RevisionRequested", StringComparison.OrdinalIgnoreCase))
+        if (handler.GetResendBlockReason(document) is not null)
         {
             return false;
         }
@@ -756,16 +758,18 @@ public sealed class CustomerSigningService(
             return activeRound is not null && IsDesignatedCustomerRound(activeRound, actor);
         }
 
-        // Phiên ký Failed hoặc Cancelled: cho phép người ký phía Khách hàng đề nghị gửi lại.
+        // Phiên ký Failed hoặc Cancelled chưa bị thay thế: cho phép người ký phía Khách hàng đề nghị gửi lại.
         return rounds.Any(r => IsDesignatedCustomerRound(r, actor));
     }
 
     private static void EnsureCanRequestResend(
         EsignSession session,
         SigningDocumentInfo document,
+        ISigningDocumentHandler handler,
         List<EsignSignRoundItem> rounds,
         CustomerSigningActor actor,
-        bool hasSignedOther)
+        bool hasSignedOther,
+        bool isSuperseded)
     {
         if (document.IsRevoked)
         {
@@ -779,17 +783,21 @@ public sealed class CustomerSigningService(
                 "Hồ sơ đã hoàn tất ký điện tử nên không thể đề nghị gửi lại phiên ký.");
         }
 
+        if (isSuperseded)
+        {
+            throw new EsignException(EsignError.Conflict, "esign.customer.resend_request.session_superseded",
+                "Phiên ký này đã được thay thế bởi một Phiên ký mới hơn. Vui lòng kiểm tra Phiên ký mới nhất.");
+        }
+
         if (session.Status == EsignSessionStatuses.PendingSend)
         {
             throw new EsignException(EsignError.Conflict, "esign.customer.resend_request.pending_send",
                 "Phiên ký đang chờ khởi tạo giao dịch, chưa thể đề nghị gửi lại.");
         }
 
-        if (string.Equals(document.DocumentType, "PaymentSheet", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(document.Status, "RevisionRequested", StringComparison.OrdinalIgnoreCase))
+        if (handler.GetResendBlockReason(document) is { } blockReason)
         {
-            throw new EsignException(EsignError.Conflict, "esign.customer.resend_request.document_in_revision",
-                "Bảng thanh toán đang được bộ phận phụ trách chỉnh sửa và duyệt lại trước khi gửi ký mới.");
+            throw new EsignException(EsignError.Conflict, blockReason.Code, blockReason.Message);
         }
 
         if (session.Status == EsignSessionStatuses.Signing)
@@ -858,15 +866,24 @@ public sealed class CustomerSigningService(
             ?? throw SessionNotFound();
     }
 
-    private async Task<bool> HasAnySignedSessionForDocumentAsync(
-        string documentType,
-        Guid documentId,
-        CancellationToken cancellationToken) =>
-        await db.Set<EsignSession>().AsNoTracking().AnyAsync(
-            item => item.DocumentType == documentType
-                && item.DocumentId == documentId
-                && item.Status == EsignSessionStatuses.Signed,
-            cancellationToken);
+    private async Task<(bool HasSignedOther, bool IsSuperseded)> CheckDocumentSigningStateAsync(
+        EsignSession session,
+        CancellationToken cancellationToken)
+    {
+        var otherSessions = await db.Set<EsignSession>().AsNoTracking()
+            .Where(item => item.DocumentType == session.DocumentType
+                && item.DocumentId == session.DocumentId
+                && item.Id != session.Id)
+            .Select(item => new { item.Status, item.PreviousSessionId })
+            .ToListAsync(cancellationToken);
+
+        var hasSignedOther = otherSessions.Any(item => item.Status == EsignSessionStatuses.Signed);
+        var isSuperseded = otherSessions.Any(item =>
+            item.PreviousSessionId == session.Id
+            || EsignSessionStatuses.ActiveStatuses.Contains(item.Status));
+
+        return (hasSignedOther, isSuperseded);
+    }
 
     private async Task<CustomerRequest?> LoadLatestResendRequestAsync(Guid sessionId, CancellationToken cancellationToken) =>
         await db.Set<CustomerRequest>().AsNoTracking()
