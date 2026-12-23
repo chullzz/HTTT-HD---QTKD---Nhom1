@@ -321,11 +321,11 @@ public sealed class CustomerPortalPaymentSheetsService(
                         a.UploadedAt,
                         Source: "Attachment")));
 
-            if (latestSession is not null && !string.IsNullOrWhiteSpace(latestSession.PdfFilePath))
+            if (IsDownloadableEsignSession(latestSession))
             {
                 attachments.Add(new PortalPaymentSheetAttachmentDto(
-                    Id: latestSession.Id,
-                    FileName: $"{row.Sheet.Code}-ky-dien-tu.pdf",
+                    Id: latestSession!.Id,
+                    FileName: BuildEsignPdfFileName(row.Sheet.Code, latestSession.Status),
                     ContentType: "application/pdf",
                     SizeBytes: 0,
                     UploadedAt: latestSession.UpdatedAt ?? latestSession.CreatedAt,
@@ -425,12 +425,10 @@ public sealed class CustomerPortalPaymentSheetsService(
                 .OrderByDescending(s => s.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if (latestSession is not null
-                && latestSession.Id == attachmentId
-                && !string.IsNullOrWhiteSpace(latestSession.PdfFilePath))
+            if (IsDownloadableEsignSession(latestSession) && latestSession!.Id == attachmentId)
             {
                 storagePath = latestSession.PdfFilePath;
-                fileName = $"{sheet.Code}-ky-dien-tu.pdf";
+                fileName = BuildEsignPdfFileName(sheet.Code, latestSession.Status);
                 contentType = "application/pdf";
             }
         }
@@ -450,26 +448,44 @@ public sealed class CustomerPortalPaymentSheetsService(
                 ErrorMessage: "Tài liệu không còn khả dụng.");
         }
 
-        db.Set<SystemAuditLog>().Add(new SystemAuditLog
+        try
         {
-            Id = Guid.NewGuid(),
-            CustomerAccountId = customerAccountId,
-            Action = "DownloadPaymentSheetAttachment",
-            EntityType = nameof(PaymentSheet),
-            EntityId = sheet.Id,
-            EntityCode = sheet.Code,
-            StatusAfter = sheet.Status,
-            ChangesJson = JsonSerializer.Serialize(new { attachmentId, fileName }),
-            IpAddress = ipAddress,
-            CreatedAt = clock.GetUtcNow(),
-        });
-        await db.SaveChangesAsync(cancellationToken);
+            db.Set<SystemAuditLog>().Add(new SystemAuditLog
+            {
+                Id = Guid.NewGuid(),
+                CustomerAccountId = customerAccountId,
+                Action = "DownloadPaymentSheetAttachment",
+                EntityType = nameof(PaymentSheet),
+                EntityId = sheet.Id,
+                EntityCode = sheet.Code,
+                StatusAfter = sheet.Status,
+                ChangesJson = JsonSerializer.Serialize(new { attachmentId, fileName }),
+                IpAddress = ipAddress,
+                CreatedAt = clock.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
 
         return new(StatusCodes.Status200OK, Data: new PortalAttachmentDownload(
             stream,
             contentType,
             fileName));
     }
+
+    private static bool IsDownloadableEsignSession(EsignSession? session) =>
+        session is not null
+        && !string.IsNullOrWhiteSpace(session.PdfFilePath)
+        && session.Status is EsignSessionStatuses.Signing or EsignSessionStatuses.Signed;
+
+    private static string BuildEsignPdfFileName(string sheetCode, string sessionStatus) =>
+        string.Equals(sessionStatus, EsignSessionStatuses.Signed, StringComparison.Ordinal)
+            ? $"{sheetCode}-da-ky-dien-tu.pdf"
+            : $"{sheetCode}-ky-dien-tu.pdf";
 
     internal static string? NormalizeReconciliationStatus(string? reconciliationStatus, string sheetStatus)
     {

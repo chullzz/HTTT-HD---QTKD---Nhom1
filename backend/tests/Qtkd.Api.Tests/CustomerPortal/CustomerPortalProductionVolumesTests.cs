@@ -86,6 +86,7 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
 
     private sealed record PeriodDetailResponseDto(
         PeriodSummaryDto Period,
+        List<ServiceFilterOptionDto> AvailableServices,
         List<ServiceSummaryDto> SummaryByService,
         List<VolumeItemDto> Volumes);
 
@@ -249,11 +250,14 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
         Assert.Equal(customerFile.Id, visibleAtt.Id);
         Assert.Equal("bien-ban-giao-nhan.pdf", visibleAtt.FileName);
 
-        // Lọc theo serviceId ngay trong màn hình chi tiết
+        // Lọc theo serviceId ngay trong màn hình chi tiết nhưng AvailableServices vẫn giữ đủ dịch vụ của kỳ
         var filtered = (await client.GetFromJsonAsync<PeriodDetailResponseDto>(
             $"/api/v1/customer-portal/production-periods/{period.Id}?serviceId={service1.Id}", JsonOptions))!;
         Assert.Single(filtered.Volumes);
         Assert.Single(filtered.SummaryByService);
+        Assert.Equal(2, filtered.AvailableServices.Count);
+        Assert.Contains(filtered.AvailableServices, s => s.Id == service1.Id);
+        Assert.Contains(filtered.AvailableServices, s => s.Id == service2.Id);
     }
 
     [Fact]

@@ -122,6 +122,7 @@ export default function CustomerProductionVolumesPage() {
       setError('');
       setDownloadError('');
       setNotLinked(false);
+      setDetail(null);
 
       try {
         if (periodId) {
@@ -136,11 +137,11 @@ export default function CustomerProductionVolumesPage() {
             reconciliationStatus,
           });
           if (cancelled) return;
-          setDetail(null);
           setListData(response ?? { items: [], totalCount: 0, filterOptions: { contracts: [], services: [] } });
         }
       } catch (loadError) {
         if (cancelled) return;
+        setDetail(null);
         if (loadError?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
@@ -158,15 +159,15 @@ export default function CustomerProductionVolumesPage() {
   }, [periodId, contractId, selectedPeriodFilter, serviceId, reconciliationStatus]);
 
   const detailServiceOptions = useMemo(() => {
-    const map = new Map();
-    for (const item of listData.filterOptions?.services ?? []) {
-      map.set(item.id, item);
+    if (Array.isArray(detail?.availableServices) && detail.availableServices.length > 0) {
+      return detail.availableServices;
     }
-    for (const item of detail?.summaryByService ?? []) {
-      map.set(item.serviceId, { id: item.serviceId, code: item.serviceCode, name: item.serviceName });
-    }
-    return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
-  }, [listData.filterOptions, detail]);
+    return (detail?.summaryByService ?? []).map((item) => ({
+      id: item.serviceId,
+      code: item.serviceCode,
+      name: item.serviceName,
+    }));
+  }, [detail]);
 
   if (!isCustomerAuthenticated()) {
     return <Navigate to="/cong-khach-hang/dang-nhap" replace />;
@@ -232,6 +233,13 @@ export default function CustomerProductionVolumesPage() {
     const { period, summaryByService, volumes } = detail;
     const statusMeta = getProductionReconciliationMeta(period.reconciliationStatus);
     const banner = getProductionConfirmationBanner(period);
+    const statementFiles = period.statementAttachments ?? [];
+    const hasPdfStatement = period.statementDownloadable && statementFiles.some((f) =>
+      f.fileName?.toLowerCase().endsWith('.pdf') || f.contentType?.toLowerCase() === 'application/pdf'
+    );
+    const hasExcelStatement = period.statementDownloadable && statementFiles.some((f) =>
+      f.fileName?.toLowerCase().endsWith('.xlsx') || f.contentType?.toLowerCase().includes('spreadsheet')
+    );
 
     return (
       <div className="space-y-4">
@@ -254,25 +262,25 @@ export default function CustomerProductionVolumesPage() {
                 <ArrowRight size={15} />
               </Link>
             )}
-            {period.statementDownloadable && (
-              <>
-                <Button
-                  variant="secondary"
-                  disabled={downloadingKey === 'stmt-pdf'}
-                  onClick={() => handleDownloadStatement('pdf')}
-                >
-                  <FileText size={15} className="mr-1.5" />
-                  {downloadingKey === 'stmt-pdf' ? 'Đang tải...' : 'Tải bản kê PDF'}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={downloadingKey === 'stmt-xlsx'}
-                  onClick={() => handleDownloadStatement('xlsx')}
-                >
-                  <FileSpreadsheet size={15} className="mr-1.5" />
-                  {downloadingKey === 'stmt-xlsx' ? 'Đang tải...' : 'Tải bản kê Excel'}
-                </Button>
-              </>
+            {hasPdfStatement && (
+              <Button
+                variant="secondary"
+                disabled={downloadingKey === 'stmt-pdf'}
+                onClick={() => handleDownloadStatement('pdf')}
+              >
+                <FileText size={15} className="mr-1.5" />
+                {downloadingKey === 'stmt-pdf' ? 'Đang tải...' : 'Tải bản kê PDF'}
+              </Button>
+            )}
+            {hasExcelStatement && (
+              <Button
+                variant="secondary"
+                disabled={downloadingKey === 'stmt-xlsx'}
+                onClick={() => handleDownloadStatement('xlsx')}
+              >
+                <FileSpreadsheet size={15} className="mr-1.5" />
+                {downloadingKey === 'stmt-xlsx' ? 'Đang tải...' : 'Tải bản kê Excel'}
+              </Button>
             )}
           </div>
         </div>

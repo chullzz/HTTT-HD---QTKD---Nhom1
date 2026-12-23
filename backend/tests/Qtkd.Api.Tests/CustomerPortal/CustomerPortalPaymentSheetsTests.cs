@@ -400,6 +400,31 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Esign_pdf_is_hidden_and_blocked_when_session_is_pending_send_failed_or_cancelled()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var pdf = await SaveAttachmentAsync("obsolete-esign.pdf", "application/pdf", AttachmentVisibilities.Customer, "OBSOLETE-PDF");
+        foreach (var blockedStatus in new[] { EsignSessionStatuses.PendingSend, EsignSessionStatuses.Failed, EsignSessionStatuses.Cancelled })
+        {
+            var period = SeedPeriod(contract.Id, $"Kỳ {blockedStatus}");
+            var sheet = SeedPaymentSheet(customer.Id, contract.Id, period.Id, "Approved", "CustomerAgreed");
+            var session = SeedEsignSession(sheet.Id, blockedStatus, pdf.StoragePath, []);
+
+            var detail = (await client.GetFromJsonAsync<DetailResponseDto>(
+                $"/api/v1/customer-portal/payment-sheets/{sheet.Id}", JsonOptions))!;
+            Assert.DoesNotContain(detail.Attachments, a => a.Source == "EsignPdf");
+
+            var dlRes = await client.GetAsync($"/api/v1/customer-portal/payment-sheets/{sheet.Id}/attachments/{session.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, dlRes.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Approved_and_signed_payment_sheets_reject_direct_modification_and_record_view_audit()
     {
         var customer = SeedCustomer(NextTaxCode());

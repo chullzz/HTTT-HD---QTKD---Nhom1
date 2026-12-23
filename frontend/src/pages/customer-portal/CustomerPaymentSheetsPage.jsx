@@ -110,6 +110,7 @@ export default function CustomerPaymentSheetsPage() {
       setError('');
       setDownloadError('');
       setNotLinked(false);
+      setDetail(null);
 
       try {
         if (paymentSheetId) {
@@ -119,11 +120,11 @@ export default function CustomerPaymentSheetsPage() {
         } else {
           const response = await getCustomerPaymentSheets({ contractId, status });
           if (cancelled) return;
-          setDetail(null);
           setListData(response ?? { items: [], totalCount: 0 });
         }
       } catch (loadError) {
         if (cancelled) return;
+        setDetail(null);
         if (loadError?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
@@ -196,7 +197,9 @@ export default function CustomerPaymentSheetsPage() {
     }
 
     const summary = getPaymentSheetStatusSummary(detail);
-    const showAdjustmentGuidance = ['Approved', 'Signing', 'SigningComplete', 'Published'].includes(detail.status);
+    const allowedActions = detail.allowedActions ?? [];
+    const canSign = allowedActions.includes('Sign') && Boolean(detail.esignSessionSummary?.sessionId);
+    const showAdjustmentGuidance = allowedActions.includes('RequestAdjustment');
 
     return (
       <div className="space-y-4">
@@ -209,7 +212,7 @@ export default function CustomerPaymentSheetsPage() {
             Quay lại danh sách bảng thanh toán
           </Button>
 
-          {summary.isEffective && detail.esignSessionSummary?.canCustomerSign && (
+          {canSign && (
             <Link
               to={`/cong-khach-hang/ky-dien-tu/${detail.esignSessionSummary.sessionId}`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#115E59] transition-colors"

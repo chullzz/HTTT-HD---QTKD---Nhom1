@@ -86,6 +86,7 @@ public record PortalProductionVolumeItemDto(
 
 public record PortalProductionPeriodDetailDto(
     PortalProductionPeriodSummaryDto Period,
+    IReadOnlyList<PortalProductionFilterOptionServiceDto> AvailableServices,
     IReadOnlyList<PortalProductionServiceSummaryDto> SummaryByService,
     IReadOnlyList<PortalProductionVolumeItemDto> Volumes);
 
@@ -282,6 +283,19 @@ public sealed class CustomerPortalProductionService(
                 ErrorMessage: "Kỳ sản lượng không tồn tại hoặc không thuộc quyền truy cập.");
         }
 
+        var availableServiceRows = await (
+            from pv in db.Set<ProductionVolume>().AsNoTracking()
+            join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
+            where pv.PeriodId == periodId
+            select new { s.Id, s.Code, s.Name })
+            .Distinct()
+            .OrderBy(x => x.Code)
+            .ToListAsync(cancellationToken);
+
+        var availableServices = availableServiceRows
+            .Select(x => new PortalProductionFilterOptionServiceDto(x.Id, x.Code, x.Name))
+            .ToList();
+
         var volumeQuery =
             from pv in db.Set<ProductionVolume>().AsNoTracking()
             join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
@@ -356,6 +370,7 @@ public sealed class CustomerPortalProductionService(
 
         return new(StatusCodes.Status200OK, Data: new PortalProductionPeriodDetailDto(
             Period: periodSummary,
+            AvailableServices: availableServices,
             SummaryByService: summaryByService,
             Volumes: volumes));
     }
