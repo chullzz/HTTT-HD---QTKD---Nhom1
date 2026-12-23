@@ -93,6 +93,17 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
 
+## Bảng thanh toán
+
+- **Triển khai Hồ sơ điều chỉnh / hủy bảng thanh toán** ([sequence UC-43](sequence-diagram/uc-43-create-payment-sheet-adjustment.md), PB-45): `IsAdjustment` và `OriginalPaymentSheetId` đã có trong schema; còn thiếu cột `AdjustmentKind` (`Adjustment` | `Cancellation`, cần migration), endpoint `POST /api/v1/payment-sheets/{id}/adjustments` (kèm `/preview`), giao diện và bước chuyển bảng gốc sang `Expired` khi hồ sơ tới `SigningComplete` (trong `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`). TASK-78 chỉ thiết kế.
+- **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): sơ đồ UC-43 chặn vì Công nợ đã tạo (UC-42); chưa chốt cách điều chỉnh hoặc hủy Công nợ tương ứng. Làm cùng phân hệ Công nợ (UC-44, UC-45).
+- **Nhãn trạng thái `Expired` của Bảng thanh toán:** `PaymentSheetPage.jsx` đang hiển thị "Hết hạn"; theo `CONTEXT.md` đổi thành "Hết hiệu lực" để không nhầm với Hợp đồng Hết hạn. Đổi khi sửa trang đó.
+- **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
+
+## Ký điện tử
+
+- **Ký thất bại hoặc bị hủy của Bảng thanh toán lệch sơ đồ trạng thái 5.3:** đề bài cho `Signing → RevisionRequested` khi ký thất bại hoặc bị hủy (PAY-07). Code và thiết kế hiện chỉ chuyển Yêu cầu sửa khi Ban Giám đốc từ chối ký ([UC-17](sequence-diagram/uc-17-director-electronic-signing.md), `OnDirectorDeclinedSigningAsync`); các trường hợp ký thất bại, hết hạn hoặc hủy phiên ([UC-18](sequence-diagram/uc-18-cancel-resend-signing-session.md)) giữ kết quả duyệt và cho gửi lại. Đề xuất: mọi trường hợp ký thất bại hoặc bị hủy của Bảng thanh toán đều về Yêu cầu sửa. Ảnh hưởng [ADR 0015](adr/0015-shared-electronic-signing-session.md), sơ đồ UC-17, UC-18 và `PaymentSheetSigningDocumentHandler`; nhóm cần thống nhất và viết ADR mới trước khi triển khai (phát hiện ở TASK-78).
+
 ## Giao diện
 
 - **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `ReasonModal`, `SubmitApprovalModal`, `ApprovalDetailPage`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
