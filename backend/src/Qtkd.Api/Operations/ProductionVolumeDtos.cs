@@ -72,7 +72,42 @@ public record ProductionVolumeItem(
     string? DocumentNumber,
     string? DocumentDate,
     List<ProductionAttachmentInfo> Attachments,
+    DateTimeOffset CreatedAt,
+    decimal? PreviousQuantity = null,
+    string? AdjustmentReason = null,
+    Guid? AdjustedBy = null,
+    DateTimeOffset? AdjustedAt = null);
+
+public record ProductionVolumeDetailDto(
+    Guid Id,
+    Guid PeriodId,
+    Guid ContractId,
+    string ContractCode,
+    string PeriodName,
+    string PeriodStart,
+    string PeriodEnd,
+    bool IsLocked,
+    string ReconciliationStatus,
+    Guid ServiceId,
+    string ServiceCode,
+    string ServiceName,
+    string OccurrenceDate,
+    decimal Quantity,
+    string Unit,
+    string? DocumentNumber,
+    string? DocumentDate,
+    decimal? PreviousQuantity,
+    string? AdjustmentReason,
+    Guid? AdjustedBy,
+    DateTimeOffset? AdjustedAt,
+    List<ProductionAttachmentInfo> Attachments,
     DateTimeOffset CreatedAt);
+
+public record AdjustVolumeResult(
+    ProductionVolumeItem Volume,
+    bool ReconciliationReset,
+    string ReconciliationStatus,
+    string Message);
 
 /// <summary>Kết quả ghi nhận một dòng sản lượng nhập tay.</summary>
 public record RecordVolumeResult(

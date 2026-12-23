@@ -954,7 +954,11 @@ public class ProductionVolumesController(
         volume.DocumentNumber,
         volume.DocumentDate is { } date ? FormatDate(date) : null,
         [.. StoredAttachments.FromJson(volume.Attachments).Select(a => new ProductionAttachmentInfo(a.Id, a.FileName, a.SizeBytes))],
-        volume.CreatedAt);
+        volume.CreatedAt,
+        volume.PreviousQuantity,
+        volume.AdjustmentReason,
+        volume.AdjustedBy,
+        volume.AdjustedAt);
 
     private static string DefaultPeriodName(PeriodInput input) =>
         $"Kỳ {input.Start:dd/MM/yyyy} - {input.End:dd/MM/yyyy}";

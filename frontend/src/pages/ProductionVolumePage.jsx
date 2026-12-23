@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Download, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
 import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import InputField from '../components/ui/InputField';
+import AdjustVolumeModal from '../components/operations/AdjustVolumeModal';
 import { apiDownload, apiFetch } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS } from '../services/permissions';
@@ -101,6 +102,7 @@ export default function ProductionVolumePage() {
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(false);
   const confirmKey = useRef(null);
+  const [editingVolume, setEditingVolume] = useState(null);
 
   const periodIso = { start: dmyToIso(period.start), end: dmyToIso(period.end) };
 
@@ -603,16 +605,33 @@ export default function ProductionVolumePage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]">
-                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Kiểm tra dữ liệu', 'Tệp'].map((h) => <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>)}</tr>
+                <tr>
+                  {['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Kiểm tra dữ liệu', 'Tệp'].map((h) => (
+                    <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>
+                  ))}
+                  {canImport && context && !context.isLocked && <th className="px-4 py-3 font-semibold whitespace-nowrap text-right">Thao tác</th>}
+                </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {volumes.length === 0 ? (
-                  <tr><td colSpan={7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
+                  <tr><td colSpan={canImport && context && !context.isLocked ? 8 : 7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
                 ) : volumes.map((v) => (
                   <tr key={v.id} className="hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3">{v.serviceCode} — {v.serviceName}</td>
+                    <td className="px-4 py-3">
+                      <div>{v.serviceCode} — {v.serviceName}</div>
+                      {v.adjustmentReason && (
+                        <p className="text-xs text-[#64748B] mt-0.5">Đã điều chỉnh: {v.adjustmentReason}</p>
+                      )}
+                    </td>
                     <td className="px-4 py-3 tabular-nums">{isoToDmy(v.occurrenceDate)}</td>
-                    <td className="px-4 py-3 tabular-nums text-right">{formatQuantity(v.quantity)} {v.unit}</td>
+                    <td className="px-4 py-3 tabular-nums text-right">
+                      <div className="font-medium text-[#0F172A]">{formatQuantity(v.quantity)} {v.unit}</div>
+                      {v.previousQuantity != null && (
+                        <div className="text-xs text-[#64748B] line-through">
+                          {formatQuantity(v.previousQuantity)} {v.unit}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3">{v.documentNumber}</td>
                     <td className="px-4 py-3 tabular-nums">{isoToDmy(v.documentDate)}</td>
                     <td className="px-4 py-3">
@@ -622,6 +641,18 @@ export default function ProductionVolumePage() {
                       />
                     </td>
                     <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>
+                    {canImport && !context.isLocked && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={Edit3}
+                          onClick={() => setEditingVolume(v)}
+                        >
+                          Điều chỉnh
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -629,6 +660,22 @@ export default function ProductionVolumePage() {
           </div>
         </Card>
       )}
+
+      <AdjustVolumeModal
+        isOpen={!!editingVolume}
+        onClose={() => setEditingVolume(null)}
+        volume={editingVolume}
+        onAdjusted={(result) => {
+          setEditingVolume(null);
+          setVolumes((prev) => prev.map((item) => (item.id === result.volume.id ? result.volume : item)));
+          setContext((prev) => (prev ? { ...prev, reconciliationStatus: result.reconciliationStatus } : prev));
+          setNotice({
+            type: result.reconciliationReset ? 'warning' : 'success',
+            title: result.reconciliationReset ? 'Đã điều chỉnh và hủy bản kê đối soát cũ' : 'Điều chỉnh sản lượng thành công',
+            message: result.message,
+          });
+        }}
+      />
     </div>
   );
 }
