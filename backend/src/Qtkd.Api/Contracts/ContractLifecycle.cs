@@ -76,10 +76,17 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                 continue;
             }
             // Không cho phép Phụ lục gia hạn ghi lùi ngày kết thúc hiện tại của Hợp đồng gốc nếu có phụ lục khác đã kéo dài hơn.
-            var applyTerm = parent is not null
+            var hasTermChange = parent is not null
                 && changeTypes.Contains(AddendumRules.TermChange)
-                && addendum.ExpiryDate.HasValue
-                && (parent.ExpiryDate is null || addendum.ExpiryDate > parent.ExpiryDate);
+                && addendum.ExpiryDate.HasValue;
+            var applyTerm = hasTermChange
+                && (parent!.ExpiryDate is null || addendum.ExpiryDate > parent.ExpiryDate);
+            if (hasTermChange && !applyTerm)
+            {
+                logger.LogWarning(
+                    "Skipping ExpiryDate ({AddendumExpiry}) from addendum {AddendumCode} because parent {ParentCode} already expires on {ParentExpiry}.",
+                    addendum.ExpiryDate, addendum.Code, parent!.Code, parent.ExpiryDate);
+            }
             var applyPaymentTerms = parent is not null && changeTypes.Contains(AddendumRules.PaymentTermsChange) && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
 
             var activateLog = new SystemAuditLog

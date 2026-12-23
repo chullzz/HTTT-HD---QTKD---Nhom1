@@ -73,12 +73,25 @@ sequenceDiagram
                         Svc->>Svc: 5. instance.Status = Approved, CompletedAtUtc = now
                         Svc->>DB: SaveChanges
                         Svc->>Handler: OnApprovedAsync(documentId)
-                        Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
-                        Svc->>DB: 6. INSERT outbox_events (sự kiện "Phụ lục đã duyệt" cho NVKD)
-                        opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
-                            Svc->>DB: INSERT outbox_events (nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                        Handler->>DB: SELECT 1 FROM contracts WHERE id = parentContractId FOR SHARE
+                        alt Hợp đồng gốc không còn Approved/Active
+                            Handler-->>Svc: ApprovalConflictException
+                            Svc->>DB: Rollback
+                            Svc-->>Ctrl: 409 Conflict ("Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực...")
+                            UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Từ chối
+                        else Phụ lục đổi Thời hạn nhưng ExpiryDate <= parent.ExpiryDate
+                            Handler-->>Svc: ApprovalConflictException
+                            Svc->>DB: Rollback
+                            Svc-->>Ctrl: 409 Conflict ("Ngày kết thúc mới của phụ lục không còn sau ngày kết thúc hiện tại của hợp đồng gốc...")
+                            UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Yêu cầu sửa hoặc Từ chối
+                        else Hợp lệ
+                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
+                            Handler->>DB: 6. INSERT outbox_events (AddendumApproved cho NVKD)
+                            opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
+                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                            end
                         end
-                        Note over Svc,Outbox: Khi có module ký điện tử (UC-16, UC-18 - deferred):<br/>phát thêm sự kiện chờ gửi ký điện tử qua outbox_events
+                        Note over Handler,Outbox: Khi có module ký điện tử (UC-16, UC-18):<br/>phát thêm sự kiện chờ gửi ký điện tử qua outbox_events
                     else Còn bước tiếp theo theo cấu hình quy trình (A4.1)
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: LockForApprovalAsync & chốt ApprovalStepApprover cho nextStep (ADR 0006)
@@ -90,13 +103,13 @@ sequenceDiagram
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRevisionRequestedAsync(documentId)
                     Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'RevisionRequested', Version = Version + 1
-                    Svc->>DB: INSERT outbox_events (báo NVKD kèm góp ý để sửa UC-26, gửi lại UC-03 chạy từ đầu)
+                    Handler->>DB: INSERT outbox_events (AddendumRevisionRequested kèm góp ý để sửa UC-26, gửi lại UC-03 chạy từ đầu)
                 else Decision = Reject (A3.2, APR-04, ADR 0014)
                     Svc->>Svc: instance.Status = Rejected, CompletedAtUtc = now
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRejectedAsync(documentId)
                     Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Rejected', Version = Version + 1<br/>(PB-30: Hợp đồng gốc giữ nguyên trạng thái và hiệu lực)
-                    Svc->>DB: INSERT outbox_events (báo NVKD kèm lý do)
+                    Handler->>DB: INSERT outbox_events (AddendumRejected kèm lý do)
                 end
 
                 Svc->>DB: 6. INSERT system_audit_logs (Action = Approve/RequestRevision/Reject,<br/>EntityType, EntityId, StatusBefore = 'Running', StatusAfter, Note)

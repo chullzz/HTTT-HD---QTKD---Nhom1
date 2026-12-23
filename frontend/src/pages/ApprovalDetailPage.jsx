@@ -302,7 +302,7 @@ export default function ApprovalDetailPage() {
                   <label className="block text-xs font-semibold text-[#0F172A]">
                     Nhận xét (không bắt buộc)
                   </label>
-                  <span className="text-[11px] font-mono text-[#64748B]">
+                  <span className="text-xs font-mono text-[#64748B]">
                     {approveNote.length}/1000
                   </span>
                 </div>
@@ -312,7 +312,7 @@ export default function ApprovalDetailPage() {
                   rows={3}
                   maxLength={1000}
                   placeholder="Nhập ý kiến hoặc lưu ý cho bước tiếp theo / Người phụ trách..."
-                  className="w-full text-xs p-2.5 rounded-md border border-[#CBD5E1] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                  className="w-full text-xs p-2.5 rounded-md border border-[#CBD5E1] bg-white focus:outline-none focus:ring-2 focus:ring-[#0284C7]/15 focus:border-[#0284C7]"
                 />
               </div>
             </div>

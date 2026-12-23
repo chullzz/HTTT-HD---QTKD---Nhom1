@@ -521,6 +521,40 @@ public class ApproveAddendumTests(RealContractApiFactory api) : IAsyncLifetime
         Assert.Contains(addendum.Code, applyLog.Note);
     }
 
+    [Fact]
+    public async Task Director_approval_waits_for_parent_row_lock_and_conflicts_if_parent_is_cancelled_concurrently()
+    {
+        var parent = await SeedParentAsync(ContractStatus.Active);
+        var addendum = await CreateAddendumAsync(parent.Id);
+        Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(addendum.Id)).StatusCode);
+        var instanceId = await RunningInstanceIdAsync(addendum.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await DecideAsync(instanceId, QuocMinh, "Approve", null)).StatusCode);
+
+        using var scope = Factory.Services.CreateScope();
+        var lockDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var tx = await lockDb.Database.BeginTransactionAsync();
+
+        // Giữ khóa FOR UPDATE trên Hợp đồng gốc và chuyển sang Cancelled chưa commit.
+        await lockDb.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM contracts WHERE id = {parent.Id} FOR UPDATE");
+        await lockDb.Set<Contract>()
+            .Where(c => c.Id == parent.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ContractStatus.Cancelled));
+
+        var approveTask = DecideAsync(instanceId, DucHung, "Approve", "Duyệt song song với hủy HĐ gốc");
+
+        // Chờ ngắn để đảm bảo request duyệt đã chạm khóa FOR SHARE rồi mới commit hủy.
+        await Task.Delay(250);
+        Assert.False(approveTask.IsCompleted);
+
+        await tx.CommitAsync();
+
+        var response = await approveTask;
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ContractStatus.PendingApproval, (await LoadAsync(addendum.Id)).Status);
+        Assert.Equal(ContractStatus.Cancelled, (await LoadAsync(parent.Id)).Status);
+    }
+
     // ---- Helpers ----
 
     private Task<HttpResponseMessage> SubmitAsync(Guid id, Guid? user = null) =>
