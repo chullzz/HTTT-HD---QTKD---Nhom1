@@ -352,8 +352,16 @@ _Avoid_: Hóa đơn, quyết toán
 **Dòng thanh toán** (`PaymentSheetLine`):
 Tiền của một Dịch vụ theo từng nguồn Bảng giá (`PriceListId`) trong Bảng thanh toán, gom theo `(ServiceId, PriceListId)` căn cứ ngày phát sinh sản lượng (`OccurrenceDate`); giữ cứng đơn vị tính, đơn giá và thuế suất tại thời điểm tính (PAY-03, [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
 
-**Hồ sơ điều chỉnh** (`PaymentSheet.IsAdjustment`):
-Bảng thanh toán lập để sửa một bảng đã duyệt hoặc đã ký, liên kết với bảng gốc thay vì sửa trực tiếp (PAY-05).
+**Hồ sơ điều chỉnh / hủy bảng thanh toán** (`PaymentSheet.IsAdjustment = true`):
+Bảng thanh toán lập để điều chỉnh hoặc hủy một Bảng thanh toán gốc đã duyệt hoặc đã ký, thay vì sửa trực tiếp (PAY-05, UC-43). Liên kết với bảng gốc qua `OriginalPaymentSheetId`; loại hồ sơ ghi ở `AdjustmentKind`: **Điều chỉnh** (`Adjustment`) hoặc **Hủy** (`Cancellation`). Dùng chung Loại hồ sơ, mã `TT-YYYY-NNNN` và các trạng thái của Bảng thanh toán, đi qua đối soát, phê duyệt và ký riêng. Chỉ lập từ bảng gốc ở Đã duyệt hoặc Ký hoàn tất, Hợp đồng còn Hiệu lực; mỗi bảng gốc có tối đa một hồ sơ đang xử lý. Bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại (PAY-02), chép đơn giá và thuế từ bảng gốc (PAY-03), chứa đủ mọi dòng với số cũ và số mới. Bảng hủy không có dòng, tổng tiền bằng 0 ([sequence UC-43](docs/sequence-diagram/uc-43-create-payment-sheet-adjustment.md)).
+_Avoid_: Hồ sơ điều chỉnh (khi nói chung cả hủy), hóa đơn điều chỉnh
+
+**Bảng thanh toán gốc** (`PaymentSheet.OriginalPaymentSheetId` trỏ tới):
+Bảng thanh toán bị một Hồ sơ điều chỉnh / hủy thay thế. Giữ nguyên dữ liệu; chuyển Hết hiệu lực khi hồ sơ điều chỉnh / hủy tới Ký hoàn tất, giữ nguyên nếu hồ sơ bị Từ chối.
+
+**Trạng thái Bảng thanh toán liên quan phê duyệt, ký và điều chỉnh** (`PaymentSheet.Status`):
+**Chờ duyệt** (`PendingApproval`) → **Đã duyệt** (`Approved`, đủ điều kiện gửi ký, PAY-06), **Yêu cầu sửa** (`RevisionRequested`) hoặc **Từ chối** (`Rejected`, kết thúc theo ADR 0016) qua UC-41 ([sequence UC-41](docs/sequence-diagram/uc-41-approve-payment-sheet.md)). **Đang ký** (`Signing`) → **Ký hoàn tất** (`SigningComplete`); ký thất bại hoặc bị hủy thì về Yêu cầu sửa (sơ đồ 5.3, PAY-07). **Hết hiệu lực** (`Expired`): Bảng thanh toán gốc đã bị Hồ sơ điều chỉnh / hủy Ký hoàn tất thay thế.
+_Avoid_: Hết hạn (dành cho Hợp đồng, Bảng giá)
 
 **Trạng thái đối soát bảng thanh toán** (`PaymentSheet.ReconciliationStatus`):
 Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước khi trình duyệt (`Agreed`, `Disputed`), tương ứng các trạng thái Bảng thanh toán `WaitingCustomer`, `CustomerAgreed`, `CustomerDisputed` (UC-40, UC-53, UC-54).
