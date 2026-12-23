@@ -38,7 +38,7 @@ export function getReasonModalCopy(documentType, actionType = 'revision') {
   if (isPriceList) {
     return {
       title: isRevision ? 'Yêu cầu sửa bảng giá' : 'Từ chối bảng giá',
-      policyTitle: isRevision ? 'Quy chế Yêu cầu sửa đổi' : 'Quy chế Từ chối bảng giá',
+      policyTitle: isRevision ? 'Quy chế Yêu cầu sửa' : 'Quy chế Từ chối bảng giá',
       policyBody: isRevision
         ? 'Bảng giá sẽ được trả về cho Người phụ trách (Nhân viên Kinh doanh) để chỉnh sửa. Sau khi sửa và gửi lại, Lượt duyệt sẽ chạy lại từ bước đầu.'
         : 'Bảng giá chuyển Từ chối. Người phụ trách có thể sửa và gửi duyệt lại; Lượt duyệt mới chạy từ bước đầu.',
@@ -66,8 +66,8 @@ export function getReasonModalCopy(documentType, actionType = 'revision') {
   }
 
   return {
-    title: isRevision ? 'Yêu cầu sửa đổi hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng',
-    policyTitle: isRevision ? 'Quy chế Yêu cầu sửa đổi' : 'Quy chế Từ chối hồ sơ',
+    title: isRevision ? 'Yêu cầu sửa hồ sơ hợp đồng' : 'Từ chối phê duyệt hồ sơ hợp đồng',
+    policyTitle: isRevision ? 'Quy chế Yêu cầu sửa' : 'Quy chế Từ chối hồ sơ',
     policyBody: isRevision
       ? 'Hồ sơ sẽ được trả về cho Người phụ trách (Nhân viên Kinh doanh) để chỉnh sửa. Sau khi sửa và gửi lại, Lượt duyệt sẽ phải chạy lại từ đầu.'
       : 'Hành động Từ chối sẽ kết thúc Lượt duyệt và kết thúc hồ sơ ở trạng thái Từ chối vĩnh viễn, không thể gửi duyệt lại.',

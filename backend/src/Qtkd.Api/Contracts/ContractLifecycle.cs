@@ -87,7 +87,17 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                     "Skipping ExpiryDate ({AddendumExpiry}) from addendum {AddendumCode} because parent {ParentCode} already expires on {ParentExpiry}.",
                     addendum.ExpiryDate, addendum.Code, parent!.Code, parent.ExpiryDate);
             }
-            var applyPaymentTerms = parent is not null && changeTypes.Contains(AddendumRules.PaymentTermsChange) && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
+            var hasPaymentTermsChange = parent is not null
+                && changeTypes.Contains(AddendumRules.PaymentTermsChange)
+                && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
+            var applyPaymentTerms = hasPaymentTermsChange
+                && !await HasNewerActivePaymentTermsAddendumAsync(parent!.Id, addendum, ct);
+            if (hasPaymentTermsChange && !applyPaymentTerms)
+            {
+                logger.LogWarning(
+                    "Skipping PaymentTerms from addendum {AddendumCode} (effective {EffectiveDate}) because parent {ParentCode} already applied a newer active PaymentTerms addendum.",
+                    addendum.Code, addendum.EffectiveDate, parent!.Code);
+            }
 
             var activateLog = new SystemAuditLog
             {
@@ -169,6 +179,54 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
         }
 
         return count;
+    }
+
+    private async Task<bool> HasNewerActivePaymentTermsAddendumAsync(Guid parentId, Contract current, CancellationToken ct)
+    {
+        var activeSiblings = await db.Set<Contract>().AsNoTracking()
+            .Where(a => a.IsAddendum
+                && a.ParentContractId == parentId
+                && a.Id != current.Id
+                && a.Status == ContractStatus.Active
+                && a.PaymentTerms != null
+                && a.PaymentTerms != "")
+            .Select(a => new { a.EffectiveDate, a.CreatedAt, a.Code, a.ChangeTypes, a.PaymentTerms })
+            .ToListAsync(ct);
+
+        foreach (var sibling in activeSiblings)
+        {
+            if (string.IsNullOrWhiteSpace(sibling.PaymentTerms))
+            {
+                continue;
+            }
+
+            List<string> siblingTypes;
+            try
+            {
+                siblingTypes = AddendumRules.ParseChangeTypes(sibling.ChangeTypes);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+
+            if (!siblingTypes.Contains(AddendumRules.PaymentTermsChange))
+            {
+                continue;
+            }
+
+            var isNewer = sibling.EffectiveDate > current.EffectiveDate
+                || (sibling.EffectiveDate == current.EffectiveDate && sibling.CreatedAt > current.CreatedAt)
+                || (sibling.EffectiveDate == current.EffectiveDate
+                    && sibling.CreatedAt == current.CreatedAt
+                    && string.Compare(sibling.Code, current.Code, StringComparison.Ordinal) > 0);
+            if (isNewer)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<int> MoveAsync(IQueryable<Contract> due, ContractStatus to, string action, DateTimeOffset asOf, CancellationToken ct)

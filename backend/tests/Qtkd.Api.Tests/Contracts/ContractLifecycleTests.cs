@@ -396,6 +396,46 @@ public class ContractLifecycleTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Late_approved_addendum_with_earlier_effective_date_does_not_overwrite_newer_payment_terms()
+    {
+        var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-12-31", paymentTerms: "Thanh toán trong 30 ngày");
+        var newerId = await AddContract(
+            ContractStatus.Approved,
+            "2019-04-01",
+            null,
+            parentId,
+            changeTypes: [AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 60 ngày",
+            code: "HD-PT-PL02");
+
+        await Run("2019-04-01");
+        Assert.Equal(ContractStatus.Active, await Status(newerId));
+        Assert.Equal("Thanh toán trong 60 ngày", (await LoadContract(parentId)).PaymentTerms);
+
+        var olderLateId = await AddContract(
+            ContractStatus.Approved,
+            "2019-03-01",
+            null,
+            parentId,
+            changeTypes: [AddendumRules.PaymentTermsChange],
+            paymentTerms: "Thanh toán trong 45 ngày",
+            code: "HD-PT-PL01");
+
+        await Run("2019-04-02");
+
+        Assert.Equal(ContractStatus.Active, await Status(olderLateId));
+        var parent = await LoadContract(parentId);
+        Assert.Equal("Thanh toán trong 60 ngày", parent.PaymentTerms);
+        Assert.Equal(2, parent.ContentVersion);
+
+        using var scope = api.Services.CreateScope();
+        var applyLogs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .Where(l => l.EntityId == parentId && l.Action == "ApplyAddendum")
+            .ToListAsync();
+        Assert.Single(applyLogs);
+    }
+
+    [Fact]
     public async Task Concurrency_failure_on_earlier_addendum_skips_later_addendum_and_defers_parent_expiry()
     {
         var parentId = await AddContract(ContractStatus.Active, "2019-01-01", "2019-06-30", paymentTerms: "Thanh toán trong 30 ngày");
