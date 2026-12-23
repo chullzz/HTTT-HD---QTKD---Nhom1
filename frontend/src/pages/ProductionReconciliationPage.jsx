@@ -22,7 +22,7 @@ import Card from '../components/ui/Card';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import Modal from '../components/ui/Modal';
 import useAuthUser from '../hooks/useAuthUser';
-import { apiDownload, apiFetch, apiFetchWithRefresh } from '../services/api';
+import { apiDownload, apiFetch } from '../services/api';
 import { PERMISSIONS } from '../services/permissions';
 import { RECONCILIATION_STATUS_LABELS, formatQuantity } from '../services/productionVolume';
 import {
@@ -36,6 +36,7 @@ import {
   canRecordManualReconciliation,
   canSendReconciliation,
   evaluateLockEligibility,
+  resolveInitialSendDueDateIso,
   validateManualReconciliation,
 } from '../services/productionReconciliation';
 
@@ -67,22 +68,6 @@ function makeIdempotencyKey() {
     return crypto.randomUUID();
   }
   return `recon-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-async function postMultipartWithIdempotency(path, formData, idempotencyKey) {
-  const response = await apiFetchWithRefresh(path, {
-    method: 'POST',
-    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
-    body: formData,
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const err = new Error(payload?.detail || payload?.title || `Yêu cầu thất bại (${response.status})`);
-    err.status = response.status;
-    err.payload = payload;
-    throw err;
-  }
-  return payload;
 }
 
 function StatusBadge({ status }) {
@@ -284,7 +269,8 @@ export default function ProductionReconciliationPage() {
 
   const openSendModal = () => {
     sendKeyRef.current = makeIdempotencyKey();
-    setSendDueDateDmy(statement?.reconciliationDueAt ? isoToDmy(statement.reconciliationDueAt.slice(0, 10)) : '');
+    const initialDueIso = resolveInitialSendDueDateIso(statement?.reconciliationDueAt);
+    setSendDueDateDmy(initialDueIso ? isoToDmy(initialDueIso) : '');
     setSendNote('');
     setSendError(null);
     setSendModalOpen(true);
@@ -322,6 +308,7 @@ export default function ProductionReconciliationPage() {
           note: sendNote.trim() || null,
         }),
       });
+      if (!result) return;
       setStatement(result.statement);
       setSendModalOpen(false);
       setNotice({
@@ -331,7 +318,13 @@ export default function ProductionReconciliationPage() {
       });
       loadPeriods(filters, statement.periodId);
     } catch (err) {
-      setSendError(err?.payload?.detail || err?.message || 'Không gửi được yêu cầu đối soát.');
+      setSendError(
+        err?.errors?.dueAt
+        || err?.errors?.note
+        || err?.payload?.detail
+        || err?.message
+        || 'Không gửi được yêu cầu đối soát.'
+      );
       if (err?.status === 409) {
         sendKeyRef.current = null;
         loadStatementDetail(statement.periodId);
@@ -408,11 +401,15 @@ export default function ProductionReconciliationPage() {
         formData.append('Files', file);
       }
 
-      const result = await postMultipartWithIdempotency(
+      const result = await apiFetch(
         `/api/v1/production-periods/${statement.periodId}/reconcile-manual`,
-        formData,
-        key
+        {
+          method: 'POST',
+          headers: { 'Idempotency-Key': key },
+          body: formData,
+        }
       );
+      if (!result) return;
       setStatement(result.statement);
       setManualModalOpen(false);
       setNotice({
@@ -428,6 +425,9 @@ export default function ProductionReconciliationPage() {
       });
       loadPeriods(filters, statement.periodId);
     } catch (err) {
+      if (err?.errors && Object.keys(err.errors).length > 0) {
+        setManualFieldErrors(err.errors);
+      }
       setManualError(err?.payload?.detail || err?.message || 'Không ghi nhận được ý kiến khách hàng.');
       if (err?.status === 409) {
         manualKeyRef.current = null;
@@ -455,6 +455,7 @@ export default function ProductionReconciliationPage() {
         method: 'POST',
         headers: { 'Idempotency-Key': key },
       });
+      if (!result) return;
       setStatement(result.statement);
       setLockModalOpen(false);
       setNotice({
@@ -1084,7 +1085,7 @@ export default function ProductionReconciliationPage() {
             >
               {statement.reconciliationHistory?.length > 0 ? (
                 <ol className="space-y-3 text-xs">
-                  {[...statement.reconciliationHistory].reverse().map((entry, index) => (
+                  {statement.reconciliationHistory.map((entry, index) => (
                     <li
                       key={`${entry.action}-${entry.at ?? index}`}
                       className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1"

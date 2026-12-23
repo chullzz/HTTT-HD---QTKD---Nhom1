@@ -9,6 +9,7 @@ import {
   canRecordManualReconciliation,
   canSendReconciliation,
   evaluateLockEligibility,
+  resolveInitialSendDueDateIso,
   validateManualReconciliation,
 } from '../src/services/productionReconciliation.js';
 
@@ -132,4 +133,14 @@ test('status badges and action labels cover all reconciliation states and action
   assert.ok(RECONCILIATION_ACTION_LABELS.PeriodLocked);
   assert.ok(RECONCILIATION_ACTION_LABELS.ManualCustomerAgreed);
   assert.ok(RECONCILIATION_ACTION_LABELS.ManualCustomerDisputed);
+});
+
+test('resolveInitialSendDueDateIso prefills only future due dates and clears past or invalid dates', () => {
+  const now = new Date('2027-04-10T10:00:00Z');
+  assert.equal(resolveInitialSendDueDateIso('', now), '');
+  assert.equal(resolveInitialSendDueDateIso(null, now), '');
+  assert.equal(resolveInitialSendDueDateIso('invalid', now), '');
+  assert.equal(resolveInitialSendDueDateIso('2027-04-09T23:59:59+07:00', now), '');
+  assert.equal(resolveInitialSendDueDateIso('2027-04-10T10:00:00Z', now), '');
+  assert.equal(resolveInitialSendDueDateIso('2027-04-15T23:59:59+07:00', now), '2027-04-15');
 });

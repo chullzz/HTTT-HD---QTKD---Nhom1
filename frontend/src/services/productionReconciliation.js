@@ -147,3 +147,10 @@ export function buildStatementFileName(statement, extension = '.pdf') {
   const version = Number(statement?.statementVersion) > 0 ? `v${statement.statementVersion}` : 'XemTruoc';
   return `BangKeSanLuong_${code}_${start}_${end}_${version}${extension}`;
 }
+
+export function resolveInitialSendDueDateIso(reconciliationDueAt, now = new Date()) {
+  if (!reconciliationDueAt) return '';
+  const due = new Date(reconciliationDueAt);
+  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return '';
+  return String(reconciliationDueAt).slice(0, 10);
+}
