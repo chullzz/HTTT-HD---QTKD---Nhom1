@@ -19,7 +19,6 @@ public sealed record EsignRoundSignRequest(
     string SignerEmail,
     string? SignatureMethod,
     Uri? RequestBaseUri = null);
-
 public sealed record EsignCancelTransactionRequest(
     Guid SessionId,
     string ExternalTransactionId,
@@ -40,12 +39,8 @@ public interface IEsignProvider
         return Task.FromResult<string?>(null);
     }
 
-    /// <summary>Cancel an active provider signing transaction idempotently (UC-18 step 4).</summary>
-    Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
-    }
+    /// <summary>Idempotently cancel an external signing transaction using a stable event-scoped key (UC-18 step 4).</summary>
+    Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken);
 
     /// <summary>Authenticate the original request before returning a normalized signing result.</summary>
     EsignCallback ReadCallback(byte[] body, IHeaderDictionary headers);
@@ -129,7 +124,6 @@ public sealed class MockEsignProvider(
             $"mock-portal:{sessionId:D}:{roundOrder}:{pdfHash.ToLowerInvariant()}",
             token,
             signingKey);
-
     public EsignCallback ReadCallback(byte[] body, IHeaderDictionary headers)
     {
         var settings = options.Value;

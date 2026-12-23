@@ -496,6 +496,9 @@ public sealed class OutboxAndMockWebhookTests : IAsyncLifetime
             return "alternate-provider-transaction";
         }
 
+        public Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
         public EsignCallback ReadCallback(byte[] body, IHeaderDictionary headers) => throw new NotSupportedException();
     }
 
