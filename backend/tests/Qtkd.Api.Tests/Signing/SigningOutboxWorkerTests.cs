@@ -8,13 +8,18 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Operations;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Signing;
 using Qtkd.Api.System;
@@ -175,18 +180,50 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         var forbiddenResponse = await otherSalesClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
 
-        // Contract.ViewAll must NOT grant read access to PaymentSheet signing dispatch status
+        // Contract.ViewAll must NOT grant read access to PaymentSheet signing dispatch status;
+        // real PaymentSheet exercises PaymentSheetSigningDocumentHandler.CanView.
         Guid paymentSessionId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var customerId = await db.Set<Contract>()
+                .Where(c => c.Id == seeded.ContractId)
+                .Select(c => c.CustomerId)
+                .SingleAsync();
+            var now = DateTimeOffset.UtcNow;
+            var periodId = Guid.NewGuid();
+            var paymentSheetId = Guid.NewGuid();
+            db.Set<ProductionPeriod>().Add(new ProductionPeriod
+            {
+                Id = periodId,
+                ContractId = seeded.ContractId,
+                PeriodName = "Tháng 12/2026",
+                PeriodStart = now.AddDays(-30),
+                PeriodEnd = now,
+                CreatedAt = now,
+            });
+            db.Set<PaymentSheet>().Add(new PaymentSheet
+            {
+                Id = paymentSheetId,
+                Code = $"TT-2026-{Guid.NewGuid().ToString("N")[..6]}",
+                CustomerId = customerId,
+                ContractId = seeded.ContractId,
+                PeriodId = periodId,
+                DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id,
+                Status = PaymentSheetSigningDocumentHandler.ApprovedStatus,
+                CreatedBy = IdentitySeed.Users.ThuHuong.Id,
+                CreatedAt = now,
+            });
+            await db.SaveChangesAsync();
+
             var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
             var enqueuedPayment = await esign.EnqueueSessionAsync(
                 new EnqueueEsignSessionRequest(
-                    "PaymentSheet",
-                    Guid.NewGuid(),
+                    PaymentSheetSigningDocumentHandler.DocumentTypeCode,
+                    paymentSheetId,
                     seeded.PdfPath,
                     BuildTwoRounds(seeded.CustomerEmail),
-                    IdentitySeed.Users.MinhAnh.Id,
+                    IdentitySeed.Users.ThuHuong.Id,
                     "dispatch-status-payment-1"),
                 CancellationToken.None);
             paymentSessionId = enqueuedPayment.Session.Id;
@@ -194,6 +231,10 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
 
         var paymentForbidden = await managerClient.GetAsync($"/api/v1/esign/sessions/{paymentSessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.Forbidden, paymentForbidden.StatusCode);
+
+        using var accountingManagerClient = factory.CreateClientAs(IdentitySeed.Users.BaoNgoc.Id);
+        var paymentAccountingOk = await accountingManagerClient.GetAsync($"/api/v1/esign/sessions/{paymentSessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.OK, paymentAccountingOk.StatusCode);
 
         var paymentAdminOk = await adminClient.GetAsync($"/api/v1/esign/sessions/{paymentSessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.OK, paymentAdminOk.StatusCode);
@@ -1156,6 +1197,8 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             customerNotifyEventId = Guid.NewGuid();
             declineEventId = Guid.NewGuid();
             cancelEventId = Guid.NewGuid();
+            var customerDeclineEventId = Guid.NewGuid();
+            var resendRequestEventId = Guid.NewGuid();
             db.Set<OutboxEvent>().AddRange(
                 new OutboxEvent
                 {
@@ -1189,6 +1232,28 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
                     NextAttemptAt = now,
                     CreatedAt = now,
                     Payload = JsonSerializer.Serialize(new { sessionId, purpose = "SigningSessionCancelled", reason = "Đổi người ký." }),
+                },
+                new OutboxEvent
+                {
+                    Id = customerDeclineEventId,
+                    EventType = EsignOutboxEventTypes.SendNotification,
+                    RelatedEntityType = nameof(EsignSession),
+                    RelatedEntityId = sessionId,
+                    Status = OutboxEventStatuses.Pending,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    Payload = JsonSerializer.Serialize(new { sessionId, purpose = "CustomerSigningDeclined", reason = "Sai đơn giá phụ lục." }),
+                },
+                new OutboxEvent
+                {
+                    Id = resendRequestEventId,
+                    EventType = EsignOutboxEventTypes.SendNotification,
+                    RelatedEntityType = nameof(EsignSession),
+                    RelatedEntityId = sessionId,
+                    Status = OutboxEventStatuses.Pending,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    Payload = JsonSerializer.Serialize(new { sessionId, purpose = "SigningResendRequested", reason = "Liên kết ký đã hết hạn." }),
                 });
             await db.SaveChangesAsync();
         }
@@ -1215,7 +1280,43 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             Assert.Equal(IdentitySeed.Users.MinhAnh.Id, cancelNotification.RecipientUserId);
             Assert.Contains("hủy", cancelNotification.Title, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Đổi người ký.", cancelNotification.Message);
+
+            var customerDeclineNotification = Assert.Single(notifications, n => n.NotificationType == "CustomerSigningDeclined");
+            Assert.Equal(IdentitySeed.Users.MinhAnh.Id, customerDeclineNotification.RecipientUserId);
+            Assert.Contains("Khách hàng từ chối ký", customerDeclineNotification.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Sai đơn giá phụ lục.", customerDeclineNotification.Message);
+
+            var resendNotification = Assert.Single(notifications, n => n.NotificationType == "SigningResendRequested");
+            Assert.Equal(IdentitySeed.Users.MinhAnh.Id, resendNotification.RecipientUserId);
+            Assert.Contains("đề nghị gửi lại", resendNotification.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Liên kết ký đã hết hạn.", resendNotification.Message);
         }
+    }
+
+    [Fact]
+    public async Task MockEsignProvider_cancel_transaction_validates_enabled_and_external_transaction_id()
+    {
+        var disabledProvider = new MockEsignProvider(
+            new StubHostEnvironment(Environments.Development),
+            Options.Create(new EsignMockWebhookOptions { Enabled = false }));
+        var disabledEx = await Assert.ThrowsAsync<EsignException>(() =>
+            disabledProvider.CancelTransactionAsync(
+                new EsignCancelTransactionRequest(Guid.NewGuid(), "TX-1", "key-1", "Cancel"),
+                CancellationToken.None));
+        Assert.Equal("esign.provider.disabled", disabledEx.Code);
+
+        var enabledProvider = new MockEsignProvider(
+            new StubHostEnvironment(Environments.Development),
+            Options.Create(new EsignMockWebhookOptions { Enabled = true }));
+        var missingTxEx = await Assert.ThrowsAsync<EsignException>(() =>
+            enabledProvider.CancelTransactionAsync(
+                new EsignCancelTransactionRequest(Guid.NewGuid(), "   ", "key-2", "Cancel"),
+                CancellationToken.None));
+        Assert.Equal("esign.provider.invalid_transaction", missingTxEx.Code);
+
+        await enabledProvider.CancelTransactionAsync(
+            new EsignCancelTransactionRequest(Guid.NewGuid(), "TX-1", "key-3", "Cancel"),
+            CancellationToken.None);
     }
 
     [Fact]
@@ -1495,6 +1596,14 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
         {
         }
+    }
+
+    internal sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Qtkd.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     internal sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider

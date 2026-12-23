@@ -339,7 +339,7 @@ public sealed class EsignService(
 
     /// <summary>Start dispatch for a prepared session. A provider failure leaves it available for retry.</summary>
     public Task<EsignTransaction> StartAsync(Guid sessionId, CancellationToken cancellationToken) =>
-        StartInternalAsync(sessionId, outboxEventId: null, expectedLockedUntil: null, cancellationToken)!;
+        StartInternalAsync(sessionId, outboxEventId: null, expectedLockedUntil: null, cancellationToken, cancellationToken)!;
 
     /// <summary>
     /// Start dispatch triggered by the Outbox worker and mark the <c>CreateTransaction</c> event <c>Processed</c>
@@ -349,14 +349,16 @@ public sealed class EsignService(
         Guid sessionId,
         Guid outboxEventId,
         DateTimeOffset expectedLockedUntil,
-        CancellationToken cancellationToken) =>
-        StartInternalAsync(sessionId, outboxEventId, expectedLockedUntil, cancellationToken);
+        CancellationToken cancellationToken,
+        CancellationToken? providerCancellationToken = null) =>
+        StartInternalAsync(sessionId, outboxEventId, expectedLockedUntil, cancellationToken, providerCancellationToken ?? cancellationToken);
 
     private async Task<EsignTransaction?> StartInternalAsync(
         Guid sessionId,
         Guid? outboxEventId,
         DateTimeOffset? expectedLockedUntil,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CancellationToken providerCancellationToken)
     {
         if (!provider.Enabled)
         {
@@ -367,7 +369,7 @@ public sealed class EsignService(
             .SingleOrDefaultAsync(session => session.Id == sessionId, cancellationToken)
             ?? throw SessionNotFound();
 
-        if (snapshot.Status != EsignSessionStatuses.PendingSend && snapshot.ExternalTransactionId is not null)
+        if (snapshot.Status != EsignSessionStatuses.PendingSend && !string.IsNullOrWhiteSpace(snapshot.ExternalTransactionId))
         {
             if (outboxEventId is { } existingEvtId && expectedLockedUntil is { } existingLease)
             {
@@ -395,14 +397,14 @@ public sealed class EsignService(
             ?? throw Conflict("pdf_missing", "Không tìm thấy bản PDF của Phiên ký.");
 
         var header = new byte[5];
-        if (await pdf.ReadAtLeastAsync(header, header.Length, false, cancellationToken) != header.Length ||
+        if (await pdf.ReadAtLeastAsync(header, header.Length, false, providerCancellationToken) != header.Length ||
             !header.AsSpan().SequenceEqual("%PDF-"u8))
         {
             throw Conflict("invalid_pdf", "Tệp của Phiên ký không phải PDF.");
         }
 
         pdf.Position = 0;
-        var pdfHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, cancellationToken));
+        var pdfHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, providerCancellationToken));
         if (!string.IsNullOrEmpty(snapshot.PdfHash) && !HashMatches(snapshot.PdfHash, pdfHash))
         {
             throw Conflict("hash_mismatch", "Bản PDF đã thay đổi sau khi tạo Phiên ký.");
@@ -410,7 +412,7 @@ public sealed class EsignService(
 
         pdf.Position = 0;
         var externalId = await provider.CreateTransactionAsync(
-            new EsignTransactionRequest(snapshot.Id, pdfHash, pdf, rounds), cancellationToken);
+            new EsignTransactionRequest(snapshot.Id, pdfHash, pdf, rounds), providerCancellationToken);
         if (string.IsNullOrWhiteSpace(externalId) || externalId.Length > 100)
         {
             throw Conflict("invalid_transaction", "Mã giao dịch của Dịch vụ ký điện tử không hợp lệ.");

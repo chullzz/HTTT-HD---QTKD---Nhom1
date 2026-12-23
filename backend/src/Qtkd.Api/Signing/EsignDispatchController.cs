@@ -34,7 +34,8 @@ public sealed class EsignDispatchController(
                 }
                 else
                 {
-                    var isContractDocument = status.DocumentType is "Contract" or "Addendum";
+                    var isContractDocument = string.Equals(status.DocumentType, "Contract", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(status.DocumentType, "Addendum", StringComparison.OrdinalIgnoreCase);
                     canView = isContractDocument && currentUser.HasPermission(Permissions.ContractViewAll);
                 }
             }

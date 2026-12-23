@@ -48,7 +48,8 @@ public sealed class SigningOutboxProcessor(
     private sealed record CancelTransactionPayload(
         Guid SessionId,
         string? ExternalTransactionId,
-        string? Reason);
+        string? Reason,
+        string? IdempotencyKey);
 
     public async Task<SigningOutboxBatchResult> ProcessDueBatchAsync(CancellationToken cancellationToken)
     {
@@ -211,7 +212,7 @@ public sealed class SigningOutboxProcessor(
         {
             using var providerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             providerCts.CancelAfter(TimeSpan.FromSeconds(esignOptions.Value.TimeoutSeconds));
-            var result = await esignService.StartFromOutboxAsync(sessionId, outbox.Id, lockedUntil, providerCts.Token);
+            var result = await esignService.StartFromOutboxAsync(sessionId, outbox.Id, lockedUntil, cancellationToken, providerCts.Token);
             if (result is null)
             {
                 return EventOutcome.LeaseLost;
@@ -326,10 +327,13 @@ public sealed class SigningOutboxProcessor(
                 ? session.FailureReason ?? "Hủy Phiên ký điện tử."
                 : payload.Reason.Trim();
 
+            var cancelKey = string.IsNullOrWhiteSpace(payload?.IdempotencyKey)
+                ? $"cancel:{outbox.Id:N}"
+                : payload.IdempotencyKey.Trim();
             using var providerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             providerCts.CancelAfter(TimeSpan.FromSeconds(esignOptions.Value.TimeoutSeconds));
             await provider.CancelTransactionAsync(
-                new EsignCancelTransactionRequest(session.Id, externalTxId, $"cancel:{outbox.Id:N}", reason),
+                new EsignCancelTransactionRequest(session.Id, externalTxId, cancelKey, reason),
                 providerCts.Token);
 
             var now = clock.GetUtcNow();

@@ -19,6 +19,7 @@ public sealed record EsignRoundSignRequest(
     string SignerEmail,
     string? SignatureMethod,
     Uri? RequestBaseUri = null);
+
 public sealed record EsignCancelTransactionRequest(
     Guid SessionId,
     string ExternalTransactionId,
@@ -98,12 +99,6 @@ public sealed class MockEsignProvider(
 
     public Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken)
     {
-        if (!Enabled)
-        {
-            throw new EsignException(EsignError.Conflict, "esign.webhook.provider_disabled",
-                "Dịch vụ ký điện tử chưa được bật.");
-        }
-
         cancellationToken.ThrowIfCancellationRequested();
         if (!Enabled)
         {
@@ -130,6 +125,7 @@ public sealed class MockEsignProvider(
             $"mock-portal:{sessionId:D}:{roundOrder}:{pdfHash.ToLowerInvariant()}",
             token,
             signingKey);
+
     public EsignCallback ReadCallback(byte[] body, IHeaderDictionary headers)
     {
         var settings = options.Value;
