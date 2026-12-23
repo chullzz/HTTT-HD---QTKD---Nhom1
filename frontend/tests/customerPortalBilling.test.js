@@ -57,6 +57,15 @@ test('getProductionConfirmationBanner distinguishes confirmed, pending, and upda
   assert.equal(unlockedAgreed.tone, 'success');
   assert.match(unlockedAgreed.label, /Chưa khóa/);
 
+  const legacyReconciled = getProductionConfirmationBanner({
+    reconciliationStatus: 'Reconciled',
+    isLocked: true,
+  });
+  assert.equal(legacyReconciled.tone, 'success');
+  assert.equal(legacyReconciled.showConfirmShortcut, false);
+  assert.match(legacyReconciled.label, /Đã xác nhận/);
+  assert.match(legacyReconciled.label, /Đã khóa/);
+
   const disputed = getProductionConfirmationBanner({
     reconciliationStatus: 'Disputed',
     isLocked: false,

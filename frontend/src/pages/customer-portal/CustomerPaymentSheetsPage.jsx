@@ -544,13 +544,13 @@ export default function CustomerPaymentSheetsPage() {
                       <td className="px-5 py-3.5 text-right tabular-nums font-semibold text-[#0F172A]">
                         {formatCurrencyAmount(item.grandTotal)}
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-3.5 whitespace-nowrap">
                         <Badge status={summary.reconciliation.badge} text={summary.reconciliation.label} />
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-3.5 whitespace-nowrap">
                         <Badge status={summary.approval.badge} text={summary.approval.label} />
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-3.5 whitespace-nowrap">
                         <Badge status={summary.esign.badge} text={summary.esign.label} />
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">

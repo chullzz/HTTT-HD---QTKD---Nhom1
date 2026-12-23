@@ -17,6 +17,11 @@ export const PRODUCTION_RECONCILIATION_META = {
     label: 'Đã xác nhận',
     shortState: 'Đã xác nhận',
   },
+  Reconciled: {
+    badge: 'active',
+    label: 'Đã xác nhận',
+    shortState: 'Đã xác nhận',
+  },
   Disputed: {
     badge: 'error',
     label: 'Đã báo sai lệch',
@@ -149,7 +154,7 @@ export function getProductionConfirmationBanner(period) {
     };
   }
 
-  if (status === 'Agreed') {
+  if (status === 'Agreed' || status === 'Reconciled') {
     return {
       tone: 'success',
       label: isLocked ? 'Đã xác nhận — Đã khóa kỳ' : 'Đã xác nhận — Chưa khóa kỳ',

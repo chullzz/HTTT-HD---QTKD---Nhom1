@@ -601,14 +601,14 @@ export default function CustomerProductionVolumesPage() {
                         <td className="px-6 py-3.5">
                           <Link
                             to={`/cong-khach-hang/san-luong/${item.periodId}${location.search}`}
-                            className="font-semibold text-[#0F766E] hover:underline"
+                            className="block font-semibold text-[#0F766E] hover:underline"
                           >
                             {item.periodName}
                           </Link>
-                          <p className="text-xs text-[#64748B] tabular-nums inline-flex items-center gap-1 mt-0.5">
+                          <div className="text-xs text-[#64748B] tabular-nums inline-flex items-center gap-1 mt-1">
                             <CalendarRange size={12} />
-                            {formatUtcDateRange(item.periodStart, item.periodEnd)}
-                          </p>
+                            <span>{formatUtcDateRange(item.periodStart, item.periodEnd)}</span>
+                          </div>
                         </td>
                         <td className="px-6 py-3.5">
                           <p className="font-medium text-[#0F172A]">{item.contractCode}</p>
@@ -630,7 +630,7 @@ export default function CustomerProductionVolumesPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-6 py-3.5">
+                        <td className="px-6 py-3.5 whitespace-nowrap">
                           <Badge status={meta.badge} text={meta.label} />
                           {item.reconciliationStatus === 'PendingCustomerReconciliation' && item.reconciliationDueAt && (
                             <p className="text-xs text-[#B45309] mt-1 tabular-nums">
@@ -638,7 +638,7 @@ export default function CustomerProductionVolumesPage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-6 py-3.5">
+                        <td className="px-6 py-3.5 whitespace-nowrap">
                           <Badge
                             status={item.isLocked ? 'active' : 'draft'}
                             text={item.isLocked ? 'Đã khóa' : 'Chưa khóa'}

@@ -182,8 +182,17 @@ public sealed class CustomerPortalProductionService(
 
         if (!string.IsNullOrWhiteSpace(reconciliationStatus))
         {
-            var status = reconciliationStatus.Trim();
-            filteredQuery = filteredQuery.Where(x => x.Period.ReconciliationStatus == status);
+            var status = NormalizeReconciliationStatus(reconciliationStatus.Trim());
+            if (status == ReconciliationStatuses.Agreed)
+            {
+                filteredQuery = filteredQuery.Where(x =>
+                    x.Period.ReconciliationStatus == ReconciliationStatuses.Agreed
+                    || x.Period.ReconciliationStatus == LegacyReconciledStatus);
+            }
+            else
+            {
+                filteredQuery = filteredQuery.Where(x => x.Period.ReconciliationStatus == status);
+            }
         }
 
         var rows = await filteredQuery
@@ -234,20 +243,24 @@ public sealed class CustomerPortalProductionService(
             }
         }
 
-        var items = rows.Select(x => new PortalProductionPeriodListItemDto(
-            PeriodId: x.Period.Id,
-            ContractId: x.Period.ContractId,
-            ContractCode: x.ContractCode,
-            ContractName: x.ContractName,
-            PeriodName: x.Period.PeriodName,
-            PeriodStart: x.Period.PeriodStart,
-            PeriodEnd: x.Period.PeriodEnd,
-            ReconciliationStatus: x.Period.ReconciliationStatus,
-            ReconciliationDueAt: x.Period.ReconciliationDueAt,
-            IsLocked: x.Period.IsLocked,
-            ConfirmationState: MapConfirmationState(x.Period.ReconciliationStatus),
-            StatementVersion: x.Period.StatementVersion,
-            ServiceSummaries: summaryLookup.TryGetValue(x.Period.Id, out var list) ? list : [])).ToList();
+        var items = rows.Select(x =>
+        {
+            var normalizedStatus = NormalizeReconciliationStatus(x.Period.ReconciliationStatus);
+            return new PortalProductionPeriodListItemDto(
+                PeriodId: x.Period.Id,
+                ContractId: x.Period.ContractId,
+                ContractCode: x.ContractCode,
+                ContractName: x.ContractName,
+                PeriodName: x.Period.PeriodName,
+                PeriodStart: x.Period.PeriodStart,
+                PeriodEnd: x.Period.PeriodEnd,
+                ReconciliationStatus: normalizedStatus,
+                ReconciliationDueAt: x.Period.ReconciliationDueAt,
+                IsLocked: x.Period.IsLocked,
+                ConfirmationState: MapConfirmationState(normalizedStatus),
+                StatementVersion: x.Period.StatementVersion,
+                ServiceSummaries: summaryLookup.TryGetValue(x.Period.Id, out var list) ? list : []);
+        }).ToList();
 
         return new PortalProductionPeriodListResponse(
             Items: items,
@@ -344,7 +357,8 @@ public sealed class CustomerPortalProductionService(
             .OrderBy(x => x.ServiceCode)
             .ToList();
 
-        var statementDownloadable = IsStatementDownloadable(row.Period.ReconciliationStatus);
+        var normalizedStatus = NormalizeReconciliationStatus(row.Period.ReconciliationStatus);
+        var statementDownloadable = IsStatementDownloadable(normalizedStatus);
         var statementAttachments = statementDownloadable
             ? StoredAttachments.FromJson(row.Period.StatementAttachments)
                 .Where(AttachmentVisibilities.IsCustomerVisible)
@@ -360,10 +374,10 @@ public sealed class CustomerPortalProductionService(
             PeriodName: row.Period.PeriodName,
             PeriodStart: row.Period.PeriodStart,
             PeriodEnd: row.Period.PeriodEnd,
-            ReconciliationStatus: row.Period.ReconciliationStatus,
+            ReconciliationStatus: normalizedStatus,
             ReconciliationDueAt: row.Period.ReconciliationDueAt,
             IsLocked: row.Period.IsLocked,
-            ConfirmationState: MapConfirmationState(row.Period.ReconciliationStatus),
+            ConfirmationState: MapConfirmationState(normalizedStatus),
             StatementVersion: row.Period.StatementVersion,
             StatementDownloadable: statementDownloadable,
             StatementAttachments: statementAttachments);
@@ -512,8 +526,15 @@ public sealed class CustomerPortalProductionService(
             chosen.FileName));
     }
 
+    private const string LegacyReconciledStatus = "Reconciled";
+
+    internal static string NormalizeReconciliationStatus(string reconciliationStatus) =>
+        string.Equals(reconciliationStatus, LegacyReconciledStatus, StringComparison.Ordinal)
+            ? ReconciliationStatuses.Agreed
+            : reconciliationStatus;
+
     internal static string MapConfirmationState(string reconciliationStatus) =>
-        reconciliationStatus switch
+        NormalizeReconciliationStatus(reconciliationStatus) switch
         {
             ReconciliationStatuses.Agreed => "Confirmed",
             ReconciliationStatuses.PendingCustomerReconciliation => "PendingConfirmation",
@@ -521,7 +542,7 @@ public sealed class CustomerPortalProductionService(
         };
 
     private static bool IsStatementDownloadable(string reconciliationStatus) =>
-        reconciliationStatus is ReconciliationStatuses.PendingCustomerReconciliation or ReconciliationStatuses.Agreed;
+        NormalizeReconciliationStatus(reconciliationStatus) is ReconciliationStatuses.PendingCustomerReconciliation or ReconciliationStatuses.Agreed;
 
     private static PortalProductionAttachmentDto ToAttachmentDto(StoredAttachment a) =>
         new(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt);

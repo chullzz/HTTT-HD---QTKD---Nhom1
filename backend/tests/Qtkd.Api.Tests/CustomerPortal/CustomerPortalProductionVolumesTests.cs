@@ -354,6 +354,32 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
             (await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{otherPeriod.Id}/statement?format=pdf")).StatusCode);
     }
 
+    [Fact]
+    public async Task Legacy_reconciled_period_status_is_normalized_to_agreed_and_confirmed()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var (service1, _) = SeedServices();
+        var contract = SeedContract(customer.Id, ContractStatus.Active);
+        var legacyPeriod = SeedPeriod(contract.Id, "Kỳ legacy Reconciled", "Reconciled", isLocked: true, statementVersion: 1);
+        SeedVolume(legacyPeriod.Id, service1.Id, 15m, "Container");
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var list = (await client.GetFromJsonAsync<PeriodListResponseDto>(
+            $"/api/v1/customer-portal/production-periods?reconciliationStatus={ReconciliationStatuses.Agreed}", JsonOptions))!;
+        var item = Assert.Single(list.Items, x => x.PeriodId == legacyPeriod.Id);
+        Assert.Equal(ReconciliationStatuses.Agreed, item.ReconciliationStatus);
+        Assert.Equal("Confirmed", item.ConfirmationState);
+
+        var detail = (await client.GetFromJsonAsync<PeriodDetailResponseDto>(
+            $"/api/v1/customer-portal/production-periods/{legacyPeriod.Id}", JsonOptions))!;
+        Assert.Equal(ReconciliationStatuses.Agreed, detail.Period.ReconciliationStatus);
+        Assert.Equal("Confirmed", detail.Period.ConfirmationState);
+        Assert.True(detail.Period.StatementDownloadable);
+    }
+
     private static string NextTaxCode()
     {
         var next = Interlocked.Increment(ref _taxCodeSequence);
