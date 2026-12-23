@@ -29,6 +29,7 @@ public static class SystemModule
             opt.MaxRetryDelaySeconds = outboxOptions.MaxRetryDelaySeconds;
             opt.PollingIntervalSeconds = outboxOptions.PollingIntervalSeconds;
             opt.BatchSize = outboxOptions.BatchSize;
+            opt.LeaseDurationSeconds = outboxOptions.LeaseDurationSeconds;
             opt.WorkerEnabled = outboxOptions.WorkerEnabled;
         });
 

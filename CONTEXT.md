@@ -310,7 +310,7 @@ Yêu cầu do người ký phía Khách hàng gửi khi Phiên ký đang ở lư
 Tin gửi tới một Người dùng hoặc một Tài khoản khách hàng về Hồ sơ hay sự kiện liên quan, có trạng thái đã đọc.
 
 **Sự kiện chờ gửi** (`OutboxEvent`):
-Sự kiện lưu cùng transaction với thao tác nghiệp vụ để tác vụ nền gửi đi sau, nhờ vậy dịch vụ ngoài lỗi không làm hỏng dữ liệu đã lưu (APR-07, ADR 0005).
+Sự kiện lưu cùng transaction với thao tác nghiệp vụ để tác vụ nền gửi đi sau, nhờ vậy dịch vụ ngoài lỗi không làm hỏng dữ liệu đã lưu (APR-07, ADR 0005). Module Ký điện tử chạy `SigningOutboxWorker` để xử lý các sự kiện `EsignSession.CreateTransaction`, `EsignSession.CancelTransaction`, `EsignSession.SendNotification` theo cơ chế giữ khóa có thời hạn (`LockedUntil`), thử lại giãn cách lũy thừa (`NextAttemptAt`, `LastError`), và tra cứu trạng thái gửi qua `GET /api/v1/esign/sessions/{id}/dispatch-status` (PAY-07).
 
 ## Sản lượng
 

@@ -99,6 +99,15 @@ public class EsignSessionConfiguration : IEntityTypeConfiguration<EsignSession>
             .WithMany()
             .HasForeignKey(es => es.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(es => new { es.DocumentType, es.DocumentId })
+            .IsUnique()
+            .HasFilter("status IN ('PendingSend', 'Signing')")
+            .HasDatabaseName("ux_esign_sessions_active_document");
+
+        builder.HasIndex(es => new { es.DocumentType, es.DocumentId, es.IdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName("ux_esign_sessions_idempotency_key");
     }
 }
 
@@ -132,6 +141,10 @@ public class OutboxEventConfiguration : IEntityTypeConfiguration<OutboxEvent>
         builder.Property(oe => oe.EventType).HasMaxLength(100).IsRequired();
         builder.Property(oe => oe.Payload).HasColumnType("jsonb").IsRequired();
         builder.Property(oe => oe.Status).HasMaxLength(30).HasDefaultValue("Pending");
+        builder.Property(oe => oe.LastError).HasMaxLength(1000);
+
+        builder.HasIndex(oe => new { oe.Status, oe.NextAttemptAt, oe.LockedUntil, oe.CreatedAt })
+            .HasDatabaseName("ix_outbox_events_due_poll");
     }
 }
 

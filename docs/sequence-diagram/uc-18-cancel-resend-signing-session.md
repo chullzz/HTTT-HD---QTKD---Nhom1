@@ -19,19 +19,15 @@ sequenceDiagram
     Sign->>Doc: Kiểm quyền người phụ trách Hồ sơ
     Sign->>DB: Lấy trạng thái, Lượt ký, lý do và các phiên trước
     Sign-->>UI: Hiển thị lịch sử và các thao tác hợp lệ
-    opt Hủy Phiên ký đang Đang ký
+    opt Hủy Phiên ký đang Chờ gửi ký hoặc Đang ký
         Staff->>UI: Nhập lý do và xác nhận hủy
         UI->>Sign: Yêu cầu hủy Phiên ký
         Sign->>Sign: Kiểm quyền, lý do và trạng thái hiện tại
         alt Đủ điều kiện hủy
-            Sign->>ES: Hủy giao dịch ký với khóa chống hủy trùng
-            alt Dịch vụ xác nhận hủy, phiên còn Đang ký
-                Sign->>DB: Lưu Hủy ký, lý do, nhật ký và outbox thông báo sau kiểm tra đồng thời
-                Sign-->>UI: Hiển thị Hủy ký, vô hiệu các lượt còn lại
-            else Dịch vụ lỗi hoặc phiên đã được xử lý
-                Sign-->>UI: Hiển thị trạng thái mới nhất hoặc cho thử hủy lại
-            end
-        else Thiếu lý do hoặc phiên không còn Đang ký
+            Sign->>DB: Lưu Hủy ký, lý do, nhật ký, outbox thông báo và outbox hủy giao dịch cùng transaction
+            Sign-->>UI: Hiển thị Hủy ký, vô hiệu các lượt còn lại
+            Note over Sign,ES: Outbox Background Worker gọi hủy giao dịch sang Dịch vụ ký bất đồng bộ và tự thử lại khi lỗi
+        else Thiếu lý do hoặc phiên không còn Chờ gửi ký / Đang ký
             Sign-->>UI: Yêu cầu bổ sung hoặc tải lại trạng thái
         end
     end
