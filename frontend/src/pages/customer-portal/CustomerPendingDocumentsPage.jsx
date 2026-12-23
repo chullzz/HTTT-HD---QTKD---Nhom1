@@ -994,11 +994,24 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                 )}
 
                 {canSign && (
-                  <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#115E59] space-y-1">
-                    <p className="font-semibold">Đang ở lượt Khách hàng ký điện tử</p>
-                    <p>
-                      Hồ sơ đã sẵn sàng ký điện tử. Quý khách vui lòng thực hiện ký theo liên kết từ dịch vụ ký điện tử đã gửi qua email (thao tác ký trực tiếp trên Cổng khách hàng sẽ bổ sung ở bước tiếp theo).
-                    </p>
+                  <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#115E59] space-y-2.5">
+                    <div className="space-y-1">
+                      <p className="font-semibold">Đang ở lượt Khách hàng ký điện tử</p>
+                      <p>
+                        Hồ sơ đã sẵn sàng ký điện tử. Quý khách có thể mở trực tiếp trang ký điện tử để xem bản PDF, xác thực OTP và hoàn tất chữ ký.
+                      </p>
+                    </div>
+                    {detail?.signingSessionId && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        icon={ExternalLink}
+                        className="w-full justify-center"
+                        onClick={() => navigate(`/cong-khach-hang/ky-dien-tu/${encodeURIComponent(detail.signingSessionId)}`)}
+                      >
+                        Mở trang ký điện tử
+                      </Button>
+                    )}
                   </div>
                 )}
 

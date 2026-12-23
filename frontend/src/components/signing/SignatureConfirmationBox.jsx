@@ -84,6 +84,7 @@ export default function SignatureConfirmationBox({
     onConfirmSign?.({
       documentHash: session.pdfHash,
       documentVersion: session.documentVersion,
+      hasReviewedDocument: true,
       signatureMethod,
       signatureImageDataUrl: signatureMethod === 'drawn' ? signatureImageDataUrl : null,
       otpCode: verificationMode === 'otp' ? otpCode.trim() : null,

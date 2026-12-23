@@ -84,7 +84,8 @@ public record PortalPendingDocumentItemDto(
     int ContentVersion,
     List<string> AllowedActions,
     Guid? ParentContractId,
-    string? ParentContractCode);
+    string? ParentContractCode,
+    Guid? SigningSessionId = null);
 
 public record PortalPendingDocumentListDto(
     List<PortalPendingDocumentItemDto> Items,
@@ -156,7 +157,8 @@ public record PortalPendingDocumentDetailDto(
     string? PeriodEnd = null,
     bool? IsPeriodLocked = null,
     List<PortalProductionSummaryLineDto>? ProductionSummaryLines = null,
-    List<PortalProductionVolumeLineDto>? ProductionVolumeLines = null);
+    List<PortalProductionVolumeLineDto>? ProductionVolumeLines = null,
+    Guid? SigningSessionId = null);
 
 public record ConfirmDocumentInput(
     int ExpectedVersion,
@@ -284,12 +286,12 @@ public sealed class CustomerPortalDocumentService(
                         && (s.Status == "InProgress" || s.Status == "Signing"))
                     .ToListAsync(cancellationToken);
 
-                var signingByDocId = new Dictionary<Guid, DateTimeOffset?>();
+                var signingByDocId = new Dictionary<Guid, (Guid SessionId, DateTimeOffset? ExpiresAt)>();
                 foreach (var session in activeSignSessions)
                 {
                     if (TryMatchCustomerSignRound(session.SignRounds, customerAccountId, customerEmail, out var expiresAt))
                     {
-                        signingByDocId[session.DocumentId] = expiresAt;
+                        signingByDocId[session.DocumentId] = (session.Id, expiresAt);
                     }
                 }
 
@@ -315,7 +317,9 @@ public sealed class CustomerPortalDocumentService(
                     }
 
                     var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
-                    var isWaitingCustomerSign = signingByDocId.TryGetValue(contract.Id, out var signExpiresAt);
+                    var isWaitingCustomerSign = signingByDocId.TryGetValue(contract.Id, out var signInfo);
+                    var signExpiresAt = isWaitingCustomerSign ? signInfo.ExpiresAt : null;
+                    Guid? signingSessionId = isWaitingCustomerSign ? signInfo.SessionId : null;
 
                     if (!isPendingConfirmation && !isWaitingCustomerSign)
                     {
@@ -361,7 +365,8 @@ public sealed class CustomerPortalDocumentService(
                         ContentVersion: contract.ContentVersion,
                         AllowedActions: actions,
                         ParentContractId: contract.ParentContractId,
-                        ParentContractCode: parentCode));
+                        ParentContractCode: parentCode,
+                        SigningSessionId: signingSessionId));
                 }
             }
         }
@@ -422,7 +427,7 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
         }
 
-        var (isPendingConfirmation, isWaitingCustomerSign, signExpiresAt) =
+        var (isPendingConfirmation, isWaitingCustomerSign, signExpiresAt, signingSessionId) =
             await EvaluatePendingStateAsync(contract, customerAccountId, customerEmail, cancellationToken);
 
         if (!isPendingConfirmation && !isWaitingCustomerSign)
@@ -491,7 +496,8 @@ public sealed class CustomerPortalDocumentService(
             OwnerName: ownerName,
             Attachments: customerVisibleAttachments,
             AllowedActions: actions,
-            FeedbackHistory: feedbacks);
+            FeedbackHistory: feedbacks,
+            SigningSessionId: signingSessionId);
 
         return new(StatusCodes.Status200OK, Data: detail);
     }
@@ -531,7 +537,7 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Tệp đính kèm không còn khả dụng.");
         }
 
-        var (isPendingConfirmation, isWaitingCustomerSign, _) =
+        var (isPendingConfirmation, isWaitingCustomerSign, _, _) =
             await EvaluatePendingStateAsync(contract, customerAccountId, customerEmail, cancellationToken);
 
         if (!isPendingConfirmation && !isWaitingCustomerSign)
@@ -950,7 +956,7 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
         }
 
-        var (prePendingConfirmation, preWaitingSign, _) =
+        var (prePendingConfirmation, preWaitingSign, _, _) =
             await EvaluatePendingStateAsync(precheckContract, customerAccountId, customerEmail, cancellationToken);
 
         if (!prePendingConfirmation && !preWaitingSign)
@@ -1002,7 +1008,7 @@ public sealed class CustomerPortalDocumentService(
                         ErrorMessage: "Hồ sơ không tồn tại hoặc không thuộc quyền truy cập của quý khách.");
                 }
 
-                var (isPendingConfirmation, isWaitingSign, _) =
+                var (isPendingConfirmation, isWaitingSign, _, _) =
                     await EvaluatePendingStateAsync(contract, customerAccountId, customerEmail, cancellationToken);
 
                 if (!isPendingConfirmation && !isWaitingSign)
@@ -1346,7 +1352,7 @@ public sealed class CustomerPortalDocumentService(
             attachment.FileName));
     }
 
-    private async Task<(bool IsPendingConfirmation, bool IsWaitingCustomerSign, DateTimeOffset? SignExpiresAt)> EvaluatePendingStateAsync(
+    private async Task<(bool IsPendingConfirmation, bool IsWaitingCustomerSign, DateTimeOffset? SignExpiresAt, Guid? SigningSessionId)> EvaluatePendingStateAsync(
         Contract contract,
         Guid customerAccountId,
         string customerEmail,
@@ -1354,7 +1360,7 @@ public sealed class CustomerPortalDocumentService(
     {
         if (contract.Status is not (ContractStatus.Approved or ContractStatus.Active))
         {
-            return (false, false, null);
+            return (false, false, null, null);
         }
 
         var docType = contract.IsAddendum ? PortalDocumentTypes.Addendum : PortalDocumentTypes.Contract;
@@ -1369,7 +1375,7 @@ public sealed class CustomerPortalDocumentService(
 
         if (isAlreadySigned)
         {
-            return (false, false, null);
+            return (false, false, null, null);
         }
 
         var isPendingConfirmation = contract.CustomerConfirmationStatus == CustomerConfirmationStatus.PendingConfirmation;
@@ -1385,11 +1391,11 @@ public sealed class CustomerPortalDocumentService(
         {
             if (TryMatchCustomerSignRound(session.SignRounds, customerAccountId, customerEmail, out var expiresAt))
             {
-                return (isPendingConfirmation, true, expiresAt);
+                return (isPendingConfirmation, true, expiresAt, session.Id);
             }
         }
 
-        return (isPendingConfirmation, false, null);
+        return (isPendingConfirmation, false, null, null);
     }
 
     private async Task<List<PortalFeedbackItemDto>> LoadFeedbackHistoryForDocumentAsync(
@@ -1515,7 +1521,9 @@ public sealed class CustomerPortalDocumentService(
                 var signerAccountIdStr = TryGetString(round, "signerAccountId")
                     ?? TryGetString(round, "SignerAccountId")
                     ?? TryGetString(round, "customerAccountId")
-                    ?? TryGetString(round, "CustomerAccountId");
+                    ?? TryGetString(round, "CustomerAccountId")
+                    ?? TryGetString(round, "signerUserId")
+                    ?? TryGetString(round, "SignerUserId");
 
                 var matchesAccount = Guid.TryParse(signerAccountIdStr, out var parsedId) && parsedId == customerAccountId;
                 var matchesEmail = !string.IsNullOrWhiteSpace(signerEmail)

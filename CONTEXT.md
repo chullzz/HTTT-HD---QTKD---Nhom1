@@ -301,6 +301,9 @@ _Avoid_: Giao dịch ký, hồ sơ ký
 Phần ký của một người trong Phiên ký, theo thứ tự đã định. Khi Dịch vụ ký điện tử xác nhận, Lượt ký lưu thời điểm ký (`SignedAt`) và mã sự kiện đã ghi nhận (`CallbackEventId`). Sau khi xác nhận lượt hiện tại, hệ thống mới mở lượt kế tiếp.
 _Avoid_: Bước duyệt (thuộc Lượt duyệt)
 
+**Đề nghị gửi lại phiên ký** (`CustomerRequest` với `RequestType = SigningResend`):
+Yêu cầu do người ký phía Khách hàng gửi khi Phiên ký đang ở lượt Khách hàng hoặc ở trạng thái Ký thất bại / Hủy ký chưa bị thay thế (UC-61, PB-62), cấp mã `YC-YYYY-NNNN` và lưu tách biệt với trạng thái Phiên ký lẫn kết quả phê duyệt nội bộ để Người phụ trách xử lý gửi lại qua UC-18.
+
 ## Thông báo
 
 **Thông báo** (`Notification`):

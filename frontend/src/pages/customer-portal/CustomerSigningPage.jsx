@@ -312,9 +312,16 @@ export default function CustomerSigningPage({ previewMode = false }) {
     }
 
     try {
-      await requestCustomerSigningOtp(sessionId, { linkToken });
+      const otpRes = await requestCustomerSigningOtp(sessionId, { linkToken });
       setOtpSent(true);
-      setOtpCooldownSeconds(60);
+      setOtpCooldownSeconds(Number(otpRes?.cooldownSeconds) > 0 ? Number(otpRes.cooldownSeconds) : 60);
+      setActionFeedback({
+        type: 'info',
+        title: 'Đã gửi mã xác thực OTP',
+        message: otpRes?.devOtpCode
+          ? `Mã OTP đã được gửi tới ${otpRes.maskedRecipient || 'người ký'}. (Môi trường phát triển — mã OTP thử nghiệm: ${otpRes.devOtpCode})`
+          : `Mã OTP đã được gửi tới ${otpRes?.maskedRecipient || 'kênh xác thực đã đăng ký'}. Mã có hiệu lực trong 5 phút.`,
+      });
     } catch (err) {
       handleLinkTokenRejection(err);
       setActionFeedback({
@@ -373,7 +380,11 @@ export default function CustomerSigningPage({ previewMode = false }) {
     }
 
     try {
-      const response = await submitCustomerSign(sessionId, payload, { linkToken });
+      const response = await submitCustomerSign(
+        sessionId,
+        { ...payload, hasReviewedDocument: true },
+        { linkToken },
+      );
       const safeSigningUrl =
         response?.signingUrl && /^https?:\/\//i.test(String(response.signingUrl).trim())
           ? String(response.signingUrl).trim()
@@ -382,12 +393,26 @@ export default function CustomerSigningPage({ previewMode = false }) {
       if (safeSigningUrl) {
         window.open(safeSigningUrl, '_blank', 'noopener,noreferrer');
       }
-      setAwaitingCallback(true);
-      setActionFeedback({
-        type: 'info',
-        title: 'Đã gửi xác nhận ký điện tử',
-        message: 'Hệ thống đang chờ Dịch vụ ký điện tử xác nhận kết quả ký cuối cùng.',
-      });
+      const completedImmediately =
+        response?.awaitingCallback === false
+        || response?.status === 'Signed'
+        || response?.status === ESIGN_SESSION_STATUSES.Completed;
+
+      if (completedImmediately) {
+        setAwaitingCallback(false);
+        setActionFeedback({
+          type: 'success',
+          title: 'Ký điện tử thành công',
+          message: 'Chữ ký điện tử của quý khách đã được xác thực và ghi nhận cùng thời điểm ký.',
+        });
+      } else {
+        setAwaitingCallback(true);
+        setActionFeedback({
+          type: 'info',
+          title: 'Đã gửi xác nhận ký điện tử',
+          message: 'Hệ thống đang chờ Dịch vụ ký điện tử xác nhận kết quả ký cuối cùng.',
+        });
+      }
       await loadLiveSession({ silent: true });
     } catch (err) {
       const rejected = handleLinkTokenRejection(err);
