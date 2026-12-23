@@ -18,8 +18,9 @@ public sealed class EsignDispatchController(
         try
         {
             var status = await signing.GetDispatchStatusAsync(sessionId, cancellationToken);
+            var isContractDocument = status.DocumentType is "Contract" or "Addendum";
             var canView = status.CreatedBy == currentUser.Id
-                || currentUser.HasPermission(Permissions.ContractViewAll)
+                || (isContractDocument && currentUser.HasPermission(Permissions.ContractViewAll))
                 || currentUser.HasPermission(Permissions.AuditLogView)
                 || string.Equals(currentUser.RoleCode, RoleCodes.QuanTri, StringComparison.OrdinalIgnoreCase);
 

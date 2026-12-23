@@ -142,6 +142,19 @@ public sealed class EsignService(
             throw Invalid("invalid_idempotency_key", "Khóa chống gửi trùng vượt quá 100 ký tự.");
         }
 
+        var existingBeforeRead = await db.Set<EsignSession>().AsNoTracking()
+            .SingleOrDefaultAsync(
+                s => s.DocumentType == documentType
+                    && s.DocumentId == request.DocumentId
+                    && s.IdempotencyKey == idempotencyKey,
+                cancellationToken);
+
+        if (existingBeforeRead is not null)
+        {
+            var existingOutboxId = await FindCreateOutboxEventIdAsync(existingBeforeRead.Id, cancellationToken);
+            return new EnqueueEsignSessionResult(existingBeforeRead, existingOutboxId, Deduplicated: true);
+        }
+
         var pdfHash = await ComputeValidatedPdfHashAsync(pdfFilePath, cancellationToken);
         var now = clock.GetUtcNow();
 
@@ -171,6 +184,29 @@ public sealed class EsignService(
             if (hasActive)
             {
                 throw Conflict("active_exists", "Hồ sơ đang có một Phiên ký hoạt động.");
+            }
+
+            if (request.PreviousSessionId is { } previousSessionId)
+            {
+                if (previousSessionId == Guid.Empty)
+                {
+                    throw Invalid("invalid_previous_session", "Mã Phiên ký trước đó không hợp lệ.");
+                }
+
+                var previous = await db.Set<EsignSession>().AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.Id == previousSessionId, cancellationToken)
+                    ?? throw new EsignException(EsignError.NotFound, "esign.webhook.previous_session_not_found",
+                        "Không tìm thấy Phiên ký trước đó.");
+
+                if (previous.DocumentType != documentType || previous.DocumentId != request.DocumentId)
+                {
+                    throw Conflict("previous_session_mismatch", "Phiên ký trước đó không thuộc cùng hồ sơ.");
+                }
+
+                if (previous.Status is not (EsignSessionStatuses.Failed or EsignSessionStatuses.Cancelled))
+                {
+                    throw Conflict("previous_session_not_finished", "Phiên ký trước đó chưa kết thúc ở trạng thái thất bại hoặc đã hủy.");
+                }
             }
 
             var session = new EsignSession
@@ -216,7 +252,7 @@ public sealed class EsignService(
             await transaction.CommitAsync(cancellationToken);
             return new EnqueueEsignSessionResult(session, createEvent.Id, Deduplicated: false);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
             await transaction.RollbackAsync(cancellationToken);
             db.ChangeTracker.Clear();
@@ -234,7 +270,12 @@ public sealed class EsignService(
                 return new EnqueueEsignSessionResult(existingByKey, existingOutboxId, Deduplicated: true);
             }
 
-            throw Conflict("active_exists", "Hồ sơ đang có một Phiên ký hoạt động.");
+            if (pg.ConstraintName == "ux_esign_sessions_active_document")
+            {
+                throw Conflict("active_exists", "Hồ sơ đang có một Phiên ký hoạt động.");
+            }
+
+            throw;
         }
     }
 
@@ -253,6 +294,11 @@ public sealed class EsignService(
             throw Invalid("reason_required", "Vui lòng nhập lý do hủy Phiên ký.");
         }
 
+        if (trimmedReason.Length > MaxErrorLength)
+        {
+            throw Invalid("reason_too_long", $"Lý do hủy Phiên ký không được vượt quá {MaxErrorLength} ký tự.");
+        }
+
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await LoadForUpdateAsync(sessionId, cancellationToken);
@@ -263,44 +309,27 @@ public sealed class EsignService(
         }
 
         var previousStatus = session.Status;
-        var truncatedReason = Truncate(trimmedReason, MaxErrorLength);
 
         var rounds = ReadRounds(session);
         for (var i = 0; i < rounds.Count; i++)
         {
             if (rounds[i].Status is EsignSignRoundStatuses.Pending or EsignSignRoundStatuses.InProgress)
             {
-                rounds[i] = rounds[i] with { Status = EsignSignRoundStatuses.Cancelled, Note = truncatedReason };
+                rounds[i] = rounds[i] with { Status = EsignSignRoundStatuses.Cancelled, Note = trimmedReason };
             }
         }
 
         session.Status = EsignSessionStatuses.Cancelled;
-        session.FailureReason = truncatedReason;
+        session.FailureReason = trimmedReason;
         session.SignRounds = JsonSerializer.Serialize(rounds, JsonOptions);
         session.UpdatedAt = now;
 
         AddAudit(session, previousStatus, "CancelElectronicSigning", now, userId: actorUserId);
-        AddNotificationEvent(session, "SigningStopped", roundOrder: null, now, reason: truncatedReason, recipientUserId: session.CreatedBy);
+        AddNotificationEvent(session, "SigningStopped", roundOrder: null, now, reason: trimmedReason, recipientUserId: session.CreatedBy);
 
         if (!string.IsNullOrWhiteSpace(session.ExternalTransactionId))
         {
-            db.Set<OutboxEvent>().Add(new OutboxEvent
-            {
-                Id = Guid.NewGuid(),
-                EventType = EsignOutboxEventTypes.CancelTransaction,
-                RelatedEntityType = nameof(EsignSession),
-                RelatedEntityId = session.Id,
-                Status = OutboxEventStatuses.Pending,
-                RetryCount = 0,
-                NextAttemptAt = now,
-                CreatedAt = now,
-                Payload = JsonSerializer.Serialize(new
-                {
-                    sessionId = session.Id,
-                    externalTransactionId = session.ExternalTransactionId,
-                    reason = truncatedReason,
-                }, JsonOptions),
-            });
+            AddCancelTransactionEvent(session, session.ExternalTransactionId, trimmedReason, now);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -408,6 +437,17 @@ public sealed class EsignService(
                 return ToTransaction(session, externalId);
             }
 
+            if (session.Status == EsignSessionStatuses.Cancelled && string.IsNullOrWhiteSpace(session.ExternalTransactionId))
+            {
+                session.ExternalTransactionId = externalId;
+                session.UpdatedAt = now;
+                AddCancelTransactionEvent(session, externalId, session.FailureReason ?? "Hủy Phiên ký điện tử.", now);
+                MarkOutboxProcessed(outbox, now);
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return ToTransaction(session, externalId);
+            }
+
             if (session.Status != EsignSessionStatuses.PendingSend || session.PdfFilePath != snapshot.PdfFilePath ||
                 session.PdfHash != snapshot.PdfHash || session.SignRounds != snapshot.SignRounds)
             {
@@ -421,6 +461,16 @@ public sealed class EsignService(
             if (session.Status != EsignSessionStatuses.PendingSend && session.ExternalTransactionId == externalId &&
                 HashMatches(session.PdfHash, pdfHash))
             {
+                return ToTransaction(session, externalId);
+            }
+
+            if (session.Status == EsignSessionStatuses.Cancelled && string.IsNullOrWhiteSpace(session.ExternalTransactionId))
+            {
+                session.ExternalTransactionId = externalId;
+                session.UpdatedAt = now;
+                AddCancelTransactionEvent(session, externalId, session.FailureReason ?? "Hủy Phiên ký điện tử.", now);
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
                 return ToTransaction(session, externalId);
             }
 
@@ -468,6 +518,14 @@ public sealed class EsignService(
             return false;
         }
 
+        if (session.Status != EsignSessionStatuses.PendingSend)
+        {
+            MarkOutboxProcessed(outbox, now);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+
         outbox.Status = OutboxEventStatuses.Pending;
         outbox.RetryCount = nextRetryCount;
         outbox.LastAttemptAt = now;
@@ -475,12 +533,9 @@ public sealed class EsignService(
         outbox.LockedUntil = null;
         outbox.LastError = truncatedError;
 
-        if (session.Status == EsignSessionStatuses.PendingSend)
-        {
-            session.RetryCount = nextRetryCount;
-            session.FailureReason = truncatedError;
-            session.UpdatedAt = now;
-        }
+        session.RetryCount = nextRetryCount;
+        session.FailureReason = truncatedError;
+        session.UpdatedAt = now;
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -505,24 +560,31 @@ public sealed class EsignService(
             return false;
         }
 
+        if (session.Status != EsignSessionStatuses.PendingSend)
+        {
+            MarkOutboxProcessed(outbox, now);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+
         var trimmedError = string.IsNullOrWhiteSpace(errorMessage)
             ? "Dịch vụ ký điện tử gặp lỗi không xác định."
             : errorMessage.Trim();
         var finalReason = Truncate(
             retriesExhausted
-                ? $"Gửi yêu cầu ký thất bại sau {outbox.RetryCount} lần thử lại: {trimmedError}"
+                ? outbox.RetryCount == 0
+                    ? $"Gửi yêu cầu ký thất bại (không có lượt thử lại): {trimmedError}"
+                    : $"Gửi yêu cầu ký thất bại sau {outbox.RetryCount} lần thử lại: {trimmedError}"
                 : trimmedError,
             MaxErrorLength);
 
-        if (session.Status == EsignSessionStatuses.PendingSend)
-        {
-            session.Status = EsignSessionStatuses.Failed;
-            session.FailureReason = finalReason;
-            session.RetryCount = outbox.RetryCount;
-            session.UpdatedAt = now;
-            AddAudit(session, EsignSessionStatuses.PendingSend, "FailElectronicSigningDispatch", now);
-            AddNotificationEvent(session, "SigningDispatchFailed", roundOrder: null, now, reason: finalReason, recipientUserId: session.CreatedBy);
-        }
+        session.Status = EsignSessionStatuses.Failed;
+        session.FailureReason = finalReason;
+        session.RetryCount = outbox.RetryCount;
+        session.UpdatedAt = now;
+        AddAudit(session, EsignSessionStatuses.PendingSend, "FailElectronicSigningDispatch", now);
+        AddNotificationEvent(session, "SigningDispatchFailed", roundOrder: null, now, reason: finalReason, recipientUserId: session.CreatedBy);
 
         outbox.Status = OutboxEventStatuses.Failed;
         outbox.LastAttemptAt = now;
@@ -817,6 +879,29 @@ public sealed class EsignService(
             CreatedAt = now,
         });
 
+    private void AddCancelTransactionEvent(
+        EsignSession session,
+        string externalTransactionId,
+        string reason,
+        DateTimeOffset now) =>
+        db.Set<OutboxEvent>().Add(new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = EsignOutboxEventTypes.CancelTransaction,
+            RelatedEntityType = nameof(EsignSession),
+            RelatedEntityId = session.Id,
+            Status = OutboxEventStatuses.Pending,
+            RetryCount = 0,
+            NextAttemptAt = now,
+            CreatedAt = now,
+            Payload = JsonSerializer.Serialize(new
+            {
+                sessionId = session.Id,
+                externalTransactionId,
+                reason = Truncate(reason, MaxErrorLength),
+            }, JsonOptions),
+        });
+
     private void AddNotificationEvent(
         EsignSession session,
         string purpose,
@@ -876,8 +961,21 @@ public sealed class EsignService(
         _ => status,
     };
 
-    internal static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..maxLength];
+    internal static string Truncate(string value, int maxLength)
+    {
+        if (value.Length <= maxLength)
+        {
+            return value;
+        }
+
+        var cut = maxLength;
+        if (cut > 0 && char.IsHighSurrogate(value[cut - 1]))
+        {
+            cut--;
+        }
+
+        return value[..cut];
+    }
 
     private static List<EsignSignRoundItem> ReadRounds(EsignSession session) =>
         JsonSerializer.Deserialize<List<EsignSignRoundItem>>(session.SignRounds, JsonOptions) ?? [];

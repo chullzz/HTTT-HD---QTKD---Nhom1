@@ -98,6 +98,12 @@ public sealed class MockEsignProvider(
 
     public Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken)
     {
+        if (!Enabled)
+        {
+            throw new EsignException(EsignError.Conflict, "esign.webhook.provider_disabled",
+                "Dịch vụ ký điện tử chưa được bật.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         if (!Enabled)
         {

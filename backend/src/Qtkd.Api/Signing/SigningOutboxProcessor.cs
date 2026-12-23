@@ -23,6 +23,7 @@ public sealed class SigningOutboxProcessor(
     IEsignProvider provider,
     ISigningNotificationDispatcher notificationDispatcher,
     IOptions<OutboxOptions> outboxOptions,
+    IOptions<EsignMockWebhookOptions> esignOptions,
     TimeProvider clock,
     ILogger<SigningOutboxProcessor> logger)
 {
@@ -76,11 +77,18 @@ public sealed class SigningOutboxProcessor(
                 continue;
             }
 
+            var itemNow = TruncateToMicroseconds(clock.GetUtcNow());
+            var itemLockedUntil = itemNow.AddSeconds(options.LeaseDurationSeconds);
+            if (!await TryRenewLeaseAsync(outboxId, lockedUntil, itemLockedUntil, cancellationToken))
+            {
+                continue;
+            }
+
             var outcome = outbox.EventType switch
             {
-                EsignOutboxEventTypes.CreateTransaction => await ProcessCreateTransactionAsync(outbox, lockedUntil, options, cancellationToken),
-                EsignOutboxEventTypes.CancelTransaction => await ProcessCancelTransactionAsync(outbox, lockedUntil, options, cancellationToken),
-                EsignOutboxEventTypes.SendNotification => await ProcessSendNotificationAsync(outbox, lockedUntil, options, cancellationToken),
+                EsignOutboxEventTypes.CreateTransaction => await ProcessCreateTransactionAsync(outbox, itemLockedUntil, options, cancellationToken),
+                EsignOutboxEventTypes.CancelTransaction => await ProcessCancelTransactionAsync(outbox, itemLockedUntil, options, cancellationToken),
+                EsignOutboxEventTypes.SendNotification => await ProcessSendNotificationAsync(outbox, itemLockedUntil, options, cancellationToken),
                 _ => EventOutcome.LeaseLost,
             };
 
@@ -199,8 +207,17 @@ public sealed class SigningOutboxProcessor(
 
         try
         {
-            var result = await esignService.StartFromOutboxAsync(sessionId, outbox.Id, lockedUntil, cancellationToken);
-            return result is null ? EventOutcome.LeaseLost : EventOutcome.Succeeded;
+            using var providerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            providerCts.CancelAfter(TimeSpan.FromSeconds(esignOptions.Value.TimeoutSeconds));
+            var result = await esignService.StartFromOutboxAsync(sessionId, outbox.Id, lockedUntil, providerCts.Token);
+            if (result is null)
+            {
+                return EventOutcome.LeaseLost;
+            }
+
+            return result.Status == EsignSessionStatuses.Cancelled
+                ? EventOutcome.SkippedStale
+                : EventOutcome.Succeeded;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -307,9 +324,11 @@ public sealed class SigningOutboxProcessor(
                 ? session.FailureReason ?? "Hủy Phiên ký điện tử."
                 : payload.Reason.Trim();
 
+            using var providerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            providerCts.CancelAfter(TimeSpan.FromSeconds(esignOptions.Value.TimeoutSeconds));
             await provider.CancelTransactionAsync(
                 new EsignCancelTransactionRequest(session.Id, externalTxId, $"cancel:{outbox.Id:N}", reason),
-                cancellationToken);
+                providerCts.Token);
 
             var now = clock.GetUtcNow();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -340,9 +359,16 @@ public sealed class SigningOutboxProcessor(
         {
             throw;
         }
+        catch (EsignException ex) when (IsPermanent(ex))
+        {
+            db.ChangeTracker.Clear();
+            logger.LogError(ex, "Hủy giao dịch ký thất bại vĩnh viễn cho Phiên ký {SessionId} (OutboxEvent {OutboxEventId}).",
+                session.Id, outbox.Id);
+            return await TryMarkOutboxFailedAsync(outbox.Id, lockedUntil, ex.Message, cancellationToken);
+        }
         catch (Exception ex)
         {
-            return await HandleStandaloneRetryOrFailAsync(outbox, lockedUntil, options, ex, cancellationToken);
+            return await HandleStandaloneRetryOrFailAsync(outbox, lockedUntil, options, ex, isNotification: false, cancellationToken);
         }
     }
 
@@ -375,7 +401,7 @@ public sealed class SigningOutboxProcessor(
         }
         catch (Exception ex)
         {
-            return await HandleStandaloneRetryOrFailAsync(outbox, lockedUntil, options, ex, cancellationToken);
+            return await HandleStandaloneRetryOrFailAsync(outbox, lockedUntil, options, ex, isNotification: true, cancellationToken);
         }
     }
 
@@ -384,11 +410,12 @@ public sealed class SigningOutboxProcessor(
         DateTimeOffset lockedUntil,
         OutboxOptions options,
         Exception ex,
+        bool isNotification,
         CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
         var now = clock.GetUtcNow();
-        var errorText = EsignService.Truncate(FormatError(ex), MaxErrorLength);
+        var errorText = EsignService.Truncate(FormatError(ex, isNotification), MaxErrorLength);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var tracked = await LoadOutboxForUpdateAsync(outbox.Id, cancellationToken);
@@ -409,6 +436,8 @@ public sealed class SigningOutboxProcessor(
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            logger.LogWarning(ex, "Xử lý sự kiện Outbox {OutboxEventId} ({EventType}) thất bại tạm thời (lần thử lại {Retry}/{Max}).",
+                outbox.Id, outbox.EventType, nextRetry, options.MaxRetries);
             return EventOutcome.Rescheduled;
         }
 
@@ -471,6 +500,30 @@ public sealed class SigningOutboxProcessor(
         return EventOutcome.Failed;
     }
 
+    private async Task<bool> TryRenewLeaseAsync(
+        Guid outboxEventId,
+        DateTimeOffset expectedLockedUntil,
+        DateTimeOffset newLockedUntil,
+        CancellationToken cancellationToken)
+    {
+        if (expectedLockedUntil == newLockedUntil)
+        {
+            return true;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var tracked = await LoadOutboxForUpdateAsync(outboxEventId, cancellationToken);
+        if (tracked is null || !EsignService.HoldsLease(tracked, expectedLockedUntil))
+        {
+            return false;
+        }
+
+        tracked.LockedUntil = newLockedUntil;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     private async Task<OutboxEvent?> LoadOutboxForUpdateAsync(Guid outboxEventId, CancellationToken cancellationToken)
     {
         await db.Database.ExecuteSqlInterpolatedAsync(
@@ -480,8 +533,25 @@ public sealed class SigningOutboxProcessor(
 
     private static bool IsPermanent(EsignException ex) => PermanentErrorCodes.Contains(ex.Code);
 
-    private static string FormatError(Exception ex) =>
-        string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message.Trim();
+    private static string FormatError(Exception ex, bool isNotification = false)
+    {
+        if (ex is EsignException esignEx && !string.IsNullOrWhiteSpace(esignEx.Message))
+        {
+            return esignEx.Message.Trim();
+        }
+
+        if (isNotification)
+        {
+            return "Không thể gửi thông báo do lỗi hệ thống nội bộ.";
+        }
+
+        return ex switch
+        {
+            TimeoutException or OperationCanceledException => "Dịch vụ ký điện tử quá thời gian phản hồi.",
+            HttpRequestException => "Không thể kết nối tới dịch vụ ký điện tử.",
+            _ => "Dịch vụ ký điện tử gặp lỗi tạm thời trong quá trình xử lý.",
+        };
+    }
 
     private static T? TryDeserialize<T>(string json) where T : class
     {

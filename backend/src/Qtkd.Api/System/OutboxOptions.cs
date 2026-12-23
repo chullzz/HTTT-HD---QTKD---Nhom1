@@ -57,8 +57,8 @@ public sealed class OutboxOptions
     /// <summary>Thời gian giữ khóa xử lý (lease) cho mỗi sự kiện Outbox tính bằng giây (mặc định 60 giây).</summary>
     public int LeaseDurationSeconds { get; set; } = 60;
 
-    /// <summary>Cho phép bật/tắt tác vụ nền Outbox (để test hoặc cấu hình môi trường chủ động kiểm soát).</summary>
-    public bool WorkerEnabled { get; set; } = true;
+    /// <summary>Cho phép bật/tắt tác vụ nền Outbox (mặc định tắt ở Production, bật ở Development).</summary>
+    public bool WorkerEnabled { get; set; }
 
     /// <summary>
     /// Kiểm tra sự kiện còn lượt thử lại hay không dựa trên số lần đã thử hiện tại.
@@ -103,9 +103,9 @@ public sealed class OutboxOptions
             throw new InvalidOperationException("Outbox:InitialRetryDelaySeconds phải lớn hơn 0.");
         }
 
-        if (BackoffMultiplier < 1.0)
+        if (!double.IsFinite(BackoffMultiplier) || BackoffMultiplier < 1.0)
         {
-            throw new InvalidOperationException("Outbox:BackoffMultiplier phải lớn hơn hoặc bằng 1.0.");
+            throw new InvalidOperationException("Outbox:BackoffMultiplier phải là số hữu hạn lớn hơn hoặc bằng 1.0.");
         }
 
         if (MaxRetryDelaySeconds < InitialRetryDelaySeconds)

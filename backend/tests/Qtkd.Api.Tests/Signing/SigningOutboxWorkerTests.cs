@@ -143,7 +143,14 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             sessionId = enqueued.Session.Id;
         }
 
+        using var anonClient = factory.CreateClient();
+        var unauthorizedResponse = await anonClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorizedResponse.StatusCode);
+
         using var ownerClient = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+        var notFoundResponse = await ownerClient.GetAsync($"/api/v1/esign/sessions/{Guid.NewGuid()}/dispatch-status");
+        Assert.Equal(HttpStatusCode.NotFound, notFoundResponse.StatusCode);
+
         var okResponse = await ownerClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
 
@@ -156,9 +163,40 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         Assert.Equal(3, status.MaxRetries);
         Assert.Single(status.OutboxEvents);
 
+        using var managerClient = factory.CreateClientAs(IdentitySeed.Users.ThuHa.Id);
+        var managerOk = await managerClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.OK, managerOk.StatusCode);
+
+        using var adminClient = factory.CreateClientAs(IdentitySeed.Users.QuanTriVien.Id);
+        var adminOk = await adminClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.OK, adminOk.StatusCode);
+
         using var otherSalesClient = factory.CreateClientAs(IdentitySeed.Users.VanBinh.Id);
         var forbiddenResponse = await otherSalesClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+
+        // Contract.ViewAll must NOT grant read access to PaymentSheet signing dispatch status
+        Guid paymentSessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+            var enqueuedPayment = await esign.EnqueueSessionAsync(
+                new EnqueueEsignSessionRequest(
+                    "PaymentSheet",
+                    Guid.NewGuid(),
+                    seeded.PdfPath,
+                    BuildTwoRounds(seeded.CustomerEmail),
+                    IdentitySeed.Users.MinhAnh.Id,
+                    "dispatch-status-payment-1"),
+                CancellationToken.None);
+            paymentSessionId = enqueuedPayment.Session.Id;
+        }
+
+        var paymentForbidden = await managerClient.GetAsync($"/api/v1/esign/sessions/{paymentSessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.Forbidden, paymentForbidden.StatusCode);
+
+        var paymentAdminOk = await adminClient.GetAsync($"/api/v1/esign/sessions/{paymentSessionId}/dispatch-status");
+        Assert.Equal(HttpStatusCode.OK, paymentAdminOk.StatusCode);
     }
 
     [Fact]
@@ -421,13 +459,15 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             Assert.Equal(2, session.RetryCount);
             Assert.NotNull(session.FailureReason);
             Assert.Contains("2 lần thử lại", session.FailureReason);
-            Assert.Contains("E-Sign timeout", session.FailureReason);
+            Assert.Contains("Dịch vụ ký điện tử quá thời gian phản hồi.", session.FailureReason);
+            Assert.DoesNotContain("E-Sign timeout", session.FailureReason);
 
             var createEvt = await db.Set<OutboxEvent>().AsNoTracking()
                 .SingleAsync(o => o.RelatedEntityId == sessionId && o.EventType == EsignOutboxEventTypes.CreateTransaction);
             Assert.Equal(OutboxEventStatuses.Failed, createEvt.Status);
             Assert.NotNull(createEvt.ProcessedAt);
-            Assert.Contains("E-Sign timeout", createEvt.LastError);
+            Assert.Contains("Dịch vụ ký điện tử quá thời gian phản hồi.", createEvt.LastError);
+            Assert.DoesNotContain("E-Sign timeout", createEvt.LastError);
 
             Assert.True(await db.Set<SystemAuditLog>().AnyAsync(l =>
                 l.EntityId == sessionId && l.Action == "FailElectronicSigningDispatch"
@@ -436,7 +476,8 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             var notification = await db.Set<Notification>().AsNoTracking()
                 .SingleAsync(n => n.RelatedEntityId == sessionId && n.NotificationType == "SigningDispatchFailed");
             Assert.Equal(IdentitySeed.Users.MinhAnh.Id, notification.RecipientUserId);
-            Assert.Contains("E-Sign timeout", notification.Message);
+            Assert.Contains("Dịch vụ ký điện tử quá thời gian phản hồi.", notification.Message);
+            Assert.DoesNotContain("E-Sign timeout", notification.Message);
 
             Assert.Equal(ContractStatus.Approved, await db.Set<Contract>()
                 .Where(c => c.Id == seeded.ContractId).Select(c => c.Status).SingleAsync());
@@ -449,7 +490,8 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         Assert.Equal(EsignSessionStatuses.Failed, status.Status);
         Assert.Equal(2, status.RetryCount);
         Assert.Equal(2, status.MaxRetries);
-        Assert.Contains("E-Sign timeout", status.FailureReason);
+        Assert.Contains("Dịch vụ ký điện tử quá thời gian phản hồi.", status.FailureReason);
+        Assert.DoesNotContain("E-Sign timeout", status.FailureReason);
     }
 
     [Fact]
@@ -509,6 +551,7 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            Assert.Null(await esign.StartFromOutboxAsync(sessionId, outboxId, staleLease, CancellationToken.None));
             Assert.False(await esign.RecordDispatchRetryAsync(sessionId, outboxId, staleLease, 9, "stale retry", clock.GetUtcNow().AddSeconds(10), CancellationToken.None));
             Assert.False(await esign.RecordDispatchFailureAsync(sessionId, outboxId, staleLease, "stale failure", retriesExhausted: true, CancellationToken.None));
 
@@ -522,33 +565,38 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
     [Fact]
     public async Task Concurrent_processors_claim_disjoint_events_without_double_dispatch()
     {
-        var provider = new ScriptedEsignProvider(createBehavior: (_, _) => "TX-ONCE");
-        await using var factory = CreateFactory(services =>
-        {
-            services.RemoveAll<IEsignProvider>();
-            services.AddSingleton<IEsignProvider>(provider);
-        });
+        var provider = new ScriptedEsignProvider(createBehavior: (req, _) => $"TX-{req.SessionId:N}");
+        await using var factory = CreateFactory(
+            configureServices: services =>
+            {
+                services.RemoveAll<IEsignProvider>();
+                services.AddSingleton<IEsignProvider>(provider);
+            },
+            extraSettings: new() { ["Outbox:BatchSize"] = "2" });
 
-        var seeded = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
-        Guid sessionId;
-        await using (var scope = factory.Services.CreateAsyncScope())
+        var sessionIds = new List<Guid>(4);
+        for (var i = 0; i < 4; i++)
         {
+            var seeded = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+            await using var scope = factory.Services.CreateAsyncScope();
             var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
-            sessionId = (await esign.EnqueueSessionAsync(
+            var enqueued = await esign.EnqueueSessionAsync(
                 new EnqueueEsignSessionRequest(
                     ApprovalSeed.ContractDocumentType,
                     seeded.ContractId,
                     seeded.PdfPath,
                     BuildTwoRounds(seeded.CustomerEmail),
                     IdentitySeed.Users.MinhAnh.Id,
-                    "concurrent-claim-key-1"),
-                CancellationToken.None)).Session.Id;
+                    $"concurrent-claim-key-{i}"),
+                CancellationToken.None);
+            sessionIds.Add(enqueued.Session.Id);
         }
 
         var batches = await Task.WhenAll(ProcessBatchAsync(factory), ProcessBatchAsync(factory));
-        Assert.Equal(1, batches.Sum(b => b.Claimed));
-        Assert.Equal(1, batches.Sum(b => b.Succeeded));
-        Assert.Equal([sessionId], provider.CreateAttempts);
+        Assert.Equal(4, batches.Sum(b => b.Claimed));
+        Assert.Equal(4, batches.Sum(b => b.Succeeded));
+        Assert.All(batches, b => Assert.Equal(2, b.Claimed));
+        Assert.Equal(sessionIds.OrderBy(id => id), provider.CreateAttempts.OrderBy(id => id));
     }
 
     [Fact]
@@ -779,6 +827,16 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         await ProcessBatchAsync(factory);
         Assert.Equal(2, failingNotifier.Attempts);
 
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var notifyEvt = await db.Set<OutboxEvent>().AsNoTracking()
+                .SingleAsync(o => o.RelatedEntityId == staleSessionId && o.EventType == EsignOutboxEventTypes.SendNotification);
+            Assert.Equal(OutboxEventStatuses.Processed, notifyEvt.Status);
+            Assert.Equal(EsignSessionStatuses.Cancelled, await db.Set<EsignSession>().Where(s => s.Id == staleSessionId).Select(s => s.Status).SingleAsync());
+            Assert.Equal(ContractStatus.Approved, await db.Set<Contract>().Where(c => c.Id == staleSeed.ContractId).Select(c => c.Status).SingleAsync());
+        }
+
         // (b) CancelTransaction retries past 1 transient failure with fixed idempotency key
         var cancelSeed = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
         Guid cancelSessionId;
@@ -812,6 +870,232 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
             Assert.Equal(EsignSessionStatuses.Cancelled, await db.Set<EsignSession>().Where(s => s.Id == cancelSessionId).Select(s => s.Status).SingleAsync());
             Assert.Equal(ContractStatus.Approved, await db.Set<Contract>().Where(c => c.Id == cancelSeed.ContractId).Select(c => c.Status).SingleAsync());
         }
+    }
+
+    [Fact]
+    public async Task In_flight_cancel_during_create_transaction_saves_external_id_and_enqueues_cancel()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        var clock = new ManualTimeProvider(t0);
+        WebApplicationFactory<Program>? factoryRef = null;
+        var cancelCalled = new List<EsignCancelTransactionRequest>();
+
+        var provider = new ScriptedEsignProvider(
+            createBehavior: (req, _) =>
+            {
+                using var scope = factoryRef!.Services.CreateScope();
+                var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+                esign.EnqueueCancelAsync(
+                    req.SessionId,
+                    IdentitySeed.Users.MinhAnh.Id,
+                    "Hủy trong lúc đang tạo giao dịch.",
+                    CancellationToken.None).GetAwaiter().GetResult();
+                return "TX-RACE-123";
+            },
+            cancelBehavior: (req, _) => cancelCalled.Add(req));
+
+        await using var factory = CreateFactory(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
+            services.RemoveAll<IEsignProvider>();
+            services.AddSingleton<IEsignProvider>(provider);
+        });
+        factoryRef = factory;
+
+        var seeded = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+        Guid sessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+            sessionId = (await esign.EnqueueSessionAsync(
+                new EnqueueEsignSessionRequest(
+                    ApprovalSeed.ContractDocumentType,
+                    seeded.ContractId,
+                    seeded.PdfPath,
+                    BuildTwoRounds(seeded.CustomerEmail),
+                    IdentitySeed.Users.MinhAnh.Id,
+                    "inflight-cancel-key-1"),
+                CancellationToken.None)).Session.Id;
+        }
+
+        var firstBatch = await ProcessBatchAsync(factory);
+        Assert.Equal(1, firstBatch.SkippedStale);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var session = await db.Set<EsignSession>().AsNoTracking().SingleAsync(s => s.Id == sessionId);
+            Assert.Equal(EsignSessionStatuses.Cancelled, session.Status);
+            Assert.Equal("TX-RACE-123", session.ExternalTransactionId);
+
+            var createEvt = await db.Set<OutboxEvent>().AsNoTracking()
+                .SingleAsync(o => o.RelatedEntityId == sessionId && o.EventType == EsignOutboxEventTypes.CreateTransaction);
+            Assert.Equal(OutboxEventStatuses.Processed, createEvt.Status);
+
+            var cancelEvt = await db.Set<OutboxEvent>().AsNoTracking()
+                .SingleAsync(o => o.RelatedEntityId == sessionId && o.EventType == EsignOutboxEventTypes.CancelTransaction);
+            Assert.Equal(OutboxEventStatuses.Pending, cancelEvt.Status);
+        }
+
+        // Subsequent poll dispatches the compensating CancelTransaction to the external provider
+        await ProcessBatchAsync(factory);
+        var cancelReq = Assert.Single(cancelCalled);
+        Assert.Equal("TX-RACE-123", cancelReq.ExternalTransactionId);
+        Assert.Equal("Hủy trong lúc đang tạo giao dịch.", cancelReq.Reason);
+    }
+
+    [Fact]
+    public async Task Enqueue_session_validates_previous_session_id_and_deduplicates_before_reading_pdf()
+    {
+        await using var factory = CreateFactory();
+        var seedA = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+        var seedB = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+        var storage = scope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
+
+        // Empty / missing PreviousSessionId
+        var emptyPrev = await Assert.ThrowsAsync<EsignException>(() => esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                seedA.ContractId,
+                seedA.PdfPath,
+                BuildTwoRounds(seedA.CustomerEmail),
+                IdentitySeed.Users.MinhAnh.Id,
+                "prev-empty-1",
+                PreviousSessionId: Guid.Empty),
+            CancellationToken.None));
+        Assert.Equal("esign.webhook.invalid_previous_session", emptyPrev.Code);
+
+        var missingPrev = await Assert.ThrowsAsync<EsignException>(() => esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                seedA.ContractId,
+                seedA.PdfPath,
+                BuildTwoRounds(seedA.CustomerEmail),
+                IdentitySeed.Users.MinhAnh.Id,
+                "prev-missing-1",
+                PreviousSessionId: Guid.NewGuid()),
+            CancellationToken.None));
+        Assert.Equal("esign.webhook.previous_session_not_found", missingPrev.Code);
+
+        // Enqueue session on A (PendingSend)
+        var firstReq = new EnqueueEsignSessionRequest(
+            ApprovalSeed.ContractDocumentType,
+            seedA.ContractId,
+            seedA.PdfPath,
+            BuildTwoRounds(seedA.CustomerEmail),
+            IdentitySeed.Users.MinhAnh.Id,
+            "prev-base-1");
+        var first = await esign.EnqueueSessionAsync(firstReq, CancellationToken.None);
+
+        // Mismatched document
+        var mismatchPrev = await Assert.ThrowsAsync<EsignException>(() => esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                seedB.ContractId,
+                seedB.PdfPath,
+                BuildTwoRounds(seedB.CustomerEmail),
+                IdentitySeed.Users.MinhAnh.Id,
+                "prev-mismatch-1",
+                PreviousSessionId: first.Session.Id),
+            CancellationToken.None));
+        Assert.Equal("esign.webhook.previous_session_mismatch", mismatchPrev.Code);
+
+        // Cancel session on A, then resend with valid PreviousSessionId
+        await esign.EnqueueCancelAsync(first.Session.Id, IdentitySeed.Users.MinhAnh.Id, "Cần đổi người ký.", CancellationToken.None);
+        var resend = await esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                seedA.ContractId,
+                seedA.PdfPath,
+                BuildTwoRounds(seedA.CustomerEmail),
+                IdentitySeed.Users.MinhAnh.Id,
+                "prev-resend-1",
+                PreviousSessionId: first.Session.Id),
+            CancellationToken.None);
+        Assert.Equal(first.Session.Id, resend.Session.PreviousSessionId);
+
+        // Replay existing IdempotencyKey after PDF is deleted must still deduplicate cleanly
+        storage.Delete(seedA.PdfPath);
+        var replay = await esign.EnqueueSessionAsync(firstReq, CancellationToken.None);
+        Assert.True(replay.Deduplicated);
+        Assert.Equal(first.Session.Id, replay.Session.Id);
+
+        // Cancel reason exceeding max length is rejected instead of truncated
+        var tooLong = await Assert.ThrowsAsync<EsignException>(() =>
+            esign.EnqueueCancelAsync(resend.Session.Id, IdentitySeed.Users.MinhAnh.Id, new string('x', 1001), CancellationToken.None));
+        Assert.Equal("esign.webhook.reason_too_long", tooLong.Code);
+    }
+
+    [Fact]
+    public async Task Per_item_lease_renewal_and_provider_timeout_keep_batch_healthy()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        var clock = new ManualTimeProvider(t0);
+        Guid slowTimeoutSessionId = Guid.Empty;
+        var provider = new ScriptedEsignProvider(createBehavior: (req, _) =>
+        {
+            if (req.SessionId == slowTimeoutSessionId)
+            {
+                throw new OperationCanceledException("Simulated provider timeout");
+            }
+
+            // Advance clock by 45s during item 1 so item 2 relies on per-item lease renewal
+            clock.Advance(TimeSpan.FromSeconds(45));
+            return $"TX-RENEW-{req.SessionId:N}";
+        });
+
+        await using var factory = CreateFactory(
+            configureServices: services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(clock);
+                services.RemoveAll<IEsignProvider>();
+                services.AddSingleton<IEsignProvider>(provider);
+            },
+            extraSettings: new() { ["Outbox:LeaseDurationSeconds"] = "60" });
+
+        var seedA = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+        var seedB = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+        Guid sessionAId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+            sessionAId = (await esign.EnqueueSessionAsync(
+                new EnqueueEsignSessionRequest(ApprovalSeed.ContractDocumentType, seedA.ContractId, seedA.PdfPath, BuildTwoRounds(seedA.CustomerEmail), IdentitySeed.Users.MinhAnh.Id, "lease-a-1"),
+                CancellationToken.None)).Session.Id;
+            slowTimeoutSessionId = (await esign.EnqueueSessionAsync(
+                new EnqueueEsignSessionRequest(ApprovalSeed.ContractDocumentType, seedB.ContractId, seedB.PdfPath, BuildTwoRounds(seedB.CustomerEmail), IdentitySeed.Users.MinhAnh.Id, "lease-b-1"),
+                CancellationToken.None)).Session.Id;
+        }
+
+        var batch = await ProcessBatchAsync(factory);
+        Assert.Equal(2, batch.Claimed);
+        Assert.Equal(1, batch.Succeeded);
+        Assert.Equal(1, batch.Rescheduled);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(EsignSessionStatuses.Signing, await db.Set<EsignSession>().Where(s => s.Id == sessionAId).Select(s => s.Status).SingleAsync());
+            var timedOutSession = await db.Set<EsignSession>().AsNoTracking().SingleAsync(s => s.Id == slowTimeoutSessionId);
+            Assert.Equal(EsignSessionStatuses.PendingSend, timedOutSession.Status);
+            Assert.Equal(1, timedOutSession.RetryCount);
+            Assert.Equal("Dịch vụ ký điện tử quá thời gian phản hồi.", timedOutSession.FailureReason);
+        }
+    }
+
+    [Fact]
+    public void Outbox_options_rejects_non_finite_backoff_multiplier_and_defaults_worker_disabled()
+    {
+        var defaults = new OutboxOptions();
+        Assert.False(defaults.WorkerEnabled);
+
+        Assert.Throws<InvalidOperationException>(() => new OutboxOptions { BackoffMultiplier = double.NaN }.Validate());
+        Assert.Throws<InvalidOperationException>(() => new OutboxOptions { BackoffMultiplier = double.PositiveInfinity }.Validate());
     }
 
     [Fact]
