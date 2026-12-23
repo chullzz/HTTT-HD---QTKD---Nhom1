@@ -107,7 +107,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Giao diện
 
-- **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `ReasonModal`, `SubmitApprovalModal`, `ApprovalDetailPage`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
+- **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `SubmitApprovalModal`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
 
 ## Tài liệu thiết kế cần xem lại
 

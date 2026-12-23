@@ -285,6 +285,12 @@ public class ContractLifecycleTests(ApiFactory api)
         var parent = await LoadContract(parentId);
         Assert.Equal(Day("2019-12-31"), parent.ExpiryDate);
         Assert.Equal(2, parent.ContentVersion);
+
+        using var scope = api.Services.CreateScope();
+        var skipLog = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == parentId && l.Action == "SkipAddendumChange");
+        Assert.Contains("30/09/2019", skipLog.Note);
+        Assert.Contains("31/12/2019", skipLog.Note);
     }
 
     [Fact]
@@ -393,6 +399,11 @@ public class ContractLifecycleTests(ApiFactory api)
         using var json = JsonDocument.Parse(log.ChangesJson!);
         Assert.False(json.RootElement.GetProperty("after").TryGetProperty("expiryDate", out _));
         Assert.Equal("Thanh toán trong 60 ngày", json.RootElement.GetProperty("after").GetProperty("paymentTerms").GetString());
+
+        var skipLog = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == parentId && l.Action == "SkipAddendumChange");
+        Assert.Contains("30/09/2019", skipLog.Note);
+        Assert.Contains("31/12/2019", skipLog.Note);
     }
 
     [Fact]
@@ -433,6 +444,11 @@ public class ContractLifecycleTests(ApiFactory api)
             .Where(l => l.EntityId == parentId && l.Action == "ApplyAddendum")
             .ToListAsync();
         Assert.Single(applyLogs);
+
+        var skipLog = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<SystemAuditLog>().AsNoTracking()
+            .SingleAsync(l => l.EntityId == parentId && l.Action == "SkipAddendumChange");
+        Assert.Contains("HD-PT-PL01", skipLog.Note);
+        Assert.Contains("HD-PT-PL02", skipLog.Note);
     }
 
     [Fact]

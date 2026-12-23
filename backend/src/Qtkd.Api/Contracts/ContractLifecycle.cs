@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Shared;
@@ -76,6 +77,8 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                 continue;
             }
             // Không cho phép Phụ lục gia hạn ghi lùi ngày kết thúc hiện tại của Hợp đồng gốc nếu có phụ lục khác đã kéo dài hơn.
+            var skippedReasons = new List<string>();
+            var skippedFields = new Dictionary<string, object?>();
             var hasTermChange = parent is not null
                 && changeTypes.Contains(AddendumRules.TermChange)
                 && addendum.ExpiryDate.HasValue;
@@ -86,17 +89,25 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                 logger.LogWarning(
                     "Skipping ExpiryDate ({AddendumExpiry}) from addendum {AddendumCode} because parent {ParentCode} already expires on {ParentExpiry}.",
                     addendum.ExpiryDate, addendum.Code, parent!.Code, parent.ExpiryDate);
+                skippedReasons.Add(
+                    $"Bỏ qua thời hạn ({addendum.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}) từ phụ lục {addendum.Code} vì hợp đồng gốc đang có hạn {parent!.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.");
+                skippedFields["expiryDate"] = new { addendumValue = addendum.ExpiryDate, currentValue = parent!.ExpiryDate };
             }
             var hasPaymentTermsChange = parent is not null
                 && changeTypes.Contains(AddendumRules.PaymentTermsChange)
                 && !string.IsNullOrWhiteSpace(addendum.PaymentTerms);
-            var applyPaymentTerms = hasPaymentTermsChange
-                && !await HasNewerActivePaymentTermsAddendumAsync(parent!.Id, addendum, ct);
+            var newerPaymentAddendumCode = hasPaymentTermsChange
+                ? await FindNewerActivePaymentTermsAddendumCodeAsync(parent!.Id, addendum, ct)
+                : null;
+            var applyPaymentTerms = hasPaymentTermsChange && newerPaymentAddendumCode is null;
             if (hasPaymentTermsChange && !applyPaymentTerms)
             {
                 logger.LogWarning(
-                    "Skipping PaymentTerms from addendum {AddendumCode} (effective {EffectiveDate}) because parent {ParentCode} already applied a newer active PaymentTerms addendum.",
-                    addendum.Code, addendum.EffectiveDate, parent!.Code);
+                    "Skipping PaymentTerms from addendum {AddendumCode} (effective {EffectiveDate}) because parent {ParentCode} already applied a newer active PaymentTerms addendum ({NewerAddendumCode}).",
+                    addendum.Code, addendum.EffectiveDate, parent!.Code, newerPaymentAddendumCode);
+                skippedReasons.Add(
+                    $"Bỏ qua điều khoản thanh toán từ phụ lục {addendum.Code} (hiệu lực {addendum.EffectiveDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}) vì hợp đồng gốc đã áp dụng phụ lục mới hơn {newerPaymentAddendumCode}.");
+                skippedFields["paymentTerms"] = new { addendumValue = addendum.PaymentTerms, currentValue = parent!.PaymentTerms, newerAddendumCode = newerPaymentAddendumCode };
             }
 
             var activateLog = new SystemAuditLog
@@ -108,6 +119,7 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                 Action = "ActivateContract",
                 StatusBefore = addendum.Status.ToString(),
                 StatusAfter = ContractStatus.Active.ToString(),
+                Note = skippedReasons.Count > 0 ? string.Join(" ", skippedReasons) : null,
                 CreatedAt = asOf,
             };
             db.Add(activateLog);
@@ -155,6 +167,25 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                 db.Add(applyLog);
             }
 
+            SystemAuditLog? skipLog = null;
+            if (parent is not null && skippedReasons.Count > 0)
+            {
+                skipLog = new SystemAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    EntityType = nameof(Contract),
+                    EntityId = parent.Id,
+                    EntityCode = parent.Code,
+                    Action = "SkipAddendumChange",
+                    StatusBefore = parent.Status.ToString(),
+                    StatusAfter = parent.Status.ToString(),
+                    ChangesJson = JsonSerializer.Serialize(new { addendumCode = addendum.Code, skipped = skippedFields }),
+                    Note = string.Join(" ", skippedReasons),
+                    CreatedAt = asOf,
+                };
+                db.Add(skipLog);
+            }
+
             // Lưu Phụ lục, Hợp đồng gốc và Nhật ký thao tác trong cùng transaction; xung đột đồng thời thì bỏ qua cho lượt chạy sau.
             try
             {
@@ -170,6 +201,11 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                     db.Entry(applyLog).State = EntityState.Detached;
                 }
 
+                if (skipLog is not null)
+                {
+                    db.Entry(skipLog).State = EntityState.Detached;
+                }
+
                 if (parent is not null)
                 {
                     db.Entry(parent).State = EntityState.Detached;
@@ -181,7 +217,7 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
         return count;
     }
 
-    private async Task<bool> HasNewerActivePaymentTermsAddendumAsync(Guid parentId, Contract current, CancellationToken ct)
+    private async Task<string?> FindNewerActivePaymentTermsAddendumCodeAsync(Guid parentId, Contract current, CancellationToken ct)
     {
         var activeSiblings = await db.Set<Contract>().AsNoTracking()
             .Where(a => a.IsAddendum
@@ -222,11 +258,11 @@ public sealed class ContractLifecycle(AppDbContext db, ILogger<ContractLifecycle
                     && string.Compare(sibling.Code, current.Code, StringComparison.Ordinal) > 0);
             if (isNewer)
             {
-                return true;
+                return sibling.Code;
             }
         }
 
-        return false;
+        return null;
     }
 
     private async Task<int> MoveAsync(IQueryable<Contract> due, ContractStatus to, string action, DateTimeOffset asOf, CancellationToken ct)

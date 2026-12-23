@@ -138,5 +138,5 @@ sequenceDiagram
 ## Ghi chú đối chiếu đặc tả
 
 - **Thuật ngữ trạng thái theo `CONTEXT.md`**: "Đã phê duyệt" là **Đã duyệt** (`Approved`), "Yêu cầu chỉnh sửa" là **Yêu cầu sửa** (`RevisionRequested`), "Có hiệu lực" là **Hiệu lực** (`Active`).
-- **Sự kiện chờ gửi ký điện tử (UC-28 bước 6)**: module ký điện tử (UC-16, UC-18) đang hoãn (`docs/deferred.md`), nên sơ đồ thể hiện ở dạng ghi chú tích hợp tương lai qua `outbox_events`.
-- **Outbox / Notification**: bảng `outbox_events` đã có trong schema nhưng background worker gửi thông báo chưa triển khai (`docs/deferred.md`); nhánh `par` với `Outbox / Notification Service` thể hiện thiết kế theo APR-07.
+- **Sự kiện chờ gửi ký điện tử (UC-28 bước 6)**: module ký điện tử (UC-16, UC-17, UC-18, UC-60, UC-61) đã triển khai trên `main` ở TASK-66, TASK-67 và TASK-68; sơ đồ giữ ghi chú tích hợp qua `outbox_events` vì PR này chỉ xử lý phê duyệt và áp thay đổi Phụ lục.
+- **Outbox / Notification**: bảng `outbox_events` đã có trong schema; background worker gửi lại và xử lý thông báo đang triển khai ở TASK-64 (chưa merge lên `main`). Nhánh `par` với `Outbox / Notification Service` thể hiện thiết kế theo APR-07.

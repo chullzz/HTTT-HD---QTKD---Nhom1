@@ -34,6 +34,7 @@ const ACTION_LABELS = {
   CancelAddendum: 'Hủy phụ lục hợp đồng',
   UpdateAddendum: 'Chỉnh sửa phụ lục hợp đồng',
   ApplyAddendum: 'Áp dụng phụ lục vào hợp đồng gốc',
+  SkipAddendumChange: 'Bỏ qua thay đổi phụ lục',
   ActivateContract: 'Hợp đồng có hiệu lực',
   ExpireContract: 'Hợp đồng hết hạn',
   ChangeContractStatus: 'Đổi trạng thái hợp đồng',
