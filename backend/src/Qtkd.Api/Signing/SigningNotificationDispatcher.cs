@@ -206,6 +206,16 @@ public sealed class DatabaseSigningNotificationDispatcher(
                 string.IsNullOrWhiteSpace(detailReason)
                     ? $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy."
                     : $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy. Lý do: {detailReason}"),
+            "CustomerSigningDeclined" => (
+                $"Khách hàng từ chối ký {docLabel.ToLowerInvariant()}",
+                string.IsNullOrWhiteSpace(detailReason)
+                    ? $"Khách hàng đã từ chối ký điện tử {docLabel.ToLowerInvariant()}."
+                    : $"Khách hàng đã từ chối ký điện tử {docLabel.ToLowerInvariant()}. Lý do: {detailReason}"),
+            "SigningResendRequested" => (
+                $"Khách hàng đề nghị gửi lại phiên ký {docLabel.ToLowerInvariant()}",
+                string.IsNullOrWhiteSpace(detailReason)
+                    ? $"Khách hàng đã đề nghị gửi lại phiên ký điện tử cho {docLabel.ToLowerInvariant()}."
+                    : $"Khách hàng đã đề nghị gửi lại phiên ký điện tử cho {docLabel.ToLowerInvariant()}. Lý do: {detailReason}"),
             "SigningDispatchFailed" => (
                 $"Gửi yêu cầu ký {docLabel.ToLowerInvariant()} thất bại",
                 string.IsNullOrWhiteSpace(detailReason)
