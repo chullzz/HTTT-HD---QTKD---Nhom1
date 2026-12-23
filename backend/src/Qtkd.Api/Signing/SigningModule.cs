@@ -11,6 +11,7 @@ public static class SigningModule
         services.AddSingleton<CustomerSigningOtpStore>();
         services.AddScoped<CustomerSigningLinkTokenService>();
         services.AddScoped<CustomerSigningService>();
+        services.AddScoped<ISigningNotificationDispatcher, DatabaseSigningNotificationDispatcher>();
         return services;
     }
 }

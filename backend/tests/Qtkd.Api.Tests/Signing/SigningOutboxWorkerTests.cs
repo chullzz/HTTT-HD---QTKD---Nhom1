@@ -12,6 +12,7 @@ using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
+using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
@@ -157,6 +158,136 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
         using var otherSalesClient = factory.CreateClientAs(IdentitySeed.Users.VanBinh.Id);
         var forbiddenResponse = await otherSalesClient.GetAsync($"/api/v1/esign/sessions/{sessionId}/dispatch-status");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Notification_dispatcher_creates_notifications_once_per_event_and_recipient()
+    {
+        await using var factory = CreateFactory();
+        var seeded = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<ISigningNotificationDispatcher>();
+        var esign = scope.ServiceProvider.GetRequiredService<EsignService>();
+
+        var customerAccountId = Guid.NewGuid();
+        db.Set<CustomerAccount>().Add(new CustomerAccount
+        {
+            Id = customerAccountId,
+            Email = seeded.CustomerEmail,
+            CompanyName = "Khách hàng Test",
+            TaxCode = "0312345678",
+            ContactName = "Người đại diện",
+            PasswordHash = IdentitySeed.DefaultPasswordHash,
+            Status = CustomerAccountStatuses.Active,
+        });
+        await db.SaveChangesAsync();
+
+        var enqueued = await esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                seeded.ContractId,
+                seeded.PdfPath,
+                BuildTwoRounds(seeded.CustomerEmail),
+                IdentitySeed.Users.MinhAnh.Id,
+                "notify-test-key-1"),
+            CancellationToken.None);
+
+        var directorEvent = new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = EsignOutboxEventTypes.SendNotification,
+            RelatedEntityType = nameof(EsignSession),
+            RelatedEntityId = enqueued.Session.Id,
+            Payload = JsonSerializer.Serialize(new
+            {
+                sessionId = enqueued.Session.Id,
+                purpose = "SigningRequested",
+                roundOrder = 1,
+                status = EsignSessionStatuses.Signing,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+
+        var customerEvent = new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = EsignOutboxEventTypes.SendNotification,
+            RelatedEntityType = nameof(EsignSession),
+            RelatedEntityId = enqueued.Session.Id,
+            Payload = JsonSerializer.Serialize(new
+            {
+                sessionId = enqueued.Session.Id,
+                purpose = "SigningRequested",
+                roundOrder = 2,
+                status = EsignSessionStatuses.Signing,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+
+        var failedEvent = new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = EsignOutboxEventTypes.SendNotification,
+            RelatedEntityType = nameof(EsignSession),
+            RelatedEntityId = enqueued.Session.Id,
+            Payload = JsonSerializer.Serialize(new
+            {
+                sessionId = enqueued.Session.Id,
+                purpose = "SigningDispatchFailed",
+                status = EsignSessionStatuses.Failed,
+                recipientUserId = IdentitySeed.Users.MinhAnh.Id,
+                reason = "Dịch vụ ký không phản hồi sau 3 lần thử lại.",
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+
+        // Dispatch twice to simulate outbox redelivery.
+        await dispatcher.DispatchAsync(directorEvent, CancellationToken.None);
+        await dispatcher.DispatchAsync(directorEvent, CancellationToken.None);
+        await dispatcher.DispatchAsync(customerEvent, CancellationToken.None);
+        await dispatcher.DispatchAsync(customerEvent, CancellationToken.None);
+        await dispatcher.DispatchAsync(failedEvent, CancellationToken.None);
+        await dispatcher.DispatchAsync(failedEvent, CancellationToken.None);
+        await db.SaveChangesAsync();
+
+        var notifications = await db.Set<Notification>().AsNoTracking()
+            .Where(n => n.RelatedEntityId == enqueued.Session.Id)
+            .ToListAsync();
+        Assert.Equal(3, notifications.Count);
+
+        Assert.Single(notifications, n => n.RecipientUserId == IdentitySeed.Users.DucHung.Id && n.NotificationType == "SigningRequested");
+        Assert.Single(notifications, n => n.RecipientCustomerAccountId == customerAccountId && n.NotificationType == "SigningRequested");
+        var failureNote = Assert.Single(notifications, n => n.RecipientUserId == IdentitySeed.Users.MinhAnh.Id && n.NotificationType == "SigningDispatchFailed");
+        Assert.Contains("3 lần thử lại", failureNote.Message);
+        Assert.DoesNotContain("APR-07", failureNote.Message);
+        Assert.DoesNotContain("UC-16", failureNote.Title);
+
+        // Missing CustomerAccount skips cleanly without throwing.
+        var unknownCustomerSession = await esign.EnqueueSessionAsync(
+            new EnqueueEsignSessionRequest(
+                ApprovalSeed.ContractDocumentType,
+                (await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id)).ContractId,
+                seeded.PdfPath,
+                BuildTwoRounds("no-portal-account@example.com"),
+                IdentitySeed.Users.MinhAnh.Id,
+                "notify-missing-account-key-1"),
+            CancellationToken.None);
+        var missingCustomerEvent = new OutboxEvent
+        {
+            Id = Guid.NewGuid(),
+            EventType = EsignOutboxEventTypes.SendNotification,
+            RelatedEntityType = nameof(EsignSession),
+            RelatedEntityId = unknownCustomerSession.Session.Id,
+            Payload = JsonSerializer.Serialize(new
+            {
+                sessionId = unknownCustomerSession.Session.Id,
+                purpose = "SigningRequested",
+                roundOrder = 2,
+                status = EsignSessionStatuses.Signing,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+        await dispatcher.DispatchAsync(missingCustomerEvent, CancellationToken.None);
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await db.Set<Notification>().CountAsync(n => n.RelatedEntityId == unknownCustomerSession.Session.Id));
     }
 
     private static async Task<EnqueueEsignSessionResult> EnqueueInNewScopeAsync(
