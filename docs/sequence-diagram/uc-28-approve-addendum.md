@@ -9,10 +9,10 @@
   - **APR-02 & PB-12 (Duyệt đồng thời)**: Hai thành viên Ban Giám đốc cùng bấm duyệt đồng thời thì chỉ yêu cầu đầu tiên được ghi nhận; yêu cầu thứ hai nhận `409 Conflict` ("Lượt duyệt đã kết thúc." hoặc "Bước duyệt này đã được xử lý.").
   - **APR-03 (PB-30)**: `RequestRevision` và `Reject` bắt buộc nhập lý do (tối đa 1000 ký tự); `Approve` không bắt buộc nhận xét.
   - **APR-04, APR-05 & ADR 0014 (PB-30)**: `Approve` ở bước cuối chuyển Phụ lục sang `Approved` (Hợp đồng gốc chưa đổi); `Reject` kết thúc Phụ lục ở `Rejected`, Hợp đồng gốc giữ nguyên trạng thái và hiệu lực. Mọi thay đổi ở Lượt duyệt, Phụ lục, `SystemAuditLog` và `OutboxEvent` nằm **trong cùng transaction**.
-  - **ADR 0013 & ADR 0014**: Hợp đồng gốc chỉ nhận thời hạn (`ExpiryDate`) và điều khoản thanh toán (`PaymentTerms`) khi Phụ lục chuyển **Hiệu lực** (`Active`) theo ngày qua `ContractLifecycleJob` (phần áp thay đổi làm ở TASK-58/TASK-61, `docs/deferred.md`). Nếu Phụ lục có loại thay đổi Đơn giá hoặc Bổ sung dịch vụ, thông báo NVKD tạo phiên bản Bảng giá mới gắn Phụ lục ([UC-31](uc-31-create-pricelist-version.md) A1); Bảng giá hiện hành vẫn áp dụng đến khi phiên bản mới có hiệu lực.
+  - **ADR 0013 & ADR 0014**: Hợp đồng gốc chỉ nhận thời hạn (`ExpiryDate`) và điều khoản thanh toán (`PaymentTerms`) khi Phụ lục chuyển **Hiệu lực** (`Active`) theo ngày qua `ContractLifecycleJob` trong cùng transaction, ghi nhật ký `ApplyAddendum` (TASK-61). Nếu Phụ lục có loại thay đổi Đơn giá hoặc Bổ sung dịch vụ, phát sự kiện Outbox nhắc NVKD tạo phiên bản Bảng giá mới gắn Phụ lục ([UC-31](uc-31-create-pricelist-version.md) A1); Bảng giá hiện hành vẫn áp dụng đến khi phiên bản mới có hiệu lực.
   - **APR-07**: Lỗi Notification Service / E-Sign Service không làm hỏng kết quả phê duyệt đã lưu; sự kiện nằm trong `outbox_events` để gửi lại.
 - **Đặc tả & Thiết kế**: [UC-28 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-30, [uc-06-approve-contract.md](uc-06-approve-contract.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
-- **Triển khai**: Engine Phê duyệt đã có (`ApprovalsController`, `ApprovalService`); Reader/Handler cho Loại hồ sơ "Phụ lục hợp đồng" và bước áp thay đổi khi Phụ lục Hiệu lực triển khai ở TASK-52, TASK-60, TASK-61 (`docs/deferred.md`).
+- **Triển khai**: Đã triển khai ở TASK-52, TASK-56, TASK-58.1, TASK-60 và TASK-61: `ApprovalsController`, `ApprovalService`, `AddendumApprovalHandler` (kiểm tra Hợp đồng gốc còn Đã duyệt/Hiệu lực và phát `OutboxEvent`), `AddendumApprovalDocumentReader`, `ContractLifecycle` (áp Thời hạn và Điều khoản thanh toán vào Hợp đồng gốc khi Phụ lục Hiệu lực, ghi nhật ký `ApplyAddendum`), `ApprovalDetailPage` và `ReasonModal`. Kiểm thử tự động: `ApproveAddendumTests`, `ContractLifecycleTests`.
 
 ```mermaid
 sequenceDiagram
@@ -73,12 +73,25 @@ sequenceDiagram
                         Svc->>Svc: 5. instance.Status = Approved, CompletedAtUtc = now
                         Svc->>DB: SaveChanges
                         Svc->>Handler: OnApprovedAsync(documentId)
-                        Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
-                        Svc->>DB: 6. INSERT outbox_events (sự kiện "Phụ lục đã duyệt" cho NVKD)
-                        opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
-                            Svc->>DB: INSERT outbox_events (nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                        Handler->>DB: SELECT 1 FROM contracts WHERE id = parentContractId FOR SHARE
+                        alt Hợp đồng gốc không còn Approved/Active
+                            Handler-->>Svc: ApprovalConflictException
+                            Svc->>DB: Rollback
+                            Svc-->>Ctrl: 409 Conflict ("Hợp đồng gốc không còn ở trạng thái Đã duyệt hoặc Hiệu lực...")
+                            UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Từ chối
+                        else Phụ lục đổi Thời hạn nhưng ExpiryDate <= parent.ExpiryDate
+                            Handler-->>Svc: ApprovalConflictException
+                            Svc->>DB: Rollback
+                            Svc-->>Ctrl: 409 Conflict ("Ngày kết thúc mới của phụ lục không còn sau ngày kết thúc hiện tại của hợp đồng gốc...")
+                            UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Yêu cầu sửa hoặc Từ chối
+                        else Hợp lệ
+                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
+                            Handler->>DB: 6. INSERT outbox_events (AddendumApproved cho NVKD)
+                            opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
+                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                            end
                         end
-                        Note over Svc,Outbox: Khi có module ký điện tử (UC-16, UC-18 - deferred):<br/>phát thêm sự kiện chờ gửi ký điện tử qua outbox_events
+                        Note over Handler,Outbox: Khi có module ký điện tử (UC-16, UC-18):<br/>phát thêm sự kiện chờ gửi ký điện tử qua outbox_events
                     else Còn bước tiếp theo theo cấu hình quy trình (A4.1)
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: LockForApprovalAsync & chốt ApprovalStepApprover cho nextStep (ADR 0006)
@@ -90,13 +103,13 @@ sequenceDiagram
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRevisionRequestedAsync(documentId)
                     Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'RevisionRequested', Version = Version + 1
-                    Svc->>DB: INSERT outbox_events (báo NVKD kèm góp ý để sửa UC-26, gửi lại UC-03 chạy từ đầu)
+                    Handler->>DB: INSERT outbox_events (AddendumRevisionRequested kèm góp ý để sửa UC-26, gửi lại UC-03 chạy từ đầu)
                 else Decision = Reject (A3.2, APR-04, ADR 0014)
                     Svc->>Svc: instance.Status = Rejected, CompletedAtUtc = now
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRejectedAsync(documentId)
                     Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Rejected', Version = Version + 1<br/>(PB-30: Hợp đồng gốc giữ nguyên trạng thái và hiệu lực)
-                    Svc->>DB: INSERT outbox_events (báo NVKD kèm lý do)
+                    Handler->>DB: INSERT outbox_events (AddendumRejected kèm lý do)
                 end
 
                 Svc->>DB: 6. INSERT system_audit_logs (Action = Approve/RequestRevision/Reject,<br/>EntityType, EntityId, StatusBefore = 'Running', StatusAfter, Note)
@@ -119,11 +132,11 @@ sequenceDiagram
         end
     end
 
-    Note over Handler,DB: Sau duyệt (ADR 0013, ADR 0014): Hợp đồng gốc chỉ nhận Thời hạn và Điều khoản thanh toán mới<br/>khi Phụ lục chuyển Hiệu lực theo ngày qua ContractLifecycleJob (áp thay đổi làm ở TASK-58/TASK-61, xem docs/deferred.md).
+    Note over Handler,DB: Sau duyệt (ADR 0013, ADR 0014, TASK-61): Hợp đồng gốc chỉ nhận Thời hạn và Điều khoản thanh toán mới<br/>khi Phụ lục chuyển Hiệu lực theo ngày qua ContractLifecycleJob, kèm nhật ký ApplyAddendum trong cùng transaction.
 ```
 
 ## Ghi chú đối chiếu đặc tả
 
 - **Thuật ngữ trạng thái theo `CONTEXT.md`**: "Đã phê duyệt" là **Đã duyệt** (`Approved`), "Yêu cầu chỉnh sửa" là **Yêu cầu sửa** (`RevisionRequested`), "Có hiệu lực" là **Hiệu lực** (`Active`).
-- **Sự kiện chờ gửi ký điện tử (UC-28 bước 6)**: module ký điện tử (UC-16, UC-18) đang hoãn (`docs/deferred.md`), nên sơ đồ thể hiện ở dạng ghi chú tích hợp tương lai qua `outbox_events`.
-- **Outbox / Notification**: bảng `outbox_events` đã có trong schema nhưng background worker gửi thông báo chưa triển khai (`docs/deferred.md`); nhánh `par` với `Outbox / Notification Service` thể hiện thiết kế theo APR-07.
+- **Sự kiện chờ gửi ký điện tử (UC-28 bước 6)**: module ký điện tử (UC-16, UC-17, UC-18, UC-60, UC-61) đã triển khai trên `main` ở TASK-66, TASK-67 và TASK-68; sơ đồ giữ ghi chú tích hợp qua `outbox_events` vì PR này chỉ xử lý phê duyệt và áp thay đổi Phụ lục.
+- **Outbox / Notification**: bảng `outbox_events` đã có trong schema; background worker gửi lại và xử lý thông báo đang triển khai ở TASK-64 (chưa merge lên `main`). Nhánh `par` với `Outbox / Notification Service` thể hiện thiết kế theo APR-07.

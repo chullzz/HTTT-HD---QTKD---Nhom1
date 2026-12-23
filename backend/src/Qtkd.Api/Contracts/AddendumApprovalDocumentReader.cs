@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
@@ -19,10 +18,10 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
 
     private static readonly Dictionary<string, string> ChangeTypeLabels = new()
     {
-        ["UnitPrice"] = "Đơn giá",
+        [AddendumRules.UnitPriceChange] = "Đơn giá",
         [AddendumRules.TermChange] = "Thời hạn",
         [AddendumRules.PaymentTermsChange] = "Điều khoản thanh toán",
-        ["AddService"] = "Bổ sung dịch vụ",
+        [AddendumRules.AddServiceChange] = "Bổ sung dịch vụ",
     };
 
     public string DocumentType => ApprovalSeed.AddendumDocumentType;
@@ -65,7 +64,7 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
 
         var a = row.Addendum;
         var parentContract = row.Parent;
-        var changeTypes = ParseChangeTypes(a.ChangeTypes);
+        var changeTypes = AddendumRules.ParseChangeTypes(a.ChangeTypes);
         var fields = new List<ApprovalDocumentField>
         {
             new("Hợp đồng gốc", $"{parentContract.Code} - {parentContract.Name}"),
@@ -90,7 +89,7 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
         var term = changeTypes.Contains(AddendumRules.TermChange);
         var paymentTerms = changeTypes.Contains(AddendumRules.PaymentTermsChange);
         // ADR 0014: đơn giá và dịch vụ đi qua phiên bản Bảng giá mới, nên ở đây chỉ so điều khoản dịch vụ.
-        var services = changeTypes.Contains("UnitPrice") || changeTypes.Contains("AddService");
+        var services = changeTypes.Contains(AddendumRules.UnitPriceChange) || changeTypes.Contains(AddendumRules.AddServiceChange);
         var rows = new List<ApprovalComparisonRow>
         {
             new("Thời hạn",
@@ -111,15 +110,12 @@ public sealed class AddendumApprovalDocumentReader(AppDbContext db) : IApprovalD
         var related = activeAddenda
             .Select(c => new ApprovalDocumentField(
                 c.Code,
-                $"Hiệu lực từ {FormatDate(c.EffectiveDate)} · {DescribeChangeTypes(ParseChangeTypes(c.ChangeTypes))}"))
+                $"Hiệu lực từ {FormatDate(c.EffectiveDate)} · {DescribeChangeTypes(AddendumRules.ParseChangeTypes(c.ChangeTypes))}"))
             .ToList();
 
         var comparison = new ApprovalDocumentComparison($"Hợp đồng gốc {parentContract.Code}", $"Phụ lục {a.Code}", rows, related);
         return new ApprovalDocumentContent(a.Id, a.Code, a.Name, a.CreatedBy, fields, StoredAttachments.FromJson(a.Attachments), comparison);
     }
-
-    private static List<string> ParseChangeTypes(string? json) =>
-        json is null ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     private static string DescribeChangeTypes(List<string> changeTypes) =>
         string.Join(", ", changeTypes.Select(t => ChangeTypeLabels.GetValueOrDefault(t, t)));

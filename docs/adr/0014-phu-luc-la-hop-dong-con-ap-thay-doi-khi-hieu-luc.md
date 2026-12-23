@@ -19,8 +19,8 @@ Phụ lục lưu thay đổi bằng các cột sẵn có:
 
 Hợp đồng gốc **không đổi** khi tạo, sửa, duyệt hay từ chối Phụ lục. Khi Phụ lục chuyển **Hiệu lực** theo ngày (ADR 0013), cùng một transaction:
 
-- Thời hạn: Hợp đồng gốc nhận `ExpiryDate` của Phụ lục.
-- Điều khoản thanh toán: Hợp đồng gốc nhận `PaymentTerms` của Phụ lục.
+- Thời hạn: Hợp đồng gốc nhận `ExpiryDate` của Phụ lục nếu sau ngày kết thúc hiện tại (không rút ngắn ngày kết thúc đã dài hơn; nếu bỏ qua thì ghi log máy chủ và Nhật ký thao tác `SkipAddendumChange`).
+- Điều khoản thanh toán: Hợp đồng gốc nhận `PaymentTerms` của Phụ lục, trừ khi đã có Phụ lục đổi điều khoản thanh toán `Active` khác có thứ tự `(EffectiveDate, CreatedAt, Code)` mới hơn (không ghi đè ngược khi Phụ lục cũ được duyệt muộn; nếu bỏ qua thì ghi log máy chủ và Nhật ký thao tác `SkipAddendumChange`).
 - Hợp đồng gốc tăng `ContentVersion` và `Version`, giữ nguyên trạng thái. Nhật ký thao tác `ApplyAddendum` ghi giá trị trước và sau.
 - Nhiều Phụ lục cùng tới ngày thì áp theo thứ tự ngày hiệu lực.
 

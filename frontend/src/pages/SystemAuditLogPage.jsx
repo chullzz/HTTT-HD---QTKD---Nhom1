@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
 import { apiFetch, getDevUserId } from '../services/api';
+import { parseChanges } from '../services/auditChanges';
 
 const ENDPOINT = '/api/v1/audit-logs';
 
@@ -30,6 +31,10 @@ const ACTION_LABELS = {
   ApproveContract: 'Phê duyệt hợp đồng',
   RejectContract: 'Từ chối hợp đồng',
   CancelContract: 'Hủy hợp đồng',
+  CancelAddendum: 'Hủy phụ lục hợp đồng',
+  UpdateAddendum: 'Chỉnh sửa phụ lục hợp đồng',
+  ApplyAddendum: 'Áp dụng phụ lục vào hợp đồng gốc',
+  SkipAddendumChange: 'Bỏ qua thay đổi phụ lục',
   ActivateContract: 'Hợp đồng có hiệu lực',
   ExpireContract: 'Hợp đồng hết hạn',
   ChangeContractStatus: 'Đổi trạng thái hợp đồng',
@@ -87,6 +92,7 @@ const ACTION_LABELS = {
 const ENTITY_TYPE_LABELS = {
   Customer: 'Khách hàng',
   Contract: 'Hợp đồng',
+  Addendum: 'Phụ lục hợp đồng',
   PriceList: 'Bảng giá',
   User: 'Tài khoản',
   Role: 'Vai trò & Quyền',
@@ -109,6 +115,7 @@ const DOCUMENT_STATUS_LABELS = {
 
 const STATUS_LABELS = {
   Contract: { ...DOCUMENT_STATUS_LABELS, Active: 'Hiệu lực', Expired: 'Hết hạn' },
+  Addendum: { ...DOCUMENT_STATUS_LABELS, Active: 'Hiệu lực', Expired: 'Hết hạn' },
   PriceList: { ...DOCUMENT_STATUS_LABELS, Active: 'Đang áp dụng', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' },
   Customer: { Active: 'Đang hoạt động', Suspended: 'Tạm ngưng' },
   User: { Active: 'Đang hoạt động', Locked: 'Đã khóa' },
@@ -165,41 +172,6 @@ function formatDateTime(isoString) {
     });
   } catch {
     return isoString;
-  }
-}
-
-function formatChangeValue(val) {
-  if (val === undefined) return '—';
-  if (val === null) return 'null';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-  return JSON.stringify(val);
-}
-
-function parseChanges(changesJson) {
-  if (!changesJson) return null;
-  try {
-    const parsed = typeof changesJson === 'string' ? JSON.parse(changesJson) : changesJson;
-    if (typeof parsed !== 'object' || parsed === null) return null;
-
-    // Kiểm tra cấu trúc diff: { field: { old: val, new: val } } hoặc { field: { new: val } }
-    const entries = Object.entries(parsed).map(([key, val]) => {
-      if (val && typeof val === 'object' && ('old' in val || 'new' in val)) {
-        return {
-          field: key,
-          oldValue: formatChangeValue(val.old),
-          newValue: formatChangeValue(val.new)
-        };
-      }
-      return {
-        field: key,
-        oldValue: '—',
-        newValue: formatChangeValue(val)
-      };
-    });
-    return entries;
-  } catch {
-    return null;
   }
 }
 

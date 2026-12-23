@@ -8,6 +8,7 @@ import Modal from '../components/ui/Modal';
 import ComparisonPanel from '../components/approval/ComparisonPanel';
 import ReasonModal from '../components/approval/ReasonModal';
 import { apiDownload, apiFetch } from '../services/api';
+import { normalizeApproveNote } from '../services/approvalCopy';
 
 const ROUND_STATUS_LABELS = {
   Running: 'Đang chạy',
@@ -85,6 +86,7 @@ export default function ApprovalDetailPage() {
   const [error, setError] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
   const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
+  const [approveNote, setApproveNote] = useState('');
   const [reasonAction, setReasonAction] = useState(null); // 'revision' | 'reject' | null
   const [submitting, setSubmitting] = useState(false);
   const [decisionResult, setDecisionResult] = useState(null); // { type, title, message }
@@ -179,9 +181,16 @@ export default function ApprovalDetailPage() {
         <>
 
           {detail.isActionable ? (
-            <Card title="Hành động xử lý hồ sơ" subtitle="Yêu cầu sửa và Từ chối bắt buộc nhập lý do (APR-03).">
+            <Card title="Hành động xử lý hồ sơ" subtitle="Yêu cầu sửa và Từ chối bắt buộc nhập lý do.">
               <div className="flex flex-wrap gap-3">
-                <Button icon={CheckCircle2} disabled={busy} onClick={() => setConfirmApproveOpen(true)}>
+                <Button
+                  icon={CheckCircle2}
+                  disabled={busy}
+                  onClick={() => {
+                    setApproveNote('');
+                    setConfirmApproveOpen(true);
+                  }}
+                >
                   Đồng ý
                 </Button>
                 <Button variant="secondary" icon={FileEdit} disabled={busy} onClick={() => setReasonAction('revision')}>
@@ -236,7 +245,10 @@ export default function ApprovalDetailPage() {
             </div>
 
             <div className="w-full lg:w-[380px] shrink-0 space-y-6">
-              <Card title="Tiến độ phê duyệt" subtitle={ROUND_STATUS_LABELS[detail.currentRound.status] ?? detail.currentRound.status}>
+              <Card
+                title="Tiến độ phê duyệt"
+                subtitle={`${ROUND_STATUS_LABELS[detail.currentRound.status] ?? detail.currentRound.status} · Quy trình v${detail.currentRound.workflowVersionNumber ?? 1}`}
+              >
                 <RoundSteps round={detail.currentRound} />
               </Card>
 
@@ -246,7 +258,7 @@ export default function ApprovalDetailPage() {
                     {detail.previousRounds.map((round) => (
                       <div key={round.instanceId}>
                         <p className="text-xs font-semibold text-[#475569] mb-2">
-                          {formatDateTime(round.submittedAtUtc)} · {ROUND_STATUS_LABELS[round.status] ?? round.status}
+                          {formatDateTime(round.submittedAtUtc)} · {ROUND_STATUS_LABELS[round.status] ?? round.status} · Quy trình v{round.workflowVersionNumber ?? 1}
                         </p>
                         <RoundSteps round={round} />
                       </div>
@@ -273,7 +285,7 @@ export default function ApprovalDetailPage() {
                   disabled={busy}
                   onClick={() => {
                     setConfirmApproveOpen(false);
-                    decide('Approve');
+                    decide('Approve', normalizeApproveNote(approveNote));
                   }}
                 >
                   Xác nhận Đồng ý
@@ -281,9 +293,29 @@ export default function ApprovalDetailPage() {
               </>
             }
           >
-            <p className="text-xs text-[#334155] leading-relaxed">
-              Bạn xác nhận Đồng ý ở bước hiện tại? Hồ sơ sẽ chuyển sang bước duyệt tiếp theo, hoặc chuyển Đã duyệt nếu đây là bước cuối.
-            </p>
+            <div className="space-y-3">
+              <p className="text-xs text-[#334155] leading-relaxed">
+                Bạn xác nhận Đồng ý ở bước hiện tại? Hồ sơ sẽ chuyển sang bước duyệt tiếp theo, hoặc chuyển Đã duyệt nếu đây là bước cuối.
+              </p>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[#0F172A]">
+                    Nhận xét (không bắt buộc)
+                  </label>
+                  <span className="text-xs font-mono text-[#64748B]">
+                    {approveNote.length}/1000
+                  </span>
+                </div>
+                <textarea
+                  value={approveNote}
+                  onChange={(e) => setApproveNote(e.target.value)}
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Nhập ý kiến hoặc lưu ý cho bước tiếp theo / Người phụ trách..."
+                  className="w-full text-xs p-2.5 rounded-md border border-[#CBD5E1] bg-white focus:outline-none focus:ring-2 focus:ring-[#0284C7]/15 focus:border-[#0284C7]"
+                />
+              </div>
+            </div>
           </Modal>
 
           <ReasonModal

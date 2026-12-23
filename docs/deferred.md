@@ -38,7 +38,6 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 
 - **Liên kết Phụ lục với Đề nghị thay đổi hợp đồng** (UC-25 A1, UC-26 A1): ADR 0014 lưu đề nghị ở `customer_requests` nhưng chưa có cột nối Phụ lục về đề nghị để báo Khách hàng khi Phụ lục bị hủy. TASK-58 chỉ tạo Phụ lục từ chi tiết Hợp đồng; chốt cột nối khi làm luồng Đề nghị thay đổi (UC-56).
 - **So dòng giá Bảng giá khi duyệt Phụ lục** (UC-27 bước 2): TASK-60 so Đơn giá và Bổ sung dịch vụ bằng điều khoản dịch vụ (`ServiceTerms`) của Hợp đồng gốc và Phụ lục, chưa đọc dòng giá của Bảng giá đang áp dụng. Theo ADR 0014, đơn giá đổi qua phiên bản Bảng giá mới (UC-31 A1).
-- **Áp thay đổi của Phụ lục vào Hợp đồng gốc khi Phụ lục Hiệu lực:** TASK-103 chỉ chuyển trạng thái Hợp đồng và Phụ lục theo ngày (ADR 0013). Áp thời hạn, điều khoản thanh toán của Phụ lục vào Hợp đồng gốc theo ADR 0014; TASK-58 chỉ tạo Phụ lục Nháp, TASK-58.1 chỉ gửi duyệt và đổi trạng thái Phụ lục theo quyết định, nên việc này còn mở, làm cùng TASK-61.
 - **Lịch sử phiên bản nội dung Hợp đồng** (UC-15 ghi chú): TASK-39 chỉ tăng `ContentVersion`, chưa lưu nội dung từng phiên bản để Pháp chế/Ban Giám đốc so với lần duyệt trước.
 - **Đổi Người phụ trách** của Hợp đồng (ví dụ khi nhân viên nghỉ).
 - **Lưu Nháp khi thiếu thông tin** (UC-02 A4.1): TASK-07 đang bắt buộc đủ tên, ngày, giá trị và điều khoản; nhóm cần chốt có nới cho Nháp hay không.
@@ -46,6 +45,8 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **[Nợ kỹ thuật] Idempotency-Key khi tạo Hợp đồng** (UC-02 A4.3): TASK-07 chỉ khóa nút trên giao diện; hai request gửi thẳng tới API sẽ tạo hai Hợp đồng khác mã.
 - **Tạo bản chỉnh sửa từ Hợp đồng / Phụ lục bị Từ chối** (UC-15 A2.3, UC-26 A2.3): sao chép thành bản Nháp mới có liên kết với bản cũ. Ngoài nghiệm thu PB-17 và PB-28; TASK-39 và TASK-59 chặn sửa trực tiếp bản bị Từ chối.
 - **Tệp đính kèm dùng cột JSONB hay bảng riêng:** hiện lưu ở cột `attachments` của từng Hồ sơ; đề xuất bảng riêng `ATTACHMENTS` chưa được chốt.
+- **[Nợ kỹ thuật] Phân tách `EntityType` của Phụ lục trong Nhật ký hệ thống:** `ApprovalService` ghi `EntityType = "Addendum"` (từ mã Loại hồ sơ) cho các bước phê duyệt, trong khi `ContractsController` và `ContractLifecycle` ghi `EntityType = "Contract"` cho `CreateAddendum`, `UpdateAddendum`, `CancelAddendum`, `ActivateContract`, `ExpireContract`, `ApplyAddendum`; cần chuẩn hóa về một `EntityType` thống nhất khi rà soát màn hình tra cứu nhật ký để lọc theo `Addendum` không bỏ sót thao tác ngoài luồng phê duyệt.
+- **[Nợ kỹ thuật] Phụ lục gia hạn có `EffectiveDate` sau ngày kết thúc hiện tại của Hợp đồng gốc:** `AddendumRules.ValidateTerms` (TASK-58, có test trong `AddendumRulesTests` và `CreateAddendumTests`) đang cho phép `EffectiveDate` nằm trong khoảng `(parent.ExpiryDate, newEndDate]`, nhưng `ContractLifecycle` sẽ chuyển Hợp đồng gốc sang `Expired` vào ngày `parent.ExpiryDate + 1` trước khi Phụ lục gia hạn kịp tới ngày hiệu lực và kéo Phụ lục `Expired` theo. Cần tách issue riêng để nhóm chốt: hoặc cấm `EffectiveDate > parent.ExpiryDate`, hoặc hoãn hết hạn Hợp đồng gốc khi đã có Phụ lục gia hạn `Approved`.
 
 ## Bảng giá
 
@@ -106,7 +107,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Giao diện
 
-- **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `ReasonModal`, `SubmitApprovalModal`, `ApprovalDetailPage`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
+- **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `SubmitApprovalModal`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
 
 ## Tài liệu thiết kế cần xem lại
 
