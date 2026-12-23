@@ -2,7 +2,7 @@
 
 Nhân viên Kinh doanh phụ trách Hợp đồng hoặc Phụ lục hợp đồng, hoặc Nhân viên Kế toán phụ trách Bảng thanh toán, gửi Hồ sơ Đã duyệt sang Dịch vụ ký điện tử. Phê duyệt bước cuối tạo điều kiện gửi ký (APR-05). Người phụ trách chủ động xác nhận gửi theo UC-16.
 
-Nguồn: [UC-12 và UC-16](../suc/suc01-16.md), [PB-18](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/142), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md). Quy tắc: APR-05, APR-06, APR-07, PAY-06.
+Nguồn: [UC-12 và UC-16](../suc/suc01-16.md), [PB-18](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/142), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md). Quy tắc: APR-05, APR-06, APR-07, PAY-06.
 
 ```mermaid
 sequenceDiagram

@@ -10,8 +10,8 @@
   - **Optimistic locking (A5)**: Kiểm tra cột `Version` khi cập nhật; nếu Hợp đồng vừa bị người khác xử lý (ví dụ vừa được phê duyệt hoặc vừa hết hạn) → `409 Conflict` và tải lại dữ liệu mới nhất.
   - **ADR 0005**: Khi hủy Hợp đồng đang `PendingApproval`, đóng `ApprovalInstance` đang `Running` trong cùng transaction và thông báo người xử lý bước hiện tại.
   - **PAY-01 & ADR 0013**: Hợp đồng Đã hủy không dùng được để tạo Phụ lục, tạo Bảng giá, ghi nhận Sản lượng hay lập Bảng thanh toán mới; `ContractLifecycleJob` bỏ qua Hợp đồng Đã hủy (và chuyển các Phụ lục Đã duyệt/Hiệu lực của Hợp đồng gốc Đã hủy sang Hết hạn).
-- **Đặc tả & Thiết kế**: [UC-19 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-21, CTR-06, PAY-01, [CONTEXT.md](../../CONTEXT.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs), [Permissions.cs](../../backend/src/Qtkd.Api/Identity/Permissions.cs), [ContractLifecycle.cs](../../backend/src/Qtkd.Api/Contracts/ContractLifecycle.cs).
-- **Triển khai**: Đường dẫn `POST /api/v1/contracts/{id}/cancel` và luồng hủy Hợp đồng dự kiến triển khai ở TASK-59 (tương đồng với [UC-26](uc-26-edit-cancel-addendum.md)).
+- **Đặc tả & Thiết kế**: [UC-19 trong docs/suc/suc17-32.md](../suc/suc17-32.md), PB-21, CTR-06, PAY-01, [CONTEXT.md](../../CONTEXT.md), [ADR 0003](../adr/0003-gop-submitted-va-under-review.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0013](../adr/0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs), [Permissions.cs](../../backend/src/Qtkd.Api/Identity/Permissions.cs), [ContractLifecycle.cs](../../backend/src/Qtkd.Api/Contracts/ContractLifecycle.cs).
+- **Triển khai**: TASK-59 (#180, `ContractsController.Cancel` tại `POST /api/v1/contracts/{id}/cancel`, test `AddendumEditAndCancelContractTests`, dùng chung với hủy Phụ lục ở [UC-26](uc-26-edit-cancel-addendum.md)).
 
 ```mermaid
 sequenceDiagram
@@ -40,7 +40,7 @@ sequenceDiagram
             UI-->>NVKD: Hiển thị cảnh báo các hồ sơ liên quan (chỉ cảnh báo, không tự hủy Phụ lục)
         end
 
-        opt Có Phiên ký đang hoạt động (A3 — khi có module ký điện tử UC-16, UC-18)
+        opt Có Phiên ký đang hoạt động (A3 — UC-16, UC-18)
             UI-->>NVKD: Yêu cầu hủy Phiên ký trước (UC-18) rồi mới cho hủy Hợp đồng
         end
 
@@ -50,7 +50,7 @@ sequenceDiagram
         else Không nhập lý do (A4.1, PB-21)
             UI-->>NVKD: Không cho xác nhận, yêu cầu nhập lý do
         else Có lý do hợp lệ
-            UI->>Ctrl: POST /api/v1/contracts/{id}/cancel<br/>{Reason, Version} (dự kiến, TASK-59)
+            UI->>Ctrl: POST /api/v1/contracts/{id}/cancel<br/>{Reason, Version}
             activate Ctrl
 
             Note over Ctrl: Kiểm tra quyền Contract.Cancel, tồn tại (404),<br/>Người phụ trách CreatedBy == currentUser.Id (403),<br/>Reason không rỗng (400), Status thuộc nhóm được hủy (409 nếu không)
@@ -102,7 +102,7 @@ sequenceDiagram
 ## Ghi chú đối chiếu đặc tả
 
 - **Thuật ngữ trạng thái theo `CONTEXT.md`**: "Hủy" trong UC-19 là **Đã hủy** (`Cancelled`), "Hết hiệu lực" là **Hết hạn** (`Expired`), "Có hiệu lực" là **Hiệu lực** (`Active`), "Đã phê duyệt" là **Đã duyệt** (`Approved`), "Yêu cầu chỉnh sửa" là **Yêu cầu sửa** (`RevisionRequested`).
-- **Tạo bản chỉnh sửa từ Hợp đồng Từ chối (UC-19 A2.2)**: chức năng sao chép Hợp đồng Từ chối thành bản Nháp mới (nhắc ở UC-15 A2.3) đang hoãn (`docs/deferred.md`).
-- **Phiên ký đang hoạt động (UC-19 A3)**: module ký điện tử (UC-16, UC-18) chưa triển khai (`docs/deferred.md`), nên được thể hiện dạng `opt` / ghi chú tích hợp tương lai.
+- **Tạo bản chỉnh sửa từ Hợp đồng Từ chối (UC-19 A2.2)**: chức năng sao chép Hợp đồng Từ chối thành bản Nháp mới (nhắc ở UC-15 A2.3) đang hoãn ([deferred.md](../deferred.md)).
+- **Phiên ký đang hoạt động (UC-19 A3)**: `ContractsController.Cancel` (TASK-59) đã kiểm tra và chặn hủy (`409 Conflict`, `ActiveSigningSession`) khi Hợp đồng đang có Phiên ký ở trạng thái Chờ gửi ký hoặc Đang ký.
 - **Hủy Hợp đồng gốc khi còn Phụ lục chưa hoàn tất**: theo UC-19 bước 3, hệ thống chỉ cảnh báo để Người phụ trách biết, không tự hủy Phụ lục; `ContractLifecycleJob` sẽ tự chuyển Phụ lục Đã duyệt/Hiệu lực sang Hết hạn khi chạy tác vụ theo ngày (`ContractLifecycle.cs`, ADR 0013).
-- **Endpoint dự kiến**: `POST /api/v1/contracts/{id}/cancel` và cơ chế trả `canCancel` / cảnh báo hồ sơ liên quan là thiết kế cho TASK-59.
+- **Cảnh báo hồ sơ liên quan (bước 3)**: TASK-59 đã triển khai `POST /api/v1/contracts/{id}/cancel` và cảnh báo Phụ lục chưa kết thúc cùng Bảng giá đã duyệt/đang áp dụng (`relatedWarnings`); cảnh báo Kỳ sản lượng chưa khóa và Bảng thanh toán chưa phát hành bổ sung ở Sprint 4 ([deferred.md](../deferred.md)).

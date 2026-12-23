@@ -38,4 +38,4 @@ Hợp đồng, Phụ lục hợp đồng và Bảng thanh toán dùng chung lu�
 
 ## Tài liệu liên quan
 
-[UC-16](../sequence-diagram/uc-16-send-for-electronic-signing.md), [UC-17](../sequence-diagram/uc-17-director-electronic-signing.md), [UC-18](../sequence-diagram/uc-18-cancel-resend-signing-session.md), [Outbox Worker](../sequence-diagram/signing-outbox-worker.md) và [bảng truy vết](../requirements-traceability.md).
+[UC-16](../sequence-diagram/uc-16-send-for-electronic-signing.md), [UC-17](../sequence-diagram/uc-17-director-electronic-signing.md), [UC-18](../sequence-diagram/uc-18-cancel-resend-signing-session.md), [UC-60](../sequence-diagram/uc-60-customer-electronic-signing.md), [UC-61](../sequence-diagram/uc-61-customer-decline-request-resend.md), [Outbox Worker](../sequence-diagram/signing-outbox-worker.md) và [bảng truy vết](../requirements-traceability.md).
