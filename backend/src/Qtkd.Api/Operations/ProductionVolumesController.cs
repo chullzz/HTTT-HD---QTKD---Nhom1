@@ -718,29 +718,8 @@ public class ProductionVolumesController(
     }
 
     /// <summary>Kỳ đang chờ khách hàng đối soát hoặc đã đồng ý mà bị thêm sản lượng thì hủy bản kê cũ (UC-33 A8).</summary>
-    private bool ApplyReconciliationReset(ProductionPeriod period, string action, string reason, DateTimeOffset now)
-    {
-        if (!ReconciliationStatuses.IsResetBySupplement(period.ReconciliationStatus))
-        {
-            return false;
-        }
-
-        var log = JsonNode.Parse(string.IsNullOrWhiteSpace(period.ReconciliationLog) ? "[]" : period.ReconciliationLog) as JsonArray ?? [];
-        log.Add(new JsonObject
-        {
-            ["action"] = action,
-            ["previousStatus"] = period.ReconciliationStatus,
-            ["newStatus"] = ReconciliationStatuses.PendingReReconciliation,
-            ["reason"] = reason,
-            ["by"] = currentUser.Id,
-            ["at"] = now,
-        });
-
-        period.ReconciliationLog = log.ToJsonString();
-        period.ReconciliationStatus = ReconciliationStatuses.PendingReReconciliation;
-        period.UpdatedAt = now;
-        return true;
-    }
+    private bool ApplyReconciliationReset(ProductionPeriod period, string action, string reason, DateTimeOffset now) =>
+        period.ApplyReconciliationReset(action, reason, currentUser.Id, now);
 
     private (List<ValidVolumeRow> Valid, List<ImportRowError> Errors) ValidateRows(
         IReadOnlyList<RawVolumeRow> rows, PeriodInput input, ContractTerm term, IReadOnlyList<VolumeServiceRef> services)

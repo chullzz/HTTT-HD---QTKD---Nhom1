@@ -165,6 +165,50 @@ public class AdjustProductionVolumeTests(ApiFactory api)
         Assert.Contains("AdjustProductionVolume", updatedPeriod.ReconciliationLog);
     }
 
+    [Fact]
+    public async Task Adjust_rejects_stale_expected_adjusted_at_with_409_volume_conflict()
+    {
+        var fixture = await ProductionVolumeFixture.CreateAsync(api);
+        using var ops = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+        var created = await SeedVolumeAsync(ops, fixture, quantity: 10m, documentNumber: "CT-84-CONFLICT");
+
+        var firstForm = BuildAdjustForm("12", "CT-84-CONFLICT", null, "Sửa lần 1");
+        firstForm.Add(new StringContent(created.CreatedAt.ToString("O")), "expectedAdjustedAt");
+        Assert.Equal(HttpStatusCode.OK, (await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", firstForm)).StatusCode);
+
+        // Gửi lại với mốc CreatedAt cũ (đã bị AdjustedAt mới thay thế) -> 409 VolumeConflict
+        var staleForm = BuildAdjustForm("14", "CT-84-CONFLICT", null, "Sửa lần 2 với bản cũ");
+        staleForm.Add(new StringContent(created.CreatedAt.ToString("O")), "expectedAdjustedAt");
+        var conflictRes = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", staleForm);
+        Assert.Equal(HttpStatusCode.Conflict, conflictRes.StatusCode);
+
+        var problem = await conflictRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("VolumeConflict", problem.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task Adjust_uploads_new_attachment_and_rejects_invalid_extension()
+    {
+        var fixture = await ProductionVolumeFixture.CreateAsync(api);
+        using var ops = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+        var created = await SeedVolumeAsync(ops, fixture, quantity: 20m, documentNumber: "CT-84-FILE");
+
+        // Tệp sai định dạng .exe -> 400 BadRequest
+        var badForm = BuildAdjustForm("22", "CT-84-FILE", null, "Đính kèm sai định dạng");
+        badForm.Add(new ByteArrayContent([1, 2, 3]), "files", "virus.exe");
+        var badRes = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", badForm);
+        Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+
+        // Tệp PDF hợp lệ -> 200 OK và lưu attachment mới
+        var okForm = BuildAdjustForm("22", "CT-84-FILE", null, "Bổ sung biên bản PDF");
+        okForm.Add(new ByteArrayContent("%PDF-1.4\n%test\n"u8.ToArray()), "files", "bien-ban-dieu-chinh.pdf");
+        var okRes = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", okForm);
+        Assert.Equal(HttpStatusCode.OK, okRes.StatusCode);
+
+        var result = (await okRes.Content.ReadFromJsonAsync<AdjustVolumeResult>())!;
+        Assert.Contains(result.Volume.Attachments, a => a.FileName == "bien-ban-dieu-chinh.pdf");
+    }
+
     private static async Task<ProductionVolumeItem> SeedVolumeAsync(
         HttpClient ops,
         ProductionFixture fixture,

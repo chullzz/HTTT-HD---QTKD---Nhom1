@@ -76,6 +76,7 @@ export default function ProductionVolumePage() {
   const [periodProblem, setPeriodProblem] = useState(null);
   const [checking, setChecking] = useState(false);
   const [volumes, setVolumes] = useState([]);
+  const [serviceFilter, setServiceFilter] = useState('');
 
   const [validationState, setValidationState] = useState(null);
   const [validationRefreshToken, setValidationRefreshToken] = useState(0);
@@ -148,6 +149,7 @@ export default function ProductionVolumePage() {
     setPeriodProblem(null);
     setVolumes([]);
     setValidationState(null);
+    setServiceFilter('');
     setPreview(null);
     setExcel(null);
     setExcelInputKey((k) => k + 1);
@@ -600,7 +602,24 @@ export default function ProductionVolumePage() {
 
       {(context || lockedPeriodView) && (
         <Card title="Sản lượng đã ghi nhận trong kỳ" subtitle={activePeriodName}
-          headerAction={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => loadVolumes(period.contractId, periodIso.start, periodIso.end)}>Làm mới</Button>}
+          headerAction={
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Lọc theo dịch vụ"
+                value={serviceFilter}
+                onChange={(e) => setServiceFilter(e.target.value)}
+                className="h-8 px-2.5 rounded border border-[#CBD5E1] bg-white text-xs text-[#0F172A] outline-none focus:border-[#0284C7]"
+              >
+                <option value="">Tất cả dịch vụ</option>
+                {(context?.services ?? []).map((svc) => (
+                  <option key={svc.id} value={svc.id}>
+                    {svc.code} — {svc.name}
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => loadVolumes(period.contractId, periodIso.start, periodIso.end)}>Làm mới</Button>
+            </div>
+          }
           bodyClassName="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -613,9 +632,9 @@ export default function ProductionVolumePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {volumes.length === 0 ? (
-                  <tr><td colSpan={canImport && context && !context.isLocked ? 8 : 7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
-                ) : volumes.map((v) => (
+                {(serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes).length === 0 ? (
+                  <tr><td colSpan={canImport && context && !context.isLocked ? 8 : 7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />{volumes.length === 0 ? 'Chưa có sản lượng nào trong kỳ này.' : 'Không có bản ghi nào khớp dịch vụ đã chọn.'}</td></tr>
+                ) : (serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes).map((v) => (
                   <tr key={v.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3">
                       <div>{v.serviceCode} — {v.serviceName}</div>
@@ -641,7 +660,7 @@ export default function ProductionVolumePage() {
                       />
                     </td>
                     <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>
-                    {canImport && !context.isLocked && (
+                    {canImport && context && !context.isLocked && (
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <Button
                           size="sm"
@@ -674,6 +693,23 @@ export default function ProductionVolumePage() {
             title: result.reconciliationReset ? 'Đã điều chỉnh và hủy bản kê đối soát cũ' : 'Điều chỉnh sản lượng thành công',
             message: result.message,
           });
+        }}
+        onConflict={async (freshDetail, conflictReason) => {
+          await loadVolumes(period.contractId, periodIso.start, periodIso.end);
+          try {
+            const refreshedContext = await apiFetch(`/api/v1/production-periods/context?${buildPeriodQuery(period.contractId, periodIso.start, periodIso.end)}`);
+            setContext(refreshedContext);
+          } catch {
+            // Keep existing context if context reload fails
+          }
+          if (conflictReason === 'PeriodLocked') {
+            setEditingVolume(null);
+            setNotice({
+              type: 'warning',
+              title: 'Kỳ sản lượng đã khóa',
+              message: 'Kỳ sản lượng vừa bị khóa. Trạng thái kỳ và danh sách đã được làm mới.',
+            });
+          }
         }}
       />
     </div>

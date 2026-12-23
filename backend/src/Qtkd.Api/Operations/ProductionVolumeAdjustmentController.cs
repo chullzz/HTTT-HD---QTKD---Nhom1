@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Attachments;
@@ -33,7 +32,8 @@ public sealed class ProductionVolumeAdjustmentController(
     AppDbContext db,
     ICurrentUser currentUser,
     IAttachmentStorage storage,
-    TimeProvider clock) : ControllerBase
+    TimeProvider clock,
+    ILogger<ProductionVolumeAdjustmentController> logger) : ControllerBase
 {
     private const long MaxRequestBytes = (AttachmentRules.MaxFilesPerUpload * AttachmentRules.MaxFileSizeBytes) + (1024 * 1024);
     private const int MaxReasonLength = 500;
@@ -91,6 +91,13 @@ public sealed class ProductionVolumeAdjustmentController(
             CreatedAt: row.volume.CreatedAt));
     }
 
+    private sealed record ValidatedAdjustment(
+        decimal Quantity,
+        string DocumentNumber,
+        DateOnly? DocumentDate,
+        string Reason,
+        DateTimeOffset? ExpectedStamp);
+
     [HttpPut("{volumeId:guid}")]
     [RequirePermission(Permissions.VolumeImport)]
     [RequestSizeLimit(MaxRequestBytes)]
@@ -99,7 +106,7 @@ public sealed class ProductionVolumeAdjustmentController(
         [FromForm] AdjustProductionVolumeFormRequest request,
         CancellationToken cancellationToken)
     {
-        var errors = ValidateInput(request, out var newQuantity, out var docNumber, out var docDate, out var reason, out var expectedStamp);
+        var errors = ValidateInput(request, out var validated);
         var uploadedFiles = request.Files ?? [];
         if (uploadedFiles.Count > 0)
         {
@@ -110,7 +117,7 @@ public sealed class ProductionVolumeAdjustmentController(
             }
         }
 
-        if (errors.Count > 0)
+        if (errors.Count > 0 || validated is null)
         {
             return ValidationProblem(new ValidationProblemDetails(errors)
             {
@@ -176,7 +183,7 @@ public sealed class ProductionVolumeAdjustmentController(
             }
 
             var currentStamp = volume.AdjustedAt ?? volume.CreatedAt;
-            if (expectedStamp.HasValue && Math.Abs((currentStamp - expectedStamp.Value).TotalMilliseconds) > 1)
+            if (validated.ExpectedStamp.HasValue && Math.Abs((currentStamp - validated.ExpectedStamp.Value).TotalMilliseconds) > 1)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 DeleteFiles(newlySavedAttachments);
@@ -190,10 +197,10 @@ public sealed class ProductionVolumeAdjustmentController(
 
             var existingAttachments = StoredAttachments.FromJson(volume.Attachments);
             var existingDocDate = volume.DocumentDate.HasValue ? ToUtcMidnight(volume.DocumentDate.Value) : (DateTimeOffset?)null;
-            var newDocDateUtc = docDate.HasValue ? ToUtcMidnight(docDate.Value) : (DateTimeOffset?)null;
+            var newDocDateUtc = validated.DocumentDate.HasValue ? ToUtcMidnight(validated.DocumentDate.Value) : (DateTimeOffset?)null;
 
-            var quantityChanged = volume.Quantity != newQuantity;
-            var docNumberChanged = !string.Equals(volume.DocumentNumber, docNumber, StringComparison.Ordinal);
+            var quantityChanged = volume.Quantity != validated.Quantity;
+            var docNumberChanged = !string.Equals(volume.DocumentNumber, validated.DocumentNumber, StringComparison.Ordinal);
             var docDateChanged = existingDocDate != newDocDateUtc;
             var attachmentsAdded = newlySavedAttachments.Count > 0;
 
@@ -217,10 +224,10 @@ public sealed class ProductionVolumeAdjustmentController(
             if (quantityChanged)
             {
                 volume.PreviousQuantity = oldQuantity;
-                volume.Quantity = newQuantity;
+                volume.Quantity = validated.Quantity;
             }
 
-            volume.DocumentNumber = docNumber;
+            volume.DocumentNumber = validated.DocumentNumber;
             volume.DocumentDate = newDocDateUtc;
             if (attachmentsAdded)
             {
@@ -239,11 +246,11 @@ public sealed class ProductionVolumeAdjustmentController(
                 volume.Attachments = StoredAttachments.ToJson(mergedAttachments);
             }
 
-            volume.AdjustmentReason = reason;
+            volume.AdjustmentReason = validated.Reason;
             volume.AdjustedBy = currentUser.Id;
             volume.AdjustedAt = now;
 
-            var reconciliationReset = ApplyReconciliationReset(period, reason, now);
+            var reconciliationReset = period.ApplyReconciliationReset("AdjustProductionVolume", validated.Reason, currentUser.Id, now);
 
             var finalAttachments = StoredAttachments.FromJson(volume.Attachments);
             db.Add(new SystemAuditLog
@@ -254,7 +261,7 @@ public sealed class ProductionVolumeAdjustmentController(
                 EntityType = nameof(ProductionVolume),
                 EntityId = volume.Id,
                 EntityCode = volume.DocumentNumber ?? period.PeriodName,
-                Note = reason,
+                Note = validated.Reason,
                 ChangesJson = JsonSerializer.Serialize(new
                 {
                     before = new
@@ -271,7 +278,7 @@ public sealed class ProductionVolumeAdjustmentController(
                         documentNumber = volume.DocumentNumber,
                         documentDate = volume.DocumentDate.HasValue ? FormatDate(volume.DocumentDate.Value) : null,
                         attachmentCount = finalAttachments.Count,
-                        adjustmentReason = reason
+                        adjustmentReason = validated.Reason
                     }
                 }, JsonOptions),
                 CreatedAt = now
@@ -319,44 +326,16 @@ public sealed class ProductionVolumeAdjustmentController(
         }
     }
 
-    private bool ApplyReconciliationReset(ProductionPeriod period, string reason, DateTimeOffset now)
-    {
-        if (!ReconciliationStatuses.IsResetBySupplement(period.ReconciliationStatus))
-        {
-            return false;
-        }
-
-        var log = JsonNode.Parse(string.IsNullOrWhiteSpace(period.ReconciliationLog) ? "[]" : period.ReconciliationLog) as JsonArray ?? [];
-        log.Add(new JsonObject
-        {
-            ["action"] = "AdjustProductionVolume",
-            ["previousStatus"] = period.ReconciliationStatus,
-            ["newStatus"] = ReconciliationStatuses.PendingReReconciliation,
-            ["reason"] = reason,
-            ["by"] = currentUser.Id,
-            ["at"] = now,
-        });
-
-        period.ReconciliationLog = log.ToJsonString();
-        period.ReconciliationStatus = ReconciliationStatuses.PendingReReconciliation;
-        period.UpdatedAt = now;
-        return true;
-    }
-
     private static Dictionary<string, string[]> ValidateInput(
         AdjustProductionVolumeFormRequest request,
-        out decimal quantity,
-        out string docNumber,
-        out DateOnly? docDate,
-        out string reason,
-        out DateTimeOffset? expectedStamp)
+        out ValidatedAdjustment? validated)
     {
         var errors = new Dictionary<string, string[]>();
-        quantity = 0;
-        docDate = null;
-        expectedStamp = null;
+        decimal quantity = 0;
+        DateOnly? docDate = null;
+        DateTimeOffset? expectedStamp = null;
 
-        reason = request.AdjustmentReason?.Trim() ?? string.Empty;
+        var reason = request.AdjustmentReason?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(reason))
         {
             errors["adjustmentReason"] = ["Vui lòng nhập lý do điều chỉnh sản lượng."];
@@ -375,7 +354,7 @@ public sealed class ProductionVolumeAdjustmentController(
             errors["quantity"] = ["Số lượng phải lớn hơn 0 và tối đa 4 chữ số thập phân."];
         }
 
-        docNumber = request.DocumentNumber?.Trim() ?? string.Empty;
+        var docNumber = request.DocumentNumber?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(docNumber))
         {
             errors["documentNumber"] = ["Vui lòng nhập số chứng từ."];
@@ -402,6 +381,10 @@ public sealed class ProductionVolumeAdjustmentController(
         {
             expectedStamp = parsedStamp;
         }
+
+        validated = errors.Count == 0
+            ? new ValidatedAdjustment(quantity, docNumber, docDate, reason, expectedStamp)
+            : null;
 
         return errors;
     }
@@ -438,7 +421,14 @@ public sealed class ProductionVolumeAdjustmentController(
     {
         foreach (var file in files)
         {
-            storage.Delete(file.StoragePath);
+            try
+            {
+                storage.Delete(file.StoragePath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Không thể xóa tệp chứng từ tạm {StoragePath} khi rollback.", file.StoragePath);
+            }
         }
     }
 
