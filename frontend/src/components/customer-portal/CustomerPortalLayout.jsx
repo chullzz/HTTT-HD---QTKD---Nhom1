@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, Tags, UserRound } from 'lucide-react';
+import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, PackageCheck, Receipt, Tags, UserRound } from 'lucide-react';
 import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 
 /**
@@ -80,6 +80,28 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 >
                   <Tags size={15} />
                   Bảng giá
+                </Link>
+                <Link
+                  to="/cong-khach-hang/san-luong"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/san-luong')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <PackageCheck size={15} />
+                  Sản lượng
+                </Link>
+                <Link
+                  to="/cong-khach-hang/bang-thanh-toan"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/bang-thanh-toan')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Receipt size={15} />
+                  Bảng thanh toán
                 </Link>
                 <span className="hidden md:inline-flex items-center gap-1.5 pl-2 border-l border-[#E2E8F0] text-[#475569]">
                   <UserRound size={15} />
