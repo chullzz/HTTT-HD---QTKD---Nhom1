@@ -59,7 +59,7 @@ cd frontend
 npm run dev
 ```
 
-Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Mở http://localhost:3000 sẽ vào trang **đăng nhập** (từ TASK-24, không còn ô "Đang đóng vai"). Dùng tài khoản mẫu: tên đăng nhập `admin`, `minhanh`, `vanbinh`, `thuha`, `quocminh`, `thitrang`, `duchung`, `hainam`, `minhhoang`, `thuhuong`, `baongoc` (hoặc email `<tên>@abc.local`), mật khẩu chung `Admin@123`. Muốn đóng vai phòng ban khác thì **Đăng xuất** rồi đăng nhập tài khoản khác. Danh sách tài khoản mẫu và vai trò nằm ở `backend/src/Qtkd.Api/Identity/IdentitySeed.cs`; chỉ dùng cho dev, không dùng ở môi trường thật.
+Lần chạy đầu, backend tự tạo bảng và nạp dữ liệu mẫu (phòng ban, vai trò, người dùng). Mở http://localhost:3000 sẽ vào trang **đăng nhập** (từ TASK-24, không còn ô "Đang đóng vai"). Dùng tài khoản mẫu: tên đăng nhập `admin`, `minhanh`, `vanbinh`, `thuha`, `quocminh`, `thitrang`, `duchung`, `hainam`, `minhhoang`, `quanghuy`, `thuhuong`, `baongoc` (hoặc email `<tên>@abc.local`), mật khẩu chung `Admin@123`. Muốn đóng vai phòng ban khác thì **Đăng xuất** rồi đăng nhập tài khoản khác. Danh sách tài khoản mẫu và vai trò nằm ở `backend/src/Qtkd.Api/Identity/IdentitySeed.cs`; chỉ dùng cho dev, không dùng ở môi trường thật.
 
 ### Bộ dữ liệu nghiệp vụ mẫu (Development)
 

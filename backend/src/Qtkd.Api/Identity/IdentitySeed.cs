@@ -124,10 +124,10 @@ public static class IdentitySeed
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000006"),
             Code = RoleCodes.NhanVienKhaiThac,
             Name = "Nhân viên Khai thác",
-            Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
+            Description = "Ghi nhận, xuất bảng kê và đối soát số liệu sản lượng khai thác thực tế",
             Permissions =
             [
-                Permissions.VolumeView, Permissions.VolumeImport,
+                Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile,
                 Permissions.ContractView, Permissions.ContractViewAll
             ]
         };
@@ -137,10 +137,10 @@ public static class IdentitySeed
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
             Code = RoleCodes.TruongPhongKhaiThac,
             Name = "Trưởng phòng Khai thác",
-            Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
+            Description = "Quản lý, đối soát và khóa kỳ sản lượng khai thác",
             Permissions =
             [
-                Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile,
+                Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile, Permissions.VolumeLock,
                 Permissions.ContractView, Permissions.ContractViewAll
             ]
         };
@@ -294,6 +294,17 @@ public static class IdentitySeed
             jobTitle: "Nhân viên"
         );
 
+        public static readonly User QuangHuy = Create(
+            "9a7e3c51-2d4b-4f6a-8c1e-000000000011",
+            "Lê Quang Huy",
+            "quanghuy@abc.local",
+            Departments.KhaiThac,
+            Roles.TruongPhongKhaiThac,
+            username: "quanghuy",
+            phone: "0901000012",
+            jobTitle: "Trưởng phòng"
+        );
+
         // Kế toán
         public static readonly User ThuHuong = Create(
             "9a7e3c51-2d4b-4f6a-8c1e-000000000009",
@@ -328,6 +339,7 @@ public static class IdentitySeed
             DucHung,
             QuanTriVien,
             MinhHoang,
+            QuangHuy,
             ThuHuong,
             BaoNgoc
         ];

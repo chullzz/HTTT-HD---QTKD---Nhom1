@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { Download, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
@@ -352,6 +353,15 @@ export default function ProductionVolumePage() {
           <p className="mt-4 text-sm text-[#475569]">
             Hợp đồng <span className="font-semibold text-[#0F172A]">{context.contractCode}</span> hiệu lực {isoToDmy(context.contractEffectiveDate)} - {isoToDmy(context.contractExpiryDate)}.
             {' '}Trạng thái đối soát của kỳ: <span className="font-semibold text-[#0F172A]">{RECONCILIATION_STATUS_LABELS[context.reconciliationStatus] ?? context.reconciliationStatus}</span>.
+            {' '}
+            <Link
+              to={context.periodId
+                ? `/doi-soat-san-luong?periodId=${encodeURIComponent(context.periodId)}`
+                : `/doi-soat-san-luong?contractId=${encodeURIComponent(context.contractId)}`}
+              className="font-semibold text-[#0F766E] hover:underline"
+            >
+              Mở Đối soát và khóa kỳ →
+            </Link>
           </p>
         )}
       </Card>

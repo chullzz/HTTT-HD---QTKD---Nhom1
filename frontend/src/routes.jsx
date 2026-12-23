@@ -11,6 +11,7 @@ import ContractPage from './pages/ContractPage';
 import AddendumCreatePage from './pages/AddendumCreatePage';
 import ContractListPage from './pages/ContractListPage';
 import ProductionVolumePage from './pages/ProductionVolumePage';
+import ProductionReconciliationPage from './pages/ProductionReconciliationPage';
 import ApprovalInboxPage from './pages/ApprovalInboxPage';
 import ApprovalDetailPage from './pages/ApprovalDetailPage';
 import ServiceRegistrationPage from './pages/ServiceRegistrationPage';
@@ -112,8 +113,9 @@ export const routes = [
   { path: '/bang-gia/tao-moi', label: 'Tạo bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListCreate], element: <PriceListPage /> },
   { path: '/bang-gia/:priceListId', label: 'Chi tiết bảng giá', section: 'Kinh doanh', hidden: true, requiredPermissions: [PERMISSIONS.PriceListView], element: <PriceListPage /> },
 
-  // Khối Khai thác: Ghi nhận sản lượng thực tế (PB-35, UC-33)
+  // Khối Khai thác: Ghi nhận sản lượng thực tế (PB-35, UC-33), Đối soát và Khóa kỳ sản lượng (PB-38, PB-39)
   { path: '/san-luong', label: 'Ghi nhận sản lượng', section: 'Khai thác', icon: PackageCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionVolumePage /> },
+  { path: '/doi-soat-san-luong', label: 'Đối soát và khóa kỳ', section: 'Khai thác', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionReconciliationPage /> },
 
   // Khối Kế toán (PB-40, UC-38)
   { path: '/bang-thanh-toan', label: 'Bảng thanh toán', section: 'Kế toán', icon: Receipt, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },

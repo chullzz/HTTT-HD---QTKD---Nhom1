@@ -29,6 +29,9 @@ Cho phép người có Quyền xem Hợp đồng mở cả Hợp đồng do Ngư
 **Quyền xem danh sách Hợp đồng** (`Contract.List`):
 Cho phép người có Quyền xem Hợp đồng mở danh sách Hợp đồng trong phạm vi đã được cấp.
 
+**Quyền khóa kỳ sản lượng** (`Volume.Lock`):
+Cho phép Trưởng phòng Khai thác chốt và Khóa kỳ sản lượng sau khi Khách hàng đã đồng ý bảng kê (PB-39, UC-37); tách riêng khỏi Quyền đối soát sản lượng (`Volume.Reconcile`) của Nhân viên Khai thác (PB-38, UC-36).
+
 ## Khách hàng
 
 **Khách hàng** (`Customer`):
@@ -323,6 +326,9 @@ Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, kh�
 
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
+
+**Phiên bản bản kê sản lượng** (`ProductionPeriod.StatementVersion`):
+Số thứ tự bản kê sản lượng đã phát hành để gửi đối soát với Khách hàng, bắt đầu từ 1 ở lần gửi đầu và tăng 1 mỗi lần gửi lại (UC-36); Cổng khách hàng kiểm tra khớp phiên bản này khi Khách hàng xác nhận đồng ý hoặc gửi phản hồi báo sai (UC-53, UC-54).
 
 ### Trạng thái đối soát kỳ sản lượng
 

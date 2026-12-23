@@ -1335,23 +1335,23 @@ namespace Qtkd.Api.Migrations
                             Code = "QUAN_TRI",
                             Description = "Toàn quyền quản trị người dùng, vai trò, phân quyền và cấu hình hệ thống",
                             Name = "Quản trị hệ thống",
-                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"PriceList.Approve\",\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"ServiceCatalog.View\",\"ServiceCatalog.Manage\",\"User.View\",\"User.Manage\",\"Role.View\",\"Role.Manage\",\"AuditLog.View\",\"System.Manage\"]"
+                            Permissions = "[\"Contract.View\",\"Contract.ViewAll\",\"Contract.Cancel\",\"Amendment.View\",\"Amendment.Create\",\"Amendment.Update\",\"Amendment.Submit\",\"PriceList.View\",\"PriceList.Create\",\"PriceList.Update\",\"PriceList.Submit\",\"PriceList.Approve\",\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Volume.Lock\",\"Settlement.View\",\"Settlement.Create\",\"Settlement.Lock\",\"Settlement.Unlock\",\"Approval.View\",\"Approval.Review\",\"Approval.Approve\",\"ServiceCatalog.View\",\"ServiceCatalog.Manage\",\"User.View\",\"User.Manage\",\"Role.View\",\"Role.Manage\",\"AuditLog.View\",\"System.Manage\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000006"),
                             Code = "NV_KHAI_THAC",
-                            Description = "Ghi nhận và nhập số liệu sản lượng khai thác thực tế",
+                            Description = "Ghi nhận, xuất bảng kê và đối soát số liệu sản lượng khai thác thực tế",
                             Name = "Nhân viên Khai thác",
-                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Contract.View\",\"Contract.ViewAll\"]"
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
                             Code = "TP_KHAI_THAC",
-                            Description = "Quản lý, xác nhận và đối soát số liệu sản lượng khai thác",
+                            Description = "Quản lý, đối soát và khóa kỳ sản lượng khai thác",
                             Name = "Trưởng phòng Khai thác",
-                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Contract.View\",\"Contract.ViewAll\"]"
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Volume.Lock\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {
@@ -1600,6 +1600,21 @@ namespace Qtkd.Api.Migrations
                         },
                         new
                         {
+                            Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000011"),
+                            DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000002"),
+                            Email = "quanghuy@abc.local",
+                            FailedLoginCount = 0,
+                            FullName = "Lê Quang Huy",
+                            JobTitle = "Trưởng phòng",
+                            MustChangePassword = false,
+                            PasswordHash = "AQABhqAAAAAQwROJyTiLO6RT/S11bi+z+WlATxfwOgGk3ZhwDa8k0/FlSEUu3nZbi8zKtq7TDpcX",
+                            Phone = "0901000012",
+                            RoleId = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
+                            Status = "Active",
+                            Username = "quanghuy"
+                        },
+                        new
+                        {
                             Id = new Guid("9a7e3c51-2d4b-4f6a-8c1e-000000000009"),
                             DepartmentId = new Guid("0b6f8a40-1c1e-4f7a-9d55-000000000003"),
                             Email = "thuhuong@abc.local",
@@ -1717,12 +1732,27 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("period_start");
 
+                    b.Property<string>("ReconciliationAttachments")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("reconciliation_attachments");
+
+                    b.Property<DateTimeOffset?>("ReconciliationDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reconciliation_due_at");
+
                     b.Property<string>("ReconciliationLog")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("jsonb")
                         .HasDefaultValue("[]")
                         .HasColumnName("reconciliation_log");
+
+                    b.Property<DateTimeOffset?>("ReconciliationSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reconciliation_sent_at");
 
                     b.Property<string>("ReconciliationStatus")
                         .IsRequired()
@@ -1731,6 +1761,19 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(50)")
                         .HasDefaultValue("PendingReconciliation")
                         .HasColumnName("reconciliation_status");
+
+                    b.Property<string>("StatementAttachments")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("statement_attachments");
+
+                    b.Property<int>("StatementVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("statement_version");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

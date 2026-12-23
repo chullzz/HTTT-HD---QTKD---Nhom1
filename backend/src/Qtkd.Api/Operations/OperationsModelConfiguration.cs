@@ -14,6 +14,9 @@ public class ProductionPeriodConfiguration : IEntityTypeConfiguration<Production
         builder.HasKey(pp => pp.Id);
         builder.Property(pp => pp.PeriodName).HasMaxLength(100).IsRequired();
         builder.Property(pp => pp.ReconciliationStatus).HasMaxLength(50).HasDefaultValue("PendingReconciliation");
+        builder.Property(pp => pp.StatementVersion).HasDefaultValue(0);
+        builder.Property(pp => pp.StatementAttachments).HasColumnType("jsonb").HasDefaultValue("[]");
+        builder.Property(pp => pp.ReconciliationAttachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(pp => pp.ReconciliationLog).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(pp => pp.Warnings).HasColumnType("jsonb").HasDefaultValue("[]");
 
