@@ -10,6 +10,7 @@ namespace Qtkd.Api.Signing;
 [Route("api/v1/esign/sessions")]
 public sealed class EsignDispatchController(
     EsignService signing,
+    IEnumerable<ISigningDocumentHandler> documentHandlers,
     ICurrentUser currentUser) : ControllerBase
 {
     [HttpGet("{sessionId:guid}/dispatch-status")]
@@ -18,11 +19,25 @@ public sealed class EsignDispatchController(
         try
         {
             var status = await signing.GetDispatchStatusAsync(sessionId, cancellationToken);
-            var isContractDocument = status.DocumentType is "Contract" or "Addendum";
             var canView = status.CreatedBy == currentUser.Id
-                || (isContractDocument && currentUser.HasPermission(Permissions.ContractViewAll))
                 || currentUser.HasPermission(Permissions.AuditLogView)
                 || string.Equals(currentUser.RoleCode, RoleCodes.QuanTri, StringComparison.OrdinalIgnoreCase);
+
+            if (!canView)
+            {
+                var handler = documentHandlers.FirstOrDefault(h =>
+                    string.Equals(h.DocumentType, status.DocumentType, StringComparison.OrdinalIgnoreCase));
+                if (handler is not null)
+                {
+                    var document = await handler.GetDocumentAsync(status.DocumentId, cancellationToken);
+                    canView = document is not null && handler.CanView(document, currentUser);
+                }
+                else
+                {
+                    var isContractDocument = status.DocumentType is "Contract" or "Addendum";
+                    canView = isContractDocument && currentUser.HasPermission(Permissions.ContractViewAll);
+                }
+            }
 
             if (!canView)
             {

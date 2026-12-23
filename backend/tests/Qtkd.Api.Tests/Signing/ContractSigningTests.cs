@@ -289,6 +289,12 @@ public class ContractSigningTests(ApiFactory api)
             return Task.FromResult($"STUB-TX-{request.SessionId:N}"[..24]);
         }
 
+        public Task CancelTransactionAsync(EsignCancelTransactionRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
+
         public EsignCallback ReadCallback(byte[] body, Microsoft.AspNetCore.Http.IHeaderDictionary headers) =>
             throw new NotSupportedException();
     }

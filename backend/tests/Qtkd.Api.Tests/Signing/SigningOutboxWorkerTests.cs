@@ -1089,13 +1089,133 @@ public sealed class SigningOutboxWorkerTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Outbox_options_rejects_non_finite_backoff_multiplier_and_defaults_worker_disabled()
+    public void Outbox_options_rejects_non_finite_backoff_multiplier_and_defaults_worker_enabled()
     {
         var defaults = new OutboxOptions();
-        Assert.False(defaults.WorkerEnabled);
+        Assert.True(defaults.WorkerEnabled);
 
         Assert.Throws<InvalidOperationException>(() => new OutboxOptions { BackoffMultiplier = double.NaN }.Validate());
         Assert.Throws<InvalidOperationException>(() => new OutboxOptions { BackoffMultiplier = double.PositiveInfinity }.Validate());
+    }
+
+    [Fact]
+    public async Task Notification_dispatcher_routes_customer_round_with_customer_account_id_and_includes_decline_cancel_reasons()
+    {
+        await using var factory = CreateFactory();
+        var seeded = await SeedApprovedContractWithPdfAsync(factory, IdentitySeed.Users.MinhAnh.Id);
+
+        Guid customerAccountId;
+        Guid sessionId;
+        Guid customerNotifyEventId;
+        Guid declineEventId;
+        Guid cancelEventId;
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var customerId = await db.Set<Contract>()
+                .Where(c => c.Id == seeded.ContractId)
+                .Select(c => c.CustomerId)
+                .SingleAsync();
+            var customer = await db.Set<Customer>().SingleAsync(c => c.Id == customerId);
+            customerAccountId = Guid.NewGuid();
+            db.Set<CustomerAccount>().Add(new CustomerAccount
+            {
+                Id = customerAccountId,
+                Email = seeded.CustomerEmail,
+                PasswordHash = "hash",
+                CompanyName = customer.Name,
+                TaxCode = customer.TaxCode,
+                ContactName = customer.ContactPerson,
+                CustomerId = customer.Id,
+                Status = "Active",
+            });
+            await db.SaveChangesAsync();
+
+            var now = DateTimeOffset.UtcNow;
+            sessionId = Guid.NewGuid();
+            var rounds = new List<EsignSignRoundItem>
+            {
+                new(1, EsignSignerParties.Director, "Giám đốc", "director@abc.vn", IdentitySeed.Users.MinhAnh.Id, EsignSignRoundStatuses.Signed, now),
+                new(2, EsignSignerParties.Customer, "Khách hàng", seeded.CustomerEmail, customerAccountId, EsignSignRoundStatuses.InProgress, null),
+            };
+            db.Set<EsignSession>().Add(new EsignSession
+            {
+                Id = sessionId,
+                DocumentType = ApprovalSeed.ContractDocumentType,
+                DocumentId = seeded.ContractId,
+                PdfFilePath = seeded.PdfPath,
+                PdfHash = new string('a', 64),
+                IdempotencyKey = $"cust-notify-{Guid.NewGuid():N}",
+                Status = EsignSessionStatuses.Signing,
+                SignRounds = JsonSerializer.Serialize(rounds, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                CreatedBy = IdentitySeed.Users.MinhAnh.Id,
+                CreatedAt = now,
+            });
+
+            customerNotifyEventId = Guid.NewGuid();
+            declineEventId = Guid.NewGuid();
+            cancelEventId = Guid.NewGuid();
+            db.Set<OutboxEvent>().AddRange(
+                new OutboxEvent
+                {
+                    Id = customerNotifyEventId,
+                    EventType = EsignOutboxEventTypes.SendNotification,
+                    RelatedEntityType = nameof(EsignSession),
+                    RelatedEntityId = sessionId,
+                    Status = OutboxEventStatuses.Pending,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    Payload = JsonSerializer.Serialize(new { sessionId, purpose = "SigningRequested", roundOrder = 2 }),
+                },
+                new OutboxEvent
+                {
+                    Id = declineEventId,
+                    EventType = EsignOutboxEventTypes.SendNotification,
+                    RelatedEntityType = nameof(EsignSession),
+                    RelatedEntityId = sessionId,
+                    Status = OutboxEventStatuses.Pending,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    Payload = JsonSerializer.Serialize(new { sessionId, purpose = "SigningDeclined", reason = "Sai điều khoản phạt." }),
+                },
+                new OutboxEvent
+                {
+                    Id = cancelEventId,
+                    EventType = EsignOutboxEventTypes.SendNotification,
+                    RelatedEntityType = nameof(EsignSession),
+                    RelatedEntityId = sessionId,
+                    Status = OutboxEventStatuses.Pending,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    Payload = JsonSerializer.Serialize(new { sessionId, purpose = "SigningSessionCancelled", reason = "Đổi người ký." }),
+                });
+            await db.SaveChangesAsync();
+        }
+
+        await ProcessBatchAsync(factory);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var notifications = await db.Set<Notification>().AsNoTracking()
+                .Where(n => n.RelatedEntityId == sessionId)
+                .ToListAsync();
+
+            var customerNotification = Assert.Single(notifications, n => n.NotificationType == "SigningRequested");
+            Assert.Null(customerNotification.RecipientUserId);
+            Assert.Equal(customerAccountId, customerNotification.RecipientCustomerAccountId);
+
+            var declineNotification = Assert.Single(notifications, n => n.NotificationType == "SigningDeclined");
+            Assert.Equal(IdentitySeed.Users.MinhAnh.Id, declineNotification.RecipientUserId);
+            Assert.Contains("từ chối ký", declineNotification.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Sai điều khoản phạt.", declineNotification.Message);
+
+            var cancelNotification = Assert.Single(notifications, n => n.NotificationType == "SigningSessionCancelled");
+            Assert.Equal(IdentitySeed.Users.MinhAnh.Id, cancelNotification.RecipientUserId);
+            Assert.Contains("hủy", cancelNotification.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Đổi người ký.", cancelNotification.Message);
+        }
     }
 
     [Fact]

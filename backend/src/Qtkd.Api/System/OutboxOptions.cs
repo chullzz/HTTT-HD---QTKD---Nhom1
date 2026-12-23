@@ -57,8 +57,8 @@ public sealed class OutboxOptions
     /// <summary>Thời gian giữ khóa xử lý (lease) cho mỗi sự kiện Outbox tính bằng giây (mặc định 60 giây).</summary>
     public int LeaseDurationSeconds { get; set; } = 60;
 
-    /// <summary>Cho phép bật/tắt tác vụ nền Outbox (mặc định tắt ở Production, bật ở Development).</summary>
-    public bool WorkerEnabled { get; set; }
+    /// <summary>Cho phép bật/tắt tác vụ nền Outbox (mặc định bật).</summary>
+    public bool WorkerEnabled { get; set; } = true;
 
     /// <summary>
     /// Kiểm tra sự kiện còn lượt thử lại hay không dựa trên số lần đã thử hiện tại.

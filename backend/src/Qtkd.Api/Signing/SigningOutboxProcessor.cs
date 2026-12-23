@@ -38,6 +38,8 @@ public sealed class SigningOutboxProcessor(
         "esign.webhook.session_not_ready",
         "esign.webhook.provider_disabled",
         "esign.webhook.invalid_transaction",
+        "esign.provider.disabled",
+        "esign.provider.invalid_transaction",
         "esign.session.not_found",
     };
 

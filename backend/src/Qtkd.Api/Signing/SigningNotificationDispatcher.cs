@@ -77,19 +77,25 @@ public sealed class DatabaseSigningNotificationDispatcher(
                 return;
             }
 
-            if (round.SignerUserId is { } internalUserId && internalUserId != Guid.Empty)
+            if (string.Equals(round.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase))
             {
-                recipientUserId = internalUserId;
-                recipientKind = "user";
-                recipientId = internalUserId;
-            }
-            else
-            {
-                var normalizedEmail = round.SignerEmail.Trim().ToLowerInvariant();
-                var customerAccountId = await db.Set<CustomerAccount>().AsNoTracking()
-                    .Where(a => a.Email.ToLower() == normalizedEmail)
-                    .Select(a => (Guid?)a.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+                Guid? customerAccountId = null;
+                if (round.SignerUserId is { } explicitCustomerId && explicitCustomerId != Guid.Empty)
+                {
+                    customerAccountId = await db.Set<CustomerAccount>().AsNoTracking()
+                        .Where(a => a.Id == explicitCustomerId)
+                        .Select(a => (Guid?)a.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
+
+                if (customerAccountId is null && !string.IsNullOrWhiteSpace(round.SignerEmail))
+                {
+                    var normalizedEmail = round.SignerEmail.Trim().ToLowerInvariant();
+                    customerAccountId = await db.Set<CustomerAccount>().AsNoTracking()
+                        .Where(a => a.Email.ToLower() == normalizedEmail)
+                        .Select(a => (Guid?)a.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
 
                 if (customerAccountId is null)
                 {
@@ -102,6 +108,19 @@ public sealed class DatabaseSigningNotificationDispatcher(
                 recipientCustomerAccountId = customerAccountId.Value;
                 recipientKind = "customer";
                 recipientId = customerAccountId.Value;
+            }
+            else if (round.SignerUserId is { } internalUserId && internalUserId != Guid.Empty)
+            {
+                recipientUserId = internalUserId;
+                recipientKind = "user";
+                recipientId = internalUserId;
+            }
+            else
+            {
+                logger.LogWarning(
+                    "Lượt ký nội bộ {RoundOrder} của Phiên ký {SessionId} không có SignerUserId; bỏ qua thông báo.",
+                    round.Order, session.Id);
+                return;
             }
         }
         else
@@ -177,6 +196,16 @@ public sealed class DatabaseSigningNotificationDispatcher(
                 string.IsNullOrWhiteSpace(detailReason)
                     ? $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy hoặc dừng xử lý."
                     : $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy hoặc dừng xử lý. Lý do: {detailReason}"),
+            "SigningDeclined" => (
+                $"Từ chối ký điện tử {docLabel.ToLowerInvariant()}",
+                string.IsNullOrWhiteSpace(detailReason)
+                    ? $"Người ký đã từ chối ký điện tử {docLabel.ToLowerInvariant()}."
+                    : $"Người ký đã từ chối ký điện tử {docLabel.ToLowerInvariant()}. Lý do: {detailReason}"),
+            "SigningSessionCancelled" => (
+                $"Đã hủy phiên ký {docLabel.ToLowerInvariant()}",
+                string.IsNullOrWhiteSpace(detailReason)
+                    ? $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy."
+                    : $"Phiên ký {docLabel.ToLowerInvariant()} đã bị hủy. Lý do: {detailReason}"),
             "SigningDispatchFailed" => (
                 $"Gửi yêu cầu ký {docLabel.ToLowerInvariant()} thất bại",
                 string.IsNullOrWhiteSpace(detailReason)
