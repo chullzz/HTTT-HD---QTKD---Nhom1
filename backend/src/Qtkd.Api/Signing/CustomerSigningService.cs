@@ -203,26 +203,33 @@ public sealed class CustomerSigningService(
         // Chống gửi trùng (double submit) khi Khách hàng gửi lại cùng Idempotency-Key sau khi lượt ký đã được ghi nhận.
         if (normalizedKey is not null)
         {
-            var customerRound = snapshotRounds.FirstOrDefault(r =>
-                string.Equals(r.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(r.SignerEmail, actor.Email, StringComparison.OrdinalIgnoreCase));
+            var customerRound = snapshotRounds.FirstOrDefault(r => IsDesignatedCustomerRound(r, actor));
             var alreadySignedByCustomer = snapshot.Status == EsignSessionStatuses.Signed
                 || customerRound?.Status == EsignSignRoundStatuses.Signed;
 
-            if (alreadySignedByCustomer && await HasMatchingCustomerAuditKeyAsync(
-                snapshot.Id,
-                "CustomerConfirmElectronicSigning",
-                normalizedKey,
-                cancellationToken))
+            if (alreadySignedByCustomer)
             {
-                return new SubmitCustomerSignResponse(
-                    SessionId: snapshot.Id,
-                    RoundOrder: customerRound?.Order ?? 2,
-                    ExternalTransactionId: snapshot.ExternalTransactionId ?? string.Empty,
-                    Status: snapshot.Status,
-                    AwaitingCallback: false,
-                    SigningUrl: null,
-                    SignedAtUtc: customerRound?.SignedAt);
+                var expectedEventId = customerRound is not null
+                    ? BuildCustomerOtpEventId(snapshot.Id, customerRound.Order, normalizedKey)
+                    : null;
+                var matchedByCallback = expectedEventId is not null
+                    && string.Equals(customerRound?.CallbackEventId, expectedEventId, StringComparison.Ordinal);
+
+                if (matchedByCallback || await HasMatchingCustomerAuditKeyAsync(
+                    snapshot.Id,
+                    "CustomerConfirmElectronicSigning",
+                    normalizedKey,
+                    cancellationToken))
+                {
+                    return new SubmitCustomerSignResponse(
+                        SessionId: snapshot.Id,
+                        RoundOrder: customerRound?.Order ?? 2,
+                        ExternalTransactionId: snapshot.ExternalTransactionId ?? string.Empty,
+                        Status: snapshot.Status,
+                        AwaitingCallback: false,
+                        SigningUrl: null,
+                        SignedAtUtc: customerRound?.SignedAt);
+                }
             }
         }
 
@@ -283,7 +290,7 @@ public sealed class CustomerSigningService(
 
         var now = clock.GetUtcNow();
         var eventId = normalizedKey is not null
-            ? $"customer-otp-evt-{snapshot.Id:N}-{activeRound.Order}-{normalizedKey}"
+            ? BuildCustomerOtpEventId(snapshot.Id, activeRound.Order, normalizedKey)
             : $"customer-otp-evt-{Guid.NewGuid():N}";
 
         // Chuyển kết quả xác thực ký về EsignService qua cơ chế callback chuẩn trước khi ghi nhật ký xác nhận,
@@ -837,6 +844,14 @@ public sealed class CustomerSigningService(
             return false;
         }
 
+        if (!actor.IsLinkToken
+            && actor.CustomerAccountId.HasValue
+            && round.SignerUserId.HasValue
+            && round.SignerUserId.Value == actor.CustomerAccountId.Value)
+        {
+            return true;
+        }
+
         return !string.IsNullOrWhiteSpace(round.SignerEmail)
             && !string.IsNullOrWhiteSpace(actor.Email)
             && string.Equals(round.SignerEmail.Trim(), actor.Email.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -1090,7 +1105,9 @@ public sealed class CustomerSigningService(
             Order: round.Order,
             Party: round.Party,
             PartyLabel: partyLabel,
-            SignerUserId: round.SignerUserId,
+            SignerUserId: string.Equals(round.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase)
+                ? round.SignerUserId
+                : null,
             SignerName: round.SignerName,
             SignerEmail: round.SignerEmail,
             SignerTitle: null,
@@ -1100,8 +1117,11 @@ public sealed class CustomerSigningService(
             SignatureProviderRef: round.CallbackEventId);
     }
 
+    private static string BuildCustomerOtpEventId(Guid sessionId, int roundOrder, string idempotencyKey) =>
+        $"customer-otp-evt-{sessionId:N}-{roundOrder}-{idempotencyKey}";
+
     private static string BuildSessionCode(EsignSession session) =>
-        $"KS-{session.CreatedAt.UtcDateTime.Year}-{session.Id.ToString("N")[..6].ToUpperInvariant()}";
+        $"KS-{session.CreatedAt.UtcDateTime.Year}-{session.Id.ToString("N")[..8].ToUpperInvariant()}";
 
     private static string ExtractPdfFileName(string storagePath, string documentCode)
     {
@@ -1133,10 +1153,20 @@ public sealed class CustomerSigningService(
     private static List<EsignSignRoundItem> ReadRounds(EsignSession session) =>
         JsonSerializer.Deserialize<List<EsignSignRoundItem>>(session.SignRounds, JsonOptions) ?? [];
 
-    private static EsignSignRoundItem? FindActiveRound(List<EsignSignRoundItem> rounds) =>
-        rounds.Where(item => item.Status == EsignSignRoundStatuses.InProgress)
-            .OrderBy(item => item.Order)
-            .FirstOrDefault();
+    private static EsignSignRoundItem? FindActiveRound(List<EsignSignRoundItem> rounds)
+    {
+        var ordered = rounds.OrderBy(item => item.Order).ToList();
+        var active = ordered.FirstOrDefault(item => item.Status == EsignSignRoundStatuses.InProgress);
+        if (active is null)
+        {
+            return null;
+        }
+
+        return ordered.Where(item => item.Order < active.Order)
+            .All(item => item.Status == EsignSignRoundStatuses.Signed)
+            ? active
+            : null;
+    }
 
     private static bool HashMatches(string left, string right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

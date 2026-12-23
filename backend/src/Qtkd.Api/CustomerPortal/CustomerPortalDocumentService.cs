@@ -1521,7 +1521,9 @@ public sealed class CustomerPortalDocumentService(
                 var signerAccountIdStr = TryGetString(round, "signerAccountId")
                     ?? TryGetString(round, "SignerAccountId")
                     ?? TryGetString(round, "customerAccountId")
-                    ?? TryGetString(round, "CustomerAccountId");
+                    ?? TryGetString(round, "CustomerAccountId")
+                    ?? TryGetString(round, "signerUserId")
+                    ?? TryGetString(round, "SignerUserId");
 
                 var matchesAccount = Guid.TryParse(signerAccountIdStr, out var parsedId) && parsedId == customerAccountId;
                 var matchesEmail = !string.IsNullOrWhiteSpace(signerEmail)

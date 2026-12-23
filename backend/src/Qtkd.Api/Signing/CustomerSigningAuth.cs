@@ -143,6 +143,7 @@ public sealed class CustomerSigningOtpStore(TimeProvider clock)
     public static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
     public const int MaxFailedAttempts = 5;
+    private const int CleanupThreshold = 500;
 
     private sealed class OtpEntry
     {
@@ -160,11 +161,13 @@ public sealed class CustomerSigningOtpStore(TimeProvider clock)
     {
         var key = BuildKey(sessionId, roundOrder, signerEmail);
         var now = clock.GetUtcNow();
+        CleanupExpiredEntriesIfNeeded(now);
+
         var entry = _entries.GetOrAdd(key, _ => new OtpEntry());
 
         lock (entry.SyncRoot)
         {
-            if (!entry.Consumed && entry.CodeHash.Length > 0 && entry.ExpiresAtUtc > now)
+            if (!entry.Consumed && entry.IssuedAtUtc != default)
             {
                 var elapsed = now - entry.IssuedAtUtc;
                 if (elapsed < ResendCooldown)
@@ -212,12 +215,14 @@ public sealed class CustomerSigningOtpStore(TimeProvider clock)
             if (entry.Consumed || entry.CodeHash.Length == 0)
             {
                 throw new EsignException(EsignError.Invalid, "esign.otp.not_requested",
-                    "Mã OTP đã được sử dụng. Vui lòng yêu cầu mã OTP mới.");
+                    entry.Consumed
+                        ? "Mã OTP đã được sử dụng. Vui lòng yêu cầu mã OTP mới."
+                        : "Mã OTP không còn hiệu lực. Vui lòng yêu cầu mã OTP mới sau khi hết thời gian chờ.");
             }
 
             if (entry.ExpiresAtUtc <= now)
             {
-                entry.Consumed = true;
+                entry.CodeHash = [];
                 throw new EsignException(EsignError.Invalid, "esign.otp.expired",
                     "Mã xác thực OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã OTP mới.");
             }
@@ -228,7 +233,7 @@ public sealed class CustomerSigningOtpStore(TimeProvider clock)
                 entry.FailedAttempts++;
                 if (entry.FailedAttempts >= MaxFailedAttempts)
                 {
-                    entry.Consumed = true;
+                    entry.CodeHash = [];
                     throw new EsignException(EsignError.Invalid, "esign.otp.max_attempts",
                         "Bạn đã nhập sai mã OTP quá số lần cho phép. Vui lòng yêu cầu mã OTP mới.");
                 }
@@ -238,7 +243,32 @@ public sealed class CustomerSigningOtpStore(TimeProvider clock)
                     $"Mã xác thực OTP không chính xác. Bạn còn {remaining} lần thử.");
             }
 
+            entry.CodeHash = [];
             entry.Consumed = true;
+        }
+    }
+
+    private void CleanupExpiredEntriesIfNeeded(DateTimeOffset now)
+    {
+        if (_entries.Count <= CleanupThreshold)
+        {
+            return;
+        }
+
+        foreach (var (existingKey, existingEntry) in _entries)
+        {
+            bool shouldRemove;
+            lock (existingEntry.SyncRoot)
+            {
+                var pastCooldown = existingEntry.IssuedAtUtc == default
+                    || now - existingEntry.IssuedAtUtc >= ResendCooldown;
+                shouldRemove = (existingEntry.Consumed || existingEntry.ExpiresAtUtc <= now) && pastCooldown;
+            }
+
+            if (shouldRemove)
+            {
+                _entries.TryRemove(existingKey, out _);
+            }
         }
     }
 

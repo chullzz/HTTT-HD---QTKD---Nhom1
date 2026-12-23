@@ -32,6 +32,14 @@ public sealed record MockWebhookReceiveResponse(
     bool Verified,
     DateTimeOffset ReceivedAtUtc);
 
+public sealed record BuildCustomerSigningLinkResponse(
+    Guid SessionId,
+    int RoundOrder,
+    string SignerEmail,
+    string Token,
+    string SigningPath,
+    DateTimeOffset ExpiresAtUtc);
+
 /// <summary>
 /// Bộ endpoint Mock Webhook dành riêng cho môi trường Development (TASK-62, ADR 0015),
 /// giúp tạo payload có chữ ký HMAC-SHA256 hợp lệ từ dữ liệu <see cref="EsignSession"/> và kiểm thử
@@ -46,6 +54,7 @@ public sealed class MockEsignWebhookController(
     IOptions<OutboxOptions> outboxOptions,
     IEsignProvider provider,
     EsignService signing,
+    CustomerSigningLinkTokenService customerLinkTokens,
     TimeProvider clock) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -178,6 +187,57 @@ public sealed class MockEsignWebhookController(
         {
             return EsignWebhookRequest.ToResponse(error);
         }
+    }
+
+    [HttpPost("sessions/{sessionId:guid}/customer-link")]
+    public async Task<IActionResult> BuildCustomerSigningLink(Guid sessionId, CancellationToken cancellationToken)
+    {
+        if (!IsMockWebhookAvailable())
+        {
+            return NotFound();
+        }
+
+        if (!Guid.TryParse(User.FindFirstValue(AppClaimTypes.UserId), out var userId))
+        {
+            return NotFound();
+        }
+
+        var session = await db.Set<EsignSession>().AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == sessionId && item.CreatedBy == userId, cancellationToken);
+        if (session is null)
+        {
+            return NotFound(new
+            {
+                code = "esign.session.not_found",
+                message = "Không tìm thấy Phiên ký điện tử.",
+            });
+        }
+
+        var rounds = JsonSerializer.Deserialize<List<EsignSignRoundItem>>(session.SignRounds, JsonOptions) ?? [];
+        var customerRound = rounds
+            .OrderBy(r => r.Order)
+            .FirstOrDefault(r => string.Equals(r.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase));
+
+        if (customerRound is null || string.IsNullOrWhiteSpace(customerRound.SignerEmail))
+        {
+            return BadRequest(new
+            {
+                code = "esign.mock_webhook.customer_round_not_found",
+                message = "Phiên ký không có Lượt ký phía Khách hàng hợp lệ.",
+            });
+        }
+
+        var expiresAt = clock.GetUtcNow().Add(CustomerSigningLinkTokenService.DefaultLifetime);
+        var token = customerLinkTokens.CreateToken(session.Id, customerRound.Order, customerRound.SignerEmail);
+        var signingPath = $"/cong-khach-hang/ky-dien-tu/{session.Id:D}?token={Uri.EscapeDataString(token)}";
+
+        return Ok(new BuildCustomerSigningLinkResponse(
+            SessionId: session.Id,
+            RoundOrder: customerRound.Order,
+            SignerEmail: customerRound.SignerEmail,
+            Token: token,
+            SigningPath: signingPath,
+            ExpiresAtUtc: expiresAt));
     }
 
     [AllowAnonymous]

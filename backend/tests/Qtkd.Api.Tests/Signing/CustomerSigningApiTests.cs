@@ -107,6 +107,9 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         Assert.True(detail.CanRequestResend);
         Assert.Equal(pdfHash, detail.PdfHash);
         Assert.Equal("Approved", detail.DocumentStatus);
+        Assert.EndsWith(sessionId.ToString("N")[..8].ToUpperInvariant(), detail.Code);
+        var directorRound = Assert.Single(detail.SignRounds, r => r.Party == EsignSignerParties.Director);
+        Assert.Null(directorRound.SignerUserId);
 
         var pdfResp = await customerAClient.GetAsync($"/api/v1/customer-portal/signing-sessions/{sessionId}/pdf");
         pdfResp.EnsureSuccessStatusCode();
@@ -225,10 +228,20 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         string validToken;
         string expiredToken;
         string wrongSessionToken;
+        using (var ownerClient = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id))
+        {
+            var linkResp = await ownerClient.PostAsync($"/api/v1/dev/esign/mock-webhook/sessions/{sessionId}/customer-link", content: null);
+            linkResp.EnsureSuccessStatusCode();
+            var built = await linkResp.Content.ReadFromJsonAsync<BuildCustomerSigningLinkResponse>(JsonOptions);
+            Assert.NotNull(built);
+            Assert.Equal(sessionId, built.SessionId);
+            Assert.Equal(2, built.RoundOrder);
+            Assert.Contains(sessionId.ToString("D"), built.SigningPath);
+            validToken = built.Token;
+        }
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var tokenService = scope.ServiceProvider.GetRequiredService<CustomerSigningLinkTokenService>();
-            validToken = tokenService.CreateToken(sessionId, roundOrder: 2, signerEmail: "link.signer@tancang.vn");
             expiredToken = tokenService.CreateToken(sessionId, roundOrder: 2, signerEmail: "link.signer@tancang.vn", lifetime: TimeSpan.FromSeconds(-5));
             wrongSessionToken = tokenService.CreateToken(Guid.NewGuid(), roundOrder: 2, signerEmail: "link.signer@tancang.vn");
         }
@@ -499,6 +512,84 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         Assert.Equal(1, requestCount);
     }
 
+    [Fact]
+    public async Task Payment_sheet_signing_completes_to_signing_complete_and_otp_lockout_keeps_cooldown()
+    {
+        await using var factory = CreateAppFactory();
+
+        var customerId = await SeedCustomerAsync(factory, "0312345655", "portal.pay@tancang.vn");
+        var (portalEmail, accountId) = await RegisterAndActivatePortalAccountAsync(factory, "portal.pay@tancang.vn", "0312345655");
+        using var customerClient = await CreatePortalClientAsync(factory, portalEmail);
+
+        // 1. Nhập sai OTP 5 lần bị khóa mã OTP và gọi ngay POST /otp vẫn bị chặn 409 esign.otp.cooldown
+        var (_, contractId, otpSessionId, otpPdfHash) = await SeedApprovedContractWithSigningSessionAsync(
+            factory,
+            customerId,
+            customerSignerEmail: "representative.other@tancang.vn",
+            sessionStatus: EsignSessionStatuses.Signing,
+            round1Status: EsignSignRoundStatuses.Signed,
+            round2Status: EsignSignRoundStatuses.InProgress,
+            customerSignerAccountId: accountId);
+
+        // Tài khoản Cổng KH khớp theo SignerUserId dù email đại diện khác email đăng nhập (tương thích TASK-66 + UC-52)
+        var pendingResp = await customerClient.GetAsync("/api/v1/customer-portal/pending-documents");
+        pendingResp.EnsureSuccessStatusCode();
+        var pending = await pendingResp.Content.ReadFromJsonAsync<PortalPendingDocumentListDto>(JsonOptions);
+        Assert.NotNull(pending);
+        var matchedPending = Assert.Single(pending.Items, i => i.DocumentId == contractId);
+        Assert.Equal(otpSessionId, matchedPending.SigningSessionId);
+
+        var otpResp = await customerClient.PostAsJsonAsync($"/api/v1/customer-portal/signing-sessions/{otpSessionId}/otp", new { });
+        otpResp.EnsureSuccessStatusCode();
+        var issuedOtp = await otpResp.Content.ReadFromJsonAsync<RequestCustomerOtpResponse>(JsonOptions);
+        Assert.NotNull(issuedOtp?.DevOtpCode);
+
+        var wrongOtp = issuedOtp!.DevOtpCode == "111111" ? "222222" : "111111";
+        for (var attempt = 1; attempt <= CustomerSigningOtpStore.MaxFailedAttempts; attempt++)
+        {
+            var failResp = await customerClient.PostAsJsonAsync(
+                $"/api/v1/customer-portal/signing-sessions/{otpSessionId}/sign",
+                new SubmitCustomerSignRequest(otpPdfHash, DocumentVersion: 1, HasReviewedDocument: true, OtpCode: wrongOtp));
+            Assert.Equal(HttpStatusCode.BadRequest, failResp.StatusCode);
+        }
+
+        // Sau 5 lần sai, mã OTP cũ đã bị vô hiệu hóa (nhập lại mã đúng cũng bị từ chối 400)
+        var lockedRetry = await customerClient.PostAsJsonAsync(
+            $"/api/v1/customer-portal/signing-sessions/{otpSessionId}/sign",
+            new SubmitCustomerSignRequest(otpPdfHash, DocumentVersion: 1, HasReviewedDocument: true, OtpCode: issuedOtp.DevOtpCode));
+        Assert.Equal(HttpStatusCode.BadRequest, lockedRetry.StatusCode);
+
+        // Gọi lại POST /otp ngay lập tức vẫn bị chặn cooldown 60 giây (409 esign.otp.cooldown)
+        var cooldownResp = await customerClient.PostAsJsonAsync($"/api/v1/customer-portal/signing-sessions/{otpSessionId}/otp", new { });
+        Assert.Equal(HttpStatusCode.Conflict, cooldownResp.StatusCode);
+        var cooldownBody = await cooldownResp.Content.ReadAsStringAsync();
+        Assert.Contains("esign.otp.cooldown", cooldownBody, StringComparison.Ordinal);
+
+        // 2. Khách hàng ký hoàn tất lượt cuối của PaymentSheet -> PaymentSheet.Status == "SigningComplete" (PAY-07)
+        var (sheetId, sheetSessionId) = await SeedApprovedPaymentSheetWaitingCustomerAsync(factory, customerId, portalEmail);
+        var sheetDetail = await customerClient.GetFromJsonAsync<CustomerSigningSessionDetailDto>(
+            $"/api/v1/customer-portal/signing-sessions/{sheetSessionId}", JsonOptions);
+        Assert.NotNull(sheetDetail);
+        Assert.True(sheetDetail.CanSign);
+
+        var sheetOtpResp = await customerClient.PostAsJsonAsync($"/api/v1/customer-portal/signing-sessions/{sheetSessionId}/otp", new { });
+        sheetOtpResp.EnsureSuccessStatusCode();
+        var sheetOtp = await sheetOtpResp.Content.ReadFromJsonAsync<RequestCustomerOtpResponse>(JsonOptions);
+        Assert.NotNull(sheetOtp?.DevOtpCode);
+
+        var sheetSignResp = await customerClient.PostAsJsonAsync(
+            $"/api/v1/customer-portal/signing-sessions/{sheetSessionId}/sign",
+            new SubmitCustomerSignRequest(sheetDetail.PdfHash, DocumentVersion: sheetDetail.DocumentVersion, HasReviewedDocument: true, OtpCode: sheetOtp!.DevOtpCode));
+        sheetSignResp.EnsureSuccessStatusCode();
+        var sheetSignResult = await sheetSignResp.Content.ReadFromJsonAsync<SubmitCustomerSignResponse>(JsonOptions);
+        Assert.Equal(EsignSessionStatuses.Signed, sheetSignResult?.Status);
+
+        await using var sheetVerifyScope = factory.Services.CreateAsyncScope();
+        var sheetDb = sheetVerifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sheet = await sheetDb.Set<PaymentSheet>().AsNoTracking().SingleAsync(p => p.Id == sheetId);
+        Assert.Equal("SigningComplete", sheet.Status);
+    }
+
     private async Task<Guid> SeedCustomerAsync(WebApplicationFactory<Program> factory, string taxCode, string email)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -582,7 +673,8 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         string customerSignerEmail,
         string sessionStatus,
         string round1Status,
-        string round2Status)
+        string round2Status,
+        Guid? customerSignerAccountId = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -630,7 +722,7 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
                 IdentitySeed.Users.DucHung.Id, round1Status,
                 round1Status == EsignSignRoundStatuses.Signed ? now.AddHours(-1) : null),
             new(2, EsignSignerParties.Customer, "Trần Minh Khôi", customerSignerEmail,
-                null, round2Status,
+                customerSignerAccountId, round2Status,
                 round2Status == EsignSignRoundStatuses.Signed ? now.AddMinutes(-10) : null),
         };
 
