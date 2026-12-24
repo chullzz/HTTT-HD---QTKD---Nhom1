@@ -353,7 +353,7 @@ public sealed class CustomerSigningService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await LoadForUpdateAsync(sessionId, cancellationToken);
-        var (_, document) = await LoadDocumentAsync(session, cancellationToken);
+        var (handler, document) = await LoadDocumentAsync(session, cancellationToken);
         var rounds = ReadRounds(session);
         EnsureCanViewSession(document, rounds, actor);
 
@@ -396,7 +396,8 @@ public sealed class CustomerSigningService(
         }
 
         // UC-61, PB-62, PAY-07, ADR 0015:
-        // Chuyển Phiên ký sang Hủy ký; KHÔNG thay đổi trạng thái phê duyệt nội bộ của Hồ sơ (Hợp đồng, Phụ lục, Bảng thanh toán).
+        // Chuyển Phiên ký sang Hủy ký; Hợp đồng và Phụ lục giữ kết quả duyệt, Bảng thanh toán về Yêu cầu sửa.
+        await handler.OnSigningStoppedAsync(session.DocumentId, null, trimmedReason, now, cancellationToken);
         session.Status = EsignSessionStatuses.Cancelled;
         session.FailureReason = trimmedReason;
         session.SignRounds = JsonSerializer.Serialize(rounds, JsonOptions);

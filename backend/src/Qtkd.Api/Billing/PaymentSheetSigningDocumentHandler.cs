@@ -9,7 +9,7 @@ namespace Qtkd.Api.Billing;
 
 /// <summary>
 /// Cung cấp thông tin, kiểm quyền và chuyển trạng thái Bảng thanh toán cho module Ký điện tử (ADR 0001, ADR 0015):
-/// - Khi Ban Giám đốc từ chối ký vì nội dung chưa đúng (UC-17 A3): chuyển Bảng thanh toán về <c>RevisionRequested</c> (Yêu cầu sửa),
+/// - Khi Phiên ký thất bại hoặc bị hủy (PAY-07, sơ đồ 5.3): chuyển Bảng thanh toán về <c>RevisionRequested</c> (Yêu cầu sửa),
 ///   giữ nguyên lịch sử Lượt duyệt để Kế toán chỉnh sửa (UC-39) và gửi duyệt lại (UC-03).
 /// - Khi Lượt ký cuối hoàn tất qua callback (UC-17 bước 8): chuyển Bảng thanh toán sang <c>SigningComplete</c> (Ký hoàn tất).
 /// </summary>
@@ -95,9 +95,9 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
             $"SELECT 1 FROM payment_sheets WHERE id = {documentId} FOR UPDATE",
             cancellationToken);
 
-    public async Task OnDirectorDeclinedSigningAsync(
+    public async Task OnSigningStoppedAsync(
         Guid documentId,
-        Guid directorUserId,
+        Guid? actorUserId,
         string reason,
         DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -105,7 +105,7 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
         await LockDocumentAsync(documentId, cancellationToken);
         var sheet = await db.Set<PaymentSheet>()
             .SingleOrDefaultAsync(item => item.Id == documentId, cancellationToken);
-        if (sheet is null || sheet.Status == RevisionRequestedStatus)
+        if (sheet is null || sheet.Status is not (ApprovedStatus or SigningStatus))
         {
             return;
         }
@@ -119,8 +119,8 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
         db.Set<SystemAuditLog>().Add(new SystemAuditLog
         {
             Id = Guid.NewGuid(),
-            UserId = directorUserId,
-            Action = "ReturnPaymentSheetOnSigningDecline",
+            UserId = actorUserId,
+            Action = "ReturnPaymentSheetOnSigningStopped",
             EntityType = nameof(PaymentSheet),
             EntityId = sheet.Id,
             EntityCode = sheet.Code,

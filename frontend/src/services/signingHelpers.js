@@ -161,7 +161,7 @@ function evaluateCustomerResendEligibility(
   ) {
     return false;
   }
-  // Bảng thanh toán bị Ban Giám đốc từ chối ký chuyển Yêu cầu sửa phải chỉnh sửa và duyệt lại trước khi gửi ký mới
+  // Bảng thanh toán có Phiên ký thất bại hoặc bị hủy chuyển Yêu cầu sửa, phải chỉnh sửa và duyệt lại trước khi gửi ký mới
   if (session.documentType === 'PaymentSheet' && session.documentStatus === 'RevisionRequested') {
     return false;
   }
@@ -265,7 +265,9 @@ export function evaluateSigningCapabilities(session, context = {}) {
   if (session.status === ESIGN_SESSION_STATUSES.Failed) {
     return blocked(
       'session_failed',
-      actorMode === 'customer'
+      session.documentType === 'PaymentSheet'
+        ? 'Phiên ký đã thất bại hoặc hết hạn. Bảng thanh toán cần được chỉnh sửa và phê duyệt lại trước khi gửi ký mới.'
+        : actorMode === 'customer'
         ? 'Phiên ký đã thất bại hoặc hết hạn. Kết quả phê duyệt nội bộ không bị ảnh hưởng; quý khách có thể gửi đề nghị gửi lại phiên ký.'
         : 'Phiên ký đã thất bại hoặc hết hạn. Kết quả phê duyệt nội bộ vẫn được giữ nguyên; người phụ trách hồ sơ có thể tạo phiên ký mới.',
     );

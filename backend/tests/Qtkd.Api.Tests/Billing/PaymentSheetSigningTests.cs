@@ -117,6 +117,36 @@ public sealed class PaymentSheetSigningTests(RealContractApiFactory api)
     }
 
     [Fact]
+    public async Task Exhausted_dispatch_returns_the_sheet_for_revision()
+    {
+        var sheet = await PaymentSheetScenario.SeedSheetAsync(api, "Approved");
+        using var factory = WithProvider(shouldFail: true);
+        using var client = factory.CreateClientAs(Accountant);
+        using var response = await SendAsync(client, sheet);
+        var sessionId = (await response.Content.ReadFromJsonAsync<SendContractForSigningResultDto>())!.Session.Id;
+
+        var lease = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        var outboxId = await api.QueryAsync(async db =>
+        {
+            var create = await db.Set<OutboxEvent>().SingleAsync(o =>
+                o.RelatedEntityId == sessionId && o.EventType == EsignOutboxEventTypes.CreateTransaction);
+            create.Status = OutboxEventStatuses.Processing;
+            create.LockedUntil = lease;
+            await db.SaveChangesAsync();
+            return create.Id;
+        });
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            Assert.True(await scope.ServiceProvider.GetRequiredService<EsignService>().RecordDispatchFailureAsync(
+                sessionId, outboxId, lease, "Dịch vụ ký gián đoạn.", retriesExhausted: true, CancellationToken.None));
+        }
+
+        var after = await LoadAsync(sheet.Id);
+        Assert.Equal("RevisionRequested", after.Status);
+        Assert.Contains("Dịch vụ ký gián đoạn.", after.EditReason);
+    }
+
+    [Fact]
     public async Task Send_checks_owner_version_and_signer()
     {
         var sheet = await PaymentSheetScenario.SeedSheetAsync(api, "Approved");

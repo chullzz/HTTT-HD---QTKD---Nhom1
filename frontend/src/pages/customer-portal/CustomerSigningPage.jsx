@@ -457,7 +457,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       setActionFeedback({
         type: 'warning',
         title: 'Đã ghi nhận từ chối ký',
-        message: 'Lý do từ chối đã được chuyển tới bộ phận phụ trách. Kết quả phê duyệt nội bộ của hồ sơ không bị ảnh hưởng.',
+        message: 'Lý do từ chối đã được chuyển tới bộ phận phụ trách.',
       });
       actionInFlightRef.current = false;
       setSubmitting(false);
