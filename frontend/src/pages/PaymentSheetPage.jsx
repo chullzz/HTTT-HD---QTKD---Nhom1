@@ -6,6 +6,7 @@ import {
   Calculator,
   CheckCircle2,
   ExternalLink,
+  FilePenLine,
   FileSpreadsheet,
   Plus,
   Receipt,
@@ -14,12 +15,13 @@ import {
   Send,
 } from 'lucide-react';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
+import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import { getCurrentUser } from '../services/api';
 import { hasPermission, PERMISSIONS } from '../services/permissions';
-import { getPaymentSheetActions } from '../services/paymentSheetActions';
+import { ADJUSTMENT_KIND_LABELS, getPaymentSheetActions } from '../services/paymentSheetActions';
 import {
   createPaymentSheet,
   getPaymentSheet,
@@ -140,13 +142,25 @@ function LinesTable({ lines, subtotal, totalTax, grandTotal }) {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-slate-700">{line.unit}</td>
-                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatNumber(line.quantity)}</td>
+                <td className="px-4 py-3 text-right font-mono text-slate-900">
+                  {formatNumber(line.quantity)}
+                  {line.previousQuantity != null && (
+                    <div className="text-xs text-slate-500">Bảng gốc: {formatNumber(line.previousQuantity)}</div>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.unitPrice)}</td>
                 <td className="px-4 py-3 text-right font-mono font-medium text-slate-900">{formatCurrency(line.lineTotal)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-700">{formatPercent(line.taxRate)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.taxAmount)}</td>
               </tr>
             ))}
+            {lines.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-500">
+                  Không có dòng dịch vụ
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -198,6 +212,7 @@ export default function PaymentSheetPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [signOpen, setSignOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   // State lập mới
   const [lookups, setLookups] = useState({ customers: [], contracts: [], periods: [] });
@@ -257,7 +272,7 @@ export default function PaymentSheetPage() {
     };
   }, [isDetailMode, paymentSheetId]);
 
-  const { canSubmit, canSendForSigning } = getPaymentSheetActions(detail, currentUser);
+  const { canSubmit, canSendForSigning, canCreateAdjustment } = getPaymentSheetActions(detail, currentUser);
 
   const reloadDetail = () =>
     getPaymentSheet(paymentSheetId)
@@ -684,6 +699,11 @@ export default function PaymentSheetPage() {
                   Gửi ký điện tử
                 </Button>
               )}
+              {canCreateAdjustment && (
+                <Button variant="secondary" icon={FilePenLine} onClick={() => setAdjustOpen(true)}>
+                  Lập hồ sơ điều chỉnh / hủy
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -734,11 +754,70 @@ export default function PaymentSheetPage() {
               </div>
             </div>
 
+            {detail.isAdjustment && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-950">
+                <div>
+                  Hồ sơ <strong>{(ADJUSTMENT_KIND_LABELS[detail.adjustmentKind] ?? 'Điều chỉnh').toLowerCase()}</strong> của bảng thanh toán gốc{' '}
+                  <Link className="font-mono font-semibold underline" to={`/bang-thanh-toan/${detail.originalPaymentSheetId}`}>
+                    {detail.originalPaymentSheetCode}
+                  </Link>
+                </div>
+                <div className="mt-1 whitespace-pre-wrap break-words">Lý do: {detail.adjustmentReason || '—'}</div>
+              </div>
+            )}
+
             <LinesTable
               lines={detail.lines}
               subtotal={detail.subtotal}
               totalTax={detail.totalTax}
               grandTotal={detail.grandTotal}
+            />
+
+            {detail.adjustments.length > 0 && (
+              <section className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-lg font-semibold text-slate-900">Hồ sơ điều chỉnh / hủy liên quan</h2>
+                <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                  {detail.adjustments.map((item) => (
+                    <li key={item.id} className="py-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Link className="font-mono font-semibold text-teal-800 underline" to={`/bang-thanh-toan/${item.id}`}>
+                          {item.code}
+                        </Link>
+                        <span className="text-slate-700">{ADJUSTMENT_KIND_LABELS[item.adjustmentKind] ?? 'Điều chỉnh'}</span>
+                        <StatusBadge status={item.status} />
+                        <span className="text-xs text-slate-500">Lập ngày {formatDate(item.createdAt)}</span>
+                      </div>
+                      <div className="mt-1 whitespace-pre-wrap break-words text-slate-600">Lý do: {item.adjustmentReason || '—'}</div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <PaymentSheetAdjustmentModal
+              sheet={detail}
+              isOpen={adjustOpen}
+              onClose={() => setAdjustOpen(false)}
+              onCreated={(created) => {
+                setAdjustOpen(false);
+                navigate(`/bang-thanh-toan/${created.id}`, {
+                  state: { flashMessage: `Đã lập hồ sơ nháp ${created.code}. Bảng gốc ${detail.code} giữ nguyên.` },
+                });
+              }}
+              renderPreview={(preview) => (
+                <div className="space-y-2">
+                  <p>
+                    Tổng cộng: <span className="font-mono">{formatCurrency(preview.previousGrandTotal)}</span> →{' '}
+                    <strong className="font-mono text-slate-900">{formatCurrency(preview.grandTotal)}</strong>
+                  </p>
+                  <LinesTable
+                    lines={preview.lines}
+                    subtotal={preview.subtotal}
+                    totalTax={preview.totalTax}
+                    grandTotal={preview.grandTotal}
+                  />
+                </div>
+              )}
             />
 
             <Modal

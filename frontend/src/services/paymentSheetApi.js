@@ -23,3 +23,18 @@ export const createPaymentSheet = (payload, idempotencyKey) =>
     },
     body: JSON.stringify(payload),
   });
+
+export const previewPaymentSheetAdjustment = (id, adjustmentKind) =>
+  apiFetch(`/api/v1/payment-sheets/${id}/adjustments/preview`, {
+    method: 'POST',
+    body: JSON.stringify({ adjustmentKind }),
+  });
+
+export const createPaymentSheetAdjustment = (id, payload, idempotencyKey) =>
+  apiFetch(`/api/v1/payment-sheets/${id}/adjustments`, {
+    method: 'POST',
+    headers: {
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(payload),
+  });
