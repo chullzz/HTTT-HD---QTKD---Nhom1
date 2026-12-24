@@ -105,6 +105,8 @@ public partial class PriceListTests
         Assert.Equal("Ban Giám đốc", item.StepName);
         var content = await director.GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{item.InstanceId}");
         Assert.Single(content!.CurrentRound.Steps);
+        Assert.Contains(content.Fields, f => f.Value == "01/01/2027 – 31/01/2027");
+        Assert.Contains(content.Fields, f => f.Value.Contains("100,00 ₫ / Container"));
         Assert.Contains(content.Fields, f => f.Value.Contains("Container") && f.Value.Contains("Điều kiện áp dụng dòng giá"));
         // Quyết định của Ban Giám đốc (TASK-34) được kiểm thử ở PriceListApprovalTests.
         Assert.True(content.IsActionable);
