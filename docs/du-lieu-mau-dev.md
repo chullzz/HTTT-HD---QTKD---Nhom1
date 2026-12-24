@@ -21,7 +21,7 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | `quocminh` | `quocminh@abc.local` | Phạm Quốc Minh | Pháp chế | Nhân viên Pháp chế | Hộp thư chờ duyệt có sẵn `HD-2025-0002`, `HD-2025-0015`, Phụ lục `HD-2025-0006-PL02` |
 | `thitrang` | `thitrang@abc.local` | Võ Thị Trang | Pháp chế | Nhân viên Pháp chế | Đồng thẩm định Pháp chế (ADR 0006 — ai nhận xử lý trước thì bước xong) |
 | `duchung` | `duchung@abc.local` | Hoàng Đức Hùng | Ban Giám đốc | Giám đốc | Hộp thư chờ duyệt có sẵn `HD-2025-0014` (bước 2), `BG-2025-0009`, `BG-2025-0010` |
-| `minhhoang` | `minhhoang@abc.local` | Vũ Minh Hoàng | Khai thác | Nhân viên Khai thác | Quản lý 11 kỳ sản lượng, xuất bảng kê PDF/Excel và đối soát ý kiến Khách hàng |
+| `minhhoang` | `minhhoang@abc.local` | Vũ Minh Hoàng | Khai thác | Nhân viên Khai thác | Quản lý 12 kỳ sản lượng, xuất bảng kê PDF/Excel và đối soát ý kiến Khách hàng |
 | `quanghuy` | `quanghuy@abc.local` | Lê Quang Huy | Khai thác | Trưởng phòng Khai thác | Kiểm tra đối soát và Khóa kỳ sản lượng chuyển Kế toán (`Volume.Lock`) |
 | `thuhuong` | `thuhuong@abc.local` | Đặng Thu Hương | Kế toán | Nhân viên Kế toán | Quản lý Bảng thanh toán & Công nợ Tân Cảng, Gemadept |
 | `baongoc` | `baongoc@abc.local` | Ngô Bảo Ngọc | Kế toán | Trưởng phòng Kế toán | Giám sát Bảng thanh toán & Công nợ quá hạn Hải An (`TT-2025-0004`), Sotrans |
@@ -48,7 +48,7 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 ## 2. Danh sách bảng được seed & Quy mô dữ liệu
 
 ### 2.1. Bảng nền cố định (seed qua EF Core migration `HasData` — giữ nguyên)
-`departments` (6), `roles` (9), `users` (12), `document_types` (4), `service_groups` (4), `workflow_definitions` (3), `workflow_steps` (5). Riêng Development nạp thêm một quy trình một bước Ban Giám đốc cho Bảng thanh toán (`ApprovalDevSeed`).
+`departments` (6), `roles` (9), `users` (12), `document_types` (4), `service_groups` (4), `workflow_definitions` (4), `workflow_steps` (6).
 
 ### 2.2. Bảng nghiệp vụ (seed lúc khởi động ở `Development` qua `DevBusinessSeedRunner`)
 
@@ -70,10 +70,10 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | 60 | `esign_sessions` | 10 | Phủ đủ **5/5 trạng thái** (`PendingSend`, `Failed`, `Signing`, `Cancelled`, `Signed`) cho Hợp đồng & Phụ lục, tối đa 1 phiên đang hoạt động mỗi Hồ sơ |
 | 60 | `outbox_events` | 10 | Phủ đủ `Pending`, `Failed` (retry), `Processed` cho ký điện tử & email thông báo |
 | 65 | `customer_requests` | 12 | Mã `YC-2025-0001..0012`: 4 `ServiceRegistration`, 4 `DocumentFeedback`, 4 `ContractChange` |
-| 70 | `production_periods` | 11 | Kỳ sản lượng T-2, T-1, T0 của 4 Hợp đồng Hiệu lực (có cả đã khóa/đang mở và `Agreed`, `PendingReconciliation`, `Disputed`; riêng kỳ `T-2 (Gemadept)` đã khóa & `Agreed` chưa có Bảng thanh toán để demo UC-38; các kỳ của cùng một Hợp đồng không chồng lấn ngày) |
-| 70 | `production_volumes` | 40 | Sản lượng chi tiết có số vận đơn/chứng từ và 3 dòng lịch sử điều chỉnh số lượng |
-| 80 | `payment_sheets` | 10 | Mã `TT-2025-0001..0010`, phủ `Draft`, `CustomerDisputed`, `PendingApproval`, `Published`, cộng trừ khớp 100% từng dòng |
-| 80 | `payment_sheet_lines` | 31 | Tính tự động từ số lượng × đơn giá Bảng giá × thuế suất |
+| 70 | `production_periods` | 12 | Kỳ sản lượng T-2, T-1, T0 của 4 Hợp đồng Hiệu lực (có cả đã khóa/đang mở và `Agreed`, `PendingReconciliation`, `Disputed`; riêng kỳ `T-2 (Gemadept)` đã khóa & `Agreed` chưa có Bảng thanh toán để demo UC-38; các kỳ của cùng một Hợp đồng không chồng lấn ngày) |
+| 70 | `production_volumes` | 42 | Sản lượng chi tiết có số vận đơn/chứng từ và 3 dòng lịch sử điều chỉnh số lượng |
+| 80 | `payment_sheets` | 11 | Mã `TT-2025-0001..0011`, phủ `Draft`, `CustomerDisputed`, `CustomerAgreed` (`TT-2025-0011`, `baongoc` Gửi duyệt được ngay), `PendingApproval`, `Published`, cộng trừ khớp 100% từng dòng |
+| 80 | `payment_sheet_lines` | 33 | Tính tự động từ số lượng × đơn giá Bảng giá × thuế suất |
 | 80 | `receivables` | 7 | Gắn 7 Bảng thanh toán đã `Published`, phủ đủ **4/4 trạng thái công nợ**: `Settled` (×2), `PartiallyPaid` (×2), `Outstanding` (×1), `Overdue` (×2) kèm lịch sử chuyển khoản JSONB |
 | 90 | `notifications` | 24 | 16 thông báo cho nhân viên nội bộ + 8 thông báo cho tài khoản Cổng khách hàng |
 
