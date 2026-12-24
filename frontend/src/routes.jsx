@@ -124,7 +124,7 @@ export const routes = [
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
-  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView], element: <ApprovalDetailPage /> },
+  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView, PERMISSIONS.SettlementView], element: <ApprovalDetailPage /> },
 
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
