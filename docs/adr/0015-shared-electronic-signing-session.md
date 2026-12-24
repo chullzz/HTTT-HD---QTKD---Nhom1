@@ -20,15 +20,15 @@ Hợp đồng, Phụ lục hợp đồng và Bảng thanh toán dùng chung lu�
 | Chờ gửi ký | Phiên và OutboxEvent đã được lưu, đang chờ tạo giao dịch ký | Đang ký khi có mã giao dịch. Ký thất bại khi hết lượt thử hoặc gặp lỗi không thể thử lại. |
 | Đang ký | Dịch vụ đã tạo giao dịch. Phiên đang chờ Lượt ký hiện tại. | Giữ Đang ký khi còn lượt. Ký thành công khi đủ lượt. Ký thất bại khi dịch vụ trả lỗi kết thúc hoặc phiên hết hạn. Hủy ký khi hủy phiên hoặc có từ chối ký hợp lệ. |
 | Ký thành công | Dịch vụ xác nhận chữ ký của lượt cuối | Kết thúc. Xử lý thay đổi sau ký theo UC-25 hoặc UC-43. |
-| Ký thất bại | Gửi thất bại, ký thất bại hoặc hết hạn | Kết thúc phiên cũ. Chỉ tạo phiên mới qua UC-18 nếu Hồ sơ đủ điều kiện. Bảng thanh toán phải sửa và duyệt lại. |
+| Ký thất bại | Gửi thất bại, ký thất bại hoặc hết hạn | Kết thúc phiên cũ. Người phụ trách có thể tạo phiên mới qua UC-18. |
 | Hủy ký | Người phụ trách hủy hoặc người ký từ chối hợp lệ | Kết thúc phiên cũ. Người phụ trách có thể tạo phiên mới nếu Hồ sơ đủ điều kiện UC-18. |
 
 Đề nghị gửi lại của Khách hàng lưu như yêu cầu xử lý gắn với Phiên ký. Người phụ trách quyết định gửi lại qua UC-18. Xác thực OTP/token thất bại còn có thể thử lại thì lượt vẫn chưa ký. Phiên chuyển `Ký thất bại` khi hết hạn hoặc gặp lỗi kết thúc, kể cả khi hết lượt thử gửi.
 
 ### Ảnh hưởng đến Hồ sơ
 
-- Đề nghị gửi lại và lỗi tạm thời còn lượt thử không đổi trạng thái Hồ sơ. Với Hợp đồng và Phụ lục, trạng thái Hồ sơ chỉ thay đổi theo vòng đời nghiệp vụ hiện có ([ADR 0003](0003-gop-submitted-va-under-review.md), [ADR 0013](0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)).
-- Với Bảng thanh toán, callback ký ở lượt cuối chuyển Bảng thanh toán sang `Ký hoàn tất` theo mục 5.3. Khi Phiên ký chuyển "Ký thất bại" hoặc "Hủy ký", module Bảng thanh toán chuyển Bảng thanh toán sang "Yêu cầu sửa" trong cùng giao dịch, giữ lịch sử Lượt duyệt (5.3, PAY-07). Áp dụng cho lỗi kết thúc, hết hạn, hết lượt thử gửi, hủy thủ công và từ chối của một trong hai bên. UC-18 chặn gửi lại khi đang yêu cầu sửa. Kế toán chỉnh sửa qua UC-39 rồi gửi duyệt lại qua UC-03 trước khi gửi ký. Hai chuyển trạng thái Bảng thanh toán đi qua module sở hữu trong cùng giao dịch với Phiên ký.
+- Ký lỗi, hết hạn, hủy phiên thủ công hoặc Khách hàng từ chối/đề nghị gửi lại giữ kết quả phê duyệt nội bộ. Với Hợp đồng và Phụ lục, trạng thái Hồ sơ chỉ thay đổi theo vòng đời nghiệp vụ hiện có ([ADR 0003](0003-gop-submitted-va-under-review.md), [ADR 0013](0013-hop-dong-hieu-luc-theo-ngay-khong-cho-ky.md), [ADR 0014](0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)).
+- Với Bảng thanh toán, callback ký ở lượt cuối chuyển Bảng thanh toán sang `Ký hoàn tất` theo mục 5.3. Nếu Ban Giám đốc từ chối ký vì nội dung chưa đúng (UC-17 A3), Phiên ký chuyển `Hủy ký`, Bảng thanh toán chuyển `Yêu cầu sửa` và giữ lịch sử Lượt duyệt. Kế toán chỉnh sửa qua UC-39 rồi gửi duyệt lại qua UC-03 trước khi gửi ký. Hai chuyển trạng thái Bảng thanh toán đi qua module sở hữu trong cùng giao dịch với Phiên ký.
 - Lỗi gửi thông báo có cơ chế thử lại riêng. Gửi thông báo thất bại vẫn giữ nguyên chữ ký và kết quả duyệt đã lưu, theo [ADR 0005](0005-phe-duyet-dung-chung-cung-transaction.md) và APR-07.
 
 ## Phương án đã cân nhắc
