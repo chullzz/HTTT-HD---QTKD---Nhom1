@@ -68,6 +68,8 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-61** | Khách hàng từ chối ký / đề nghị gửi lại phiên ký | [uc-61-customer-decline-request-resend.md](uc-61-customer-decline-request-resend.md) | Người ký phía Khách hàng | Lưu lý do, báo người phụ trách và giữ kết quả duyệt (PB-62, PAY-07) |
 | **PB-13** | Tự động ghi nhật ký hệ thống | [audit-log-interceptor.md](audit-log-interceptor.md) | Hệ thống / Mọi Actor | Bắt vết tự động qua DbContext Interceptor, cùng transaction, bất biến không sửa/xóa (PB-13) |
 | **UC-48** | Tra cứu nhật ký hệ thống | [uc-48-search-audit-logs.md](uc-48-search-audit-logs.md) | Quản trị hệ thống | Lọc đa tiêu chí, phân trang, xem chi tiết trước/sau ở chế độ chỉ đọc (PB-49) |
+| **UC-62** | Xem công nợ và lịch sử thanh toán | [uc-62-view-receivables.md](uc-62-view-receivables.md) | Khách hàng | Lọc theo thời gian hoặc Bảng thanh toán, kiểm tra quyền xem chứng từ (PB-63) |
+| **UC-63** | Đề nghị đối chiếu công nợ / bổ sung chứng từ | [uc-63-reconcile-receivables.md](uc-63-reconcile-receivables.md) | Khách hàng | Chuyển đề nghị đến Kế toán, chống gửi trùng và theo dõi kết quả (PB-64) |
 | **Outbox** | Tác vụ nền cho ký điện tử | [signing-outbox-worker.md](signing-outbox-worker.md) | Hệ thống | Gửi sự kiện sau commit, retry có giãn cách, chống xử lý trùng (APR-07) |
 
 ## Ràng buộc kỹ thuật chung áp dụng
