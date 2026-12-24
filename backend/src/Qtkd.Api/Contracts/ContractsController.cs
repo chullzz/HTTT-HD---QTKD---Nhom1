@@ -307,7 +307,7 @@ public class ContractsController(
             {
                 return ValidationProblem(new ValidationProblemDetails(errors)
                 {
-                    Title = "Hồ sơ không đủ điều kiện gửi duyệt (CTR-02)"
+                    Title = "Hồ sơ không đủ điều kiện gửi duyệt" // CTR-02
                 });
             }
         }
@@ -875,8 +875,8 @@ public class ContractsController(
             ContractStatus.PendingApproval => ("Hợp đồng đang chờ duyệt", "Hợp đồng đang trong quy trình duyệt, không sửa được."),
             ContractStatus.Approved or ContractStatus.Active => (
                 "Hợp đồng đã duyệt",
-                "Hợp đồng đã duyệt không sửa trực tiếp được (CTR-07). Muốn thay đổi nội dung, hãy tạo phụ lục hợp đồng."),
-            ContractStatus.Rejected => ("Hợp đồng đã bị từ chối", "Hợp đồng bị Từ chối là trạng thái kết thúc, không sửa được (CTR-04)."),
+                "Hợp đồng đã duyệt không sửa trực tiếp được. Muốn thay đổi nội dung, hãy tạo phụ lục hợp đồng."), // CTR-07
+            ContractStatus.Rejected => ("Hợp đồng đã bị từ chối", "Hợp đồng bị Từ chối là trạng thái kết thúc, không sửa được."), // CTR-04
             _ => ("Hợp đồng chỉ được xem", "Hợp đồng đã hủy hoặc hết hạn chỉ được xem."),
         };
 
