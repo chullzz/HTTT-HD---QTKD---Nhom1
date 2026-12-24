@@ -36,6 +36,9 @@ sequenceDiagram
         else Yêu cầu đã tiếp nhận
             Sign-->>Portal: Trả kết quả tiếp nhận đã lưu
         else Từ chối khi đang ở lượt của Khách hàng
+            opt Hồ sơ là Bảng thanh toán
+                Sign->>Doc: Chuyển Yêu cầu sửa trong cùng giao dịch với Phiên ký (PAY-07)
+            end
             Sign->>DB: Chuyển Hủy ký và lưu lý do, nhật ký, outbox hủy giao dịch/thông báo
             Sign-->>Portal: Xác nhận từ chối đã được ghi nhận
         else Đề nghị gửi lại trên phiên đủ điều kiện
@@ -50,4 +53,4 @@ sequenceDiagram
     end
 ```
 
-Việc từ chối hoặc đề nghị gửi lại giữ kết quả phê duyệt nội bộ, gồm cả Bảng thanh toán. Đề nghị gửi lại lưu riêng với trạng thái Phiên ký. Người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md), gồm hủy phiên còn `Đang ký` trước khi gửi lại. Callback đã đến lượt phải cạnh tranh với thao tác này trên cùng điều kiện cập nhật trạng thái. Nếu thao tác từ chối đã chuyển phiên `Hủy ký`, callback muộn giữ nguyên lịch sử.
+Đề nghị gửi lại không đổi trạng thái. Từ chối giữ kết quả duyệt của Hợp đồng và Phụ lục. Bảng thanh toán phải sửa và duyệt lại trước khi ký. Đề nghị gửi lại lưu riêng với trạng thái Phiên ký. Người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md), gồm hủy phiên còn `Đang ký` trước khi gửi lại. Callback đã đến lượt phải cạnh tranh với thao tác này trên cùng điều kiện cập nhật trạng thái. Nếu thao tác từ chối đã chuyển phiên `Hủy ký`, callback muộn giữ nguyên lịch sử.

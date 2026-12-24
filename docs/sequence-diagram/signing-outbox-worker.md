@@ -9,6 +9,7 @@ sequenceDiagram
     participant DB as PostgreSQL / outbox_events
     participant Worker as Outbox Background Worker
     participant ES as Dịch vụ ký điện tử
+    participant Pay as Module Bảng thanh toán
     participant Notify as Module Thông báo
 
     Sign->>DB: Commit Phiên ký Chờ gửi ký, nhật ký và sự kiện tạo giao dịch
@@ -23,6 +24,9 @@ sequenceDiagram
                 Worker->>DB: Lưu lỗi/lần thử, đặt mốc thử tiếp có giãn cách
                 Note over Worker,DB: Phiên giữ Chờ gửi ký và Hồ sơ giữ kết quả duyệt
             else Hết số lần thử hoặc lỗi kết thúc
+                opt Hồ sơ là Bảng thanh toán
+                    Worker->>Pay: Chuyển Yêu cầu sửa trong cùng giao dịch với Phiên ký (PAY-07)
+                end
                 Worker->>DB: Lưu Ký thất bại kèm lý do, nhật ký và outbox báo người phụ trách
                 Worker->>DB: Ghi sự kiện thất bại để tra cứu
             end

@@ -40,6 +40,9 @@ sequenceDiagram
                 alt Callback đã xử lý hoặc phiên/lượt đã kết thúc
                     Sign-->>ES: Xác nhận tiếp nhận, giữ kết quả đã lưu
                 else Ký lỗi kết thúc hoặc phiên hết hạn
+                    opt Hồ sơ là Bảng thanh toán
+                        Sign->>Pay: Chuyển Yêu cầu sửa trong cùng giao dịch với Phiên ký (PAY-07)
+                    end
                     Sign->>DB: Lưu Ký thất bại, lý do, nhật ký và outbox thông báo
                 else Ký thành công đúng phiên bản
                     Sign->>DB: Lưu kết quả và thời điểm ký của Lượt ký
@@ -61,4 +64,4 @@ sequenceDiagram
 ```
 
 - Token của liên kết ký có phạm vi theo người ký, phiên và lượt. OTP hoặc token xác thực ký có thời hạn và được kiểm tra ở Dịch vụ ký điện tử. Ghi nhận kết quả theo callback đã xác thực, tránh dựa vào kết quả chuyển hướng trình duyệt. Callback sai xác thực hoặc sai giao dịch/lượt bị từ chối trước khi ghi trạng thái. Khách hàng và bộ phận phụ trách nhận thông báo kết quả qua [Outbox Worker](signing-outbox-worker.md).
-- Khi Khách hàng phát hiện sai sót, dùng [UC-61](uc-61-customer-decline-request-resend.md) để từ chối hoặc đề nghị gửi lại, hoặc UC-54 để phản hồi nội dung. Khi liên kết không dùng được, Khách hàng có thể đăng nhập Cổng Khách hàng để gửi đề nghị nếu được xác minh quyền trên Phiên ký. Các kết quả ký để riêng với phê duyệt nội bộ.
+- Khi Khách hàng phát hiện sai sót, dùng [UC-61](uc-61-customer-decline-request-resend.md) để từ chối hoặc đề nghị gửi lại, hoặc UC-54 để phản hồi nội dung. Khi liên kết không dùng được, Khách hàng có thể đăng nhập Cổng Khách hàng để gửi đề nghị nếu được xác minh quyền trên Phiên ký. Hợp đồng và Phụ lục giữ kết quả duyệt. Bảng thanh toán ở Yêu cầu sửa không được gửi lại qua UC-18.
