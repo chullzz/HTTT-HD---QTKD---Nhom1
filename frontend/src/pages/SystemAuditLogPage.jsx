@@ -1,3 +1,4 @@
+// PB-13, PB-49, UC-48: tra cứu nhật ký thao tác.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Eye, History, RefreshCw, Search, RotateCcw, AlertCircle, FileCode, CheckCircle2, User, Globe, Calendar, Tag } from 'lucide-react';
 import AlertBanner from '../components/ui/AlertBanner';
@@ -248,7 +249,7 @@ export default function SystemAuditLogPage() {
       setTotalCount(0);
       setTotalPages(1);
       if (err.status === 403) {
-        setError('Chỉ tài khoản Quản trị hệ thống (SystemAdmin) mới có quyền truy cập chức năng này (PB-49).');
+        setError('Chỉ tài khoản Quản trị hệ thống (SystemAdmin) mới có quyền truy cập chức năng này.');
       } else if (err.status === 401) {
         setError('Phiên làm việc đã hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập lại.');
       } else {
@@ -329,7 +330,7 @@ export default function SystemAuditLogPage() {
             </span>
           </div>
           <p className="text-sm text-[#475569] mt-1">
-            Tra cứu lịch sử thao tác toàn hệ thống, theo dõi người thực hiện, thời gian, trạng thái trước/sau và chi tiết thay đổi (PB-49, UC-48).
+            Tra cứu lịch sử thao tác toàn hệ thống, theo dõi người thực hiện, thời gian, trạng thái trước/sau và chi tiết thay đổi.
           </p>
         </div>
         <div className="flex gap-3">
@@ -620,7 +621,7 @@ export default function SystemAuditLogPage() {
         isOpen={Boolean(selectedLog)}
         onClose={() => setSelectedLog(null)}
         title="Chi tiết nhật ký hệ thống"
-        subtitle="Thông tin bất biến ghi nhận bởi cơ chế giám sát giao dịch (PB-13, PB-49)"
+        subtitle="Thông tin bất biến ghi nhận bởi cơ chế giám sát giao dịch"
         maxWidth="max-w-2xl"
         footer={
           <div className="flex items-center justify-between w-full">

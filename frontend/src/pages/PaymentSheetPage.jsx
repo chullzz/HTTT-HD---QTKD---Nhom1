@@ -1,3 +1,5 @@
+import { formatMoney } from '../services/priceFormatting';
+import { formatDate } from '../services/dateFormatting';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -54,10 +56,6 @@ const RECONCILIATION_LABELS = {
   PendingReReconciliation: 'Chờ đối soát lại',
 };
 
-function formatCurrency(value) {
-  const num = Number(value ?? 0);
-  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(num)} ₫`;
-}
 
 function formatNumber(value) {
   const num = Number(value ?? 0);
@@ -69,12 +67,6 @@ function formatPercent(rate) {
   return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(num)}%`;
 }
 
-function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
-}
 
 function generateIdempotencyKey() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -131,10 +123,10 @@ function LinesTable({ lines, subtotal, totalTax, grandTotal }) {
                 </td>
                 <td className="px-4 py-3 text-slate-700">{line.unit}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatNumber(line.quantity)}</td>
-                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.unitPrice)}</td>
-                <td className="px-4 py-3 text-right font-mono font-medium text-slate-900">{formatCurrency(line.lineTotal)}</td>
+                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatMoney(line.unitPrice)}</td>
+                <td className="px-4 py-3 text-right font-mono font-medium text-slate-900">{formatMoney(line.lineTotal)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-700">{formatPercent(line.taxRate)}</td>
-                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.taxAmount)}</td>
+                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatMoney(line.taxAmount)}</td>
               </tr>
             ))}
           </tbody>
@@ -144,15 +136,15 @@ function LinesTable({ lines, subtotal, totalTax, grandTotal }) {
         <div className="ml-auto flex max-w-sm flex-col gap-1.5 text-sm">
           <div className="flex items-center justify-between text-slate-600">
             <span>Tổng thành tiền trước thuế</span>
-            <span className="font-mono font-medium text-slate-900">{formatCurrency(subtotal)}</span>
+            <span className="font-mono font-medium text-slate-900">{formatMoney(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between text-slate-600">
             <span>Tổng tiền thuế</span>
-            <span className="font-mono font-medium text-slate-900">{formatCurrency(totalTax)}</span>
+            <span className="font-mono font-medium text-slate-900">{formatMoney(totalTax)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 text-base font-semibold text-teal-900">
             <span>Tổng cộng thanh toán</span>
-            <span className="font-mono">{formatCurrency(grandTotal)}</span>
+            <span className="font-mono">{formatMoney(grandTotal)}</span>
           </div>
         </div>
       </div>
@@ -667,7 +659,7 @@ export default function PaymentSheetPage() {
               </div>
               <div>
                 <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Tổng cộng thanh toán</div>
-                <div className="mt-1 font-mono text-lg font-bold text-teal-800">{formatCurrency(detail.grandTotal)}</div>
+                <div className="mt-1 font-mono text-lg font-bold text-teal-800">{formatMoney(detail.grandTotal)}</div>
                 <div className="text-xs text-slate-600">{detail.lines.length} dòng dịch vụ</div>
               </div>
             </div>
@@ -781,7 +773,7 @@ export default function PaymentSheetPage() {
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.contractCode}</td>
                     <td className="px-4 py-3 text-slate-700">{item.periodName}</td>
                     <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
-                      {formatCurrency(item.grandTotal)}
+                      {formatMoney(item.grandTotal)}
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={item.status} />

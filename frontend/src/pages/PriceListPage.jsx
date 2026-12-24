@@ -10,11 +10,23 @@ import { apiFetch, apiDownload } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS } from '../services/permissions';
 import useDevUserId from '../hooks/useDevUserId';
-import { formatPrice } from '../services/priceFormatting';
+import useInvalidField from '../hooks/useInvalidField';
+import { formatMoney, parseMoney } from '../services/priceFormatting';
 
 const inputClass = 'w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white focus:outline-[#0284C7] disabled:bg-slate-100';
 const statusNames = { Draft: 'Nháp', PendingApproval: 'Chờ duyệt', Approved: 'Đã duyệt', Active: 'Đang áp dụng', Rejected: 'Từ chối', RevisionRequested: 'Yêu cầu sửa', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' };
 const EDITABLE_STATUSES = ['Draft', 'RevisionRequested', 'Rejected'];
+function appendPriceLine(payload, line, index) {
+  for (const field of ['serviceId', 'unitPrice', 'note']) {
+    if (line[field]) payload.append(`Lines[${index}].${field}`, field === 'unitPrice' ? parseMoney(line[field]) : line[field]);
+  }
+}
+
+function validPrice(input) {
+  const price = parseMoney(input);
+  return price && price.split('.')[0].length <= 16 && /[1-9]/.test(price);
+}
+
 const newLine = () => ({ key: crypto.randomUUID(), serviceId: '', unitPrice: '', note: '' });
 const badgeClass = status => status === 'PendingApproval' ? 'bg-amber-50 text-amber-800'
   : ['Approved', 'Active'].includes(status) ? 'bg-green-50 text-green-800'
@@ -94,6 +106,7 @@ function PriceListWorkspace({ id, creating }) {
   const selectedContract = lookup?.contracts.find(contract => contract.id === form.contractId);
   const contractStart = selectedContract?.effectiveDate?.slice(0, 10);
   const contractEnd = selectedContract?.expiryDate?.slice(0, 10);
+  const trackSubmit = useInvalidField(errors, busy);
   const fieldError = name => errors[name]?.join(' ');
   const report = err => { setError({ message: err.message, conflicts: err.payload?.conflicts }); setErrors(err.payload?.errors ?? {}); };
 
@@ -192,7 +205,7 @@ function PriceListWorkspace({ id, creating }) {
     versionForm.lines.forEach((line, i) => {
       if (!line.serviceId || seen.has(line.serviceId)) local[`lines[${i}].serviceId`] = ['Chọn Dịch vụ chưa có trong Bảng giá.'];
       seen.add(line.serviceId);
-      if (!/^\d{1,16}(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
+      if (!validPrice(line.unitPrice)) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
     });
     setErrors(local); setError(null);
     if (Object.keys(local).length) return;
@@ -202,9 +215,7 @@ function PriceListWorkspace({ id, creating }) {
     payload.append('endDate', endDate);
     if (versionForm.note) payload.append('note', versionForm.note);
     if (versionForm.addendumId) payload.append('addendumId', versionForm.addendumId);
-    versionForm.lines.forEach((line, i) => {
-      for (const field of ['serviceId', 'unitPrice', 'note']) if (line[field]) payload.append(`Lines[${i}].${field}`, line[field]);
-    });
+    versionForm.lines.forEach((line, i) => appendPriceLine(payload, line, i));
     versionFiles.forEach(file => payload.append('Files', file));
 
     const signature = JSON.stringify([versionForm, versionFiles.map(f => [f.name, f.size, f.lastModified])]);
@@ -243,7 +254,7 @@ function PriceListWorkspace({ id, creating }) {
     form.lines.forEach((line, i) => {
       if (!line.serviceId || seen.has(line.serviceId)) local[`lines[${i}].serviceId`] = ['Chọn Dịch vụ chưa có trong Bảng giá.'];
       seen.add(line.serviceId);
-      if (!/^\d{1,16}(\.\d{1,2})?$/.test(line.unitPrice) || Number(line.unitPrice) <= 0) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
+      if (!validPrice(line.unitPrice)) local[`lines[${i}].unitPrice`] = ['Đơn giá lớn hơn 0, tối đa 16 chữ số nguyên và 2 chữ số thập phân.'];
     });
     setErrors(local); setError(null);
     if (Object.keys(local).length) return;
@@ -252,7 +263,7 @@ function PriceListWorkspace({ id, creating }) {
     for (const field of ['customerId', 'contractId', 'serviceGroupId', 'note']) if (form[field]) payload.append(field, form[field]);
     payload.append('startDate', startDate);
     payload.append('endDate', endDate);
-    form.lines.forEach((line, i) => { for (const field of ['serviceId', 'unitPrice', 'note']) payload.append(`Lines[${i}].${field}`, line[field]); });
+    form.lines.forEach((line, i) => appendPriceLine(payload, line, i));
     files.forEach(file => payload.append('Files', file));
     const signature = JSON.stringify([form, files.map(f => [f.name, f.size, f.lastModified])]);
     if (replay.current?.signature !== signature) replay.current = { signature, key: crypto.randomUUID() };
@@ -275,7 +286,7 @@ function PriceListWorkspace({ id, creating }) {
         startDate,
         endDate,
         note: form.note || null,
-        lines: form.lines.map(l => ({ serviceId: l.serviceId, unitPrice: l.unitPrice, note: l.note || null })),
+        lines: form.lines.map(l => ({ serviceId: l.serviceId, unitPrice: parseMoney(l.unitPrice), note: l.note || null })),
       });
       setDetail(await apiFetch(`/api/v1/pricelists/${id}`, { method: 'PUT', body }));
       setEditing(false);
@@ -300,7 +311,7 @@ function PriceListWorkspace({ id, creating }) {
 
   function errorBanner() {
     return <>{error && <AlertBanner type="error" title={error.message}>
-      {error.conflicts?.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {c.effectiveFrom.slice(0, 10)} – {c.effectiveTo?.slice(0, 10) ?? 'Không giới hạn'}</p>)}
+      {error.conflicts?.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {isoToDmy(c.effectiveFrom)} – {isoToDmy(c.effectiveTo) || 'Không giới hạn'}</p>)}
     </AlertBanner>}{!creating && !versioning && !editing && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
   }
 
@@ -341,7 +352,7 @@ function PriceListWorkspace({ id, creating }) {
     </section>}
 
     {/* Form tạo mới Bảng giá (phiên bản 1), dùng lại khi chỉnh sửa Bảng giá chưa duyệt (UC-30) */}
-    {(creating || editing) && lookup && <form onSubmit={save} noValidate className="space-y-6">
+    {(creating || editing) && lookup && <form onSubmitCapture={trackSubmit} onSubmit={save} noValidate className="space-y-6">
       {editing && (detail.status === 'Rejected' || detail.status === 'RevisionRequested') && detail.approvalInstanceId && (
         <AlertBanner type="warning" title={`Bảng giá ${statusNames[detail.status]}. Hãy sửa theo góp ý của người duyệt.`}
           message={detail.lastDecisionReason ? `Lý do: ${detail.lastDecisionReason}` : undefined}>
@@ -371,13 +382,13 @@ function PriceListWorkspace({ id, creating }) {
       </div>
       <fieldset disabled={busy} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
         <InputField label="Ghi chú bảng giá" value={form.note} onChange={e => change('note', e.target.value)} error={fieldError('note')} />
-        {!editing && <label className="block text-sm">Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)<input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" className="block mt-2 text-sm" onChange={e => setFiles(Array.from(e.target.files))} /><span className="text-red-700">{fieldError('files')}</span></label>}
+        {!editing && <label className="block text-sm">Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)<input type="file" aria-invalid={!!errors.files} multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" className="block mt-2 text-sm" onChange={e => setFiles(Array.from(e.target.files))} /><span className="text-red-700">{fieldError('files')}</span></label>}
       </fieldset>
       <div className="flex justify-end"><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Lưu nháp'}</Button></div>
     </form>}
 
     {/* Form tạo phiên bản mới từ bảng giá Approved/Active (TASK-33) */}
-    {versioning && detail && lookup && <form onSubmit={saveVersion} noValidate className="space-y-6">
+    {versioning && detail && lookup && <form onSubmitCapture={trackSubmit} onSubmit={saveVersion} noValidate className="space-y-6">
       <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm space-y-1">
         <p className="font-semibold text-slate-800">Kế thừa từ bảng giá gốc: {detail.code} · Phiên bản {detail.versionNumber} ({statusNames[detail.status] ?? detail.status})</p>
         <p className="text-slate-600">Khách hàng: <strong>{detail.customerName}</strong> · Hợp đồng: <strong>{detail.contractCode ?? 'Áp dụng theo Khách hàng'}</strong> · Nhóm dịch vụ: <strong>{detail.serviceGroupName ?? 'Tất cả nhóm'}</strong></p>
@@ -390,6 +401,7 @@ function PriceListWorkspace({ id, creating }) {
             Phụ lục hợp đồng thay đổi đơn giá (tùy chọn)
             <select
               aria-label="Phụ lục hợp đồng"
+              aria-invalid={!!errors.addendumId}
               className={`${inputClass} mt-2`}
               value={versionForm.addendumId}
               onChange={e => {
@@ -453,7 +465,7 @@ function PriceListWorkspace({ id, creating }) {
             <tbody>
               {versionForm.lines.map((line, i) => {
                 const service = lookup.services.find(s => s.id === line.serviceId);
-                const isChanged = line.oldUnitPrice && line.oldUnitPrice !== line.unitPrice;
+                const isChanged = line.oldUnitPrice && formatMoney(line.oldUnitPrice) !== formatMoney(parseMoney(line.unitPrice));
                 return (
                   <tr key={line.key} className="border-t border-slate-200 align-top">
                     <td className="p-2">
@@ -474,7 +486,7 @@ function PriceListWorkspace({ id, creating }) {
                     </td>
                     <td className="p-3 pt-5">{service?.unit ?? '—'}</td>
                     <td className="p-3 pt-5 text-right tabular-nums text-slate-500 font-medium">
-                      {line.oldUnitPrice ? formatPrice(line.oldUnitPrice) : '—'}
+                      {line.oldUnitPrice ? formatMoney(line.oldUnitPrice) : '—'}
                     </td>
                     <td className="p-2">
                       <InputField
@@ -527,6 +539,7 @@ function PriceListWorkspace({ id, creating }) {
           Tệp đính kèm (tối đa 10 tệp, 10 MB/tệp)
           <input
             type="file"
+            aria-invalid={!!errors.files}
             multiple
             accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
             className="block mt-2 text-sm"
@@ -598,11 +611,11 @@ function PriceListWorkspace({ id, creating }) {
                     <td className="p-3">{l.unit}</td>
                     {detail.previousVersionId && (
                       <td className="p-3 text-right tabular-nums text-slate-500 font-mono">
-                        {l.previousUnitPrice ? formatPrice(l.previousUnitPrice) : '—'}
+                        {l.previousUnitPrice ? formatMoney(l.previousUnitPrice) : '—'}
                       </td>
                     )}
                     <td className="p-3 text-right tabular-nums font-mono font-medium">
-                      {formatPrice(l.unitPrice)}
+                      {formatMoney(l.unitPrice)}
                       {isChanged && <span className="ml-2 text-xs text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">Đã đổi giá</span>}
                     </td>
                     <td className="p-3">{l.note || '—'}</td>
@@ -665,7 +678,7 @@ function PriceListWorkspace({ id, creating }) {
         <p className="text-sm mt-4 text-slate-600">Bảng giá sẽ chuyển sang Chờ duyệt và chỉ đọc trong thời gian xử lý.</p>
       </Modal>
       <Modal isOpen={renewalOpen} onClose={() => { if (!busy) setRenewalOpen(false); }} title="Gia hạn bảng giá">
-        <form onSubmit={renew} className="space-y-4">
+        <form onSubmitCapture={trackSubmit} onSubmit={renew} className="space-y-4">
           <p className="text-sm">Giữ nguyên đơn giá và tạo phiên bản Nháp kế tiếp để gửi Ban Giám đốc duyệt. Hợp đồng còn hạn đến {isoToDmy(detail.contractEndDate)}.</p>
           <DateField label="Ngày kết thúc mới" required max={detail.contractEndDate} value={renewalEnd} onChange={setRenewalEnd} error={fieldError('endDate')} disabled={busy} />
           {Object.entries(errors).filter(([key]) => key !== 'endDate').map(([key, messages]) => <p key={key} className="text-sm text-red-700">{messages.join(' ')}</p>)}

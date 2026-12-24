@@ -1,3 +1,4 @@
+import useInvalidField from '../hooks/useInvalidField';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { AlertCircle, ExternalLink, Plus, Save, Pencil } from 'lucide-react';
@@ -85,6 +86,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   const saving = useRef(false);
   const requestGeneration = useRef(0);
   const busy = submitting || loading;
+  const trackSubmit = useInvalidField(errors, busy);
 
   useEffect(() => {
     const userChanged = () => {
@@ -340,7 +342,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       {((!customerId && canCreateCustomer) || viewing) && <div className="flex flex-col lg:flex-row gap-6 items-start">
         <div className="flex-1 w-full space-y-6">
           {!viewing || editing ? (
-            <form noValidate onSubmit={submit} className="space-y-6">
+            <form noValidate onSubmitCapture={trackSubmit} onSubmit={submit} className="space-y-6">
               {FIELD_GROUPS.map((group, index) => (
                 <Card key={group.title} title={group.title} subtitle={group.subtitle}>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
