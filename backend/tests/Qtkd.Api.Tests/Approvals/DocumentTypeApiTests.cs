@@ -39,7 +39,7 @@ public class DocumentTypeApiTests(ApiFactory api)
         Assert.NotNull(contract.ActiveWorkflow);
         Assert.True(contract.IsCodeLocked);
         Assert.Equal(RejectionBehavior.AllowResubmit, types.Single(t => t.Code == ApprovalSeed.PriceListDocumentType).RejectionBehavior);
-        Assert.Null(types.Single(t => t.Code == DocumentTypeSeed.PaymentSheet.Code).ActiveWorkflow);
+        Assert.NotNull(types.Single(t => t.Code == DocumentTypeSeed.PaymentSheet.Code).ActiveWorkflow);
     }
 
     [Fact]

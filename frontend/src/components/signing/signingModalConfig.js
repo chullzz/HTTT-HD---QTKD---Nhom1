@@ -56,7 +56,9 @@ export function getSigningReasonModalConfig({
       bannerTone: 'error',
       bannerTitle: 'Lưu ý khi từ chối ký',
       bannerMessage:
-        'Phiên ký sẽ chuyển sang Hủy ký và gửi thông báo kèm lý do tới bộ phận phụ trách. Hệ thống vẫn giữ nguyên kết quả phê duyệt nội bộ của hồ sơ.',
+        documentType === 'PaymentSheet'
+          ? 'Phiên ký sẽ chuyển sang Hủy ký và gửi thông báo kèm lý do tới bộ phận phụ trách. Bảng thanh toán sẽ được chỉnh sửa và phê duyệt lại trước khi gửi ký mới.'
+          : 'Phiên ký sẽ chuyển sang Hủy ký và gửi thông báo kèm lý do tới bộ phận phụ trách. Hệ thống vẫn giữ nguyên kết quả phê duyệt nội bộ của hồ sơ.',
       confirmLabel: 'Xác nhận từ chối ký',
       confirmVariant: 'destructive',
       placeholder: 'Nhập nội dung chưa thống nhất hoặc lý do từ chối ký...',

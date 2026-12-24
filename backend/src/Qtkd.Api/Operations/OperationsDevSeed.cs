@@ -8,7 +8,7 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Operations;
 
 /// <summary>
-/// Nạp 11 Kỳ sản lượng (<see cref="ProductionPeriod"/>) và 40 dòng Sản lượng thực hiện (<see cref="ProductionVolume"/>)
+/// Nạp 12 Kỳ sản lượng (<see cref="ProductionPeriod"/>) và 42 dòng Sản lượng thực hiện (<see cref="ProductionVolume"/>)
 /// cho 4 Hợp đồng Hiệu lực ở môi trường Development (TASK-82, TASK-89).
 /// </summary>
 public sealed class OperationsDevSeed(
@@ -27,6 +27,7 @@ public sealed class OperationsDevSeed(
     public static readonly Guid SotransPeriod1Id = Guid.Parse("61000000-0000-0000-0000-000000000009");
     public static readonly Guid SotransPeriod2Id = Guid.Parse("61000000-0000-0000-0000-000000000010");
     public static readonly Guid GemadeptPeriod3ReadyId = Guid.Parse("61000000-0000-0000-0000-000000000011");
+    public static readonly Guid SotransPeriod3Id = Guid.Parse("61000000-0000-0000-0000-000000000012");
 
     public static readonly Guid[] AllPeriodIds =
     [
@@ -41,6 +42,7 @@ public sealed class OperationsDevSeed(
         SotransPeriod1Id,
         SotransPeriod2Id,
         GemadeptPeriod3ReadyId,
+        SotransPeriod3Id,
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -99,7 +101,9 @@ public sealed class OperationsDevSeed(
                 (GemadeptPeriod2Id, ContractDevSeed.ActiveContract3Id, "Kỳ sản lượng hiện tại T0 (Gemadept)", Day(-30), Day(0), false, null, null, "PendingReconciliation",
                     [new { at = Day(-3), by = "Vũ Minh Hoàng", action = "Đã cập nhật bảng kê container lạnh tuần 3." }]),
 
-                // Sotrans (HD-2025-0011): 2 kỳ (1 đã khóa + 1 đang mở)
+                // Sotrans (HD-2025-0011): 3 kỳ (2 đã khóa + 1 đang mở). Kỳ T-2 bắt đầu từ Day(-70) là ngày Hợp đồng có hiệu lực.
+                (SotransPeriod3Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng T-2 (Sotrans)", Day(-70), Day(-61), true, IdentitySeed.Users.MinhHoang.Id, Day(-59), "Agreed",
+                    [new { at = Day(-59), by = "Vũ Minh Hoàng", action = "Khách hàng đồng ý bảng kê, khóa kỳ và chuyển Kế toán." }]),
                 (SotransPeriod1Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng T-1 (Sotrans)", Day(-60), Day(-31), true, IdentitySeed.Users.MinhHoang.Id, Day(-29), "Agreed",
                     [new { at = Day(-29), by = "Vũ Minh Hoàng", action = "Chốt thể tích lưu kho ngoại quan và lượt nâng hạ bãi." }]),
                 (SotransPeriod2Id, ContractDevSeed.ActiveContract4Id, "Kỳ sản lượng hiện tại T0 (Sotrans)", Day(-30), Day(0), false, null, null, "PendingReconciliation",
@@ -233,6 +237,10 @@ public sealed class OperationsDevSeed(
                 (GemadeptPeriod3ReadyId, PricingDevSeed.ReeferStorageServiceId, -72, 150m, "RF-GMD-2025-0002", null, null),
                 (GemadeptPeriod3ReadyId, PricingDevSeed.StsCraneRentalServiceId, -68, 16m, "TB-GMD-2025-0003", null, null),
                 (GemadeptPeriod3ReadyId, PricingDevSeed.ReeferMonitoringServiceId, -64, 150m, "GS-GMD-2025-0004", null, null),
+
+                // Sotrans T-2 (2 dòng)
+                (SotransPeriod3Id, PricingDevSeed.BondedWarehouseServiceId, -68, 480m, "KNQ-ST-2025-0001", null, null),
+                (SotransPeriod3Id, PricingDevSeed.YardLiftServiceId, -64, 30m, "NH-ST-2025-0002", null, null),
             };
 
             var volumes = new List<ProductionVolume>();

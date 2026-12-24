@@ -104,12 +104,14 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 - **Triển khai Hồ sơ điều chỉnh / hủy bảng thanh toán** ([sequence UC-43](sequence-diagram/uc-43-create-payment-sheet-adjustment.md), PB-45): `IsAdjustment` và `OriginalPaymentSheetId` đã có trong schema; còn thiếu cột `AdjustmentKind` (`Adjustment` | `Cancellation`, cần migration), endpoint `POST /api/v1/payment-sheets/{id}/adjustments` (kèm `/preview`), giao diện và bước chuyển bảng gốc sang `Expired` khi hồ sơ tới `SigningComplete` (trong `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`). TASK-78 chỉ thiết kế.
 - **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): sơ đồ UC-43 chặn vì Công nợ đã tạo (UC-42); chưa chốt cách điều chỉnh hoặc hủy Công nợ tương ứng. Làm cùng phân hệ Công nợ (UC-44, UC-45).
-- **Nhãn trạng thái `Expired` của Bảng thanh toán:** `PaymentSheetPage.jsx` đang hiển thị "Hết hạn"; theo `CONTEXT.md` đổi thành "Hết hiệu lực" để không nhầm với Hợp đồng Hết hạn. Đổi khi sửa trang đó.
+- **Điều kiện Gửi duyệt Bảng thanh toán (PAY-04):** `PaymentSheetApprovalHandler.CanSubmitAsync` mới kiểm tra trạng thái `CustomerAgreed` và người lập. TASK-90 (#285) bổ sung kiểm tra tổng tiền không âm và đủ dòng dịch vụ bắt buộc tại hàm này.
+- **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt và gửi ký đang kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
+- **Xem thông báo kết quả duyệt Bảng thanh toán:** TASK-91 ghi `notifications` cho Nhân viên Kế toán lập bảng trong cùng transaction với quyết định duyệt. Màn hình đọc thông báo và gửi email chưa có, làm cùng mục Outbox, Notification ở phần Phê duyệt.
 - **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
 
 ## Ký điện tử
 
-- **Ký thất bại hoặc bị hủy của Bảng thanh toán lệch sơ đồ trạng thái 5.3:** đề bài cho `Signing → RevisionRequested` khi ký thất bại hoặc bị hủy (PAY-07). Code và thiết kế hiện chỉ chuyển Yêu cầu sửa khi Ban Giám đốc từ chối ký ([UC-17](sequence-diagram/uc-17-director-electronic-signing.md), `OnDirectorDeclinedSigningAsync`); các trường hợp ký thất bại, hết hạn hoặc hủy phiên ([UC-18](sequence-diagram/uc-18-cancel-resend-signing-session.md)) giữ kết quả duyệt và cho gửi lại. Đề xuất: mọi trường hợp ký thất bại hoặc bị hủy của Bảng thanh toán đều về Yêu cầu sửa. Ảnh hưởng [ADR 0015](adr/0015-shared-electronic-signing-session.md), sơ đồ UC-17, UC-18 và `PaymentSheetSigningDocumentHandler`; nhóm cần thống nhất và viết ADR mới trước khi triển khai (phát hiện ở TASK-78).
+- **Sửa lại Bảng thanh toán sau khi ký thất bại hoặc bị hủy:** TASK-91 đã đưa bảng về Yêu cầu sửa trong mọi trường hợp Phiên ký thất bại, hết hạn, hết lượt thử, bị hủy hoặc một bên từ chối (PAY-07, `OnSigningStoppedAsync`) và chặn gửi lại. [ADR 0015](adr/0015-shared-electronic-signing-session.md) cùng các sơ đồ UC-16, UC-17, UC-18, UC-60, UC-61 được cập nhật ở TASK-49.2 (PR #305). Bảng ở Yêu cầu sửa chưa đi tiếp được cho tới khi có chức năng chỉnh sửa (UC-39, TASK-90).
 
 ## Giao diện
 

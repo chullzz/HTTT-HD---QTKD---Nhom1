@@ -13,6 +13,17 @@ const QUICK_TEMPLATES = {
       'Chưa thống nhất phạm vi dịch vụ bổ sung với kế hoạch khai thác.'
     ]
   },
+  PaymentSheet: {
+    revision: [
+      'Sản lượng trên bảng chưa khớp với bảng kê đã đối soát.',
+      'Đơn giá áp dụng chưa đúng phiên bản bảng giá của kỳ.',
+      'Cần kiểm tra lại thuế suất của dòng dịch vụ.'
+    ],
+    reject: [
+      'Bảng thanh toán lập sai kỳ sản lượng hoặc sai hợp đồng.',
+      'Số liệu chưa được khách hàng xác nhận đầy đủ.'
+    ]
+  },
   Default: {
     revision: [
       'Thiếu điều khoản phạt vi phạm hợp đồng và bồi thường thiệt hại.',
@@ -32,7 +43,7 @@ export function getReasonModalCopy(documentType, actionType = 'revision') {
   const isPriceList = documentType === 'PriceList';
   const isAddendum = documentType === 'Addendum';
 
-  const templates = isAddendum ? QUICK_TEMPLATES.Addendum : QUICK_TEMPLATES.Default;
+  const templates = QUICK_TEMPLATES[documentType] ?? QUICK_TEMPLATES.Default;
   const quickTemplates = isRevision ? templates.revision : templates.reject;
 
   if (isPriceList) {
@@ -46,6 +57,21 @@ export function getReasonModalCopy(documentType, actionType = 'revision') {
         ? 'Nhập chi tiết các dòng giá hoặc thời gian hiệu lực cần chỉnh sửa...'
         : 'Nhập căn cứ từ chối phê duyệt bảng giá...',
       confirmLabel: isRevision ? 'Xác nhận yêu cầu sửa' : 'Xác nhận từ chối bảng giá',
+      quickTemplates
+    };
+  }
+
+  if (documentType === 'PaymentSheet') {
+    return {
+      title: isRevision ? 'Yêu cầu sửa bảng thanh toán' : 'Từ chối bảng thanh toán',
+      policyTitle: isRevision ? 'Quy chế Yêu cầu sửa' : 'Quy chế Từ chối bảng thanh toán',
+      policyBody: isRevision
+        ? 'Bảng thanh toán sẽ được trả về cho Người phụ trách (Nhân viên Kế toán) để chỉnh sửa. Sau khi sửa và gửi lại, Lượt duyệt sẽ chạy lại từ bước đầu.'
+        : 'Bảng thanh toán sẽ kết thúc ở trạng thái Từ chối và không thể gửi duyệt lại.',
+      placeholder: isRevision
+        ? 'Nhập chi tiết dòng dịch vụ, đơn giá hoặc thuế cần chỉnh sửa...'
+        : 'Nhập căn cứ từ chối phê duyệt bảng thanh toán...',
+      confirmLabel: isRevision ? 'Xác nhận yêu cầu sửa' : 'Xác nhận từ chối bảng thanh toán',
       quickTemplates
     };
   }

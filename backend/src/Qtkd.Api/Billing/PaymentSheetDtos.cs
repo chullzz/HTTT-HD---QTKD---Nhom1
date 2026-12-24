@@ -83,7 +83,8 @@ public sealed record PaymentSheetDetail(
     string? CreatedByName,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    IReadOnlyList<PaymentSheetLineItem> Lines);
+    IReadOnlyList<PaymentSheetLineItem> Lines,
+    Guid? ApprovalInstanceId);
 
 public sealed record PaymentSheetLookupCustomer(Guid Id, string Code, string Name);
 

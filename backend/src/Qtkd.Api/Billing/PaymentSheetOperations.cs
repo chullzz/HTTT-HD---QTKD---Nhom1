@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -145,6 +146,12 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 l.TaxRate,
                 l.TaxAmount)).ToListAsync(ct);
 
+        var approvalInstanceId = await db.Set<ApprovalInstance>().AsNoTracking()
+            .Where(i => i.DocumentType == ApprovalSeed.PaymentSheetDocumentType && i.DocumentId == id)
+            .OrderByDescending(i => i.SubmittedAtUtc)
+            .Select(i => (Guid?)i.Id)
+            .FirstOrDefaultAsync(ct);
+
         return new PaymentSheetDetail(
             header.Id,
             header.Code,
@@ -169,7 +176,8 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             header.CreatedByName,
             header.CreatedAt,
             header.UpdatedAt,
-            lines);
+            lines,
+            approvalInstanceId);
     }
 
     public async Task<PaymentSheetLookupsResponse> LookupsAsync(CancellationToken ct)

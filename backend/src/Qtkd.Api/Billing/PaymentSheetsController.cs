@@ -16,7 +16,8 @@ public sealed class PaymentSheetsController(
     AppDbContext db,
     ICurrentUser user,
     TimeProvider clock,
-    PaymentSheetOperations operations) : ControllerBase
+    PaymentSheetOperations operations,
+    IApprovalService approvals) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(Permissions.SettlementView)]
@@ -157,6 +158,54 @@ public sealed class PaymentSheetsController(
         var detail = await operations.DetailAsync(sheet.Id, ct);
         return CreatedAtAction(nameof(Get), new { id = sheet.Id }, detail);
     }
+
+    /// <summary>Gửi duyệt Bảng thanh toán (UC-03, UC-41): chỉ người lập và chỉ khi Khách hàng đồng ý.</summary>
+    [HttpPost("{id:guid}/submit")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> Submit(Guid id, CancellationToken ct)
+    {
+        var sheet = await db.Set<PaymentSheet>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sheet is null) return NotFound();
+        if (sheet.CreatedBy != user.Id) return Forbid();
+
+        if (!await HasOwnRunningApprovalAsync(id, ct) && sheet.Status != PaymentSheetApprovalHandler.CustomerAgreedStatus)
+        {
+            return Conflict(new { title = "Chỉ gửi duyệt được Bảng thanh toán đã được khách hàng đồng ý." });
+        }
+
+        try
+        {
+            await approvals.SubmitAsync(ApprovalSeed.PaymentSheetDocumentType, id, user.Id, ct);
+        }
+        catch (ApprovalForbiddenException)
+        {
+            return Forbid();
+        }
+        catch (Exception ex) when (ex is ApprovalValidationException or ApprovalConflictException or DbUpdateConcurrencyException)
+        {
+            // Lần gửi đồng thời có thể đã commit sau lần đọc đầu tiên của request này.
+            db.ChangeTracker.Clear();
+            if (!await HasOwnRunningApprovalAsync(id, ct))
+            {
+                return ex switch
+                {
+                    ApprovalValidationException => BadRequest(new { title = ex.Message }),
+                    ApprovalConflictException => Conflict(new { title = ex.Message }),
+                    _ => Conflict(new { title = "Bảng thanh toán vừa được cập nhật. Vui lòng tải lại." }),
+                };
+            }
+        }
+
+        return Ok(await operations.DetailAsync(id, ct));
+    }
+
+    private Task<bool> HasOwnRunningApprovalAsync(Guid id, CancellationToken ct) =>
+        db.Set<ApprovalInstance>().AnyAsync(
+            i => i.DocumentType == ApprovalSeed.PaymentSheetDocumentType
+                && i.DocumentId == id
+                && i.Status == ApprovalInstanceStatus.Running
+                && i.SubmittedByUserId == user.Id,
+            ct);
 
     private IActionResult ToErrorResponse(PaymentSheetCalculationResult result)
     {
