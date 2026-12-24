@@ -224,3 +224,41 @@ Hệ thống sử dụng mức độ bo góc **Mềm (Soft - Level 1)**:
 ### 6. Khối tóm lược số dư (Condensed Metric Strip)
 - Thay thế các khối Card KPI đồ sộ bằng dải thanh tóm lược (Metric Strip) thanh mảnh, trải ngang trên đỉnh bảng công nợ. 
 - Mỗi số liệu được chia tách bằng đường kẻ dọc `1px solid #E2E8F0`, hiển thị ngắn gọn: Tên chỉ số (`label-sm`), Giá trị tiền tệ lớn rõ ràng (`headline-md`) kèm mã đồng tiền nhỏ màu Slate 500 phía sau. Không dùng icon trang trí nền to bản hay đồ thị mini gây nhiễu.
+
+## Quy tắc điều hướng & Trang Việc cần làm
+
+Áp dụng thống nhất cho toàn bộ ứng dụng nội bộ và **Cổng khách hàng** (`PB-70`, chốt ở `TASK-115`, làm đầu vào triển khai cho `TASK-116` và `TASK-117`). Thuật ngữ hiển thị theo [CONTEXT.md](CONTEXT.md).
+
+### 1. Mục tiêu số lần nhấp
+- **Tối đa 3 lần nhấp** tính từ trang chủ sau khi đăng nhập (**Việc cần làm** `/` ở ứng dụng nội bộ, **Trang của tôi** `/cong-khach-hang` ở Cổng khách hàng) tới màn hình làm việc chính (mở form tạo mới, mở chi tiết hồ sơ cần sửa/duyệt/ký hoặc màn hình thao tác).
+- Mọi thao tác lặp lại hằng ngày của từng vai trò (tạo hồ sơ thường dùng, mở hồ sơ chờ duyệt, mở hồ sơ bị Yêu cầu sửa, xác nhận hồ sơ trên Cổng khách hàng) phải đạt **1–2 lần nhấp** từ trang chủ.
+- Không điều hướng mặc định sau đăng nhập vào màn hình danh sách có thể trả lỗi `403` cho vai trò không phải Kinh doanh (khắc phục lỗi hiện tại khi Ban Giám đốc, Kế toán và Quản trị hệ thống đều rơi vào `/bang-gia`).
+
+### 2. Quy tắc điều hướng chuẩn
+
+| Hạng mục | Quy tắc bắt buộc |
+|---|---|
+| **Trang đích sau đăng nhập** | Người dùng nội bộ vào trang **Việc cần làm** (`/`) hiển thị đúng khối việc theo Quyền (trừ khi `mustChangePassword = true` → `/doi-mat-khau` hoặc có `location.state.from` hợp lệ). Tài khoản khách hàng vào `/cong-khach-hang` (hoặc `redirect` hợp lệ trong `/cong-khach-hang/*`). |
+| **Breadcrumb** | Bắt buộc **bấm được** ở mọi cấp cha, hiển thị ngay trên `Header` (nội bộ) và đầu trang (Cổng khách hàng) theo cấu trúc `Trang chủ / Phân hệ (hoặc Danh sách) / Mã hồ sơ hoặc hành động`. Mục cuối cùng là trang hiện tại (chữ `#0F172A`, đậm 600, không bấm); các cấp trước là `<Link>` màu `#475569` hover `#0F766E` và giữ query bộ lọc khi quay về danh sách. Không dùng text tĩnh không bấm được như hiện tại ở `Header.jsx`. |
+| **Nút Quay lại** | Mọi trang chi tiết / tạo mới / chỉnh sửa có nút **Quay lại** đặt cố định ở góc trên bên trái vùng nội dung. Quay về đúng trang danh sách kèm bộ lọc, từ khóa tìm kiếm và số trang đang xem (đồng bộ qua `useSearchParams` / `location.search`, không hard-code `navigate('/hop-dong')` làm mất bộ lọc và không dùng `navigate(-1)` trần khi có nguy cơ thoát khỏi ứng dụng khi mở link trực tiếp). |
+| **Hành vi sau khi lưu / gửi** | Tạo mới xong chuyển sang trang chi tiết bằng `navigate('<detail-path>', { replace: true })` (để bấm Back không quay lại form trống). Sửa, Gửi duyệt, Duyệt, Hủy hoặc Xác nhận xong **ở lại trang chi tiết**, tải lại dữ liệu mới nhất và hiển thị thông báo kết quả rõ ràng; không tự đẩy người dùng về danh sách. |
+| **Thông báo kết quả** | Thống nhất **một kiểu duy nhất** trên toàn hệ thống: `AlertBanner` inline tại đầu vùng làm việc (cho kết quả thao tác/lỗi tải trang) hoặc một component Toast dùng chung đặt góc trên bên phải, tự ẩn sau 4–5 giây cho thông báo thành công nhẹ. **Cấm** dùng `window.alert()` (hiện còn ở `Header.jsx`, `Sidebar.jsx`, `SystemAuditLogPage.jsx`). Không chèn mã kỹ thuật (`CTR-xx`, `PRC-xx`, `PAY-xx`, `APR-xx`, `UC-xx`, `PB-xx`) vào thông báo người dùng. |
+| **Hộp thoại xác nhận** | Dùng chung **một component `ConfirmDialog`** (xây trên `Modal.jsx`) cho mọi thao tác phá hủy, chuyển trạng thái quan trọng, đăng xuất hoặc rời form chưa lưu: tiêu đề rõ ràng, mô tả hệ quả, 2 nút `Hủy` (Secondary) và nút hành động chính (Primary `#0F766E` hoặc Destructive `#BE123C`), hỗ trợ phím `Esc` để đóng và `Enter` để xác nhận khi hợp lệ. **Cấm** dùng `window.confirm()` (hiện còn ở `Sidebar.jsx`, `PriceListPage.jsx`, `WorkflowPage.jsx`). |
+| **Đường dẫn sai (404)** | Bổ sung trang **Không tìm thấy** (`NotFoundPage`) cho cả `<Route path="*">` nội bộ (nút "Về trang Việc cần làm" → `/`) và `/cong-khach-hang/*` (nút "Về Trang của tôi" → `/cong-khach-hang`). Không âm thầm redirect khi người dùng gõ sai URL hoặc mở đường dẫn cũ đã hỏng. |
+| **Cổng khách hàng** | Áp dụng đầy đủ 7 quy tắc trên trong `CustomerPortalLayout`: giữ thanh điều hướng gọn (`flex-wrap` khi màn hình nhỏ), thêm breadcrumb bấm được ở trang chi tiết, nút Quay lại giữ bộ lọc query, thông báo kết quả và hộp thoại xác nhận dùng chung component với ứng dụng nội bộ, không hiển thị Phòng ban/Vai trò. |
+
+### 3. Đề xuất nội dung trang Việc cần làm theo từng vai trò (đầu vào `TASK-116`)
+
+Trang **Việc cần làm** (`/`) chỉ dựng các khối tương ứng với Quyền thực tế của Người dùng (`hasPermission` / `hasAnyPermission`), kèm thanh **Tạo nhanh** ở góc trên bên phải. Mỗi dòng hồ sơ bấm trực tiếp để mở trang chi tiết trong **1 lần nhấp**.
+
+| Vai trò / Nhóm | Khối 1 (Ưu tiên cao nhất) | Khối 2 | Khối 3 | Nút tạo nhanh (1 nhấp) |
+|---|---|---|---|---|
+| **Nhân viên Kinh doanh** | **Hồ sơ của tôi bị Yêu cầu sửa** (Hợp đồng, Phụ lục, Bảng giá bị trả về — kèm lý do tóm tắt) | **Bản nháp đang dở** của tôi (Hợp đồng, Phụ lục, Bảng giá ở trạng thái Nháp) | **Yêu cầu đăng ký dịch vụ mới** (`Chờ tiếp nhận`) & Bảng giá sắp hết hạn | `+ Tạo hợp đồng`, `+ Tạo bảng giá`, `+ Tạo khách hàng` |
+| **Trưởng phòng Kinh doanh** | **Hồ sơ của phòng bị Yêu cầu sửa / quá hạn xử lý** | **Yêu cầu đăng ký dịch vụ mới** & **Bản nháp đang dở** | **Bảng giá sắp hết hiệu lực / Hợp đồng sắp hết hạn** | `+ Tạo hợp đồng`, `+ Tạo bảng giá`, `+ Tạo khách hàng` |
+| **Nhân viên / Trưởng phòng Pháp chế** | **Hồ sơ chờ tôi kiểm tra** (`ApprovalInbox` — Hợp đồng & Phụ lục đang ở bước Pháp chế) | **Hồ sơ đã trả Yêu cầu sửa đang chờ nộp lại** | **Hồ sơ vừa duyệt gần đây** (tra cứu nhanh) | *(Không có nút tạo; nút chính: "Mở hàng đợi chờ duyệt")* |
+| **Ban Giám đốc** | **Hồ sơ chờ tôi phê duyệt** (`ApprovalInbox` — Hợp đồng, Phụ lục, Bảng giá, Bảng thanh toán) | **Hồ sơ chờ tôi ký điện tử** (Phiên ký ở lượt Giám đốc, 1 nhấp mở `/ky-dien-tu/:sessionId`) | **Tóm lược số lượng chờ xử lý theo loại hồ sơ** (Metric Strip gọn) | *(Không có nút tạo; lối tắt: "Hàng đợi phê duyệt")* |
+| **Nhân viên / Trưởng phòng Khai thác** | **Kỳ sản lượng Khách hàng báo sai / Chờ đối soát lại** | **Kỳ sản lượng chưa đối soát hoặc đã Đồng ý chờ khóa kỳ** (ưu tiên khóa kỳ với Trưởng phòng có `Volume.Lock`) | **Hợp đồng hiệu lực đang ghi nhận sản lượng trong tháng** | `+ Ghi nhận sản lượng`, `Đối soát & khóa kỳ` |
+| **Nhân viên / Trưởng phòng Kế toán** | **Bảng thanh toán bị Yêu cầu sửa / Khách hàng báo sai** | **Kỳ sản lượng đã khóa chưa lập Bảng thanh toán** (1 nhấp sang `/bang-thanh-toan/lap-moi`) | **Bảng thanh toán Nháp / Đã duyệt chờ gửi ký** | `+ Lập bảng thanh toán` |
+| **Quản trị hệ thống** | **Quy trình phê duyệt Nháp chưa kích hoạt & Loại hồ sơ đang cấu hình** | **Tài khoản bị khóa / chưa đổi mật khẩu tạm** | **Nhật ký hệ thống gần nhất** (lối tắt lọc nhanh) | `+ Tạo người dùng`, `+ Vai trò & phân quyền`, `+ Danh mục dịch vụ` |
+| **Khách hàng (Cổng khách hàng — `/cong-khach-hang`)** | **Hồ sơ chờ Quý khách xử lý** (xác nhận Hợp đồng/Phụ lục/Sản lượng hoặc ký điện tử — hiện thẳng danh sách tối đa 5 mục kèm nút hành động 1 nhấp) | **Hợp đồng & Bảng giá đang áp dụng** (rút gọn, bấm mã mở chi tiết) | **Lối tắt Sản lượng theo kỳ & Bảng thanh toán gần nhất** | `Xem tất cả hồ sơ chờ xử lý` |
+
