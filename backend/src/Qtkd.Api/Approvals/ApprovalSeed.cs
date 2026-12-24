@@ -12,6 +12,11 @@ public static class ApprovalSeed
     public static readonly Guid PriceListDefinitionId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000002");
     public static readonly Guid PriceListDirectorStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000021");
 
+    public const string PaymentSheetDocumentType = "PaymentSheet";
+    public const string PaymentSheetDefinitionName = "Quy trình phê duyệt Bảng thanh toán";
+    public static readonly Guid PaymentSheetDefinitionId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000004");
+    public static readonly Guid PaymentSheetDirectorStepId = Guid.Parse("c0a7f3d1-5b2e-4e8a-9f61-000000000041");
+
     public const string ContractDocumentType = "Contract";
 
     public const string ContractDefinitionName = "Quy trình phê duyệt Hợp đồng";

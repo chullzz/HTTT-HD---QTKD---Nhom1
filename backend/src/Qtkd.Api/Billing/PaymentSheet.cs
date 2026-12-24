@@ -13,7 +13,7 @@ public class PaymentSheet
     public decimal Subtotal { get; set; }
     public decimal TotalTax { get; set; }
     public decimal GrandTotal { get; set; }
-    public string Status { get; set; } = "Draft"; // Draft | WaitingCustomer | CustomerAgreed | CustomerDisputed | Reconciled | PendingApproval | Approved | SigningComplete | Published | Expired
+    public string Status { get; set; } = "Draft"; // Draft | WaitingCustomer | CustomerAgreed | CustomerDisputed | Reconciled | PendingApproval | RevisionRequested | Rejected | Approved | Signing | SigningComplete | Published | Expired
     public string? ReconciliationStatus { get; set; }
     public string? EditReason { get; set; }
     public Guid? AssignedTo { get; set; }

@@ -31,6 +31,8 @@ public sealed class BillingDevSeed(
     public static readonly Guid Sheet9Id = Guid.Parse("71000000-0000-0000-0000-000000000009");
     public static readonly Guid Sheet10Id = Guid.Parse("71000000-0000-0000-0000-000000000010");
 
+    public static readonly Guid PendingApprovalInstanceId = Guid.Parse("41000000-0000-0000-0001-000000000001");
+
     public static readonly Guid[] AllSheetIds =
     [
         Sheet1Id, Sheet2Id, Sheet3Id, Sheet4Id, Sheet5Id,
@@ -260,6 +262,8 @@ public sealed class BillingDevSeed(
             .Where(s => AllSheetIds.Contains(s.Id))
             .ToDictionaryAsync(s => s.Id, cancellationToken);
 
+        await SeedPendingApprovalAsync(existingSheets.GetValueOrDefault(Sheet8Id), cancellationToken);
+
         if (!await db.Set<PaymentSheetLine>().AnyAsync(cancellationToken))
         {
             var linesToInsert = new List<PaymentSheetLine>();
@@ -360,6 +364,42 @@ public sealed class BillingDevSeed(
         {
             logger.LogInformation("Bỏ qua seed bảng receivables vì đã có dữ liệu.");
         }
+    }
+
+    /// <summary>Lượt duyệt đang chờ Ban Giám đốc của TT-2025-0008; nằm ở đây vì cần Bảng thanh toán đã tồn tại.</summary>
+    private async Task SeedPendingApprovalAsync(PaymentSheet? sheet, CancellationToken cancellationToken)
+    {
+        if (sheet is not { Status: PaymentSheetApprovalHandler.PendingApprovalStatus }
+            || !await db.Set<WorkflowStep>().AnyAsync(s => s.Id == ApprovalSeed.PaymentSheetDirectorStepId, cancellationToken)
+            || await db.Set<ApprovalInstance>().AnyAsync(
+                i => i.DocumentType == ApprovalSeed.PaymentSheetDocumentType && i.DocumentId == sheet.Id, cancellationToken))
+        {
+            return;
+        }
+
+        var stepId = Guid.Parse("42000000-0000-0000-0001-000000000001");
+        db.Add(new ApprovalInstance
+        {
+            Id = PendingApprovalInstanceId,
+            DocumentType = ApprovalSeed.PaymentSheetDocumentType,
+            DocumentId = sheet.Id,
+            WorkflowDefinitionId = ApprovalSeed.PaymentSheetDefinitionId,
+            Status = ApprovalInstanceStatus.Running,
+            SubmittedByUserId = sheet.CreatedBy,
+            SubmittedAtUtc = sheet.UpdatedAt ?? sheet.CreatedAt,
+            Steps =
+            [
+                new ApprovalInstanceStep
+                {
+                    Id = stepId,
+                    WorkflowStepId = ApprovalSeed.PaymentSheetDirectorStepId,
+                    OrderNo = 1,
+                    Status = ApprovalStepStatus.InProgress,
+                    Approvers = [new ApprovalStepApprover { ApprovalInstanceStepId = stepId, UserId = IdentitySeed.Users.DucHung.Id }],
+                },
+            ],
+        });
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private sealed record SheetSpec(

@@ -66,7 +66,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
 
             // 0. Các bảng nền từ migration giữ nguyên
             Assert.True(await db.Set<DocumentType>().CountAsync() >= 4);
-            Assert.True(await db.Set<WorkflowDefinition>().CountAsync() >= 3);
+            Assert.True(await db.Set<WorkflowDefinition>().CountAsync() >= 4);
             Assert.True(await db.Set<WorkflowStep>().CountAsync() >= 5);
 
             // 1. Danh mục & Khách hàng
@@ -129,8 +129,8 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.All(priceLists, p => Assert.NotNull(p.ContractId));
             Assert.True(await db.Set<PriceListLine>().CountAsync() >= 40);
 
-            // 4. Phê duyệt: 32 lượt duyệt khớp Hợp đồng, Phụ lục, Bảng giá
-            Assert.Equal(32, await db.Set<ApprovalInstance>().CountAsync());
+            // 4. Phê duyệt: 33 lượt duyệt khớp Hợp đồng, Phụ lục, Bảng giá, Bảng thanh toán
+            Assert.Equal(33, await db.Set<ApprovalInstance>().CountAsync());
             Assert.True(await db.Set<ApprovalInstanceStep>().CountAsync() >= 48);
             Assert.True(await db.Set<ApprovalStepApprover>().CountAsync() >= 55);
 
