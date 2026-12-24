@@ -109,7 +109,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Ký điện tử
 
-- **Ký thất bại hoặc bị hủy của Bảng thanh toán lệch sơ đồ trạng thái 5.3:** đề bài cho `Signing → RevisionRequested` khi ký thất bại hoặc bị hủy (PAY-07). Code và thiết kế hiện chỉ chuyển Yêu cầu sửa khi Ban Giám đốc từ chối ký ([UC-17](sequence-diagram/uc-17-director-electronic-signing.md), `OnDirectorDeclinedSigningAsync`); các trường hợp ký thất bại, hết hạn hoặc hủy phiên ([UC-18](sequence-diagram/uc-18-cancel-resend-signing-session.md)) giữ kết quả duyệt và cho gửi lại. Đề xuất: mọi trường hợp ký thất bại hoặc bị hủy của Bảng thanh toán đều về Yêu cầu sửa. Ảnh hưởng [ADR 0015](adr/0015-shared-electronic-signing-session.md), sơ đồ UC-17, UC-18 và `PaymentSheetSigningDocumentHandler`; nhóm cần thống nhất và viết ADR mới trước khi triển khai (phát hiện ở TASK-78).
+- **Triển khai PAY-07 cho Bảng thanh toán:** [ADR 0015](adr/0015-shared-electronic-signing-session.md) còn chờ duyệt. Code mới xử lý khi Ban Giám đốc từ chối ký. Sau khi nhóm chốt thiết kế, bổ sung chuyển Yêu cầu sửa qua `PaymentSheetSigningDocumentHandler` khi phiên thất bại, hết hạn, hết lượt thử, hủy thủ công hoặc Khách hàng từ chối. Chặn gửi lại theo [UC-18 A6](sequence-diagram/uc-18-cancel-resend-signing-session.md).
 
 ## Giao diện
 
