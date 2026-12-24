@@ -15,6 +15,7 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
+import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -24,6 +25,7 @@ import Modal from '../components/ui/Modal';
 import useAuthUser from '../hooks/useAuthUser';
 import { apiDownload, apiFetch } from '../services/api';
 import { PERMISSIONS } from '../services/permissions';
+import { groupWarningsByVolumeId } from '../services/productionValidation';
 import { RECONCILIATION_STATUS_LABELS, formatQuantity } from '../services/productionVolume';
 import {
   ALLOWED_EVIDENCE_EXTENSIONS,
@@ -80,6 +82,7 @@ function StatusBadge({ status }) {
 
 export default function ProductionReconciliationPage() {
   const { can } = useAuthUser();
+  const canImport = can(PERMISSIONS.VolumeImport);
   const canReconcile = can(PERMISSIONS.VolumeReconcile);
   const canLock = can(PERMISSIONS.VolumeLock);
 
@@ -102,6 +105,7 @@ export default function ProductionReconciliationPage() {
 
   const [selectedPeriodId, setSelectedPeriodId] = useState(initialPeriodId);
   const [statement, setStatement] = useState(null);
+  const [validationState, setValidationState] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState(null);
 
@@ -480,6 +484,26 @@ export default function ProductionReconciliationPage() {
   const exportAllowed = canExportStatement(statement);
   const sendAllowed = canSendReconciliation(statement);
   const manualAllowed = canRecordManualReconciliation(statement);
+  const warningsByVolume = useMemo(
+    () => groupWarningsByVolumeId(validationState?.warnings ?? []),
+    [validationState]
+  );
+
+  const handleValidationChange = useCallback((nextValidation) => {
+    setValidationState(nextValidation);
+    if (!nextValidation?.periodId) return;
+    setPeriods((current) =>
+      current.map((item) =>
+        item.id === nextValidation.periodId
+          ? {
+              ...item,
+              openWarningCount: nextValidation.openWarnings ?? 0,
+              totalWarningCount: nextValidation.totalWarnings ?? 0,
+            }
+          : item
+      )
+    );
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -666,7 +690,12 @@ export default function ProductionReconciliationPage() {
                         <div className="text-xs text-[#64748B] truncate max-w-[220px]">{item.contractName}</div>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums text-[#334155]">
-                        {item.volumeCount} dòng · {item.serviceCount} DV
+                        <div>{item.volumeCount} dòng · {item.serviceCount} DV</div>
+                        {item.openWarningCount > 0 && (
+                          <div className="mt-1">
+                            <Badge status="warning" text={`${item.openWarningCount} cảnh báo`} />
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums font-semibold text-[#0F172A]">
                         {formatQuantity(item.totalQuantity)}
@@ -854,7 +883,27 @@ export default function ProductionReconciliationPage() {
                 <strong className="font-semibold text-[#0F172A]">Điều kiện khóa kỳ:</strong> {lockEligibility.reason}
               </p>
             )}
+
+            {!statement.isLocked && validationState?.openWarnings > 0 && (
+              <AlertBanner
+                className="mt-3"
+                type="warning"
+                title={`Kỳ sản lượng còn ${validationState.openWarnings} cảnh báo số liệu chưa xác nhận`}
+                message="Vui lòng kiểm tra danh sách cảnh báo bên dưới, điều chỉnh số liệu nếu nhập sai hoặc ghi chú xác nhận trước khi gửi đối soát và khóa kỳ."
+              />
+            )}
           </Card>
+
+          {/* Kiểm tra tính hợp lệ số liệu sản lượng (UC-35, PB-37, TASK-85) */}
+          <ProductionValidationPanel
+            periodId={statement.periodId}
+            periodName={statement.periodName}
+            isLocked={statement.isLocked}
+            volumeCount={statement.totalVolumeRows}
+            canImport={canImport}
+            canReconcile={canReconcile}
+            onValidationChange={handleValidationChange}
+          />
 
           {/* Tổng hợp sản lượng theo Dịch vụ */}
           <Card
@@ -913,6 +962,7 @@ export default function ProductionReconciliationPage() {
                       <th className="px-4 py-3">Ngày chứng từ</th>
                       <th className="px-4 py-3 text-right">Số lượng</th>
                       <th className="px-4 py-3">ĐVT</th>
+                      <th className="px-4 py-3">Kiểm tra dữ liệu</th>
                       <th className="px-4 py-3">Tệp chứng từ</th>
                     </tr>
                   </thead>
@@ -932,6 +982,12 @@ export default function ProductionReconciliationPage() {
                           {formatQuantity(row.quantity)}
                         </td>
                         <td className="px-4 py-2.5 text-[#475569]">{row.unit}</td>
+                        <td className="px-4 py-2.5">
+                          <VolumeRowWarningBadges
+                            warnings={warningsByVolume.get(row.id)}
+                            hasValidated={Boolean(validationState?.hasValidated)}
+                          />
+                        </td>
                         <td className="px-4 py-2.5">
                           {row.attachments?.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5">
