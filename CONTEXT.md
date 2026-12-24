@@ -368,3 +368,6 @@ Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước 
 
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
+
+**Đề nghị đối chiếu công nợ** (`CustomerRequest` với `RequestType = ReceivableReconciliation`):
+Yêu cầu Khách hàng gửi Nhân viên Kế toán để làm rõ chênh lệch hoặc bổ sung chứng từ thanh toán (UC-63). Lưu tại `customer_requests`, liên kết Công nợ (`RelatedEntityType = Receivable`, `RelatedEntityId` là mã định danh Công nợ), kèm tham chiếu giao dịch nếu có. Mã yêu cầu `YC-YYYY-NNNN` dùng chung chuỗi với UC-51. Đề nghị và kết quả xử lý không tự thay đổi số đã thu.
