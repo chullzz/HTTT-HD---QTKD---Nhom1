@@ -136,17 +136,18 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
 
             // 5. Sản lượng, Thanh toán, Công nợ & Hạ tầng
             var periods = await db.Set<ProductionPeriod>().AsNoTracking().ToListAsync();
-            Assert.Equal(11, periods.Count);
+            Assert.Equal(12, periods.Count);
             Assert.All(periods, p => Assert.DoesNotContain(periods, other =>
                 other.Id != p.Id && other.ContractId == p.ContractId
                 && other.PeriodStart <= p.PeriodEnd && other.PeriodEnd >= p.PeriodStart));
-            Assert.Equal(40, await db.Set<ProductionVolume>().CountAsync());
+            Assert.Equal(42, await db.Set<ProductionVolume>().CountAsync());
             Assert.DoesNotContain(periods, p => p.ReconciliationStatus == "Reconciled");
 
             var sheets = await db.Set<PaymentSheet>().AsNoTracking().ToListAsync();
             var sheetLines = await db.Set<PaymentSheetLine>().AsNoTracking().ToListAsync();
-            Assert.Equal(10, sheets.Count);
-            Assert.Equal(31, sheetLines.Count);
+            Assert.Equal(11, sheets.Count);
+            Assert.Contains(sheets, s => s.Status == "CustomerAgreed");
+            Assert.Equal(33, sheetLines.Count);
             var usedPeriodIds = sheets.Where(s => !s.IsAdjustment).Select(s => s.PeriodId).ToHashSet();
             Assert.Contains(periods, p => p.IsLocked && p.ReconciliationStatus == "Agreed" && !usedPeriodIds.Contains(p.Id));
             Assert.All(sheets, s =>

@@ -394,6 +394,15 @@ namespace Qtkd.Api.Migrations
                             Status = "Active",
                             Version = 1,
                             VersionNumber = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000004"),
+                            DocumentType = "PaymentSheet",
+                            Name = "Quy trình phê duyệt Bảng thanh toán",
+                            Status = "Active",
+                            Version = 1,
+                            VersionNumber = 1
                         });
                 });
 
@@ -479,6 +488,14 @@ namespace Qtkd.Api.Migrations
                             Name = "Ban Giám đốc",
                             OrderNo = 2,
                             WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000003")
+                        },
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000041"),
+                            ApproverRoleCode = "GIAM_DOC",
+                            Name = "Ban Giám đốc",
+                            OrderNo = 1,
+                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000004")
                         });
                 });
 

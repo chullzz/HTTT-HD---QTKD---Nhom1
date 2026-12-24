@@ -55,6 +55,16 @@ public class WorkflowDefinitionConfiguration : IEntityTypeConfiguration<Workflow
             Status = WorkflowDefinitionStatus.Active,
             Version = 1,
         });
+
+        builder.HasData(new
+        {
+            Id = ApprovalSeed.PaymentSheetDefinitionId,
+            Name = ApprovalSeed.PaymentSheetDefinitionName,
+            DocumentType = ApprovalSeed.PaymentSheetDocumentType,
+            VersionNumber = 1,
+            Status = WorkflowDefinitionStatus.Active,
+            Version = 1,
+        });
     }
 }
 
@@ -112,6 +122,14 @@ public class WorkflowStepConfiguration : IEntityTypeConfiguration<WorkflowStep>
                 Id = ApprovalSeed.AddendumBanGiamDocStepId,
                 WorkflowDefinitionId = ApprovalSeed.AddendumDefinitionId,
                 OrderNo = 2,
+                Name = "Ban Giám đốc",
+                ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
+            },
+            new
+            {
+                Id = ApprovalSeed.PaymentSheetDirectorStepId,
+                WorkflowDefinitionId = ApprovalSeed.PaymentSheetDefinitionId,
+                OrderNo = 1,
                 Name = "Ban Giám đốc",
                 ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
             });

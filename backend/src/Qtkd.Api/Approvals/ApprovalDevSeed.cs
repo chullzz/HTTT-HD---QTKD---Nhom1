@@ -29,8 +29,6 @@ public sealed class ApprovalDevSeed(
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        await SeedPaymentSheetWorkflowAsync(cancellationToken);
-
         if (await db.Set<ApprovalInstance>().AnyAsync(cancellationToken))
         {
             logger.LogInformation("Bỏ qua seed bảng approval_instances vì đã có dữ liệu.");
@@ -278,36 +276,6 @@ public sealed class ApprovalDevSeed(
             db.AddRange(instances);
             await db.SaveChangesAsync(cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// Quy trình một bước cho Bảng thanh toán, chỉ nạp ở Development (môi trường khác do Quản trị hệ thống cấu hình).
-    /// Đặt trước khi kiểm tra Lượt duyệt để cơ sở dữ liệu dev đã có dữ liệu vẫn nhận được quy trình.
-    /// </summary>
-    private async Task SeedPaymentSheetWorkflowAsync(CancellationToken cancellationToken)
-    {
-        if (await db.Set<WorkflowDefinition>().AnyAsync(d => d.DocumentType == ApprovalSeed.PaymentSheetDocumentType, cancellationToken))
-        {
-            return;
-        }
-
-        db.Add(new WorkflowDefinition
-        {
-            Id = ApprovalSeed.PaymentSheetDefinitionId,
-            Name = ApprovalSeed.PaymentSheetDefinitionName,
-            DocumentType = ApprovalSeed.PaymentSheetDocumentType,
-            Steps =
-            [
-                new WorkflowStep
-                {
-                    Id = ApprovalSeed.PaymentSheetDirectorStepId,
-                    OrderNo = 1,
-                    Name = "Ban Giám đốc",
-                    ApproverRoleCode = IdentitySeed.Roles.GiamDoc.Code,
-                },
-            ],
-        });
-        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static ApprovalInstanceStep Step(

@@ -41,13 +41,33 @@ public sealed class PaymentSheetApprovalHandler(AppDbContext db, TimeProvider cl
     }
 
     public Task OnApprovedAsync(Guid documentId, CancellationToken cancellationToken) =>
-        TransitionAsync(documentId, PendingApprovalStatus, PaymentSheetSigningDocumentHandler.ApprovedStatus, cancellationToken);
+        CompleteAsync(documentId, PaymentSheetSigningDocumentHandler.ApprovedStatus,
+            "đã được phê duyệt", "Bảng đủ điều kiện gửi ký điện tử.", cancellationToken);
 
     public Task OnRevisionRequestedAsync(Guid documentId, CancellationToken cancellationToken) =>
-        TransitionAsync(documentId, PendingApprovalStatus, PaymentSheetSigningDocumentHandler.RevisionRequestedStatus, cancellationToken);
+        CompleteAsync(documentId, PaymentSheetSigningDocumentHandler.RevisionRequestedStatus,
+            "được yêu cầu sửa", "Xem lý do trong tiến độ duyệt của bảng.", cancellationToken);
 
     public Task OnRejectedAsync(Guid documentId, CancellationToken cancellationToken) =>
-        TransitionAsync(documentId, PendingApprovalStatus, RejectedStatus, cancellationToken);
+        CompleteAsync(documentId, RejectedStatus,
+            "đã bị từ chối", "Xem lý do trong tiến độ duyệt của bảng.", cancellationToken);
+
+    private async Task CompleteAsync(
+        Guid documentId, string status, string outcome, string guidance, CancellationToken cancellationToken)
+    {
+        var sheet = await TransitionAsync(documentId, PendingApprovalStatus, status, cancellationToken);
+        db.Add(new Notification
+        {
+            Id = Guid.NewGuid(),
+            RecipientUserId = sheet.CreatedBy,
+            Title = $"Bảng thanh toán {sheet.Code} {outcome}",
+            Message = $"Bảng thanh toán {sheet.Code} {outcome}. {guidance}",
+            NotificationType = $"PaymentSheet{status}",
+            RelatedEntityType = nameof(PaymentSheet),
+            RelatedEntityId = sheet.Id,
+            CreatedAt = clock.GetUtcNow(),
+        });
+    }
 
     private async Task<PaymentSheet> TransitionAsync(Guid documentId, string from, string to, CancellationToken cancellationToken)
     {

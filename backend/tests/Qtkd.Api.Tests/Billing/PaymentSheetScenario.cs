@@ -21,38 +21,12 @@ internal static class PaymentSheetScenario
         return await query(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
-    /// <summary>
-    /// Bộ seed nghiệp vụ tắt trong test nên tự nạp quy trình. Phải tắt lại sau test
-    /// vì các lớp test khác dùng chung database và giả định Bảng thanh toán chưa có quy trình.
-    /// </summary>
+    /// <summary>Bật/tắt quy trình có sẵn từ migration; test tắt đi phải bật lại vì các lớp test dùng chung database.</summary>
     public static Task SetWorkflowActiveAsync(WebApplicationFactory<Program> factory, bool active) =>
-        factory.QueryAsync(async db =>
-        {
-            var workflow = await db.Set<WorkflowDefinition>().SingleOrDefaultAsync(d => d.Id == ApprovalSeed.PaymentSheetDefinitionId);
-            if (workflow is null)
-            {
-                workflow = new WorkflowDefinition
-                {
-                    Id = ApprovalSeed.PaymentSheetDefinitionId,
-                    Name = ApprovalSeed.PaymentSheetDefinitionName,
-                    DocumentType = ApprovalSeed.PaymentSheetDocumentType,
-                    Steps =
-                    [
-                        new WorkflowStep
-                        {
-                            Id = ApprovalSeed.PaymentSheetDirectorStepId,
-                            OrderNo = 1,
-                            Name = "Ban Giám đốc",
-                            ApproverRoleCode = RoleCodes.GiamDoc,
-                        },
-                    ],
-                };
-                db.Add(workflow);
-            }
-
-            workflow.Status = active ? WorkflowDefinitionStatus.Active : WorkflowDefinitionStatus.Inactive;
-            return await db.SaveChangesAsync();
-        });
+        factory.QueryAsync(db => db.Set<WorkflowDefinition>()
+            .Where(d => d.Id == ApprovalSeed.PaymentSheetDefinitionId)
+            .ExecuteUpdateAsync(u => u.SetProperty(
+                d => d.Status, active ? WorkflowDefinitionStatus.Active : WorkflowDefinitionStatus.Inactive)));
 
     /// <summary>Bảng thanh toán của Thu Hương: 15 × 1.000.000 (8%) + 20 × 250.000 (10%) = 21.700.000.</summary>
     public static Task<PaymentSheet> SeedSheetAsync(

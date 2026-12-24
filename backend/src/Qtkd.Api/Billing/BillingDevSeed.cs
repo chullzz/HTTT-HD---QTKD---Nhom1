@@ -10,7 +10,7 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Billing;
 
 /// <summary>
-/// Nạp 10 Bảng thanh toán (<see cref="PaymentSheet"/>), 31 dòng chi tiết (<see cref="PaymentSheetLine"/>)
+/// Nạp 11 Bảng thanh toán (<see cref="PaymentSheet"/>), 33 dòng chi tiết (<see cref="PaymentSheetLine"/>)
 /// và 7 bản ghi Công nợ (<see cref="Receivable"/>) gắn với 7 Bảng thanh toán đã <c>Published</c>,
 /// phủ đủ 4 trạng thái (Settled, PartiallyPaid, Outstanding, Overdue) cho môi trường Development (TASK-82).
 /// Tổng tiền và thuế tự tính nhất quán từ đơn giá Bảng giá và thuế suất.
@@ -30,6 +30,7 @@ public sealed class BillingDevSeed(
     public static readonly Guid Sheet8Id = Guid.Parse("71000000-0000-0000-0000-000000000008");
     public static readonly Guid Sheet9Id = Guid.Parse("71000000-0000-0000-0000-000000000009");
     public static readonly Guid Sheet10Id = Guid.Parse("71000000-0000-0000-0000-000000000010");
+    public static readonly Guid Sheet11Id = Guid.Parse("71000000-0000-0000-0000-000000000011");
 
     public static readonly Guid PendingApprovalInstanceId = Guid.Parse("41000000-0000-0000-0001-000000000001");
 
@@ -37,6 +38,7 @@ public sealed class BillingDevSeed(
     [
         Sheet1Id, Sheet2Id, Sheet3Id, Sheet4Id, Sheet5Id,
         Sheet6Id, Sheet7Id, Sheet8Id, Sheet9Id, Sheet10Id,
+        Sheet11Id,
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -156,6 +158,13 @@ public sealed class BillingDevSeed(
                 [
                     (PricingDevSeed.BondedWarehouseServiceId, 1620m, 65_000m),
                     (PricingDevSeed.RoadTransportServiceId, 42m, 920_000m),
+                ]),
+            // 11. CustomerAgreed (Sotrans T-2, sẵn sàng Gửi duyệt để demo trọn luồng duyệt và gửi ký)
+            new(Sheet11Id, "TT-2025-0011", ContractDevSeed.ActiveContract4Id, OperationsDevSeed.SotransPeriod3Id, PricingDevSeed.ActivePriceList4Id,
+                "CustomerAgreed", "CustomerAgreed", IdentitySeed.Users.BaoNgoc.Id, Day(-1),
+                [
+                    (PricingDevSeed.BondedWarehouseServiceId, 480m, 65_000m),
+                    (PricingDevSeed.YardLiftServiceId, 30m, 320_000m),
                 ]),
         };
 

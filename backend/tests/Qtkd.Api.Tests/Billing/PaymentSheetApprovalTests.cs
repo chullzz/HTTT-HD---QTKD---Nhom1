@@ -10,13 +10,10 @@ namespace Qtkd.Api.Tests.Billing;
 
 /// <summary>TASK-91 (PB-43, UC-41, APR-01..APR-05): gửi duyệt và phê duyệt Bảng thanh toán qua module Phê duyệt dùng chung.</summary>
 [Collection(ApiCollection.Name)]
-public sealed class PaymentSheetApprovalTests(RealContractApiFactory api) : IAsyncLifetime
+public sealed class PaymentSheetApprovalTests(RealContractApiFactory api)
 {
     private static readonly Guid Accountant = IdentitySeed.Users.ThuHuong.Id;
     private static readonly Guid Director = IdentitySeed.Users.DucHung.Id;
-
-    public Task InitializeAsync() => PaymentSheetScenario.SetWorkflowActiveAsync(api, true);
-    public Task DisposeAsync() => PaymentSheetScenario.SetWorkflowActiveAsync(api, false);
 
     [Fact]
     public async Task Submit_starts_one_approval_round_with_snapshotted_approvers_and_moves_sheet_to_pending()
@@ -45,10 +42,16 @@ public sealed class PaymentSheetApprovalTests(RealContractApiFactory api) : IAsy
     {
         var sheet = await SeedAsync("CustomerAgreed");
         await PaymentSheetScenario.SetWorkflowActiveAsync(api, false);
+        try
+        {
+            using var response = await SubmitAsync(sheet.Id, Accountant);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            await PaymentSheetScenario.SetWorkflowActiveAsync(api, true);
+        }
 
-        using var response = await SubmitAsync(sheet.Id, Accountant);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("CustomerAgreed", await StatusAsync(sheet.Id));
         Assert.False(await api.QueryAsync(db => db.Set<ApprovalInstance>().AnyAsync(i => i.DocumentId == sheet.Id)));
     }
@@ -105,6 +108,22 @@ public sealed class PaymentSheetApprovalTests(RealContractApiFactory api) : IAsy
         using var again = await DecideAsync(instanceId, Director, "Reject", "Đổi ý");
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("Approved", await StatusAsync(sheet.Id));
+    }
+
+    [Theory]
+    [InlineData("Approve", "PaymentSheetApproved", "đã được phê duyệt")]
+    [InlineData("RequestRevision", "PaymentSheetRevisionRequested", "được yêu cầu sửa")]
+    [InlineData("Reject", "PaymentSheetRejected", "đã bị từ chối")]
+    public async Task Decision_notifies_the_responsible_accountant_once(string decision, string type, string outcome)
+    {
+        var (sheet, instanceId) = await SeedPendingAsync();
+
+        using var response = await DecideAsync(instanceId, Director, decision, "Lý do kiểm thử");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var notification = await api.QueryAsync(db => db.Set<Notification>().AsNoTracking().SingleAsync(n => n.RelatedEntityId == sheet.Id));
+        Assert.Equal((Accountant, type), (notification.RecipientUserId, notification.NotificationType));
+        Assert.Contains($"{sheet.Code} {outcome}", notification.Title);
     }
 
     [Fact]

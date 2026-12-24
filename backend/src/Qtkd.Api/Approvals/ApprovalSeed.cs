@@ -2,7 +2,7 @@ namespace Qtkd.Api.Approvals;
 
 /// <summary>
 /// Dữ liệu mẫu quy trình phê duyệt theo từng Loại hồ sơ (ADR 0005, ADR 0014):
-/// Hợp đồng và Phụ lục hợp đồng gồm hai Bước duyệt Pháp chế → Ban Giám đốc; Bảng giá gồm một Bước duyệt Ban Giám đốc.
+/// Hợp đồng và Phụ lục hợp đồng gồm hai Bước duyệt Pháp chế → Ban Giám đốc; Bảng giá và Bảng thanh toán gồm một Bước duyệt Ban Giám đốc.
 /// Quy trình là dữ liệu, nên thêm Loại hồ sơ khác chỉ cần seed thêm, không sửa code engine.
 /// Id cố định để migration và test luôn ra cùng một dữ liệu.
 /// </summary>
