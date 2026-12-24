@@ -316,7 +316,6 @@ public sealed class ContractSigningService(
         }
 
         var docType = target.DocumentType;
-        var (pdfFilePath, pdfHash) = await target.PreparePdf(cancellationToken);
         var now = clock.GetUtcNow();
 
         EsignSession? createdSession = null;
@@ -365,6 +364,9 @@ public sealed class ContractSigningService(
                 await transaction.RollbackAsync(cancellationToken);
                 return blocked;
             }
+
+            // Chỉ tạo PDF khi chắc chắn tạo Phiên ký, để gửi lại hoặc bị chặn không để dư tệp trên storage.
+            var (pdfFilePath, pdfHash) = await target.PreparePdf(cancellationToken);
 
             var rounds = new List<EsignSignRoundItem>
             {

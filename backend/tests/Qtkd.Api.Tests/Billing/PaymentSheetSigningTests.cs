@@ -84,6 +84,9 @@ public sealed class PaymentSheetSigningTests(RealContractApiFactory api)
 
         using var second = await SendAsync(client, sheet);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+
+        // Gửi lại hoặc bị chặn không được để dư tệp PDF trên storage.
+        Assert.Equal(1, SavedFiles(factory));
     }
 
     [Fact]
@@ -98,6 +101,7 @@ public sealed class PaymentSheetSigningTests(RealContractApiFactory api)
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
         Assert.Equal(1, await api.QueryAsync(db => db.Set<EsignSession>().CountAsync(s => s.DocumentId == sheet.Id)));
+        Assert.Equal(1, SavedFiles(factory));
     }
 
     [Fact]
@@ -193,7 +197,29 @@ public sealed class PaymentSheetSigningTests(RealContractApiFactory api)
         {
             services.RemoveAll<IEsignProvider>();
             services.AddSingleton<IEsignProvider>(new StubEsignProvider(shouldFail));
+            services.RemoveAll<IAttachmentStorage>();
+            services.AddSingleton<IAttachmentStorage>(new CountingStorage(api.Services.GetRequiredService<IAttachmentStorage>()));
         }));
+
+    private static int SavedFiles(WebApplicationFactory<Program> factory) =>
+        ((CountingStorage)factory.Services.GetRequiredService<IAttachmentStorage>()).Saved;
+
+    private sealed class CountingStorage(IAttachmentStorage inner) : IAttachmentStorage
+    {
+        private int _saved;
+
+        public int Saved => _saved;
+
+        public Task<StoredFile> SaveAsync(Guid attachmentId, IFormFile file, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _saved);
+            return inner.SaveAsync(attachmentId, file, cancellationToken);
+        }
+
+        public void Delete(string storagePath) => inner.Delete(storagePath);
+
+        public Stream? OpenRead(string storagePath) => inner.OpenRead(storagePath);
+    }
 
     private sealed class StubEsignProvider(bool shouldFail) : IEsignProvider
     {
