@@ -44,9 +44,6 @@ sequenceDiagram
             alt Callback trùng hoặc phiên đã kết thúc
                 Sign-->>ES: Xác nhận tiếp nhận, giữ nguyên dữ liệu
             else Ký thất bại hoặc phiên hết hạn
-                opt Hồ sơ là Bảng thanh toán
-                    Sign->>Pay: Chuyển Yêu cầu sửa trong cùng giao dịch với Phiên ký (PAY-07)
-                end
                 Sign->>DB: Lưu Ký thất bại, lý do, nhật ký và outbox báo người phụ trách
             else Dịch vụ xác nhận ký thành công
                 Sign->>DB: Lưu kết quả và thời điểm ký của Lượt ký
@@ -66,4 +63,4 @@ sequenceDiagram
     end
 ```
 
-Nếu quyền, lý do hoặc mã băm không hợp lệ, dừng trước khi ghi kết quả hoặc mở trang ký và tải lại trạng thái khi cần. Khi dịch vụ chưa xác nhận, UI hiển thị đang chờ kết quả. Với Hợp đồng và Phụ lục, ký lỗi hoặc hết hạn giữ kết quả phê duyệt và cho xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Bảng thanh toán khi phiên kết thúc ở Ký thất bại hoặc Hủy ký cần chỉnh sửa và gửi duyệt lại theo UC-39 và UC-03. Thông báo đi qua [Outbox Worker](signing-outbox-worker.md).
+Nếu quyền, lý do hoặc mã băm không hợp lệ, dừng trước khi ghi kết quả hoặc mở trang ký và tải lại trạng thái khi cần. Khi dịch vụ chưa xác nhận, UI hiển thị đang chờ kết quả. Ký lỗi hoặc hết hạn giữ kết quả phê duyệt và cho xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Bảng thanh toán bị Ban Giám đốc từ chối cần chỉnh sửa và gửi duyệt lại theo UC-39 và UC-03. Thông báo đi qua [Outbox Worker](signing-outbox-worker.md).
