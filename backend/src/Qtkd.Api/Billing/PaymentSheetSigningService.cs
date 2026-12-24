@@ -33,6 +33,7 @@ public sealed class PaymentSheetSigningService(
     IAttachmentStorage storage,
     PaymentSheetOperations operations,
     PaymentSheetSigningDocumentHandler handler,
+    PaymentSheetAdjustments adjustments,
     ContractSigningService signing)
 {
     private const string DocumentType = PaymentSheetSigningDocumentHandler.DocumentTypeCode;
@@ -49,9 +50,11 @@ public sealed class PaymentSheetSigningService(
         var active = sessions.FirstOrDefault(ContractSigningService.IsActiveSession);
         var latest = sessions.FirstOrDefault();
 
+        var open = await adjustments.FindOpenAsync(id, ct);
         var reason = active is not null ? "Bảng thanh toán đang có phiên ký điện tử hoạt động."
             : sheet.Status != PaymentSheetSigningDocumentHandler.ApprovedStatus ? "Chỉ gửi ký điện tử được Bảng thanh toán ở trạng thái Đã duyệt."
             : !CanSend(sheet) ? ForbiddenMessage
+            : open is not null ? OpenAdjustmentMessage(open)
             : null;
 
         return new(StatusCodes.Status200OK, Data: new PaymentSheetSigningPreviewDto(
@@ -83,7 +86,7 @@ public sealed class PaymentSheetSigningService(
         var key = idempotencyKey?.Trim();
         var isReplay = !string.IsNullOrEmpty(key) && await db.Set<EsignSession>().AnyAsync(
             s => s.DocumentType == DocumentType && s.DocumentId == id && s.IdempotencyKey == key, ct);
-        if (!isReplay && FindBlock(sheet, input.ExpectedVersion) is { } blocked) return blocked;
+        if (!isReplay && await FindBlockAsync(sheet, input.ExpectedVersion, ct) is { } blocked) return blocked;
 
         return await signing.SendDocumentAsync(
             new SigningTarget(
@@ -111,7 +114,7 @@ public sealed class PaymentSheetSigningService(
         Guid id, int expectedVersion, DateTimeOffset now, string? ipAddress, CancellationToken ct)
     {
         var sheet = await db.Set<PaymentSheet>().SingleAsync(s => s.Id == id, ct);
-        if (FindBlock(sheet, expectedVersion) is { } blocked) return blocked;
+        if (await FindBlockAsync(sheet, expectedVersion, ct) is { } blocked) return blocked;
 
         db.Add(new SystemAuditLog
         {
@@ -132,16 +135,32 @@ public sealed class PaymentSheetSigningService(
         return null;
     }
 
-    private static SigningOperationResult<SendContractForSigningResultDto>? FindBlock(PaymentSheet sheet, int expectedVersion) =>
-        sheet.Status != PaymentSheetSigningDocumentHandler.ApprovedStatus
-            ? new(StatusCodes.Status409Conflict,
+    private async Task<SigningOperationResult<SendContractForSigningResultDto>?> FindBlockAsync(
+        PaymentSheet sheet, int expectedVersion, CancellationToken ct)
+    {
+        if (sheet.Status != PaymentSheetSigningDocumentHandler.ApprovedStatus)
+        {
+            return new(StatusCodes.Status409Conflict,
                 ErrorCode: "signing.payment_sheet_not_approved",
-                ErrorMessage: "Chỉ gửi ký điện tử được Bảng thanh toán ở trạng thái Đã duyệt.")
-            : sheet.Version != expectedVersion
-                ? new(StatusCodes.Status409Conflict,
-                    ErrorCode: "signing.version_mismatch",
-                    ErrorMessage: "Hồ sơ vừa được cập nhật. Vui lòng tải lại trước khi gửi ký.")
-                : null;
+                ErrorMessage: "Chỉ gửi ký điện tử được Bảng thanh toán ở trạng thái Đã duyệt.");
+        }
+
+        if (sheet.Version != expectedVersion)
+        {
+            return new(StatusCodes.Status409Conflict,
+                ErrorCode: "signing.version_mismatch",
+                ErrorMessage: "Hồ sơ vừa được cập nhật. Vui lòng tải lại trước khi gửi ký.");
+        }
+
+        return await adjustments.FindOpenAsync(sheet.Id, ct) is { } open
+            ? new(StatusCodes.Status409Conflict,
+                ErrorCode: "signing.payment_sheet_has_open_adjustment",
+                ErrorMessage: OpenAdjustmentMessage(open))
+            : null;
+    }
+
+    private static string OpenAdjustmentMessage(OpenPaymentSheetAdjustment open) =>
+        $"Bảng thanh toán đang có hồ sơ điều chỉnh / hủy {open.Code} chưa xử lý xong nên không gửi ký được.";
 
     private async Task<(string PdfFilePath, string PdfHash)> PreparePdfAsync(Guid id, CancellationToken ct)
     {

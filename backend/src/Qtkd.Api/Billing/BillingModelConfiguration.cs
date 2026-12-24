@@ -27,6 +27,8 @@ public class PaymentSheetConfiguration : IEntityTypeConfiguration<PaymentSheet>
         builder.Property(ps => ps.TotalTax).HasPrecision(18, 2);
         builder.Property(ps => ps.GrandTotal).HasPrecision(18, 2);
         builder.Property(ps => ps.Status).HasMaxLength(30).HasDefaultValue("Draft");
+        builder.Property(ps => ps.AdjustmentKind).HasMaxLength(20);
+        builder.Property(ps => ps.AdjustmentReason).HasMaxLength(1000);
         builder.Property(ps => ps.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(ps => ps.Version).IsConcurrencyToken().HasDefaultValue(1);
         builder.Property(ps => ps.CreateRequestHash).HasMaxLength(64);

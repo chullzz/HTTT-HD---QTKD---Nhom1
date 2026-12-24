@@ -20,11 +20,16 @@ public static class PaymentSheetPdf
         {
             col.Item().Text("CÔNG TY ABC").Bold().FontSize(12);
             col.Item().PaddingTop(12).AlignCenter()
-                .Text(sheet.IsAdjustment ? "BẢNG THANH TOÁN ĐIỀU CHỈNH" : "BẢNG THANH TOÁN").Bold().FontSize(16);
+                .Text(Title(sheet)).Bold().FontSize(16);
             col.Item().AlignCenter().Text(sheet.Code).SemiBold();
             col.Item().PaddingTop(12).Text($"Khách hàng: {sheet.CustomerName}");
             col.Item().Text($"Hợp đồng: {sheet.ContractCode} - {sheet.ContractName}");
             col.Item().Text($"Kỳ sản lượng: {sheet.PeriodName} ({Date(sheet.PeriodStart)} - {Date(sheet.PeriodEnd)})");
+            if (sheet.IsAdjustment)
+            {
+                col.Item().Text($"Bảng thanh toán gốc: {sheet.OriginalPaymentSheetCode}");
+                col.Item().Text($"Lý do: {sheet.AdjustmentReason}");
+            }
         });
 
         page.Content().PaddingVertical(12).Column(col =>
@@ -77,6 +82,13 @@ public static class PaymentSheetPdf
             });
         });
     })).WithMetadata(new DocumentMetadata { Title = $"Bảng thanh toán {sheet.Code}" }).GeneratePdf();
+
+    private static string Title(PaymentSheetDetail sheet) => sheet switch
+    {
+        { AdjustmentKind: PaymentSheetAdjustmentKinds.Cancellation } => "BẢNG HỦY BẢNG THANH TOÁN",
+        { IsAdjustment: true } => "BẢNG THANH TOÁN ĐIỀU CHỈNH",
+        _ => "BẢNG THANH TOÁN",
+    };
 
     private static IContainer Cell(TableDescriptor table) => table.Cell().Border(0.5f).Padding(4);
     private static string Date(DateTimeOffset value) => value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
