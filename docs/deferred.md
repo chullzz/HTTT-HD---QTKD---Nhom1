@@ -104,7 +104,10 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 - **Triển khai Hồ sơ điều chỉnh / hủy bảng thanh toán** ([sequence UC-43](sequence-diagram/uc-43-create-payment-sheet-adjustment.md), PB-45): `IsAdjustment` và `OriginalPaymentSheetId` đã có trong schema; còn thiếu cột `AdjustmentKind` (`Adjustment` | `Cancellation`, cần migration), endpoint `POST /api/v1/payment-sheets/{id}/adjustments` (kèm `/preview`), giao diện và bước chuyển bảng gốc sang `Expired` khi hồ sơ tới `SigningComplete` (trong `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`). TASK-78 chỉ thiết kế.
 - **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): sơ đồ UC-43 chặn vì Công nợ đã tạo (UC-42); chưa chốt cách điều chỉnh hoặc hủy Công nợ tương ứng. Làm cùng phân hệ Công nợ (UC-44, UC-45).
-- **Nhãn trạng thái `Expired` của Bảng thanh toán:** `PaymentSheetPage.jsx` đang hiển thị "Hết hạn"; theo `CONTEXT.md` đổi thành "Hết hiệu lực" để không nhầm với Hợp đồng Hết hạn. Đổi khi sửa trang đó.
+- **Điều kiện Gửi duyệt Bảng thanh toán (PAY-04):** `PaymentSheetApprovalHandler.CanSubmitAsync` mới kiểm tra trạng thái `CustomerAgreed` và người lập. TASK-90 (#285) bổ sung kiểm tra tổng tiền không âm và đủ dòng dịch vụ bắt buộc tại hàm này.
+- **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt và gửi ký đang kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
+- **Sự kiện Outbox báo kết quả duyệt Bảng thanh toán** cho Nhân viên Kế toán (sơ đồ UC-41): chưa phát vì chưa có worker xử lý thông báo phê duyệt, giống Hợp đồng và Bảng giá. Làm cùng Notification Service (TASK-91).
+- **Dữ liệu mẫu Bảng thanh toán `CustomerAgreed`:** bộ seed dev chưa có, vì đối soát Bảng thanh toán (UC-40) thuộc TASK-90. Trước đó chỉ demo được bước phê duyệt với `TT-2025-0008` (TASK-91).
 - **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
 
 ## Ký điện tử

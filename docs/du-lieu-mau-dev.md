@@ -48,7 +48,7 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 ## 2. Danh sách bảng được seed & Quy mô dữ liệu
 
 ### 2.1. Bảng nền cố định (seed qua EF Core migration `HasData` — giữ nguyên)
-`departments` (6), `roles` (9), `users` (12), `document_types` (4), `service_groups` (4), `workflow_definitions` (3), `workflow_steps` (5).
+`departments` (6), `roles` (9), `users` (12), `document_types` (4), `service_groups` (4), `workflow_definitions` (3), `workflow_steps` (5). Riêng Development nạp thêm một quy trình một bước Ban Giám đốc cho Bảng thanh toán (`ApprovalDevSeed`).
 
 ### 2.2. Bảng nghiệp vụ (seed lúc khởi động ở `Development` qua `DevBusinessSeedRunner`)
 
@@ -64,9 +64,9 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | 30 | `contract_services` | 34 | Dịch vụ đăng ký gắn theo từng Hợp đồng và Phụ lục |
 | 40 | `price_lists` | 16 | Phủ đủ **8/8 trạng thái** (`Active` ×4, `Approved` ×2, `Draft` ×2, `PendingApproval` ×2, `RevisionRequested` ×2, `Rejected` ×2, `Superseded` ×1, `Expired` ×1), gắn Hợp đồng theo ADR 0012 |
 | 40 | `price_list_lines` | 43 | Đơn giá chi tiết khớp đơn vị tính của từng dịch vụ |
-| 50 | `approval_instances` | 32 | Lượt duyệt khớp toàn bộ Hợp đồng, Phụ lục, Bảng giá đã gửi duyệt |
-| 50 | `approval_instance_steps` | 50 | Đầy đủ bước `Pending`, `InProgress`, `Completed` kèm nhận xét/lý do |
-| 50 | `approval_step_approvers` | 73 | Danh sách Người duyệt đã chốt tại thời điểm vào bước (ADR 0006) |
+| 50, 80 | `approval_instances` | 33 | Lượt duyệt khớp toàn bộ Hợp đồng, Phụ lục, Bảng giá đã gửi duyệt; lượt của Bảng thanh toán `TT-2025-0008` nạp ở bước 80 |
+| 50 | `approval_instance_steps` | 51 | Đầy đủ bước `Pending`, `InProgress`, `Completed` kèm nhận xét/lý do |
+| 50 | `approval_step_approvers` | 74 | Danh sách Người duyệt đã chốt tại thời điểm vào bước (ADR 0006) |
 | 60 | `esign_sessions` | 10 | Phủ đủ **5/5 trạng thái** (`PendingSend`, `Failed`, `Signing`, `Cancelled`, `Signed`) cho Hợp đồng & Phụ lục, tối đa 1 phiên đang hoạt động mỗi Hồ sơ |
 | 60 | `outbox_events` | 10 | Phủ đủ `Pending`, `Failed` (retry), `Processed` cho ký điện tử & email thông báo |
 | 65 | `customer_requests` | 12 | Mã `YC-2025-0001..0012`: 4 `ServiceRegistration`, 4 `DocumentFeedback`, 4 `ContractChange` |

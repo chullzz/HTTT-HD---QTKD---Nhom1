@@ -14,7 +14,7 @@
   - **Hồ sơ điều chỉnh / hủy (PAY-05)**: Khi duyệt bảng có `IsAdjustment = true`, Bảng thanh toán gốc **chưa đổi**; bảng gốc chỉ chuyển Hết hiệu lực (`Expired`) khi bảng điều chỉnh / hủy tới Ký hoàn tất (xem [UC-43](uc-43-create-payment-sheet-adjustment.md)).
   - **APR-07**: Lỗi Notification Service không làm hỏng kết quả phê duyệt đã lưu; sự kiện nằm trong `outbox_events` để gửi lại.
 - **Đặc tả & Thiết kế**: [UC-41 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-43, APR-01 đến APR-05, PAY-06, [ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), [ADR 0016](../adr/0016-cau-hinh-tu-choi-theo-loai-ho-so.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs).
-- **Triển khai**: Engine Phê duyệt đã có (`ApprovalsController`, `ApprovalService`); Reader/Handler cho Loại hồ sơ "Bảng thanh toán" chưa có, triển khai ở task Sprint 4 của PB-43.
+- **Triển khai**: TASK-91 (#286). Gửi duyệt qua `POST /api/v1/payment-sheets/{id}/submit` (chỉ người lập, chỉ từ `CustomerAgreed`); [PaymentSheetApprovalHandler.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalHandler.cs) đổi trạng thái, [PaymentSheetApprovalDocumentReader.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalDocumentReader.cs) đọc nội dung. Chưa có: `AdjustmentKind` (UC-43) và sự kiện Outbox báo kết quả duyệt (`docs/deferred.md`, mục Bảng thanh toán). Quy trình mẫu một bước Ban Giám đốc chỉ được nạp ở môi trường Development, môi trường khác do Quản trị hệ thống cấu hình (UC-13).
 
 ```mermaid
 sequenceDiagram
@@ -32,7 +32,7 @@ sequenceDiagram
         UI-->>BOD: Hiển thị "Không có hồ sơ chờ xử lý"
     else Có Bảng thanh toán chờ duyệt
         UI->>Ctrl: GET /api/v1/approvals/{instanceId}
-        Ctrl->>DB: Đọc Lượt duyệt + Reader Bảng thanh toán: Hợp đồng, Kỳ sản lượng, Dòng thanh toán,<br/>tổng tiền, tệp đính kèm, kết quả đối soát, lịch sử các bước
+        Ctrl->>DB: Đọc Lượt duyệt + Reader Bảng thanh toán: Hợp đồng, Kỳ sản lượng, Dòng thanh toán,<br/>tổng tiền, tệp đính kèm, kết quả và lịch sử đối soát Kỳ sản lượng, lịch sử các bước
         opt Bảng có IsAdjustment = true (Hồ sơ điều chỉnh / hủy - UC-43)
             Ctrl->>DB: Đọc Bảng thanh toán gốc (OriginalPaymentSheetId), AdjustmentKind, lý do
         end
