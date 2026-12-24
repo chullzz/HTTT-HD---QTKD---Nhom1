@@ -19,7 +19,13 @@ sequenceDiagram
             Worker->>ES: Tạo giao dịch với Idempotency-Key ổn định theo ID Phiên ký
             alt Dịch vụ trả mã giao dịch
                 ES-->>Worker: Mã giao dịch mới hoặc đã có cùng khóa
-                Worker->>DB: Cập nhật Đang ký có điều kiện, ghi nhật ký và outbox lượt đầu, đánh dấu sự kiện xong
+                Worker->>DB: Khóa và đọc lại trạng thái Phiên ký
+                alt Phiên đã Hủy ký trong khi gọi dịch vụ
+                    Worker->>DB: Lưu mã giao dịch và bảo đảm có sự kiện hủy đang chờ trong cùng giao dịch
+                    Note over Worker,DB: Không chuyển Đang ký hoặc gửi thông báo lượt đầu
+                else Vẫn Chờ gửi ký
+                    Worker->>DB: Cập nhật Đang ký, ghi nhật ký và outbox lượt đầu, đánh dấu sự kiện xong
+                end
             else Lỗi tạm thời và còn lượt thử
                 Worker->>DB: Lưu lỗi/lần thử, đặt mốc thử tiếp có giãn cách
                 Note over Worker,DB: Phiên giữ Chờ gửi ký và Hồ sơ giữ kết quả duyệt
@@ -31,7 +37,7 @@ sequenceDiagram
                 Worker->>DB: Ghi sự kiện thất bại để tra cứu
             end
         else Sự kiện hủy giao dịch của Phiên ký đã Hủy ký
-            Worker->>ES: Hủy giao dịch theo khóa cố định của sự kiện
+            Worker->>ES: Hủy giao dịch theo khóa cố định của Phiên ký
             ES-->>Worker: Kết quả (kể cả đã hủy trước đó)
             Worker->>DB: Đánh dấu xong hoặc lên lịch thử lại / lưu lỗi cuối
         else Sự kiện thông báo
