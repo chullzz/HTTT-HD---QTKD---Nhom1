@@ -1,3 +1,5 @@
+import { formatMoney } from '../../services/priceFormatting';
+import { formatDate } from '../../services/dateFormatting';
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import {
@@ -45,15 +47,7 @@ const CHANGE_TYPE_OPTIONS = [
 
 const CHANGE_TYPE_LABELS = Object.fromEntries(CHANGE_TYPE_OPTIONS.map((o) => [o.value, o.label]));
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('vi-VN');
-}
 
-function formatMoney(value, currency = 'VND') {
-  if (value == null) return '—';
-  return `${new Intl.NumberFormat('vi-VN').format(value)} ${currency || 'VND'}`;
-}
 
 function StatusBadge({ status }) {
   const meta = STATUS_META[status] ?? {

@@ -1,3 +1,4 @@
+import { formatDate } from '../../services/dateFormatting';
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { ArrowRight, BadgeCheck, Building2, FileText, Inbox } from 'lucide-react';
@@ -22,10 +23,6 @@ const CONTRACT_STATUS_LABELS = {
   Expired: 'Hết hạn',
 };
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('vi-VN');
-}
 
 export default function CustomerDashboardPage() {
   const [account, setAccount] = useState(getCustomerAccount());

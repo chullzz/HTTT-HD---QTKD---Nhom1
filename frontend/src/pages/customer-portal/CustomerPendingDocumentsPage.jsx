@@ -1,3 +1,5 @@
+import { formatMoney } from '../../services/priceFormatting';
+import { formatDate } from '../../services/dateFormatting';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -81,12 +83,6 @@ const FEEDBACK_STATUS_META = {
   Resolved: { badge: 'active', label: 'Đã xử lý' },
 };
 
-function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('vi-VN');
-}
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -101,12 +97,6 @@ function formatDateTime(value) {
   });
 }
 
-function formatMoney(value, currency = 'VND') {
-  if (value === null || value === undefined) return '—';
-  const num = Number(value);
-  if (Number.isNaN(num)) return String(value);
-  return `${num.toLocaleString('vi-VN')} ${currency || 'VND'}`;
-}
 
 function formatFileSize(bytes) {
   if (!bytes && bytes !== 0) return '—';

@@ -1,3 +1,4 @@
+import { formatDate } from '../../services/dateFormatting';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -21,7 +22,7 @@ import {
   getCustomerPriceListVersions,
   isCustomerAuthenticated,
 } from '../../services/customerApi';
-import { formatPrice } from '../../services/priceFormatting';
+import { formatMoney } from '../../services/priceFormatting';
 
 const STATUS_META = {
   Active: {
@@ -41,15 +42,9 @@ const STATUS_META = {
   },
 };
 
-function formatDate(value) {
-  if (!value) return 'Không giới hạn';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
-}
 
 function formatDateRange(from, to) {
-  return `${formatDate(from)} – ${to ? formatDate(to) : 'Không giới hạn'}`;
+  return `${formatDate(from, 'Không giới hạn')} – ${to ? formatDate(to) : 'Không giới hạn'}`;
 }
 
 function getStatusMeta(status) {
@@ -77,7 +72,7 @@ function PriceLinesTable({ lines, showPreviousPrice = false }) {
             <th className="px-6 py-2.5">Mã dịch vụ</th>
             <th className="px-6 py-2.5">Tên dịch vụ</th>
             <th className="px-6 py-2.5">Đơn vị tính</th>
-            <th className="px-6 py-2.5 text-right">Đơn giá (VNĐ)</th>
+            <th className="px-6 py-2.5 text-right">Đơn giá</th>
             {showPreviousPrice && (
               <th className="px-6 py-2.5 text-right">Đơn giá phiên bản trước</th>
             )}
@@ -93,11 +88,11 @@ function PriceLinesTable({ lines, showPreviousPrice = false }) {
               <td className="px-6 py-3 text-[#1E293B]">{line.serviceName}</td>
               <td className="px-6 py-3 text-[#475569] whitespace-nowrap">{line.unit}</td>
               <td className="px-6 py-3 text-right font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
-                {formatPrice(line.unitPrice)}
+                {formatMoney(line.unitPrice)}
               </td>
               {showPreviousPrice && (
                 <td className="px-6 py-3 text-right text-[#64748B] tabular-nums whitespace-nowrap">
-                  {line.previousUnitPrice ? formatPrice(line.previousUnitPrice) : '—'}
+                  {line.previousUnitPrice ? formatMoney(line.previousUnitPrice) : '—'}
                 </td>
               )}
               <td className="px-6 py-3 text-[#64748B]">{line.note || '—'}</td>
