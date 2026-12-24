@@ -12,6 +12,7 @@ sequenceDiagram
     participant Sign as Module Ký điện tử
     participant Doc as Module sở hữu Hồ sơ
     participant DB as PostgreSQL
+    participant Worker as Outbox Worker
     participant ES as Dịch vụ ký điện tử
 
     Staff->>UI: Mở mục Phiên ký
@@ -26,7 +27,14 @@ sequenceDiagram
         alt Đủ điều kiện hủy
             Sign->>DB: Lưu Hủy ký, lý do, nhật ký, outbox thông báo và outbox hủy giao dịch cùng transaction
             Sign-->>UI: Hiển thị Hủy ký, vô hiệu các lượt còn lại
-            Note over Sign,ES: Outbox Background Worker gọi hủy giao dịch sang Dịch vụ ký bất đồng bộ và tự thử lại khi lỗi
+            Worker->>DB: Sau commit, nhận OutboxEvent hủy của phiên đã Hủy ký
+            Note over Worker,DB: Nếu tạo giao dịch chưa rõ kết quả, giữ yêu cầu hủy chờ đối chiếu theo khóa tạo phiên
+            opt Có giao dịch ngoài
+                Worker->>ES: Hủy theo khóa cố định của Phiên ký
+                ES-->>Worker: Đã hủy, đã xử lý trước đó hoặc lỗi
+            end
+            Worker->>DB: Đánh dấu xong hoặc lên lịch retry theo APR-07
+            Note over Worker,DB: Lỗi dịch vụ không mở lại phiên hoặc cho phép ký tiếp
         else Thiếu lý do hoặc phiên không còn Chờ gửi ký / Đang ký
             Sign-->>UI: Yêu cầu bổ sung hoặc tải lại trạng thái
         end
