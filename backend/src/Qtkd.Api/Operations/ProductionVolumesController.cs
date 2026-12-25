@@ -35,22 +35,48 @@ public class ProductionVolumesController(
 
     // ---------------------------------------------------------------- Tra cứu
 
-    /// <summary>Hợp đồng gốc đang Hiệu lực để chọn trên biểu mẫu (UC-33 bước 1–2).</summary>
+    /// <summary>Hợp đồng gốc đang Hiệu lực để chọn trên biểu mẫu (UC-33 bước 1–2, tính cả Phụ lục Hiệu lực theo ADR 0014).</summary>
     [HttpGet("production-volumes/lookups")]
     [RequirePermission(Permissions.VolumeView)]
     public async Task<ActionResult<ProductionLookups>> Lookups(CancellationToken cancellationToken)
     {
-        var contracts = await (
+        var rows = await (
             from contract in db.Set<Contract>().AsNoTracking()
-            join customer in db.Set<Customer>() on contract.CustomerId equals customer.Id
+            join customer in db.Set<Customer>().AsNoTracking() on contract.CustomerId equals customer.Id
             where !contract.IsAddendum && contract.Status == ContractStatus.Active
                 && contract.EffectiveDate != null && contract.ExpiryDate != null
             orderby contract.Code
-            select new { contract.Id, contract.Code, contract.Name, CustomerName = customer.Name, contract.EffectiveDate, contract.ExpiryDate })
+            select new { Contract = contract, CustomerName = customer.Name })
             .ToListAsync(cancellationToken);
 
-        return new ProductionLookups(contracts
-            .Select(c => new ProductionContractOption(c.Id, c.Code, c.Name, c.CustomerName, FormatDate(c.EffectiveDate!.Value), FormatDate(c.ExpiryDate!.Value)))
+        var contractIds = rows.Select(r => r.Contract.Id).ToList();
+        var activeAddenda = contractIds.Count > 0
+            ? await db.Set<Contract>().AsNoTracking()
+                .Where(a => a.IsAddendum
+                    && a.ParentContractId != null
+                    && contractIds.Contains(a.ParentContractId.Value)
+                    && a.Status == ContractStatus.Active)
+                .ToListAsync(cancellationToken)
+            : [];
+
+        var addendaByParent = activeAddenda
+            .GroupBy(a => a.ParentContractId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        return new ProductionLookups(rows
+            .Select(r =>
+            {
+                var term = ProductionVolumeDataValidator.ResolveEffectiveContractTerm(
+                    r.Contract,
+                    addendaByParent.GetValueOrDefault(r.Contract.Id) ?? []);
+                return new ProductionContractOption(
+                    r.Contract.Id,
+                    r.Contract.Code,
+                    r.Contract.Name,
+                    r.CustomerName,
+                    FormatDate(term.Start),
+                    FormatDate(term.End));
+            })
             .ToList());
     }
 
@@ -538,7 +564,7 @@ public class ProductionVolumesController(
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
-    /// <summary>Hợp đồng phải là Hợp đồng gốc đang Hiệu lực và thời hạn giao với kỳ (PB-35, UC-33 A4a).</summary>
+    /// <summary>Hợp đồng phải là Hợp đồng gốc đang Hiệu lực và thời hạn (gồm Phụ lục Hiệu lực theo ADR 0014) giao với kỳ (PB-35, UC-33 A4a).</summary>
     private async Task<(ContractTerm? Term, IActionResult? Failure)> CheckContractAsync(PeriodInput input, CancellationToken cancellationToken)
     {
         var contract = await db.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == input.ContractId, cancellationToken);
@@ -553,8 +579,12 @@ public class ProductionVolumesController(
             return (null, ContractNotActive("Chỉ ghi nhận sản lượng cho Hợp đồng đang ở trạng thái Hiệu lực."));
         }
 
-        var start = DateOnly.FromDateTime(contract.EffectiveDate.Value.UtcDateTime);
-        var end = DateOnly.FromDateTime(contract.ExpiryDate.Value.UtcDateTime);
+        var addenda = await db.Set<Contract>().AsNoTracking()
+            .Where(a => a.IsAddendum && a.ParentContractId == contract.Id)
+            .ToListAsync(cancellationToken);
+        var effectiveTerm = ProductionVolumeDataValidator.ResolveEffectiveContractTerm(contract, addenda);
+        var start = effectiveTerm.Start;
+        var end = effectiveTerm.End;
         if (start > input.End || end < input.Start)
         {
             return (null, ContractNotActive(
@@ -744,18 +774,21 @@ public class ProductionVolumesController(
         return rows.Select(r => new VolumeServiceRef(r.Id, r.Code, r.Name, r.Status, r.Unit)).ToList();
     }
 
-    /// <summary>Dịch vụ nằm trong Bảng giá đang hiệu lực của Hợp đồng (và Phụ lục của nó) trong kỳ (ADR 0012, ADR 0014).</summary>
+    /// <summary>Dịch vụ nằm trong Bảng giá đang hiệu lực của Hợp đồng (và Phụ lục Hiệu lực của nó) trong kỳ (ADR 0012, ADR 0014).</summary>
     private async Task<HashSet<Guid>> ServiceIdsInPriceListAsync(PeriodInput input, CancellationToken cancellationToken)
     {
         var start = ToUtcMidnight(input.Start);
         var end = ToUtcMidnight(input.End);
-        var addendumIds = db.Set<Contract>().Where(c => c.ParentContractId == input.ContractId).Select(c => c.Id);
+        var activeAddendumIds = db.Set<Contract>()
+            .Where(c => c.IsAddendum && c.ParentContractId == input.ContractId && c.Status == ContractStatus.Active)
+            .Select(c => c.Id);
         var ids = await (
             from line in db.Set<PriceListLine>()
             join priceList in db.Set<PriceList>() on line.PriceListId equals priceList.Id
             where priceList.Status == "Active"
                 && priceList.ContractId != null
-                && (priceList.ContractId == input.ContractId || addendumIds.Contains(priceList.ContractId.Value))
+                && (priceList.ContractId == input.ContractId || activeAddendumIds.Contains(priceList.ContractId.Value))
+                && (priceList.AddendumId == null || activeAddendumIds.Contains(priceList.AddendumId.Value))
                 && priceList.EffectiveFrom <= end
                 && (priceList.EffectiveTo == null || priceList.EffectiveTo >= start)
             select line.ServiceId)

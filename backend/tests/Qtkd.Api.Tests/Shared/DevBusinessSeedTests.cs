@@ -66,7 +66,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
 
             // 0. Các bảng nền từ migration giữ nguyên
             Assert.True(await db.Set<DocumentType>().CountAsync() >= 4);
-            Assert.True(await db.Set<WorkflowDefinition>().CountAsync() >= 3);
+            Assert.True(await db.Set<WorkflowDefinition>().CountAsync() >= 4);
             Assert.True(await db.Set<WorkflowStep>().CountAsync() >= 5);
 
             // 1. Danh mục & Khách hàng
@@ -129,24 +129,25 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.All(priceLists, p => Assert.NotNull(p.ContractId));
             Assert.True(await db.Set<PriceListLine>().CountAsync() >= 40);
 
-            // 4. Phê duyệt: 32 lượt duyệt khớp Hợp đồng, Phụ lục, Bảng giá
-            Assert.Equal(32, await db.Set<ApprovalInstance>().CountAsync());
+            // 4. Phê duyệt: 33 lượt duyệt khớp Hợp đồng, Phụ lục, Bảng giá, Bảng thanh toán
+            Assert.Equal(33, await db.Set<ApprovalInstance>().CountAsync());
             Assert.True(await db.Set<ApprovalInstanceStep>().CountAsync() >= 48);
             Assert.True(await db.Set<ApprovalStepApprover>().CountAsync() >= 55);
 
             // 5. Sản lượng, Thanh toán, Công nợ & Hạ tầng
             var periods = await db.Set<ProductionPeriod>().AsNoTracking().ToListAsync();
-            Assert.Equal(11, periods.Count);
+            Assert.Equal(12, periods.Count);
             Assert.All(periods, p => Assert.DoesNotContain(periods, other =>
                 other.Id != p.Id && other.ContractId == p.ContractId
                 && other.PeriodStart <= p.PeriodEnd && other.PeriodEnd >= p.PeriodStart));
-            Assert.Equal(40, await db.Set<ProductionVolume>().CountAsync());
+            Assert.Equal(42, await db.Set<ProductionVolume>().CountAsync());
             Assert.DoesNotContain(periods, p => p.ReconciliationStatus == "Reconciled");
 
             var sheets = await db.Set<PaymentSheet>().AsNoTracking().ToListAsync();
             var sheetLines = await db.Set<PaymentSheetLine>().AsNoTracking().ToListAsync();
-            Assert.Equal(10, sheets.Count);
-            Assert.Equal(31, sheetLines.Count);
+            Assert.Equal(11, sheets.Count);
+            Assert.Contains(sheets, s => s.Status == "CustomerAgreed");
+            Assert.Equal(33, sheetLines.Count);
             var usedPeriodIds = sheets.Where(s => !s.IsAdjustment).Select(s => s.PeriodId).ToHashSet();
             Assert.Contains(periods, p => p.IsLocked && p.ReconciliationStatus == "Agreed" && !usedPeriodIds.Contains(p.Id));
             Assert.All(sheets, s =>

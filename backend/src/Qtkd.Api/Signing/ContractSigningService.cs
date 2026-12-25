@@ -91,6 +91,20 @@ public sealed record SigningOperationResult<T>(
     IReadOnlyDictionary<string, string[]>? Errors = null);
 
 /// <summary>
+/// Hồ sơ cần gửi ký. <c>OnCreating</c> chạy trong transaction sau khi khóa Hồ sơ và loại trừ gửi trùng:
+/// trả lỗi để dừng, hoặc đổi trạng thái Hồ sơ để commit cùng Phiên ký.
+/// </summary>
+internal sealed record SigningTarget(
+    string DocumentType,
+    Guid DocumentId,
+    string Code,
+    Guid CustomerId,
+    Func<CancellationToken, Task<(string PdfFilePath, string PdfHash)>> PreparePdf,
+    Func<CancellationToken, Task> Lock,
+    string DispatchPendingMessage,
+    Func<DateTimeOffset, CancellationToken, Task<SigningOperationResult<SendContractForSigningResultDto>?>>? OnCreating = null);
+
+/// <summary>
 /// UC-16, PB-18, TASK-66: Xem trước cấu hình người ký theo vai trò và gửi Hợp đồng / Phụ lục Đã duyệt đi ký điện tử.
 /// Tuân thủ ADR 0015 (phiên ký dùng chung, 2 lượt Ban Giám đốc -> Khách hàng) và ADR 0003 (không đổi trạng thái Hợp đồng).
 /// </summary>
@@ -212,6 +226,35 @@ public sealed class ContractSigningService(
                 ErrorMessage: "Hồ sơ vừa được cập nhật. Vui lòng tải lại trước khi gửi ký.");
         }
 
+        return await SendDocumentAsync(
+            new SigningTarget(
+                DocumentType: ResolveDocumentType(contract),
+                DocumentId: contract.Id,
+                Code: contract.Code,
+                CustomerId: contract.CustomerId,
+                PreparePdf: ct => PreparePdfAsync(contract, ct),
+                Lock: ct => db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM contracts WHERE id = {contract.Id} FOR UPDATE", ct),
+                DispatchPendingMessage: "Đã lưu phiên ký và đưa vào hàng đợi gửi lại tự động; hồ sơ vẫn giữ trạng thái Đã duyệt."),
+            currentUserId,
+            ipAddress,
+            idempotencyKeyRaw,
+            input,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Phần gửi ký dùng chung cho mọi Loại hồ sơ: kiểm tra người ký, tạo Phiên ký + OutboxEvent + nhật ký trong một transaction
+    /// rồi gửi sang dịch vụ ký. Nơi gọi tự kiểm tra quyền và trạng thái Hồ sơ trước.
+    /// </summary>
+    internal async Task<SigningOperationResult<SendContractForSigningResultDto>> SendDocumentAsync(
+        SigningTarget target,
+        Guid currentUserId,
+        string? ipAddress,
+        string? idempotencyKeyRaw,
+        SendContractForSigningInput input,
+        CancellationToken cancellationToken)
+    {
         var errors = new Dictionary<string, string[]>();
         var directors = await LoadDirectorCandidatesAsync(cancellationToken);
         var director = directors.SingleOrDefault(d => d.UserId == input.DirectorUserId);
@@ -229,7 +272,7 @@ public sealed class ContractSigningService(
                 .AsNoTracking()
                 .SingleOrDefaultAsync(
                     a => a.Id == accountId
-                        && a.CustomerId == contract.CustomerId
+                        && a.CustomerId == target.CustomerId
                         && a.Status == CustomerAccountStatuses.Active,
                     cancellationToken);
 
@@ -272,8 +315,7 @@ public sealed class ContractSigningService(
                 ErrorMessage: "Idempotency-Key tối đa 128 ký tự.");
         }
 
-        var docType = ResolveDocumentType(contract);
-        var (pdfFilePath, pdfHash) = await PreparePdfAsync(contract, cancellationToken);
+        var docType = target.DocumentType;
         var now = clock.GetUtcNow();
 
         EsignSession? createdSession = null;
@@ -281,15 +323,13 @@ public sealed class ContractSigningService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM contracts WHERE id = {contract.Id} FOR UPDATE",
-                cancellationToken);
+            await target.Lock(cancellationToken);
 
             var existingByKey = await db.Set<EsignSession>()
                 .AsNoTracking()
                 .SingleOrDefaultAsync(
                     s => s.DocumentType == docType
-                        && s.DocumentId == contract.Id
+                        && s.DocumentId == target.DocumentId
                         && s.IdempotencyKey == normalizedKey,
                     cancellationToken);
 
@@ -306,7 +346,7 @@ public sealed class ContractSigningService(
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     s => s.DocumentType == docType
-                        && s.DocumentId == contract.Id
+                        && s.DocumentId == target.DocumentId
                         && (s.Status == EsignSessionStatuses.PendingSend || s.Status == EsignSessionStatuses.Signing),
                     cancellationToken);
 
@@ -317,6 +357,16 @@ public sealed class ContractSigningService(
                     ErrorCode: "signing.active_session_exists",
                     ErrorMessage: "Hồ sơ đã có phiên ký điện tử đang hoạt động.");
             }
+
+            if (target.OnCreating is not null
+                && await target.OnCreating(now, cancellationToken) is { } blocked)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return blocked;
+            }
+
+            // Chỉ tạo PDF khi chắc chắn tạo Phiên ký, để gửi lại hoặc bị chặn không để dư tệp trên storage.
+            var (pdfFilePath, pdfHash) = await target.PreparePdf(cancellationToken);
 
             var rounds = new List<EsignSignRoundItem>
             {
@@ -342,7 +392,7 @@ public sealed class ContractSigningService(
             {
                 Id = Guid.NewGuid(),
                 DocumentType = docType,
-                DocumentId = contract.Id,
+                DocumentId = target.DocumentId,
                 PdfFilePath = pdfFilePath,
                 PdfHash = pdfHash,
                 IdempotencyKey = normalizedKey,
@@ -361,8 +411,8 @@ public sealed class ContractSigningService(
                 {
                     sessionId = createdSession.Id,
                     documentType = docType,
-                    documentId = contract.Id,
-                    contractCode = contract.Code,
+                    documentId = target.DocumentId,
+                    documentCode = target.Code,
                 }, JsonOptions),
                 RelatedEntityType = nameof(EsignSession),
                 RelatedEntityId = createdSession.Id,
@@ -378,7 +428,7 @@ public sealed class ContractSigningService(
                 Action = "SendForElectronicSigning",
                 EntityType = nameof(EsignSession),
                 EntityId = createdSession.Id,
-                EntityCode = contract.Code,
+                EntityCode = target.Code,
                 StatusAfter = EsignSessionStatuses.PendingSend,
                 IpAddress = ipAddress,
                 ChangesJson = JsonSerializer.Serialize(new
@@ -387,7 +437,7 @@ public sealed class ContractSigningService(
                     {
                         sessionId = createdSession.Id,
                         documentType = docType,
-                        documentId = contract.Id,
+                        documentId = target.DocumentId,
                         directorUserId = director.UserId,
                         directorEmail = director.Email,
                         customerSignerName = customerName,
@@ -437,11 +487,11 @@ public sealed class ContractSigningService(
             Session: ToSummary(latest),
             DispatchPending: dispatchPending,
             Message: dispatchPending
-                ? "Đã lưu phiên ký và đưa vào hàng đợi gửi lại tự động; hồ sơ vẫn giữ trạng thái Đã duyệt."
+                ? target.DispatchPendingMessage
                 : "Đã gửi hồ sơ sang dịch vụ ký điện tử thành công."));
     }
 
-    private async Task<IReadOnlyList<SigningDirectorCandidateDto>> LoadDirectorCandidatesAsync(CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<SigningDirectorCandidateDto>> LoadDirectorCandidatesAsync(CancellationToken cancellationToken)
     {
         var directorRoles = await db.Set<Role>()
             .AsNoTracking()
@@ -470,7 +520,7 @@ public sealed class ContractSigningService(
             .ToList();
     }
 
-    private async Task<IReadOnlyList<SigningCustomerCandidateDto>> LoadCustomerCandidatesAsync(
+    internal async Task<IReadOnlyList<SigningCustomerCandidateDto>> LoadCustomerCandidatesAsync(
         Guid customerId,
         CancellationToken cancellationToken)
     {
@@ -581,10 +631,10 @@ public sealed class ContractSigningService(
     private static string ResolveDocumentType(Contract contract) =>
         contract.IsAddendum ? "Addendum" : "Contract";
 
-    private static bool IsActiveSession(EsignSession session) =>
+    internal static bool IsActiveSession(EsignSession session) =>
         session.Status is EsignSessionStatuses.PendingSend or EsignSessionStatuses.Signing;
 
-    private static EsignSessionSummaryDto ToSummary(EsignSession session)
+    internal static EsignSessionSummaryDto ToSummary(EsignSession session)
     {
         var rounds = string.IsNullOrWhiteSpace(session.SignRounds)
             ? []

@@ -327,6 +327,9 @@ _Avoid_: Nhập hàng loạt, upload sản lượng
 **Lần ghi nhận sản lượng** (`ProductionEntryRequest`):
 Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, khóa theo `(Người dùng, Idempotency-Key)`; gửi lại cùng khóa và cùng nội dung thì trả kết quả cũ, không ghi trùng (đề bài mục 5.5).
 
+**Kiểm tra dữ liệu sản lượng** (`ProductionPeriod.Warnings`, `ProductionVolumeDataValidator`):
+Đối chiếu các dòng Sản lượng trong một Kỳ sản lượng theo bốn quy tắc trước khi chốt đối soát (UC-35, PB-37): trùng số chứng từ trong cùng Hợp đồng / Kỳ (`DuplicateDocumentNumber`), ngày phát sinh ngoài thời hạn hiệu lực Hợp đồng (tính cả Phụ lục Hiệu lực theo [ADR 0014](docs/adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)) hoặc ngoài khoảng ngày của kỳ (`OutOfContractTerm`), Dịch vụ không thuộc phạm vi Hợp đồng / Bảng giá hiệu lực áp dụng tại ngày phát sinh (`ServiceOutOfScope`, [ADR 0012](docs/adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)), và khối lượng theo Dịch vụ biến động vượt ngưỡng `%` cấu hình (`Operations:AbnormalVolumeThresholdPercent`, mặc định `50%`) so với kỳ trước liền kề (`AbnormalQuantity`). Nhân viên Khai thác có thể xác nhận đã xem xét cảnh báo (`Acknowledged`) kèm ghi chú bắt buộc khi kỳ chưa khóa; kỳ đã khóa chỉ cho xem cảnh báo.
+
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 
@@ -353,7 +356,7 @@ _Avoid_: Hóa đơn, quyết toán
 Tiền của một Dịch vụ theo từng nguồn Bảng giá (`PriceListId`) trong Bảng thanh toán, gom theo `(ServiceId, PriceListId)` căn cứ ngày phát sinh sản lượng (`OccurrenceDate`); giữ cứng đơn vị tính, đơn giá và thuế suất tại thời điểm tính (PAY-03, [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
 
 **Hồ sơ điều chỉnh / hủy bảng thanh toán** (`PaymentSheet.IsAdjustment = true`):
-Bảng thanh toán lập để điều chỉnh hoặc hủy một Bảng thanh toán gốc đã duyệt hoặc đã ký, thay vì sửa trực tiếp (PAY-05, UC-43). Liên kết với bảng gốc qua `OriginalPaymentSheetId`; loại hồ sơ ghi ở `AdjustmentKind`: **Điều chỉnh** (`Adjustment`) hoặc **Hủy** (`Cancellation`). Dùng chung Loại hồ sơ, mã `TT-YYYY-NNNN` và các trạng thái của Bảng thanh toán, đi qua đối soát, phê duyệt và ký riêng. Chỉ lập từ bảng gốc ở Đã duyệt hoặc Ký hoàn tất, Hợp đồng còn Hiệu lực; mỗi bảng gốc có tối đa một hồ sơ đang xử lý. Bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại (PAY-02), chép đơn giá và thuế từ bảng gốc (PAY-03), chứa đủ mọi dòng với số cũ và số mới. Bảng hủy không có dòng, tổng tiền bằng 0 ([sequence UC-43](docs/sequence-diagram/uc-43-create-payment-sheet-adjustment.md)).
+Bảng thanh toán lập để điều chỉnh hoặc hủy một Bảng thanh toán gốc đã duyệt hoặc đã ký, thay vì sửa trực tiếp (PAY-05, UC-43). Liên kết với bảng gốc qua `OriginalPaymentSheetId`; loại hồ sơ ghi ở `AdjustmentKind`: **Điều chỉnh** (`Adjustment`) hoặc **Hủy** (`Cancellation`); lý do ghi ở `AdjustmentReason`, khác `EditReason` (lý do sửa hoặc ký thất bại). Dùng chung Loại hồ sơ, mã `TT-YYYY-NNNN` và các trạng thái của Bảng thanh toán, đi qua đối soát, phê duyệt và ký riêng. Chỉ lập từ bảng gốc ở Đã duyệt hoặc Ký hoàn tất, Hợp đồng còn Hiệu lực; bảng **Đã phát hành** chưa hỗ trợ ([deferred.md](docs/deferred.md), mục Bảng thanh toán). Mỗi bảng gốc có tối đa một hồ sơ đang xử lý, trong lúc đó bảng gốc không gửi ký được. Bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại (PAY-02), chép đơn giá và thuế từ bảng gốc (PAY-03), chứa đủ mọi dòng với số cũ và số mới. Bảng hủy không có dòng, tổng tiền bằng 0 ([sequence UC-43](docs/sequence-diagram/uc-43-create-payment-sheet-adjustment.md)).
 _Avoid_: Hồ sơ điều chỉnh (khi nói chung cả hủy), hóa đơn điều chỉnh
 
 **Bảng thanh toán gốc** (`PaymentSheet.OriginalPaymentSheetId` trỏ tới):
@@ -368,3 +371,6 @@ Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước 
 
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
+
+**Đề nghị đối chiếu công nợ** (`CustomerRequest` với `RequestType = ReceivableReconciliation`):
+Yêu cầu Khách hàng gửi Nhân viên Kế toán để làm rõ chênh lệch hoặc bổ sung chứng từ thanh toán (UC-63). Lưu tại `customer_requests`, liên kết Công nợ (`RelatedEntityType = Receivable`, `RelatedEntityId` là mã định danh Công nợ), kèm tham chiếu giao dịch nếu có. Mã yêu cầu `YC-YYYY-NNNN` dùng chung chuỗi với UC-51. Đề nghị và kết quả xử lý không tự thay đổi số đã thu.

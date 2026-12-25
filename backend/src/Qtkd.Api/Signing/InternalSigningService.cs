@@ -502,7 +502,7 @@ public sealed class InternalSigningService(
         session.UpdatedAt = now;
 
         // UC-17 A3 & ADR 0015: Bảng thanh toán chuyển Yêu cầu sửa trong cùng transaction; Hợp đồng/Phụ lục giữ nguyên kết quả duyệt.
-        await handler.OnDirectorDeclinedSigningAsync(session.DocumentId, currentUser.Id, trimmedReason, now, cancellationToken);
+        await handler.OnSigningStoppedAsync(session.DocumentId, currentUser.Id, trimmedReason, now, cancellationToken);
 
         db.Set<SystemAuditLog>().Add(new SystemAuditLog
         {
@@ -636,6 +636,8 @@ public sealed class InternalSigningService(
         session.FailureReason = trimmedReason;
         session.SignRounds = JsonSerializer.Serialize(rounds, JsonOptions);
         session.UpdatedAt = now;
+
+        await handler.OnSigningStoppedAsync(session.DocumentId, currentUser.Id, trimmedReason, now, cancellationToken);
 
         // Nếu hủy khi phiên còn Chờ gửi ký, đánh dấu các sự kiện tạo giao dịch chưa chạy để worker không đẩy nữa.
         if (previousStatus == EsignSessionStatuses.PendingSend)

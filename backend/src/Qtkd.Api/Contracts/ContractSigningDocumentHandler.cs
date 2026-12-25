@@ -35,9 +35,9 @@ public sealed class ContractSigningDocumentHandler(AppDbContext db) : ISigningDo
             $"SELECT 1 FROM contracts WHERE id = {documentId} FOR UPDATE",
             cancellationToken);
 
-    public Task OnDirectorDeclinedSigningAsync(
+    public Task OnSigningStoppedAsync(
         Guid documentId,
-        Guid directorUserId,
+        Guid? actorUserId,
         string reason,
         DateTimeOffset now,
         CancellationToken cancellationToken) => Task.CompletedTask;
@@ -73,9 +73,9 @@ public sealed class AddendumSigningDocumentHandler(AppDbContext db) : ISigningDo
             $"SELECT 1 FROM contracts WHERE id = {documentId} FOR UPDATE",
             cancellationToken);
 
-    public Task OnDirectorDeclinedSigningAsync(
+    public Task OnSigningStoppedAsync(
         Guid documentId,
-        Guid directorUserId,
+        Guid? actorUserId,
         string reason,
         DateTimeOffset now,
         CancellationToken cancellationToken) => Task.CompletedTask;

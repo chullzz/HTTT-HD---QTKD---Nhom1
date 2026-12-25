@@ -95,21 +95,26 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 ## Sản lượng
 
 - **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34, sau khi khóa kỳ thuộc UC-46.
-- **Dịch vụ ngoài Bảng giá của Hợp đồng:** UC-33 chỉ ưu tiên hiển thị Dịch vụ thuộc Bảng giá đang hiệu lực (ADR 0012, ADR 0014) và chấp nhận mọi Dịch vụ đang hoạt động; việc chặn hoặc cảnh báo thuộc UC-35 (kiểm tra dữ liệu sản lượng).
 - **Giới hạn import Excel:** chỉ đọc trang tính đầu tiên của tệp `.xlsx`, tối đa 2.000 dòng dữ liệu và 10 MB; chưa hỗ trợ `.xls`, import chạy nền cho tệp lớn hay đính kèm chứng từ theo từng dòng.
 - **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
 
 ## Bảng thanh toán
 
-- **Triển khai Hồ sơ điều chỉnh / hủy bảng thanh toán** ([sequence UC-43](sequence-diagram/uc-43-create-payment-sheet-adjustment.md), PB-45): `IsAdjustment` và `OriginalPaymentSheetId` đã có trong schema; còn thiếu cột `AdjustmentKind` (`Adjustment` | `Cancellation`, cần migration), endpoint `POST /api/v1/payment-sheets/{id}/adjustments` (kèm `/preview`), giao diện và bước chuyển bảng gốc sang `Expired` khi hồ sơ tới `SigningComplete` (trong `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`). TASK-78 chỉ thiết kế.
-- **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): sơ đồ UC-43 chặn vì Công nợ đã tạo (UC-42); chưa chốt cách điều chỉnh hoặc hủy Công nợ tương ứng. Làm cùng phân hệ Công nợ (UC-44, UC-45).
-- **Nhãn trạng thái `Expired` của Bảng thanh toán:** `PaymentSheetPage.jsx` đang hiển thị "Hết hạn"; theo `CONTEXT.md` đổi thành "Hết hiệu lực" để không nhầm với Hợp đồng Hết hạn. Đổi khi sửa trang đó.
+- **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): TASK-93 chỉ lập hồ sơ từ bảng Đã duyệt hoặc Ký hoàn tất (PAY-05), bảng Đã phát hành trả 409 vì đã sinh Công nợ (UC-42). Ví dụ chưa chốt: bảng đã phát hành 100 triệu, Khách hàng đã trả 40 triệu, bảng đúng chỉ 80 triệu; cần quyết định sửa Công nợ cũ hay tạo Công nợ bù trừ, và chuyển 40 triệu đã trả sang đâu. Làm cùng phân hệ Công nợ (UC-44, UC-45).
+- **Phát hành khi có hồ sơ điều chỉnh / hủy:** TASK-92 (#287) cần chặn phát hành bảng gốc đang có hồ sơ chưa kết thúc (`PaymentSheetAdjustments.FindOpenAsync`) và chặn phát hành Bảng hủy (`AdjustmentKind = Cancellation`), nếu không sẽ sinh sai Công nợ.
+- **Đối soát và chỉnh sửa hồ sơ điều chỉnh / hủy:** TASK-90 (#285) cần miễn điều kiện đủ dòng dịch vụ cho Bảng hủy (PAY-04) và không cho sửa tay số lượng, đơn giá khi `IsAdjustment = true` (PAY-02, PAY-03). Hồ sơ ở Yêu cầu sửa (bị yêu cầu sửa hoặc ký thất bại) chưa có cách tính lại hay bỏ, hồ sơ Nháp lập nhầm cũng chưa có cách bỏ, nên bảng gốc bị giữ theo tới khi TASK-90 có đường đi tiếp.
+- **Tệp đính kèm của hồ sơ điều chỉnh / hủy** (UC-43 bước 5, tùy chọn): chưa hỗ trợ; cột `PaymentSheet.Attachments` đã có.
+- **Lập lại Bảng thanh toán cho kỳ đã hủy:** unique index theo `PeriodId` (`is_adjustment = false`) vẫn tính bảng gốc đã Hết hiệu lực, nên hủy xong chưa lập được bảng mới cho cùng kỳ. Cần chốt nghiệp vụ trước khi nới index.
+- **Điều chỉnh tiếp một Bảng điều chỉnh đã ký:** chưa hỗ trợ (409).
+- **Điều kiện Gửi duyệt Bảng thanh toán (PAY-04):** `PaymentSheetApprovalHandler.CanSubmitAsync` mới kiểm tra trạng thái `CustomerAgreed` và người lập. TASK-90 (#285) bổ sung kiểm tra tổng tiền không âm và đủ dòng dịch vụ bắt buộc tại hàm này.
+- **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt và gửi ký đang kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
+- **Xem thông báo kết quả duyệt Bảng thanh toán:** TASK-91 ghi `notifications` cho Nhân viên Kế toán lập bảng trong cùng transaction với quyết định duyệt. Màn hình đọc thông báo và gửi email chưa có, làm cùng mục Outbox, Notification ở phần Phê duyệt.
 - **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
 
 ## Ký điện tử
 
-- **Triển khai PAY-07 cho Bảng thanh toán:** [ADR 0015](adr/0015-shared-electronic-signing-session.md) còn chờ duyệt. Code mới xử lý khi Ban Giám đốc từ chối ký. Sau khi nhóm chốt thiết kế, bổ sung chuyển Yêu cầu sửa qua `PaymentSheetSigningDocumentHandler` khi phiên thất bại, hết hạn, hết lượt thử, hủy thủ công hoặc Khách hàng từ chối. Chặn gửi lại theo [UC-18 A6](sequence-diagram/uc-18-cancel-resend-signing-session.md).
+- **Sửa lại Bảng thanh toán sau khi ký thất bại hoặc bị hủy:** TASK-91 đã đưa bảng về Yêu cầu sửa trong mọi trường hợp Phiên ký thất bại, hết hạn, hết lượt thử, bị hủy hoặc một bên từ chối (PAY-07, `OnSigningStoppedAsync`) và chặn gửi lại. [ADR 0015](adr/0015-shared-electronic-signing-session.md) cùng các sơ đồ UC-16, UC-17, UC-18, UC-60, UC-61 được cập nhật ở TASK-49.2 (PR #305). Bảng ở Yêu cầu sửa chưa đi tiếp được cho tới khi có chức năng chỉnh sửa (UC-39, TASK-90).
 
 ## Giao diện
 

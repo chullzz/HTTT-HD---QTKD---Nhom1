@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Shared;
 using Qtkd.Api.Signing;
 
@@ -10,7 +11,12 @@ public static class BillingModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PaymentSheetOperations>();
-        services.AddScoped<ISigningDocumentHandler, PaymentSheetSigningDocumentHandler>();
+        services.AddScoped<PaymentSheetAdjustments>();
+        services.AddScoped<PaymentSheetSigningService>();
+        services.AddScoped<IDocumentApprovalHandler, PaymentSheetApprovalHandler>();
+        services.AddScoped<IApprovalDocumentReader, PaymentSheetApprovalDocumentReader>();
+        services.AddScoped<PaymentSheetSigningDocumentHandler>();
+        services.AddScoped<ISigningDocumentHandler>(sp => sp.GetRequiredService<PaymentSheetSigningDocumentHandler>());
         services.AddScoped<IDevBusinessSeeder, BillingDevSeed>();
         return services;
     }

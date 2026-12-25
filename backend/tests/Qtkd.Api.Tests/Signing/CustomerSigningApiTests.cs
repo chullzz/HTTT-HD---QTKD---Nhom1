@@ -429,7 +429,7 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
             new RequestCustomerResendRequest("Thử đề nghị trên phiên cũ đã được thay thế."));
         Assert.Equal(HttpStatusCode.Conflict, supersededResendResp.StatusCode);
 
-        // 4. Với Bảng thanh toán (PAY-07, ADR 0015): Khách hàng từ chối ký VẪN giữ nguyên kết quả phê duyệt nội bộ (Approved)
+        // 4. Với Bảng thanh toán (PAY-07, ADR 0015): Khách hàng từ chối ký thì bảng về Yêu cầu sửa
         var (sheetId, sheetSessionId) = await SeedApprovedPaymentSheetWaitingCustomerAsync(factory, customerId, portalEmail);
         var sheetDeclineResp = await customerClient.PostAsJsonAsync(
             $"/api/v1/customer-portal/signing-sessions/{sheetSessionId}/decline",
@@ -440,7 +440,8 @@ public sealed class CustomerSigningApiTests : IAsyncLifetime
         {
             var db = sheetScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var sheet = await db.Set<PaymentSheet>().AsNoTracking().SingleAsync(p => p.Id == sheetId);
-            Assert.Equal("Approved", sheet.Status);
+            Assert.Equal("RevisionRequested", sheet.Status);
+            Assert.Equal("Chưa khớp số liệu phụ phí bến bãi.", sheet.EditReason);
         }
     }
 

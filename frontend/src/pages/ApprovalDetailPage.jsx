@@ -51,6 +51,48 @@ function StepIcon({ status }) {
   return <Circle size={18} className="text-[#CBD5E1] shrink-0 mt-0.5" />;
 }
 
+function DocumentTable({ table }) {
+  return (
+    <Card title={table.title}>
+      {table.rows.length === 0 ? (
+        <p className="text-xs text-[#64748B]">Chưa có dữ liệu.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-xs">
+            <thead className="bg-[#F8FAFC] text-[#475569]">
+              <tr>
+                {table.columns.map((column, index) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    className={`px-3 py-2 font-semibold whitespace-nowrap ${table.numericColumns.includes(index) ? 'text-right' : 'text-left'}`}
+                  >
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
+              {table.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, index) => (
+                    <td
+                      key={table.columns[index]}
+                      className={`px-3 py-2 ${table.numericColumns.includes(index) ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
+                    >
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function RoundSteps({ round }) {
   return (
     <ol className="space-y-3">
@@ -268,6 +310,8 @@ export default function ApprovalDetailPage() {
               )}
             </div>
           </div>
+
+          {detail.tables?.map((table) => <DocumentTable key={table.title} table={table} />)}
 
           <Modal
             isOpen={confirmApproveOpen}

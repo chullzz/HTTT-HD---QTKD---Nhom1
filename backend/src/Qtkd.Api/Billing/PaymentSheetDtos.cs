@@ -21,7 +21,33 @@ public sealed record PaymentSheetLineItem(
     decimal UnitPrice,
     decimal LineTotal,
     decimal TaxRate,
-    decimal TaxAmount);
+    decimal TaxAmount,
+    decimal? PreviousQuantity = null,
+    decimal? PreviousUnitPrice = null);
+
+public sealed record PaymentSheetAdjustmentPreviewRequest(string? AdjustmentKind);
+
+public sealed record PaymentSheetAdjustmentRequest(string? AdjustmentKind, string? Reason);
+
+public sealed record PaymentSheetAdjustmentPreview(
+    Guid OriginalPaymentSheetId,
+    string OriginalPaymentSheetCode,
+    string AdjustmentKind,
+    decimal PreviousSubtotal,
+    decimal PreviousTotalTax,
+    decimal PreviousGrandTotal,
+    decimal Subtotal,
+    decimal TotalTax,
+    decimal GrandTotal,
+    IReadOnlyList<PaymentSheetLineItem> Lines);
+
+public sealed record PaymentSheetRelatedAdjustment(
+    Guid Id,
+    string Code,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
+    string Status,
+    DateTimeOffset CreatedAt);
 
 public sealed record PaymentSheetPreviewResponse(
     Guid CustomerId,
@@ -83,7 +109,13 @@ public sealed record PaymentSheetDetail(
     string? CreatedByName,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    IReadOnlyList<PaymentSheetLineItem> Lines);
+    IReadOnlyList<PaymentSheetLineItem> Lines,
+    Guid? ApprovalInstanceId,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
+    Guid? OriginalPaymentSheetId,
+    string? OriginalPaymentSheetCode,
+    IReadOnlyList<PaymentSheetRelatedAdjustment> Adjustments);
 
 public sealed record PaymentSheetLookupCustomer(Guid Id, string Code, string Name);
 

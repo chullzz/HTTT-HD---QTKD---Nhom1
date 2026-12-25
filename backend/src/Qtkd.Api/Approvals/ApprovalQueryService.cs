@@ -122,7 +122,8 @@ public sealed class ApprovalQueryService(
             rounds.Where(r => r.Id != instanceId).Select(r => ToRound(r, names)).ToList(),
             isActionable,
             isActionable ? null : !reader.SupportsDecisions ? "Hồ sơ này hiện chỉ hỗ trợ xem và theo dõi tiến độ." : DescribeReadOnlyReason(current),
-            document.Comparison);
+            document.Comparison,
+            document.Tables);
     }
 
     public async Task<ApprovalAttachmentFile> OpenAttachmentAsync(Guid instanceId, Guid attachmentId, CancellationToken cancellationToken)

@@ -1,25 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   AlertCircle,
   ArrowLeft,
   Calculator,
   CheckCircle2,
   ExternalLink,
+  FilePenLine,
   FileSpreadsheet,
   Plus,
   Receipt,
   Save,
   Search,
+  Send,
 } from 'lucide-react';
+import SendForSigningModal from '../components/contracts/SendForSigningModal';
+import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
+import AlertBanner from '../components/ui/AlertBanner';
+import Button from '../components/ui/Button';
+import Modal from '../components/ui/Modal';
 import { getCurrentUser } from '../services/api';
 import { hasPermission, PERMISSIONS } from '../services/permissions';
+import { ADJUSTMENT_KIND_LABELS, getPaymentSheetActions } from '../services/paymentSheetActions';
 import {
   createPaymentSheet,
   getPaymentSheet,
   getPaymentSheetLookups,
   listPaymentSheets,
   previewPaymentSheet,
+  submitPaymentSheet,
 } from '../services/paymentSheetApi';
 
 const STATUS_META = {
@@ -29,10 +38,13 @@ const STATUS_META = {
   CustomerDisputed: { label: 'Khách hàng báo sai', className: 'bg-rose-50 text-rose-800 border-rose-200' },
   Reconciled: { label: 'Đã đối soát', className: 'bg-sky-50 text-sky-800 border-sky-200' },
   PendingApproval: { label: 'Chờ duyệt', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  RevisionRequested: { label: 'Yêu cầu sửa', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  Rejected: { label: 'Từ chối', className: 'bg-rose-50 text-rose-800 border-rose-200' },
   Approved: { label: 'Đã duyệt', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  SigningComplete: { label: 'Đã ký', className: 'bg-teal-50 text-teal-800 border-teal-200' },
+  Signing: { label: 'Đang ký', className: 'bg-sky-50 text-sky-800 border-sky-200' },
+  SigningComplete: { label: 'Ký hoàn tất', className: 'bg-teal-50 text-teal-800 border-teal-200' },
   Published: { label: 'Đã phát hành', className: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-  Expired: { label: 'Hết hạn', className: 'bg-slate-200 text-slate-700 border-slate-300' },
+  Expired: { label: 'Hết hiệu lực', className: 'bg-slate-200 text-slate-700 border-slate-300' },
 };
 
 const CONTRACT_STATUS_LABELS = {
@@ -130,13 +142,25 @@ function LinesTable({ lines, subtotal, totalTax, grandTotal }) {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-slate-700">{line.unit}</td>
-                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatNumber(line.quantity)}</td>
+                <td className="px-4 py-3 text-right font-mono text-slate-900">
+                  {formatNumber(line.quantity)}
+                  {line.previousQuantity != null && (
+                    <div className="text-xs text-slate-500">Bảng gốc: {formatNumber(line.previousQuantity)}</div>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.unitPrice)}</td>
                 <td className="px-4 py-3 text-right font-mono font-medium text-slate-900">{formatCurrency(line.lineTotal)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-700">{formatPercent(line.taxRate)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatCurrency(line.taxAmount)}</td>
               </tr>
             ))}
+            {lines.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-500">
+                  Không có dòng dịch vụ
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -183,6 +207,12 @@ export default function PaymentSheetPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage ?? '');
+
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [signOpen, setSignOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   // State lập mới
   const [lookups, setLookups] = useState({ customers: [], contracts: [], periods: [] });
@@ -241,6 +271,28 @@ export default function PaymentSheetPage() {
       active = false;
     };
   }, [isDetailMode, paymentSheetId]);
+
+  const { canSubmit, canSendForSigning, canCreateAdjustment } = getPaymentSheetActions(detail, currentUser);
+
+  const reloadDetail = () =>
+    getPaymentSheet(paymentSheetId)
+      .then(setDetail)
+      .catch((err) => setDetailError(err.message || 'Không tải được chi tiết bảng thanh toán.'));
+
+  const handleSubmitForApproval = async () => {
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      setDetail(await submitPaymentSheet(paymentSheetId));
+      setSubmitOpen(false);
+      setFlashMessage('Đã gửi duyệt. Bảng thanh toán đang chờ Ban Giám đốc phê duyệt.');
+    } catch (err) {
+      setSubmitError(err.message || 'Không gửi duyệt được bảng thanh toán.');
+      await reloadDetail();
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!isCreateMode) return;
@@ -624,6 +676,36 @@ export default function PaymentSheetPage() {
               )}
             </div>
           </div>
+          {detail && !detailLoading && (
+            <div className="flex flex-wrap items-center gap-3">
+              {detail.approvalInstanceId && (
+                <Link className="text-sm text-sky-700 underline" to={`/ho-so-cho-duyet/${detail.approvalInstanceId}`}>
+                  Xem tiến độ duyệt
+                </Link>
+              )}
+              {canSubmit && (
+                <Button
+                  icon={Send}
+                  onClick={() => {
+                    setSubmitError('');
+                    setSubmitOpen(true);
+                  }}
+                >
+                  Gửi duyệt
+                </Button>
+              )}
+              {canSendForSigning && (
+                <Button icon={Send} onClick={() => setSignOpen(true)}>
+                  Gửi ký điện tử
+                </Button>
+              )}
+              {canCreateAdjustment && (
+                <Button variant="secondary" icon={FilePenLine} onClick={() => setAdjustOpen(true)}>
+                  Lập hồ sơ điều chỉnh / hủy
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {flashMessage && (
@@ -672,11 +754,108 @@ export default function PaymentSheetPage() {
               </div>
             </div>
 
+            {detail.isAdjustment && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-950">
+                <div>
+                  Hồ sơ <strong>{(ADJUSTMENT_KIND_LABELS[detail.adjustmentKind] ?? 'Điều chỉnh').toLowerCase()}</strong> của bảng thanh toán gốc{' '}
+                  <Link className="font-mono font-semibold underline" to={`/bang-thanh-toan/${detail.originalPaymentSheetId}`}>
+                    {detail.originalPaymentSheetCode}
+                  </Link>
+                </div>
+                <div className="mt-1 whitespace-pre-wrap break-words">Lý do: {detail.adjustmentReason || '—'}</div>
+              </div>
+            )}
+
             <LinesTable
               lines={detail.lines}
               subtotal={detail.subtotal}
               totalTax={detail.totalTax}
               grandTotal={detail.grandTotal}
+            />
+
+            {detail.adjustments.length > 0 && (
+              <section className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-lg font-semibold text-slate-900">Hồ sơ điều chỉnh / hủy liên quan</h2>
+                <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                  {detail.adjustments.map((item) => (
+                    <li key={item.id} className="py-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Link className="font-mono font-semibold text-teal-800 underline" to={`/bang-thanh-toan/${item.id}`}>
+                          {item.code}
+                        </Link>
+                        <span className="text-slate-700">{ADJUSTMENT_KIND_LABELS[item.adjustmentKind] ?? 'Điều chỉnh'}</span>
+                        <StatusBadge status={item.status} />
+                        <span className="text-xs text-slate-500">Lập ngày {formatDate(item.createdAt)}</span>
+                      </div>
+                      <div className="mt-1 whitespace-pre-wrap break-words text-slate-600">Lý do: {item.adjustmentReason || '—'}</div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <PaymentSheetAdjustmentModal
+              sheet={detail}
+              isOpen={adjustOpen}
+              onClose={() => setAdjustOpen(false)}
+              onCreated={(created) => {
+                setAdjustOpen(false);
+                navigate(`/bang-thanh-toan/${created.id}`, {
+                  state: { flashMessage: `Đã lập hồ sơ nháp ${created.code}. Bảng gốc ${detail.code} giữ nguyên.` },
+                });
+              }}
+              renderPreview={(preview) => (
+                <div className="space-y-2">
+                  <p>
+                    Tổng cộng: <span className="font-mono">{formatCurrency(preview.previousGrandTotal)}</span> →{' '}
+                    <strong className="font-mono text-slate-900">{formatCurrency(preview.grandTotal)}</strong>
+                  </p>
+                  <LinesTable
+                    lines={preview.lines}
+                    subtotal={preview.subtotal}
+                    totalTax={preview.totalTax}
+                    grandTotal={preview.grandTotal}
+                  />
+                </div>
+              )}
+            />
+
+            <Modal
+              isOpen={submitOpen}
+              onClose={() => {
+                if (!submitting) setSubmitOpen(false);
+              }}
+              title={`Gửi duyệt bảng thanh toán ${detail.code}`}
+              footer={
+                <>
+                  <Button variant="secondary" disabled={submitting} onClick={() => setSubmitOpen(false)}>
+                    Hủy bỏ
+                  </Button>
+                  <Button icon={Send} disabled={submitting || !canSubmit} onClick={handleSubmitForApproval}>
+                    {submitting ? 'Đang gửi…' : 'Xác nhận gửi duyệt'}
+                  </Button>
+                </>
+              }
+            >
+              <div className="space-y-3 text-sm text-slate-700">
+                {submitError && <AlertBanner type="error" title="Không thể gửi duyệt" message={submitError} />}
+                <p>
+                  Gửi bảng thanh toán của <strong>{detail.customerName}</strong>, {detail.periodName}, tổng cộng{' '}
+                  <strong>{formatCurrency(detail.grandTotal)}</strong> cho Ban Giám đốc phê duyệt?
+                </p>
+                <p>Trong lúc chờ duyệt, bảng thanh toán không chỉnh sửa được.</p>
+              </div>
+            </Modal>
+
+            <SendForSigningModal
+              resource="payment-sheets"
+              isOpen={signOpen}
+              onClose={() => setSignOpen(false)}
+              contract={detail}
+              onSent={(result) => {
+                setFlashMessage(result.message);
+                reloadDetail();
+              }}
             />
           </>
         )}

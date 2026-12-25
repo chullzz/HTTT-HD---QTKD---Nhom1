@@ -227,6 +227,49 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, resendBlockedResp.StatusCode);
     }
 
+    [Theory]
+    [InlineData(EsignSignRoundStatuses.Failed)]
+    [InlineData(EsignCallback.Expired)]
+    [InlineData("OwnerCancel")]
+    public async Task PaymentSheet_moves_to_revision_and_blocks_resend_when_signing_fails_expires_or_is_cancelled(string cause)
+    {
+        await using var factory = CreateAppFactory();
+        using var accountantClient = factory.CreateClientAs(IdentitySeed.Users.ThuHuong.Id);
+        var (sheetId, sessionId) = await SeedApprovedPaymentSheetWithSigningSessionAsync(factory);
+
+        if (cause == "OwnerCancel")
+        {
+            using var cancelled = await accountantClient.PostAsJsonAsync(
+                $"/api/v1/signing-sessions/{sessionId}/cancel", new CancelSigningSessionRequest("Dừng ký để kiểm tra."));
+            cancelled.EnsureSuccessStatusCode();
+        }
+        else
+        {
+            using var webhookClient = factory.CreateClient();
+            await SendWebhookAsync(webhookClient, new MockEsignWebhookPayload(
+                EventId: $"evt-stop-{Guid.NewGuid():N}",
+                ExternalTransactionId: $"MOCK-ESIGN-TX-{sessionId:N}",
+                SessionId: sessionId,
+                PdfHash: await GetSessionHashAsync(factory, sessionId),
+                RoundOrder: 1,
+                SignerEmail: IdentitySeed.Users.DucHung.Email,
+                Outcome: cause,
+                FailureReason: "Phiên ký dừng.",
+                OccurredAtUtc: DateTimeOffset.UtcNow));
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var sheet = await db.Set<PaymentSheet>().AsNoTracking().SingleAsync(s => s.Id == sheetId);
+            Assert.Equal(PaymentSheetSigningDocumentHandler.RevisionRequestedStatus, sheet.Status);
+        }
+
+        using var resend = await accountantClient.PostAsJsonAsync(
+            $"/api/v1/signing-sessions/{sessionId}/resend", new ResendSigningSessionRequest());
+        Assert.Equal(HttpStatusCode.Conflict, resend.StatusCode);
+    }
+
     [Fact]
     public async Task Cancel_pending_send_marks_create_outbox_processed_and_resend_enforces_director_role_and_round_structure()
     {

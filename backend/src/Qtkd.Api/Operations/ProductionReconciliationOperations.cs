@@ -168,6 +168,8 @@ public sealed class ProductionReconciliationOperations(
         return rows.Select(r =>
         {
             var agg = aggregates.GetValueOrDefault(r.Period.Id);
+            var parsedWarnings = ProductionValidationOperations.ParseStoredWarnings(r.Period.Warnings);
+            var openWarnings = parsedWarnings.Count(w => w.Status == ProductionWarningStatuses.Open);
             return new ProductionPeriodListItem(
                 r.Period.Id,
                 r.Period.ContractId,
@@ -191,7 +193,9 @@ public sealed class ProductionReconciliationOperations(
                 agg?.ServiceCount ?? 0,
                 agg?.TotalQuantity ?? 0m,
                 r.Period.CreatedAt,
-                r.Period.UpdatedAt);
+                r.Period.UpdatedAt,
+                openWarnings,
+                parsedWarnings.Count);
         }).ToList();
     }
 
