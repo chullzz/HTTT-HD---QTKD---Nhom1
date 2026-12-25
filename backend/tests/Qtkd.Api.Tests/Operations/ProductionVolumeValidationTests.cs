@@ -457,7 +457,7 @@ public sealed class ProductionVolumeValidationTests(ApiFactory api)
         Assert.Equal(1, revalidated!.AcknowledgedWarnings);
         Assert.Contains(revalidated.Warnings, w => w.Id == firstWarning.Id && w.Status == ProductionWarningStatuses.Acknowledged);
 
-        // 7. Khi kỳ đã khóa (UC-35 A6c): chỉ được xem cảnh báo, gọi acknowledge trả 409 Conflict (PeriodLocked).
+        // 7. Khi kỳ đã khóa (UC-35 A6c): chỉ được xem cảnh báo qua GET /warnings; gọi validate hoặc acknowledge đều trả 409 Conflict (PeriodLocked).
         using (var manualAgreeForm = new MultipartFormDataContent
         {
             { new StringContent("Agreed"), "Decision" },
@@ -473,6 +473,11 @@ public sealed class ProductionVolumeValidationTests(ApiFactory api)
             HttpStatusCode.OK,
             (await opsManagerClient.PostAsync($"/api/v1/production-periods/{period.Id}/lock", null)).StatusCode);
 
+        using var lockedValidateRes = await opsClient.PostAsync($"/api/v1/production-periods/{period.Id}/validate", null);
+        Assert.Equal(HttpStatusCode.Conflict, lockedValidateRes.StatusCode);
+        var validateProblem = await lockedValidateRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PeriodLocked", validateProblem.GetProperty("reason").GetString());
+
         var secondWarning = revalidated.Warnings.First(w => w.Status == ProductionWarningStatuses.Open);
         using var lockedAckRes = await opsClient.PostAsJsonAsync(
             $"/api/v1/production-periods/{period.Id}/warnings/{secondWarning.Id}/acknowledge",
@@ -487,6 +492,48 @@ public sealed class ProductionVolumeValidationTests(ApiFactory api)
             a.EntityId == period.Id
             && a.Action == "AcknowledgeProductionWarning"
             && a.UserId == IdentitySeed.Users.MinhHoang.Id));
+    }
+
+    [Fact]
+    public async Task Validate_rejects_locked_unvalidated_period_without_writing_audit_log_or_corrupting_get_warnings_state()
+    {
+        var env = await CreateEnvironmentAsync(
+            contractStart: new DateOnly(2027, 1, 1),
+            contractEnd: new DateOnly(2027, 12, 31),
+            pricedServices: [0]);
+
+        // Kỳ đã khóa nhưng chưa từng chạy kiểm tra trước khi khóa (có dòng trùng chứng từ).
+        var lockedUnvalidatedPeriod = await AddPeriodAsync(
+            env.Contract.Id,
+            "Kỳ 05/2027 Đã khóa chưa kiểm tra",
+            new DateOnly(2027, 5, 1),
+            new DateOnly(2027, 5, 31),
+            isLocked: true);
+        await AddVolumeAsync(lockedUnvalidatedPeriod.Id, env.Service1, new DateOnly(2027, 5, 10), 25m, "BL-LOCKED-DUP");
+        await AddVolumeAsync(lockedUnvalidatedPeriod.Id, env.Service1, new DateOnly(2027, 5, 12), 30m, "BL-LOCKED-DUP");
+
+        using var opsClient = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+
+        // 1. Gọi POST /validate trên kỳ đã khóa -> 409 Conflict (PeriodLocked), không ghi SystemAuditLog.
+        using var validateRes = await opsClient.PostAsync($"/api/v1/production-periods/{lockedUnvalidatedPeriod.Id}/validate", null);
+        Assert.Equal(HttpStatusCode.Conflict, validateRes.StatusCode);
+        var problem = await validateRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PeriodLocked", problem.GetProperty("reason").GetString());
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.False(await db.Set<SystemAuditLog>().AnyAsync(a =>
+                a.EntityId == lockedUnvalidatedPeriod.Id && a.Action == "ValidateProductionPeriod"));
+        }
+
+        // 2. Gọi GET /warnings sau đó vẫn giữ HasValidated = false (không báo sai "Dữ liệu sản lượng hợp lệ").
+        var storedState = await opsClient.GetFromJsonAsync<ProductionValidationResult>(
+            $"/api/v1/production-periods/{lockedUnvalidatedPeriod.Id}/warnings", WebJson);
+        Assert.NotNull(storedState);
+        Assert.True(storedState!.IsLocked);
+        Assert.False(storedState.HasValidated);
+        Assert.Null(storedState.LastValidatedAt);
     }
 
     // ---------------------------------------------------------------- Helpers dựng dữ liệu test trên PostgreSQL

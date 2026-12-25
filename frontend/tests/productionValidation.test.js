@@ -39,6 +39,7 @@ test('canRunProductionValidation and canAcknowledgeProductionWarning enforce per
   assert.equal(canRunProductionValidation({}), false);
   assert.equal(canRunProductionValidation({ canImport: true }), true);
   assert.equal(canRunProductionValidation({ canReconcile: true }), true);
+  assert.equal(canRunProductionValidation({ isLocked: true, canImport: true, canReconcile: true }), false);
 
   const sampleWarning = { id: 'w-1', status: 'Open' };
   assert.equal(canAcknowledgeProductionWarning(null, { canImport: true }), false);

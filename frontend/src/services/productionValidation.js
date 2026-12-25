@@ -49,7 +49,12 @@ export const PRODUCTION_WARNING_STATUS_META = Object.freeze({
   },
 });
 
-export function canRunProductionValidation({ canImport = false, canReconcile = false } = {}) {
+export function canRunProductionValidation({
+  isLocked = false,
+  canImport = false,
+  canReconcile = false,
+} = {}) {
+  if (isLocked) return false;
   return Boolean(canImport || canReconcile);
 }
 
@@ -57,8 +62,8 @@ export function canAcknowledgeProductionWarning(
   warning,
   { isLocked = false, canImport = false, canReconcile = false } = {}
 ) {
-  if (!warning || isLocked) return false;
-  return canRunProductionValidation({ canImport, canReconcile });
+  if (!warning) return false;
+  return canRunProductionValidation({ isLocked, canImport, canReconcile });
 }
 
 export function validateAcknowledgeNote(note) {

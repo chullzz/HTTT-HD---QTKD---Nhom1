@@ -107,6 +107,15 @@ public sealed class ProductionValidationOperations(
             return new(Failure: NotFoundProblem("Kỳ sản lượng không tồn tại", "Không tìm thấy kỳ sản lượng cần kiểm tra."));
         }
 
+        // UC-35 A6c: Kỳ đã bị khóa chỉ cho xem cảnh báo đã lưu qua GET /warnings, không chạy kiểm tra lại làm lệch trạng thái.
+        if (period.IsLocked)
+        {
+            return new(Failure: ConflictProblem(
+                "Kỳ sản lượng đã khóa",
+                "Kỳ sản lượng đã bị khóa, hệ thống chỉ cho phép xem cảnh báo đã lưu và không cho phép chạy kiểm tra lại.",
+                "PeriodLocked"));
+        }
+
         var contextOutcome = await LoadValidationContextAsync(period, threshold, now, ct);
         if (contextOutcome.Failure is not null)
         {
@@ -119,7 +128,7 @@ public sealed class ProductionValidationOperations(
         // UC-35 A2: Kỳ chưa có dữ liệu sản lượng -> trả 200 OK kèm thông báo không có dữ liệu để kiểm tra.
         if (context.PeriodVolumes.Count == 0)
         {
-            if (!period.IsLocked && !string.Equals(period.Warnings, "[]", StringComparison.Ordinal))
+            if (!string.Equals(period.Warnings, "[]", StringComparison.Ordinal))
             {
                 period.Warnings = "[]";
                 period.UpdatedAt = now;
@@ -146,11 +155,8 @@ public sealed class ProductionValidationOperations(
         var existingWarnings = ParseStoredWarnings(period.Warnings);
         var evaluatedWarnings = ProductionVolumeDataValidator.Evaluate(context, existingWarnings);
 
-        if (!period.IsLocked)
-        {
-            period.Warnings = JsonSerializer.Serialize(evaluatedWarnings, WebJson);
-            period.UpdatedAt = now;
-        }
+        period.Warnings = JsonSerializer.Serialize(evaluatedWarnings, WebJson);
+        period.UpdatedAt = now;
 
         var openCount = evaluatedWarnings.Count(w => w.Status == ProductionWarningStatuses.Open);
         var auditNote = evaluatedWarnings.Count == 0

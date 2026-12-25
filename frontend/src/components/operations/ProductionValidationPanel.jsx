@@ -20,6 +20,7 @@ import {
   PRODUCTION_WARNING_STATUS_META,
   PRODUCTION_WARNING_TYPE_META,
   canAcknowledgeProductionWarning,
+  canRunProductionValidation,
   countWarningsByType,
   filterProductionWarnings,
   formatDeviationPercent,
@@ -173,6 +174,9 @@ export default function ProductionValidationPanel({
       }
     } catch (err) {
       setError(err?.payload?.detail || err?.message || 'Không thể chạy kiểm tra dữ liệu sản lượng.');
+      if (err?.status === 409) {
+        loadStoredWarnings();
+      }
     } finally {
       setRunning(false);
     }
@@ -239,6 +243,11 @@ export default function ProductionValidationPanel({
 
   const warnings = validation?.warnings ?? [];
   const effectiveIsLocked = Boolean(validation?.isLocked ?? isLocked);
+  const canRunValidation = canRunProductionValidation({
+    isLocked: effectiveIsLocked,
+    canImport,
+    canReconcile,
+  });
   const typeCounts = useMemo(() => countWarningsByType(warnings), [warnings]);
   const filteredWarnings = useMemo(
     () => filterProductionWarnings(warnings, { warningType: typeFilter, status: statusFilter }),
@@ -254,7 +263,7 @@ export default function ProductionValidationPanel({
           : 'Phát hiện trùng chứng từ, ngoài hạn hợp đồng, dịch vụ ngoài phạm vi và khối lượng dị thường trước khi chốt đối soát'
       }
       headerAction={
-        canValidate ? (
+        canRunValidation ? (
           <Button
             type="button"
             variant="primary"
@@ -285,7 +294,7 @@ export default function ProductionValidationPanel({
           />
         )}
 
-        {validation?.isStale && (
+        {!effectiveIsLocked && validation?.isStale && (
           <AlertBanner
             type="warning"
             title="Số liệu sản lượng vừa thay đổi sau lần kiểm tra gần nhất"
@@ -371,7 +380,7 @@ export default function ProductionValidationPanel({
             <span>
               Kỳ sản lượng hiện có <strong className="text-[#0F172A] tabular-nums">{validation.totalVolumeRows}</strong> dòng sản lượng nhưng chưa chạy kiểm tra tính hợp lệ.
             </span>
-            {canValidate && (
+            {canRunValidation && (
               <Button size="sm" variant="secondary" icon={ShieldCheck} disabled={running} onClick={handleRunValidation}>
                 Chạy kiểm tra ngay
               </Button>
