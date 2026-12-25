@@ -35,9 +35,9 @@ public sealed class PaymentSheetApprovalDocumentReader(
         var sheet = await operations.DetailAsync(documentId, cancellationToken);
         if (sheet is null) return null;
 
-        var extra = await db.Set<PaymentSheet>().AsNoTracking()
+        var attachments = await db.Set<PaymentSheet>().AsNoTracking()
             .Where(s => s.Id == documentId)
-            .Select(s => new { s.Attachments, s.OriginalPaymentSheetId, s.EditReason })
+            .Select(s => s.Attachments)
             .SingleAsync(cancellationToken);
         var statement = await reconciliation.GetStatementDetailAsync(sheet.PeriodId, cancellationToken);
 
@@ -55,7 +55,8 @@ public sealed class PaymentSheetApprovalDocumentReader(
         };
         if (sheet.IsAdjustment)
         {
-            fields.Add(new("Lý do điều chỉnh", extra.EditReason ?? "—"));
+            fields.Add(new("Bảng thanh toán gốc", sheet.OriginalPaymentSheetCode ?? "—"));
+            fields.Add(new(IsCancellation(sheet) ? "Lý do hủy" : "Lý do điều chỉnh", sheet.AdjustmentReason ?? "—"));
         }
 
         var tables = new List<ApprovalDocumentTable>
@@ -80,12 +81,12 @@ public sealed class PaymentSheetApprovalDocumentReader(
                 ]).ToList()),
         };
 
-        var original = sheet.IsAdjustment && extra.OriginalPaymentSheetId is { } originalId
+        var original = sheet.IsAdjustment && sheet.OriginalPaymentSheetId is { } originalId
             ? await operations.DetailAsync(originalId, cancellationToken)
             : null;
 
         return new(sheet.Id, sheet.Code, $"Bảng thanh toán {sheet.PeriodName}", sheet.CreatedBy, fields,
-            StoredAttachments.FromJson(extra.Attachments),
+            StoredAttachments.FromJson(attachments),
             original is null ? null : Compare(original, sheet),
             tables);
     }
@@ -102,8 +103,10 @@ public sealed class PaymentSheetApprovalDocumentReader(
         rows.Add(Row("Tổng tiền trước thuế", Money(original.Subtotal), Money(adjusted.Subtotal)));
         rows.Add(Row("Tiền thuế", Money(original.TotalTax), Money(adjusted.TotalTax)));
         rows.Add(Row("Tổng cộng", Money(original.GrandTotal), Money(adjusted.GrandTotal)));
-        return new($"Bảng gốc {original.Code}", $"Bảng điều chỉnh {adjusted.Code}", rows, []);
+        return new($"Bảng gốc {original.Code}", $"{(IsCancellation(adjusted) ? "Bảng hủy" : "Bảng điều chỉnh")} {adjusted.Code}", rows, []);
     }
+
+    private static bool IsCancellation(PaymentSheetDetail sheet) => sheet.AdjustmentKind == PaymentSheetAdjustmentKinds.Cancellation;
 
     private static ApprovalComparisonRow Row(string label, string before, string after) => new(label, before, after, before != after);
 

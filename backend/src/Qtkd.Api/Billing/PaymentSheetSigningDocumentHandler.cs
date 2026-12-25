@@ -11,7 +11,8 @@ namespace Qtkd.Api.Billing;
 /// Cung cấp thông tin, kiểm quyền và chuyển trạng thái Bảng thanh toán cho module Ký điện tử (ADR 0001, ADR 0015):
 /// - Khi Phiên ký thất bại hoặc bị hủy (PAY-07, sơ đồ 5.3): chuyển Bảng thanh toán về <c>RevisionRequested</c> (Yêu cầu sửa),
 ///   giữ nguyên lịch sử Lượt duyệt để Kế toán chỉnh sửa (UC-39) và gửi duyệt lại (UC-03).
-/// - Khi Lượt ký cuối hoàn tất qua callback (UC-17 bước 8): chuyển Bảng thanh toán sang <c>SigningComplete</c> (Ký hoàn tất).
+/// - Khi Lượt ký cuối hoàn tất qua callback (UC-17 bước 8): chuyển Bảng thanh toán sang <c>SigningComplete</c> (Ký hoàn tất);
+///   nếu là Hồ sơ điều chỉnh / hủy thì bảng gốc chuyển <c>Expired</c> (Hết hiệu lực) trong cùng transaction (UC-43).
 /// </summary>
 public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigningDocumentHandler
 {
@@ -20,6 +21,8 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
     public const string SigningStatus = "Signing";
     public const string RevisionRequestedStatus = "RevisionRequested";
     public const string SigningCompleteStatus = "SigningComplete";
+    public const string PublishedStatus = "Published";
+    public const string ExpiredStatus = "Expired";
 
     public string DocumentType => DocumentTypeCode;
 
@@ -157,5 +160,36 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
             StatusAfter = SigningCompleteStatus,
             CreatedAt = now,
         });
+
+        if (sheet is { IsAdjustment: true, OriginalPaymentSheetId: { } originalId })
+        {
+            await ExpireOriginalAsync(originalId, sheet.Code, now, cancellationToken);
+        }
+    }
+
+    private async Task ExpireOriginalAsync(Guid originalId, string adjustmentCode, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await LockDocumentAsync(originalId, cancellationToken);
+        var original = await db.Set<PaymentSheet>().SingleAsync(item => item.Id == originalId, cancellationToken);
+        if (original.Status is not (ApprovedStatus or SigningCompleteStatus))
+        {
+            return;
+        }
+
+        db.Set<SystemAuditLog>().Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            Action = "ExpireAdjustedPaymentSheet",
+            EntityType = nameof(PaymentSheet),
+            EntityId = original.Id,
+            EntityCode = original.Code,
+            StatusBefore = original.Status,
+            StatusAfter = ExpiredStatus,
+            Note = $"Được thay thế bởi hồ sơ điều chỉnh / hủy {adjustmentCode}",
+            CreatedAt = now,
+        });
+        original.Status = ExpiredStatus;
+        original.Version++;
+        original.UpdatedAt = now;
     }
 }

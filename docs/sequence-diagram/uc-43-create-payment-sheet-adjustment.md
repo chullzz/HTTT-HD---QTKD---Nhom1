@@ -14,11 +14,13 @@
   - **PAY-02 (Số lượng không nhập tay)**: Muốn đổi số lượng thì Trưởng phòng Khai thác sửa sản lượng qua [UC-46](uc-46-adjust-locked-production-volume.md), Khách hàng đồng ý lại (UC-36, `ReconciliationStatus = 'Agreed'`), rồi bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại.
   - **PAY-03 (Giá lịch sử)**: Đơn giá, đơn vị tính, thuế suất và `PriceListId` sao chép từ Dòng thanh toán của bảng gốc, không tra Bảng giá mới.
   - **PAY-04**: Bảng điều chỉnh chứa đủ mọi dòng (số cũ và số mới), tổng tiền không âm. **Ngoại lệ ghi rõ**: Bảng hủy không có dòng, tổng bằng 0.
-  - **Lý do bắt buộc** (UC-43 A7a), tối đa 1000 ký tự; tệp đính kèm tùy chọn.
+  - **Có nội dung điều chỉnh** (UC-43 A7a): Bảng điều chỉnh có mọi số lượng giống bảng gốc thì trả 400. Dịch vụ không có trong bảng gốc cũng trả 400 vì không có đơn giá để chép. Dòng bảng gốc không còn sản lượng được giữ lại với số lượng 0.
+  - **Lý do bắt buộc** (UC-43 A7a), tối đa 1000 ký tự, lưu ở `AdjustmentReason`. Không dùng `EditReason` vì cột đó bị ghi đè khi ký thất bại hoặc bị hủy (PAY-07). Tệp đính kèm hoãn (`docs/deferred.md`).
+  - **Chặn gửi ký bảng gốc**: Bảng gốc đang có hồ sơ điều chỉnh / hủy chưa kết thúc thì không gửi ký được (409, `signing.payment_sheet_has_open_adjustment`); hồ sơ bị Từ chối thì gửi lại được.
   - **Double submit (đề bài mục 5.5)**: `Idempotency-Key` như [UC-38](uc-38-create-payment-sheet.md).
   - **Vòng đời bảng gốc** (mở rộng sơ đồ 5.3): Bảng gốc **chuyển Hết hiệu lực** (`Expired`) khi bảng điều chỉnh / hủy tới Ký hoàn tất; bảng điều chỉnh / hủy bị Từ chối thì bảng gốc giữ nguyên.
 - **Đặc tả & Schema**: [UC-43 trong docs/suc/suc33-48.md](../suc/suc33-48.md), [UC-39](../suc/suc33-48.md) (A4), PB-45, PAY-01 đến PAY-07, [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [PaymentSheetLine.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetLine.cs), [PaymentSheetSigningDocumentHandler.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetSigningDocumentHandler.cs).
-- **Triển khai**: `IsAdjustment`, `OriginalPaymentSheetId` đã có trong schema; `AdjustmentKind` cần migration. Endpoint và giao diện triển khai ở task Sprint 4 của PB-45 (`docs/deferred.md`, mục Bảng thanh toán).
+- **Triển khai**: TASK-93 (#288): [PaymentSheetAdjustments.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetAdjustments.cs), `PaymentSheetsController`, `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`. Phần `PUT` (UC-39) và đối soát (UC-40) thuộc TASK-90.
 
 ```mermaid
 sequenceDiagram
@@ -72,6 +74,9 @@ sequenceDiagram
             alt Kỳ đang Chờ đối soát lại - ReconciliationStatus != Agreed (PAY-02)
                 API-->>UI: 400 Bad Request
                 UI-->>KT: Yêu cầu chờ Khách hàng đồng ý lại sản lượng (UC-46, UC-36), kết thúc
+            else Không có số lượng nào đổi, hoặc có Dịch vụ không có đơn giá ở bảng gốc (UC-43 A7a)
+                API-->>UI: 400 Bad Request
+                UI-->>KT: Báo không có nội dung điều chỉnh hoặc nêu dịch vụ thiếu đơn giá, kết thúc
             else Sản lượng đã đối soát lại (Agreed)
                 API->>API: 5. Tính lại Quantity theo (ServiceId, PriceListId) từ Sản lượng;<br/>chép Unit, UnitPrice, TaxRate, PriceListId từ dòng bảng gốc (PAY-03);<br/>giữ OldQuantity / OldLineTotal của bảng gốc cho từng dòng
                 API-->>UI: 200 OK (bản xem trước: số cũ / số mới, tổng tiền)
@@ -83,14 +88,14 @@ sequenceDiagram
     deactivate API
 
     UI-->>KT: Hiển thị bản xem trước (khi bước 4 hợp lệ)
-    KT->>UI: 5. Nhập lý do, đính kèm tài liệu (nếu có)
+    KT->>UI: 5. Nhập lý do
 
     alt Nhân viên chọn "Hủy" (UC-43 A6)
         KT->>UI: 6. Chọn "Hủy"
         UI-->>KT: Đóng biểu mẫu, không lưu hồ sơ
     else Nhân viên chọn "Lưu nháp"
         KT->>UI: 6. Chọn "Lưu nháp"
-        UI->>API: POST /api/v1/payment-sheets/{id}/adjustments<br/>{AdjustmentKind, Reason, Attachments} + Header Idempotency-Key (UUID)
+        UI->>API: POST /api/v1/payment-sheets/{id}/adjustments<br/>{AdjustmentKind, Reason} + Header Idempotency-Key (UUID)
         activate API
 
         alt Thiếu lý do hoặc lý do > 1000 ký tự (UC-43 A7a)
@@ -114,7 +119,7 @@ sequenceDiagram
                         API-->>UI: 400 Bad Request
                         UI-->>KT: Báo lỗi dữ liệu điều chỉnh, quay lại bước 5
                     else Dữ liệu hợp lệ
-                        API->>DB: 8. Cấp mã TT-YYYY-NNNN & INSERT payment_sheets<br/>(IsAdjustment = true, OriginalPaymentSheetId, AdjustmentKind,<br/>CustomerId, ContractId, PeriodId, DocumentTypeId = PaymentSheet,<br/>EditReason = Reason, Status = 'Draft', CreatedBy = currentUser.Id)
+                        API->>DB: 8. Cấp mã TT-YYYY-NNNN & INSERT payment_sheets<br/>(IsAdjustment = true, OriginalPaymentSheetId, AdjustmentKind,<br/>CustomerId, ContractId, PeriodId, DocumentTypeId = PaymentSheet,<br/>AdjustmentReason = Reason, Status = 'Draft', CreatedBy = currentUser.Id)
                         opt AdjustmentKind = Adjustment
                             API->>DB: INSERT payment_sheet_lines (đủ mọi dòng, số mới;<br/>UnitPrice, TaxRate, PriceListId chép từ bảng gốc)
                         end

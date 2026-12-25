@@ -11,6 +11,7 @@ public static class BillingModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PaymentSheetOperations>();
+        services.AddScoped<PaymentSheetAdjustments>();
         services.AddScoped<PaymentSheetSigningService>();
         services.AddScoped<IDocumentApprovalHandler, PaymentSheetApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, PaymentSheetApprovalDocumentReader>();
