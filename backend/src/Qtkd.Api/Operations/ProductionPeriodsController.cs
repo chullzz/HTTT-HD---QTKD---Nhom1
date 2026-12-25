@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Identity;
@@ -5,12 +6,14 @@ using Qtkd.Api.Identity;
 namespace Qtkd.Api.Operations;
 
 /// <summary>
-/// API Xuất bảng kê chi tiết sản lượng, Đối soát ý kiến Khách hàng và Trưởng phòng Khai thác Khóa kỳ sản lượng
-/// (UC-36, UC-37, PB-38, PB-39, PAY-02, TASK-86).
+/// API Kiểm tra tính hợp lệ dữ liệu sản lượng, Xuất bảng kê chi tiết sản lượng, Đối soát ý kiến Khách hàng
+/// và Trưởng phòng Khai thác Khóa kỳ sản lượng (UC-35, UC-36, UC-37, PB-37, PB-38, PB-39, PAY-02, TASK-85, TASK-86).
 /// </summary>
 [ApiController]
 [Route("api/v1/production-periods")]
-public class ProductionPeriodsController(ProductionReconciliationOperations operations) : ControllerBase
+public class ProductionPeriodsController(
+    ProductionReconciliationOperations operations,
+    ProductionValidationOperations validationOperations) : ControllerBase
 {
     private const long MaxEvidenceRequestBytes =
         (AttachmentRules.MaxFilesPerUpload * AttachmentRules.MaxFileSizeBytes) + (1024 * 1024);
@@ -150,6 +153,51 @@ public class ProductionPeriodsController(ProductionReconciliationOperations oper
         var outcome = await operations.LockPeriodAsync(
             periodId,
             idempotencyKey,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        return outcome.Failure ?? Ok(outcome.Data);
+    }
+
+    /// <summary>Xem danh sách cảnh báo tính hợp lệ số liệu sản lượng hiện có của Kỳ sản lượng (UC-35, PB-37, TASK-85).</summary>
+    [HttpGet("{periodId:guid}/warnings")]
+    [RequirePermission(Permissions.VolumeView)]
+    public async Task<IActionResult> GetWarnings(Guid periodId, CancellationToken cancellationToken)
+    {
+        var outcome = await validationOperations.GetWarningsAsync(periodId, cancellationToken);
+        return outcome.Failure ?? Ok(outcome.Data);
+    }
+
+    /// <summary>
+    /// Chạy thuật toán kiểm tra tính hợp lệ dữ liệu sản lượng trong Kỳ sản lượng:
+    /// trùng chứng từ, ngoài thời hạn Hợp đồng (gồm Phụ lục Hiệu lực), Dịch vụ ngoài phạm vi Hợp đồng / Bảng giá,
+    /// và khối lượng biến động bất thường so với kỳ trước (UC-35, PB-37, TASK-85).
+    /// </summary>
+    [HttpPost("{periodId:guid}/validate")]
+    [Authorize]
+    public async Task<IActionResult> ValidatePeriod(Guid periodId, CancellationToken cancellationToken)
+    {
+        var outcome = await validationOperations.ValidatePeriodAsync(
+            periodId,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        return outcome.Failure ?? Ok(outcome.Data);
+    }
+
+    /// <summary>Xác nhận đã xem xét một cảnh báo sản lượng kèm ghi chú bắt buộc (UC-35 bước 6–7, A6b, A6c).</summary>
+    [HttpPost("{periodId:guid}/warnings/{warningId:guid}/acknowledge")]
+    [Authorize]
+    public async Task<IActionResult> AcknowledgeWarning(
+        Guid periodId,
+        Guid warningId,
+        [FromBody] AcknowledgeProductionWarningRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var outcome = await validationOperations.AcknowledgeWarningAsync(
+            periodId,
+            warningId,
+            request,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken);
 

@@ -327,6 +327,9 @@ _Avoid_: Nhập hàng loạt, upload sản lượng
 **Lần ghi nhận sản lượng** (`ProductionEntryRequest`):
 Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, khóa theo `(Người dùng, Idempotency-Key)`; gửi lại cùng khóa và cùng nội dung thì trả kết quả cũ, không ghi trùng (đề bài mục 5.5).
 
+**Kiểm tra dữ liệu sản lượng** (`ProductionPeriod.Warnings`, `ProductionVolumeDataValidator`):
+Đối chiếu các dòng Sản lượng trong một Kỳ sản lượng theo bốn quy tắc trước khi chốt đối soát (UC-35, PB-37): trùng số chứng từ trong cùng Hợp đồng / Kỳ (`DuplicateDocumentNumber`), ngày phát sinh ngoài thời hạn hiệu lực Hợp đồng (tính cả Phụ lục Hiệu lực theo [ADR 0014](docs/adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)) hoặc ngoài khoảng ngày của kỳ (`OutOfContractTerm`), Dịch vụ không thuộc phạm vi Hợp đồng / Bảng giá hiệu lực áp dụng tại ngày phát sinh (`ServiceOutOfScope`, [ADR 0012](docs/adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)), và khối lượng theo Dịch vụ biến động vượt ngưỡng `%` cấu hình (`Operations:AbnormalVolumeThresholdPercent`, mặc định `50%`) so với kỳ trước liền kề (`AbnormalQuantity`). Nhân viên Khai thác có thể xác nhận đã xem xét cảnh báo (`Acknowledged`) kèm ghi chú bắt buộc khi kỳ chưa khóa; kỳ đã khóa chỉ cho xem cảnh báo.
+
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 
