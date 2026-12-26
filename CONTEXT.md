@@ -373,8 +373,22 @@ _Avoid_: Hết hạn (dành cho Hợp đồng, Bảng giá)
 **Trạng thái đối soát bảng thanh toán** (`PaymentSheet.ReconciliationStatus`):
 Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước khi trình duyệt (`Agreed`, `Disputed`), tương ứng các trạng thái Bảng thanh toán `WaitingCustomer`, `CustomerAgreed`, `CustomerDisputed` (UC-40, UC-53, UC-54).
 
+**Phát hành** (`PaymentSheet.Status`: `SigningComplete` → `Published`):
+Nhân viên Kế toán lập bảng đưa Bảng thanh toán đã Ký hoàn tất vào theo dõi thu tiền: lưu bản PDF đã ký và tạo đúng một khoản Công nợ trong cùng transaction (PB-44, [sequence UC-42](docs/sequence-diagram/uc-42-publish-payment-sheet.md)). Kế toán xác nhận hạn thanh toán lúc phát hành, đối chiếu điều khoản thanh toán của Hợp đồng. Không phát hành Bảng hủy hoặc bảng gốc đang có Hồ sơ điều chỉnh / hủy chưa kết thúc. Trạng thái sau phát hành: **Đã phát hành**.
+_Avoid_: Xuất bản, xuất hóa đơn
+
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
+Trạng thái: **Chưa thanh toán** (`Outstanding`), **Thanh toán một phần** (`PartiallyPaid`), **Đã thanh toán** (`Settled`, còn nợ bằng 0) và **Quá hạn** (`Overdue`) *(tính lúc đọc, không ghi mới vào DB)*.
+_Avoid_: Đã tất toán
+
+**Quá hạn** (`Overdue`):
+Khoản Công nợ còn nợ và đã qua ngày hạn thanh toán theo giờ Việt Nam; đúng ngày hạn thì chưa quá hạn. Tính lúc đọc từ `RemainingAmount` và `DueDate`, được ưu tiên hiển thị trước Chưa thanh toán và Thanh toán một phần (PB-46, [sequence UC-44](docs/sequence-diagram/uc-44-track-receivables.md)).
+_Avoid_: Hết hạn
+
+**Khoản thanh toán của khách hàng** (phần tử của `Receivable.PaymentRecords`):
+Một lần Nhân viên Kế toán ghi nhận tiền Khách hàng đã trả cho một khoản Công nợ: số tiền, ngày thanh toán, chứng từ và người ghi. Được trả một phần nhiều lần, không vượt số còn nợ (PB-47, [sequence UC-45](docs/sequence-diagram/uc-45-record-customer-payment.md)).
+_Avoid_: Phiếu thu, Bảng thanh toán
 
 **Đề nghị đối chiếu công nợ** (`CustomerRequest` với `RequestType = ReceivableReconciliation`):
 Yêu cầu Khách hàng gửi Nhân viên Kế toán để làm rõ chênh lệch hoặc bổ sung chứng từ thanh toán (UC-63). Lưu tại `customer_requests`, liên kết Công nợ (`RelatedEntityType = Receivable`, `RelatedEntityId` là mã định danh Công nợ), kèm tham chiếu giao dịch nếu có. Mã yêu cầu `YC-YYYY-NNNN` dùng chung chuỗi với UC-51. Đề nghị và kết quả xử lý không tự thay đổi số đã thu.
