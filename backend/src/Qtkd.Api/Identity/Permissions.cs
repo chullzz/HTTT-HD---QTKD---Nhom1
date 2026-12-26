@@ -41,6 +41,7 @@ public static class Permissions
     public const string VolumeImport = "Volume.Import";
     public const string VolumeReconcile = "Volume.Reconcile";
     public const string VolumeLock = "Volume.Lock";
+    public const string VolumeAdjustLocked = "Volume.AdjustLocked";
 
     // Phân hệ Bảng thanh toán (Settlement)
     public const string SettlementView = "Settlement.View";
@@ -71,7 +72,7 @@ public static class Permissions
         ContractView, ContractList, ContractViewAll, ContractCreate, ContractUpdate, ContractSubmit, ContractCancel,
         AmendmentView, AmendmentCreate, AmendmentUpdate, AmendmentSubmit,
         PriceListView, PriceListCreate, PriceListUpdate, PriceListSubmit, PriceListApprove,
-        VolumeView, VolumeImport, VolumeReconcile, VolumeLock,
+        VolumeView, VolumeImport, VolumeReconcile, VolumeLock, VolumeAdjustLocked,
         SettlementView, SettlementCreate, SettlementLock, SettlementUnlock,
         ApprovalView, ApprovalReview, ApprovalApprove,
         ServiceCatalogView, ServiceCatalogManage,

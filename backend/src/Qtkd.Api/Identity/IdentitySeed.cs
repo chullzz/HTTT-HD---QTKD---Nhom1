@@ -114,7 +114,8 @@ public static class IdentitySeed
             Permissions = Permissions.All.Except(
             [
                 Permissions.CustomerView, Permissions.CustomerCreate, Permissions.CustomerUpdate, Permissions.CustomerSuspend,
-                Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit
+                Permissions.ContractList, Permissions.ContractCreate, Permissions.ContractUpdate, Permissions.ContractSubmit,
+                Permissions.VolumeAdjustLocked
             ]).ToArray()
         };
 
@@ -137,10 +138,10 @@ public static class IdentitySeed
             Id = Guid.Parse("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
             Code = RoleCodes.TruongPhongKhaiThac,
             Name = "Trưởng phòng Khai thác",
-            Description = "Quản lý, đối soát và khóa kỳ sản lượng khai thác",
+            Description = "Quản lý, đối soát, khóa kỳ và điều chỉnh sản lượng khai thác sau khóa kỳ",
             Permissions =
             [
-                Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile, Permissions.VolumeLock,
+                Permissions.VolumeView, Permissions.VolumeImport, Permissions.VolumeReconcile, Permissions.VolumeLock, Permissions.VolumeAdjustLocked,
                 Permissions.ContractView, Permissions.ContractViewAll
             ]
         };
