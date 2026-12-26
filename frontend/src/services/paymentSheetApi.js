@@ -1,4 +1,4 @@
-import { apiFetch } from './api';
+import { apiDownload, apiFetch } from './api';
 
 export const listPaymentSheets = () => apiFetch('/api/v1/payment-sheets');
 
@@ -8,6 +8,15 @@ export const getPaymentSheetLookups = () => apiFetch('/api/v1/payment-sheets/loo
 
 export const submitPaymentSheet = (id) =>
   apiFetch(`/api/v1/payment-sheets/${id}/submit`, { method: 'POST' });
+
+export const publishPaymentSheet = (id, dueDate) =>
+  apiFetch(`/api/v1/payment-sheets/${id}/publish`, {
+    method: 'POST',
+    body: JSON.stringify({ dueDate }),
+  });
+
+export const downloadSignedPaymentSheetPdf = (sheet) =>
+  apiDownload(`/api/v1/payment-sheets/${sheet.id}/signed-pdf`, `${sheet.code}-da-ky-dien-tu.pdf`);
 
 export const previewPaymentSheet = (payload) =>
   apiFetch('/api/v1/payment-sheets/preview', {
