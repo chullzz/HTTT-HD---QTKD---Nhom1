@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router';
 import { Download } from 'lucide-react';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -12,7 +13,7 @@ import {
 } from '../../data/signingStatus';
 import { showToast } from '../../services/feedback';
 import { downloadSignedPaymentSheetPdf } from '../../services/paymentSheetApi';
-import { RECEIVABLE_STATUS_BADGES, RECEIVABLE_STATUS_LABELS } from '../../services/receivables';
+import { ReceivableStatusBadge } from './ReceivableFigures';
 
 const formatSignedAt = (value) =>
   new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
@@ -45,14 +46,14 @@ export default function PaymentSheetPublishingSection({ sheet, formatCurrency })
   return (
     <>
       {receivable && (
-        <section id="cong-no" aria-labelledby="cong-no-title" className="scroll-mt-20 rounded-lg border border-slate-200 bg-white p-6">
+        <section aria-labelledby="cong-no-title" className="rounded-lg border border-slate-200 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 id="cong-no-title" className="text-lg font-semibold text-slate-900">Công nợ</h2>
-              <Badge
-                variant={RECEIVABLE_STATUS_BADGES[receivable.status] ?? 'draft'}
-                text={RECEIVABLE_STATUS_LABELS[receivable.status] ?? receivable.status}
-              />
+              <ReceivableStatusBadge status={receivable.status} />
+              <Link to={`/cong-no/${receivable.id}`} className="text-sm font-semibold text-[#0F766E] hover:underline">
+                Xem chi tiết Công nợ
+              </Link>
             </div>
             {sheet.status === 'Published' && (
               <Button variant="secondary" icon={Download} disabled={downloading} onClick={handleDownload}>

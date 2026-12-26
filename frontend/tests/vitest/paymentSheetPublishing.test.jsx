@@ -108,7 +108,7 @@ describe('PublishPaymentSheetModal', () => {
     publishPaymentSheet.mockRejectedValue(Object.assign(new Error('Đã phát hành trước đó.'), { payload: { currentStatus: 'Published', receivable } }));
     openDialog();
     confirm();
-    expect((await screen.findByRole('link', { name: 'Xem khoản Công nợ đã có' })).getAttribute('href')).toBe('#cong-no');
+    expect((await screen.findByRole('link', { name: 'Xem khoản Công nợ đã có' })).getAttribute('href')).toBe('/cong-no/r1');
     expect(screen.queryByRole('button', { name: 'Xác nhận phát hành' })).toBeNull();
     expect(screen.queryByText('Chưa phát hành được')).toBeNull();
   });
@@ -154,7 +154,13 @@ describe('PaymentSheetPublishingSection', () => {
 
   it('shows the receivable and reports a failed download', async () => {
     downloadSignedPaymentSheetPdf.mockRejectedValue(new Error('Không còn bản PDF.'));
-    render(<><PaymentSheetPublishingSection sheet={{ ...sheet, status: 'Published', receivable }} formatCurrency={formatCurrency} /><ToastHost /></>);
+    render(
+      <MemoryRouter>
+        <PaymentSheetPublishingSection sheet={{ ...sheet, status: 'Published', receivable }} formatCurrency={formatCurrency} />
+        <ToastHost />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Xem chi tiết Công nợ' }).getAttribute('href')).toBe('/cong-no/r1');
     for (const text of ['1100 ₫', '100 ₫', '1000 ₫', '25/01/2027', 'Quá hạn']) expect(screen.getByText(text)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tải bản PDF đã ký' }));

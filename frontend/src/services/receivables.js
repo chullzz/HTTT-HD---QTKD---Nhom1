@@ -12,6 +12,11 @@ export const RECEIVABLE_STATUS_BADGES = {
   Overdue: 'error',
 };
 
+export const PAYMENT_METHOD_LABELS = {
+  BankTransfer: 'Chuyển khoản',
+  Cash: 'Tiền mặt',
+};
+
 export const DEFAULT_DUE_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;

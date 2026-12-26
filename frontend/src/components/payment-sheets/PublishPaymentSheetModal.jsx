@@ -31,6 +31,7 @@ export default function PublishPaymentSheetModal({ sheet, isOpen, onClose, onPub
 
   // Mất kết nối lúc lưu: trang tải lại có thể thấy bảng đã phát hành dù yêu cầu báo lỗi.
   const alreadyPublished = Boolean(error) && (error.payload?.currentStatus === 'Published' || sheet.status === 'Published');
+  const existingReceivable = error?.payload?.receivable ?? sheet.receivable;
 
   const handleClose = () => {
     if (!saving) onClose();
@@ -90,10 +91,10 @@ export default function PublishPaymentSheetModal({ sheet, isOpen, onClose, onPub
                   Mở hồ sơ {error.payload.openAdjustmentCode}
                 </Link>
               )}
-              {alreadyPublished && (error.payload?.receivable || sheet.receivable) && (
-                <a className="mt-1 inline-block text-sm font-semibold underline" href="#cong-no" onClick={onClose}>
+              {alreadyPublished && existingReceivable && (
+                <Link className="mt-1 inline-block text-sm font-semibold underline" to={`/cong-no/${existingReceivable.id}`} onClick={onClose}>
                   Xem khoản Công nợ đã có
-                </a>
+                </Link>
               )}
             </AlertBanner>
           </div>
