@@ -22,7 +22,7 @@ Tài liệu này mô tả đầy đủ **tài khoản đăng nhập**, **mật k
 | `thitrang` | `thitrang@abc.local` | Võ Thị Trang | Pháp chế | Nhân viên Pháp chế | Đồng thẩm định Pháp chế (ADR 0006 — ai nhận xử lý trước thì bước xong) |
 | `duchung` | `duchung@abc.local` | Hoàng Đức Hùng | Ban Giám đốc | Giám đốc | Hộp thư chờ duyệt có sẵn `HD-2025-0014` (bước 2), `BG-2025-0009`, `BG-2025-0010` |
 | `minhhoang` | `minhhoang@abc.local` | Vũ Minh Hoàng | Khai thác | Nhân viên Khai thác | Quản lý 12 kỳ sản lượng, xuất bảng kê PDF/Excel và đối soát ý kiến Khách hàng |
-| `quanghuy` | `quanghuy@abc.local` | Lê Quang Huy | Khai thác | Trưởng phòng Khai thác | Kiểm tra đối soát và Khóa kỳ sản lượng chuyển Kế toán (`Volume.Lock`) |
+| `quanghuy` | `quanghuy@abc.local` | Lê Quang Huy | Khai thác | Trưởng phòng Khai thác | Kiểm tra đối soát và Khóa kỳ sản lượng chuyển Kế toán (`Volume.Lock`), sửa sản lượng sau khóa kỳ (`Volume.AdjustLocked`) |
 | `thuhuong` | `thuhuong@abc.local` | Đặng Thu Hương | Kế toán | Nhân viên Kế toán | Quản lý Bảng thanh toán & Công nợ Tân Cảng, Gemadept |
 | `baongoc` | `baongoc@abc.local` | Ngô Bảo Ngọc | Kế toán | Trưởng phòng Kế toán | Giám sát Bảng thanh toán & Công nợ quá hạn Hải An (`TT-2025-0004`), Sotrans |
 

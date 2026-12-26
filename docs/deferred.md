@@ -94,7 +94,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Sản lượng
 
-- **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34, sau khi khóa kỳ thuộc UC-46.
+- **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34 (TASK-84). Sau khi khóa kỳ, TASK-87 (UC-46) chỉ cho sửa số lượng; chưa cho xóa dòng, đổi Dịch vụ, ngày phát sinh hay chứng từ.
 - **Giới hạn import Excel:** chỉ đọc trang tính đầu tiên của tệp `.xlsx`, tối đa 2.000 dòng dữ liệu và 10 MB; chưa hỗ trợ `.xls`, import chạy nền cho tệp lớn hay đính kèm chứng từ theo từng dòng.
 - **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
