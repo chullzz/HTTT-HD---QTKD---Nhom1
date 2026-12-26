@@ -15,8 +15,10 @@
 - **Triển khai**: Đã triển khai ở TASK-52, TASK-56, TASK-58.1, TASK-60 và TASK-61: `ApprovalsController`, `ApprovalService`, `AddendumApprovalHandler` (kiểm tra Hợp đồng gốc còn Đã duyệt/Hiệu lực và phát `OutboxEvent`), `AddendumApprovalDocumentReader`, `ContractLifecycle` (áp Thời hạn và Điều khoản thanh toán vào Hợp đồng gốc khi Phụ lục Hiệu lực, ghi nhật ký `ApplyAddendum`), `ApprovalDetailPage` và `ReasonModal`. Kiểm thử tự động: `ApproveAddendumTests`, `ContractLifecycleTests`.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Thành viên Ban Giám đốc<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
@@ -24,6 +26,7 @@ sequenceDiagram
     participant Handler as IDocumentApprovalHandler<br/>(Loại hồ sơ Phụ lục hợp đồng)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     BOD->>UI: 1. Mở Phụ lục từ danh sách chờ duyệt (UC-04)
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}

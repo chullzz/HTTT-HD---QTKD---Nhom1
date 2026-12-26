@@ -10,12 +10,15 @@
 - **Đặc tả & Schema**: [UC-35 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-37, [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Ops as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations Controller / Service
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Ops->>UI: 1. Chọn "Kiểm tra dữ liệu sản lượng", chọn Hợp đồng & Kỳ sản lượng
     UI->>API: POST /api/v1/production-periods/{periodId}/validate

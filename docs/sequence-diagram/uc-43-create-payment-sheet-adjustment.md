@@ -23,12 +23,15 @@
 - **Triển khai**: TASK-93 (#288): [PaymentSheetAdjustments.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetAdjustments.cs), `PaymentSheetsController`, `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`. Phần `PUT` (UC-39) và đối soát (UC-40) thuộc TASK-90.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as PaymentSheetsController /<br/>Calculation Engine
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     opt Sửa trực tiếp bảng đã duyệt hoặc đã ký (UC-39 A4, PAY-05)
         KT->>UI: Chọn "Chỉnh sửa" trên Bảng thanh toán

@@ -28,13 +28,16 @@
 ## 1. Kiểm tra nội dung, điều kiện xác nhận và các nhánh ngoại lệ (Luồng chính bước 1–5 & Ngoại lệ A1, A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở Hồ sơ cần xác nhận từ danh sách Hồ sơ chờ xử lý («include» UC-52)
     UI->>API: GET /api/v1/customer-portal/pending-documents/{documentType}/{id}
@@ -93,14 +96,17 @@ sequenceDiagram
 ## 2. Ghi nhận xác nhận và xử lý kết quả theo từng loại Hồ sơ (Luồng chính bước 6–8)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Worker as Outbox / Notification Worker
     actor Dept as Bộ phận phụ trách (KD / KT / KT-TC)
+    end
 
     activate API
     rect rgb(240, 248, 255)

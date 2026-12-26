@@ -30,13 +30,16 @@
 ## 1. Mở mục Sản lượng dịch vụ và lọc danh sách Kỳ sản lượng (Luồng chính bước 1–2 & Ngoại lệ Auth, A1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở mục "Sản lượng dịch vụ" trên Cổng khách hàng<br/>(có thể chọn bộ lọc Hợp đồng, Kỳ sản lượng, Dịch vụ, Trạng thái đối soát)
     UI->>API: GET /api/v1/customer-portal/production-periods?contractId=&periodId=&serviceId=&reconciliationStatus=<br/>(kèm Bearer Access Token)
@@ -71,13 +74,16 @@ sequenceDiagram
 ## 2. Chọn kỳ xem chi tiết Sản lượng, tải Chứng từ / Bản kê và điều hướng UC-53 / UC-54 (Luồng chính bước 3–6 & Ngoại lệ A1–A4)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: 3. Chọn một Kỳ sản lượng cần xem (có thể kèm bộ lọc Dịch vụ serviceId)
 

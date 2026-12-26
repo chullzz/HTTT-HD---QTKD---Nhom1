@@ -14,14 +14,17 @@
 - **Triển khai**: TASK-59 (#180, `ContractsController.Cancel` tại `POST /api/v1/contracts/{id}/cancel`, test `AddendumEditAndCancelContractTests`, dùng chung với hủy Phụ lục ở [UC-26](uc-26-edit-cancel-addendum.md)).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh<br/>(Người phụ trách)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ContractsController
     participant ApprovalSvc as ApprovalService<br/>(Module Phê duyệt)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     NVKD->>UI: 1. Mở chi tiết Hợp đồng
     UI->>Ctrl: GET /api/v1/contracts/{id}

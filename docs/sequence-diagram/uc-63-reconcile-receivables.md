@@ -5,13 +5,16 @@
 Dùng lại `customer_requests` và chuỗi mã của [UC-56](uc-56-request-contract-change.md) theo [ADR 0014](../adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md). Phân biệt bằng `RequestType = ReceivableReconciliation`. Lưu liên kết với Công nợ kể cả khi chọn từ Bảng thanh toán. Tệp và trao đổi thuộc đề nghị, không sửa Bảng thanh toán hay tự ghi nhận tiền.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng
     participant API as API Yêu cầu
     participant DB as PostgreSQL
     actor KT as Nhân viên Kế toán
+    end
     KH->>UI: Chọn Công nợ, Bảng thanh toán hoặc giao dịch liên quan
     KH->>UI: Nhập nội dung, đính kèm chứng từ nếu có
     UI->>API: Gửi đề nghị với Idempotency-Key của lần gửi

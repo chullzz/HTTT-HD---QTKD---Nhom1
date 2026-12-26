@@ -15,12 +15,15 @@
 ## Biểu đồ trình tự Khóa / Mở khóa tài khoản
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Admin as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Admin->>UI: 1. Mở danh sách Người dùng, chọn một tài khoản
 

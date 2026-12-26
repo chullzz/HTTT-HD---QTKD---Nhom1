@@ -12,12 +12,15 @@
 - **Triển khai**: TASK-59 (#180, `ContractsController.UpdateAddendum` và `ContractsController.Cancel`, test `AddendumEditAndCancelContractTests`).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở chi tiết Phụ lục
     UI->>API: GET /api/v1/contracts/{id}

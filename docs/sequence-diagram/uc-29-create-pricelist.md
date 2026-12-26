@@ -7,12 +7,15 @@ Cập nhật ngữ cảnh TASK-31 ngày 23/11/2026: [thiết kế và câu hỏi
 Ràng buộc: PRC-01 phạm vi/đối tượng hợp lệ; PRC-02 ngày hợp lệ; ít nhất một Dòng giá, Dịch vụ Active, đơn giá > 0, không lặp Dịch vụ; UC-29 bước 5 kiểm trùng với Approved/Active. Khách hàng và Hợp đồng bắt buộc; kỳ Bảng giá nằm trong kỳ Hợp đồng theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md). Phạm vi, khoảng ngày đóng, quyền Owner/Trưởng phòng và Idempotency-Key được mô tả trong thiết kế TASK-31.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Owner as Nhân viên Kinh doanh
     participant UI as Form Bảng giá
     participant API as API Bảng giá
     participant DB as PostgreSQL
+    end
     Owner->>UI: Chọn Tạo bảng giá
     UI->>API: Đọc phạm vi và Dịch vụ được phép chọn
     API->>DB: Lọc theo quyền và trạng thái nghiệp vụ

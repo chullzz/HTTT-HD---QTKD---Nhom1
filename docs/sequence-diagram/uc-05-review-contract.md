@@ -10,14 +10,17 @@
 - **Đặc tả & Thiết kế**: [UC-05 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Legal as Nhân viên Pháp chế<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
     participant Svc as ApprovalService
     participant Handler as IDocumentApprovalHandler<br/>(vd. ContractApprovalHandler)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Legal->>UI: 1. Mở chi tiết hồ sơ từ danh sách chờ duyệt (UC-04)
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}

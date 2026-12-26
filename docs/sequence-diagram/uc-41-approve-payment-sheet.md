@@ -17,8 +17,10 @@
 - **Triển khai**: TASK-91 (#286). Gửi duyệt qua `POST /api/v1/payment-sheets/{id}/submit` (chỉ người lập, chỉ từ `CustomerAgreed`); [PaymentSheetApprovalHandler.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalHandler.cs) đổi trạng thái, [PaymentSheetApprovalDocumentReader.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalDocumentReader.cs) đọc nội dung. Kết quả duyệt được ghi thẳng vào `notifications` của người lập bảng trong cùng transaction, thay cho sự kiện Outbox trong sơ đồ vì chưa có worker thông báo phê duyệt (`docs/deferred.md`, mục Bảng thanh toán). Chưa có `AdjustmentKind` (UC-43). Quy trình một bước Ban Giám đốc có sẵn từ migration ở mọi môi trường; Quản trị hệ thống đổi được qua UC-13.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Thành viên Ban Giám đốc<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
@@ -26,6 +28,7 @@ sequenceDiagram
     participant Handler as IDocumentApprovalHandler<br/>(Loại hồ sơ Bảng thanh toán)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     BOD->>UI: 1. Mở danh sách hồ sơ chờ xử lý (UC-04) và chọn Bảng thanh toán
     alt Không có hồ sơ chờ xử lý (A1)

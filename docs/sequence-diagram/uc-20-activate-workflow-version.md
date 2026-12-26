@@ -11,12 +11,15 @@
 - **Triển khai**: TASK-57 (#178). Trạng thái phiên bản (`WorkflowDefinition.Status`: `Draft`, `Active`, `Inactive`) và ràng buộc tối đa một bản `Active` trên mỗi Loại hồ sơ có từ TASK-56 (#177); tạo phiên bản Nháp ở TASK-54 (#175).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QT->>UI: 1. Mở "Cấu hình quy trình phê duyệt" & chọn Loại hồ sơ (UC-13)
     UI->>API: GET /api/v1/workflows?documentType={documentType}

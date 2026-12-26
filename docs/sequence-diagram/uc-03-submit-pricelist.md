@@ -5,8 +5,10 @@ Actor: Người phụ trách (`PriceList.CreatedBy`). TASK-31 #93 đưa Nháp ->
 Endpoint submit Bảng giá, adapter, seed và reader đã triển khai. Preview quy trình trong UI lấy từ `GET /api/v1/pricelists/lookups`, không thêm `/api/v1/workflows/preview`. Thứ tự nhánh dưới đây giữ retry hợp lệ khi Hồ sơ đã PendingApproval; không chặn ngay chỉ vì Hồ sơ không còn Draft.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Owner as Người phụ trách
     participant UI as Chi tiết Bảng giá
     participant API as API Bảng giá
@@ -15,6 +17,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     actor Director as Ban Giám đốc
     participant Inbox as API inbox/reader Bảng giá
+    end
     Owner->>UI: Mở chi tiết, bấm Gửi duyệt
     UI-->>Owner: Xác nhận quy trình đang hoạt động
     Owner->>UI: Xác nhận

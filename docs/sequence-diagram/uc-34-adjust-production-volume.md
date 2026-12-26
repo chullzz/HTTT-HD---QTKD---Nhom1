@@ -14,13 +14,16 @@
 - **Triển khai**: TASK-84 (#193). Luồng gọi liên kết từ xử lý cảnh báo: [UC-35 A6a](uc-35-validate-production-volume.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKT as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant Storage as Lưu trữ tệp (AttachmentStorage)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKT->>UI: 1. Tìm bản ghi sản lượng theo Hợp đồng, Kỳ sản lượng, Dịch vụ
     UI->>API: GET /api/v1/production-volumes?contractId=...&periodId=...&serviceId=...

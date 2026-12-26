@@ -12,12 +12,15 @@
 - **Triển khai**: TASK-54 (#175).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QT->>UI: 1. Chọn "Cấu hình quy trình phê duyệt" & chọn Loại hồ sơ
     UI->>API: GET /api/v1/workflows?documentType={documentType}

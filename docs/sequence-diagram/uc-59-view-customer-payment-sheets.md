@@ -36,13 +36,16 @@
 ## 1. Mở mục Bảng thanh toán và tra cứu danh sách (Luồng chính bước 1–2 & Ngoại lệ Auth, A1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở mục "Bảng thanh toán" trên Cổng khách hàng<br/>(có thể lọc theo Hợp đồng, Kỳ thanh toán hoặc Trạng thái)
     UI->>API: GET /api/v1/customer-portal/payment-sheets?contractId=&periodId=&status=<br/>(kèm Bearer Access Token)
@@ -77,13 +80,16 @@ sequenceDiagram
 ## 2. Xem chi tiết Bảng thanh toán, tải tài liệu được phép, ghi nhận lượt truy cập và xử lý ngoại lệ (Luồng chính bước 3–6 & Ngoại lệ A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: 3. Chọn một Bảng thanh toán cần xem chi tiết (@id)
     UI->>API: GET /api/v1/customer-portal/payment-sheets/{id}<br/>(kèm Bearer Access Token)

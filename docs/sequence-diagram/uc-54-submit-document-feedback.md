@@ -30,8 +30,10 @@
 ## 1. Gửi phản hồi / đề nghị chỉnh sửa hồ sơ kèm Tệp đính kèm (Luồng chính bước 1–8 & Ngoại lệ A1, A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
@@ -40,6 +42,7 @@ sequenceDiagram
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Worker as Outbox / Notification Worker
     actor Dept as Bộ phận phụ trách (KD / KT / KT-TC)
+    end
 
     KH->>UI: 1. Mở Hồ sơ cần phản hồi từ danh sách chờ xử lý («include» UC-52)
     UI-->>KH: 2. Hiển thị nội dung Hồ sơ (kèm phiên bản hiện hành) và biểu mẫu "Phản hồi / Đề nghị chỉnh sửa"
@@ -133,13 +136,16 @@ sequenceDiagram
 ## 2. Tra cứu lịch sử phản hồi và trạng thái tiếp nhận (độc lập trạng thái chờ xử lý — Hậu điều kiện UC-54 & PB-55)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: Mở mục "Lịch sử phản hồi" trên menu Cổng khách hàng (hoặc từ liên kết sau khi gửi phản hồi)
     UI->>API: GET /api/v1/customer-portal/feedbacks?documentType=&documentId=&status=<br/>(kèm Bearer Access Token, không phụ thuộc Hồ sơ gốc còn ở trạng thái chờ xử lý)

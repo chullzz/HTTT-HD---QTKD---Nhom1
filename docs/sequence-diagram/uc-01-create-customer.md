@@ -7,12 +7,15 @@
 - **Trạng thái tài liệu**: thiết kế để triển khai; các endpoint dưới đây chưa phải xác nhận đã tồn tại trong code.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Staff as Nhân viên / Trưởng phòng Kinh doanh
     participant UI as Giao diện Web
     participant API as Backend API
     participant DB as PostgreSQL
+    end
 
     Staff->>UI: Mở chức năng tạo Khách hàng
     UI-->>Staff: Form nhập liệu, mã Khách hàng hiển thị Tự động sinh

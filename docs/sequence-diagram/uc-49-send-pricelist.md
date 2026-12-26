@@ -17,14 +17,17 @@
   - **Kiểm soát tính hợp lệ trước khi gửi**: Nếu bảng giá vừa bị thay thế bởi phiên bản mới (`Superseded`) hoặc hết hạn (`Expired`), hệ thống từ chối và yêu cầu làm mới danh sách để chọn phiên bản hợp lệ.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant PDF as Dịch vụ sinh PDF (PDF Generator)
     participant Portal as Cổng khách hàng / Email Service
+    end
 
     NVKD->>UI: 1. Mở hồ sơ Khách hàng hoặc Quản lý bảng giá, chọn chức năng Báo giá
     UI->>API: GET /api/v1/customers/{customerId}/applicable-pricelists
@@ -81,7 +84,6 @@ sequenceDiagram
                 activate Portal
                 alt Kênh gửi tin báo lỗi hoặc quá thời gian phản hồi (Ngoại lệ A3)
                     Portal-->>API: Gửi thất bại (Connection Timeout / Error)
-                    deactivate Portal
                     
                     API->>DB: INSERT INTO PriceListTransmissions (PriceListId, CustomerId, Version, Status='Failed', ErrorMessage, SentAt=NOW())
                     API-->>UI: 502 Bad Gateway ("Gửi bảng giá thất bại qua kênh truyền thông")

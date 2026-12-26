@@ -13,8 +13,10 @@
 ## 1. Sơ đồ trình tự tự động ghi nhật ký (Luồng chính và Ngoại lệ Transaction)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor User as Người dùng (NVKD, Pháp chế, BGĐ, QTHT)
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API (Controller / Service)
@@ -22,6 +24,7 @@ sequenceDiagram
     participant Interceptor as AuditLogInterceptor
     participant CurrentUser as CurrentUserService
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     User->>UI: Thực hiện thao tác nghiệp vụ (Tạo, sửa Khách hàng, Hợp đồng, duyệt, khóa tài khoản...)
     UI->>API: Gửi HTTP Request kèm JWT Token và dữ liệu thao tác
@@ -66,7 +69,7 @@ sequenceDiagram
         activate Context
         DB-->>Context: Ngoại lệ DB (DbUpdateException, ConcurrencyException, Timeout...)
         Context->>DB: ROLLBACK TRANSACTION
-        Note over DB: Toàn bộ thay đổi nghiệp vụ và bản ghi SystemAuditLog bị hủy bỏ.<br/>Không để lại nhật ký rác (PB-13)
+        Note over DB: Toàn bộ thay đổi nghiệp vụ<br/>và bản ghi SystemAuditLog bị hủy bỏ.<br/>Không để lại nhật ký rác (PB-13)
         DB-->>Context: Rollback hoàn tất, giải phóng transaction
         Context-->>API: Ném Exception lên tầng trên
         deactivate Context
@@ -84,8 +87,10 @@ sequenceDiagram
 Nhật ký hệ thống là bất biến (`Append-Only`). Không ai được quyền sửa hay xóa nhật ký, kể cả Quản trị hệ thống. Hệ thống thiết lập cơ chế bảo vệ đa lớp (Defense-in-Depth):
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor User as Người dùng / QTHT (hoặc Kẻ tấn công)
     actor Dev as Lập trình viên (Code Backend)
     actor DBA as Quản trị viên DB (hoặc Kẻ có quyền truy cập CSDL)
@@ -93,6 +98,7 @@ sequenceDiagram
     participant Context as AppDbContext (EF Core)
     participant Interceptor as AuditLogInterceptor
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     alt Trường hợp 1: Người dùng / Kẻ tấn công cố gọi API chỉnh sửa hoặc xóa
         User->>API: Gửi PUT hoặc DELETE /api/v1/audit-logs/{id}
@@ -105,7 +111,7 @@ sequenceDiagram
         Context-->>Dev: Ném InvalidOperationException ra tầng gọi hàm (Chặn đứng thao tác)
     else Trường hợp 3: Thao tác can thiệp trực tiếp tại CSDL (Cấp độ CSDL)
         DBA->>DB: Chạy trực tiếp: UPDATE hoặc DELETE FROM system_audit_logs WHERE id = ...
-        DB->>DB: Kích hoạt Database Trigger: BEFORE UPDATE OR DELETE ON system_audit_logs
+        DB->>DB: Kích hoạt Database Trigger:<br/>BEFORE UPDATE OR DELETE<br/>ON system_audit_logs
         Note over DB: Trigger chặn đứng thao tác:<br/>RAISE EXCEPTION 'Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!'<br/>Đồng thời App DB Role chỉ có quyền SELECT, INSERT (thu hồi UPDATE, DELETE)
         DB-->>DBA: ERROR: Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!
     end
