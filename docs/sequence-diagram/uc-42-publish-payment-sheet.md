@@ -44,10 +44,6 @@ sequenceDiagram
     break Thiếu quyền Settlement.Create
         API-->>UI: 403 Forbidden
     end
-    break Hạn thanh toán trống, sai định dạng hoặc trước ngày phát hành
-        API-->>UI: 400 Bad Request (lỗi tại ô hạn thanh toán)
-        UI-->>KT: Báo lỗi, giữ biểu mẫu
-    end
 
     API->>DB: BEGIN, SELECT PaymentSheet FOR UPDATE
     DB-->>API: Bảng thanh toán đã khóa dòng
@@ -75,6 +71,11 @@ sequenceDiagram
         API-->>UI: 409 Conflict (kèm mã hồ sơ đang xử lý nếu có)
         UI-->>KT: Nêu lý do không phát hành
     end
+    break Hạn thanh toán trống, sai định dạng hoặc trước ngày phát hành
+        API->>DB: ROLLBACK
+        API-->>UI: 400 Bad Request (lỗi tại ô hạn thanh toán)
+        UI-->>KT: Báo lỗi, giữ biểu mẫu
+    end
 
     API->>DB: SELECT EsignSession Ký thành công của bảng
     API->>File: 5. Mở bản PDF của Phiên ký, đối chiếu mã băm
@@ -95,6 +96,11 @@ sequenceDiagram
             API->>File: Xóa bản sao PDF vừa lưu<br/>(không xóa tệp gốc ở EsignSession.PdfFilePath)
             API-->>UI: 500 Internal Server Error, bảng giữ Ký hoàn tất, không có Công nợ
             UI-->>KT: Thông báo chưa phát hành, cho thử lại
+        else Mất kết nối khi đang COMMIT, chưa rõ đã lưu hay chưa
+            API->>API: Giữ bản sao PDF, ghi log để kiểm tra
+            API-->>UI: 500 Internal Server Error (chưa xác nhận được kết quả)
+            UI->>API: Tải lại chi tiết bảng
+            UI-->>KT: Báo trạng thái mới nhất, đã phát hành thì không cho gửi lại
         else Thành công
             API->>DB: COMMIT
             API-->>UI: 200 OK (bảng Đã phát hành, Công nợ vừa tạo)
