@@ -14,13 +14,16 @@
 - **Triển khai**: TASK-92 (#287).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as API Bảng thanh toán
     participant File as Kho tệp
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KT->>UI: 1. Chọn Bảng thanh toán đã ký cần phát hành
     UI->>API: GET /api/v1/payment-sheets/{id}
@@ -30,7 +33,7 @@ sequenceDiagram
     UI-->>KT: 2. Hiển thị chi tiết bảng, kết quả ký và nút "Phát hành" khi đủ điều kiện
 
     KT->>UI: 3. Chọn "Phát hành"
-    UI-->>KT: Hiển thị số phải thu, điều khoản thanh toán của Hợp đồng và hạn thanh toán điền sẵn
+    UI-->>KT: Hiển thị số phải thu, điều khoản thanh toán<br/>của Hợp đồng và hạn thanh toán điền sẵn
     KT->>UI: Xác nhận hạn thanh toán
     UI->>API: POST /api/v1/payment-sheets/{id}/publish {DueDate}
     activate API

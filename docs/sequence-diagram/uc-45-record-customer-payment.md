@@ -14,13 +14,16 @@
 - **Triển khai**: TASK-95 (#290).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as API Công nợ
     participant File as Kho tệp
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KT->>UI: 1. Chọn Khách hàng cần ghi nhận thanh toán
     UI->>API: GET /api/v1/receivables?customerId={id}
@@ -77,7 +80,7 @@ sequenceDiagram
             UI-->>KT: Thông báo thành công, cập nhật ngay số còn nợ
         end
     end
-    Note over API,File: Transaction không commit khoản mới thì xóa tệp vừa lưu
+    Note over API,File: Transaction không commit khoản mới<br/>thì xóa tệp vừa lưu
     deactivate API
 ```
 

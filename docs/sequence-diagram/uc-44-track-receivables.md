@@ -12,12 +12,15 @@
 - **Triển khai**: TASK-94 (#289).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as API Công nợ
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KT->>UI: 1. Chọn "Theo dõi công nợ"
     UI->>API: GET /api/v1/receivables
