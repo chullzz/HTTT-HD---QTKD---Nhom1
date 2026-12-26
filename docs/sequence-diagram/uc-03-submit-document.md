@@ -12,14 +12,17 @@
 - **Đặc tả & Thiết kế**: [UC-03 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [ContractsController.cs](../../backend/src/Qtkd.Api/Contracts/ContractsController.cs), [AddendumApprovalHandler.cs](../../backend/src/Qtkd.Api/Contracts/AddendumApprovalHandler.cs), [AddendumSubmissionValidator.cs](../../backend/src/Qtkd.Api/Contracts/AddendumSubmissionValidator.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Owner as Người phụ trách (NVKD / Kế toán)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as Document Controller<br/>(vd. ContractsController)
     participant Svc as ApprovalService<br/>(Module Phê duyệt)
     participant Handler as IDocumentApprovalHandler<br/>(vd. ContractApprovalHandler, AddendumApprovalHandler)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Owner->>UI: 1. Mở chi tiết hồ sơ & nhấn "Gửi trình duyệt"
     UI-->>Owner: 2. Hiển thị hộp thoại xác nhận gửi duyệt

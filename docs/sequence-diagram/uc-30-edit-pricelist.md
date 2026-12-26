@@ -14,12 +14,15 @@
   - Ghi nhật ký thao tác (`AuditLog`) kèm chi tiết các trường thay đổi (giá trị trước/sau).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Owner as Người phụ trách (Nhân viên Kinh doanh)
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Owner->>UI: 1. Mở chi tiết Bảng giá và bấm Chỉnh sửa
     UI->>API: GET /api/v1/pricelists/{id}/edit

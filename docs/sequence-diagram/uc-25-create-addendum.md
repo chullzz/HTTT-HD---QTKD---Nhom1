@@ -11,12 +11,15 @@
 - **Triển khai**: TASK-58 (`ContractsController.CreateAddendum`, quyền `Amendment.Create`, test `CreateAddendumTests`). Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52. Gửi duyệt Phụ lục từ chi tiết Phụ lục: TASK-58.1 (`POST /api/v1/contracts/{id}/submit`, quyền `Amendment.Submit`, test `SubmitAddendumTests`), xem [sequence UC-03](uc-03-submit-document.md). Quy tắc bước 5 nằm ở `AddendumRules`, dùng chung khi tạo, sửa và Gửi duyệt.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     alt Tạo từ Đề nghị thay đổi của Khách hàng (A1, UC-56)
         NVKD->>UI: Mở Đề nghị thay đổi, chọn "Tạo phụ lục"

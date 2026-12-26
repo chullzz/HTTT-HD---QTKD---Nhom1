@@ -18,13 +18,16 @@
 ## 1. Ghi nhận sản lượng thực tế bằng biểu mẫu nhập tay
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKT as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant Storage as Lưu trữ tệp (AttachmentStorage)
-    participant DB as Cơ sở dữ liệu (PostgreSQL)
+    participant DB as Cơ sở dữ liệu hệ thống (PostgreSQL)
+    end
 
     NVKT->>UI: 1. Chọn chức năng "Ghi nhận sản lượng"
     UI->>API: GET /api/v1/production-volumes/lookups
@@ -83,7 +86,7 @@ sequenceDiagram
 
                     rect rgb(240, 248, 255)
                         Note over API,DB: Transaction nguyên tử: Kiểm tra lại HĐ/Kỳ + Lưu ProductionVolume + Xử lý A8 + Ghi Nhật ký thao tác
-                        API->>DB: Kiểm tra lại Contract.Status = Active & khóa hàng ProductionPeriod (SELECT ... FOR UPDATE hoặc INSERT kỳ mới theo unique contract_id + period_start + period_end)
+                        API->>DB: Kiểm tra lại Contract.Status = Active & khóa hàng ProductionPeriod<br/>(SELECT ... FOR UPDATE hoặc INSERT kỳ mới<br/>theo unique contract_id + period_start + period_end)
                         DB-->>API: ProductionPeriod (IsLocked, ReconciliationStatus)
 
                         alt Hợp đồng vừa hết hiệu lực hoặc Kỳ vừa bị khóa đồng thời (A4a / A4b)
@@ -125,12 +128,15 @@ Luồng thiết kế theo mô hình **2 bước (Xem trước & Kiểm tra từn
 - Nhánh **UC-33 A6**: Nhân viên có quyền bấm **Hủy** sau khi xem báo cáo dòng lỗi mà không làm ghi dữ liệu ngoài ý muốn.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKT as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKT->>UI: 1. Chọn "Import Excel sản lượng", chọn Hợp đồng & Kỳ sản lượng (có thể tải tệp mẫu .xlsx)
     UI->>API: GET /api/v1/production-periods/context?contractId=...&periodStart=...&periodEnd=...
@@ -190,7 +196,7 @@ sequenceDiagram
                 else Đợt import mới
                     rect rgb(240, 248, 255)
                         Note over API,DB: Transaction nguyên tử: Khóa kỳ + Lưu chỉ các dòng hợp lệ + Xử lý A8 + Ghi Nhật ký thao tác
-                        API->>DB: Kiểm tra lại Contract.Status = Active & khóa hàng ProductionPeriod (SELECT ... FOR UPDATE hoặc tạo mới)
+                        API->>DB: Kiểm tra lại Contract.Status = Active & khóa hàng ProductionPeriod<br/>(SELECT ... FOR UPDATE hoặc tạo mới)
                         DB-->>API: ProductionPeriod (IsLocked, ReconciliationStatus)
 
                         alt Kỳ vừa bị khóa hoặc Hợp đồng hết hiệu lực đồng thời (A4a / A4b)

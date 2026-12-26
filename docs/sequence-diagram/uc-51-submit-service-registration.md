@@ -15,14 +15,17 @@
 ## 1. Khách hàng gửi yêu cầu đăng ký sử dụng dịch vụ trực tuyến (Luồng chính & Ngoại lệ A1, A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Trang Đăng ký / Cổng KH (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Worker as Background Outbox Worker
     participant NVKD as Nhân viên Kinh doanh
+    end
 
     KH->>UI: 1. Chọn chức năng "Đăng ký sử dụng dịch vụ" trên trang công khai hoặc Cổng khách hàng
     UI-->>KH: 2. Hiển thị biểu mẫu đăng ký:<br/>Tên doanh nghiệp, Mã số thuế, Địa chỉ, Người đại diện,<br/>Họ tên Người liên hệ, Số điện thoại, Email liên hệ, Nhu cầu dịch vụ
@@ -80,12 +83,15 @@ sequenceDiagram
 ## 2. Nhân viên Kinh doanh tiếp nhận yêu cầu và chuyển sang tạo Hồ sơ Khách hàng (Liên kết PB-52 → UC-01)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Nội bộ (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở danh sách "Yêu cầu đăng ký dịch vụ" (yêu cầu quyền Customer.View / Customer.Create)
     UI->>API: GET /api/v1/service-registrations?status=Submitted&q=

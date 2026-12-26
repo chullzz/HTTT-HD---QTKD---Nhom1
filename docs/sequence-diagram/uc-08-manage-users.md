@@ -9,14 +9,17 @@
 ## 1. Xem danh sách và tạo Người dùng (luồng chính)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Worker as Background Outbox Worker
     participant NS as Notification Service
+    end
 
     QTHT->>UI: 1. Chọn "Quản lý người dùng"
     UI->>API: GET /api/v1/users?departmentId=&q=&status=
@@ -89,12 +92,15 @@ sequenceDiagram
 ## 2. Cập nhật Người dùng và đổi Vai trò / Phòng ban (A3.1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Chọn một Người dùng → "Chỉnh sửa"
     UI->>API: GET /api/v1/users/{id}
@@ -141,11 +147,14 @@ sequenceDiagram
 ## 3. Không xóa cứng Người dùng (A3.4)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
+    end
 
     QTHT->>UI: Chọn Người dùng → "Xóa"
     UI->>API: DELETE /api/v1/users/{id}

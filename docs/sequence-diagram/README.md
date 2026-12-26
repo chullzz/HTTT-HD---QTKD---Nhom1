@@ -6,6 +6,25 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Cổng khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Bảng thanh toán, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
+## Quy ước viết sơ đồ
+
+Mở đầu mỗi khối `mermaid` theo mẫu này để sơ đồ đọc được trên cả nền sáng và nền tối:
+
+```text
+%%{init: {"theme":"default"}}%%
+sequenceDiagram
+    autonumber
+    box rgb(255,255,255)
+    actor User as Người dùng
+    participant API as Backend API
+    end
+```
+
+- Mọi `actor` và `participant` nằm trong `box`: khung này tạo nền trắng cho toàn sơ đồ. Khung `rect rgb(240, 248, 255)` vẫn dùng để đánh dấu transaction.
+- Không dùng dấu `;` trong nội dung: Mermaid hiểu là hết câu lệnh và sơ đồ không vẽ được. Dùng dấu phẩy, dấu chấm hoặc `<br/>`; khi bắt buộc phải có thì viết `#59;`.
+- Mỗi `activate` chỉ có một `deactivate`, kể cả khi các nhánh `alt` cùng kết thúc.
+- Ghi chú dài thì ngắt bằng `<br/>` để không tràn ra ngoài khung: khung trắng rộng theo các cột, không giãn theo ghi chú. Ghi chú ở cột cuối (thường là `DB`) nên đặt trên hai cột, ví dụ `Note over API,DB:`.
+
 ## Danh mục tài liệu
 
 | Mã UC | Tên Use Case | File Sequence Diagram | Actor chính | Ghi chú |

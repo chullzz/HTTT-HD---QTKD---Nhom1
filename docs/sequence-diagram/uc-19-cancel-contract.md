@@ -14,14 +14,17 @@
 - **Triển khai**: TASK-59 (#180, `ContractsController.Cancel` tại `POST /api/v1/contracts/{id}/cancel`, test `AddendumEditAndCancelContractTests`, dùng chung với hủy Phụ lục ở [UC-26](uc-26-edit-cancel-addendum.md)).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh<br/>(Người phụ trách)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ContractsController
     participant ApprovalSvc as ApprovalService<br/>(Module Phê duyệt)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     NVKD->>UI: 1. Mở chi tiết Hợp đồng
     UI->>Ctrl: GET /api/v1/contracts/{id}
@@ -59,7 +62,7 @@ sequenceDiagram
                 Note over Ctrl,DB: Transaction (CTR-06, ADR 0005, A5):<br/>Kiểm tra Version + Chuyển Cancelled + Đóng Lượt duyệt (nếu Chờ duyệt) + Nhật ký & Outbox
 
                 Ctrl->>DB: BeginTransaction
-                Ctrl->>DB: 5. UPDATE Contracts SET Status = 'Cancelled', Version = Version + 1, UpdatedAt = now()<br/>WHERE Id = @id AND Version = @version<br/>(Optimistic locking; không DELETE dữ liệu - CTR-06, PB-21)
+                Ctrl->>DB: 5. UPDATE Contracts SET Status = 'Cancelled', Version = Version + 1, UpdatedAt = now()<br/>WHERE Id = @id AND Version = @version<br/>(Optimistic locking, không DELETE dữ liệu - CTR-06, PB-21)
                 DB-->>Ctrl: Số dòng cập nhật
 
                 alt 0 dòng cập nhật: Hợp đồng vừa bị người khác xử lý, vd. vừa được phê duyệt (A5)
@@ -96,7 +99,7 @@ sequenceDiagram
         end
     end
 
-    Note over NVKD,DB: Đã hủy là trạng thái kết thúc, không quay về Nháp hoặc khôi phục.<br/>Hợp đồng Đã hủy không dùng được để tạo Phụ lục, Bảng giá, ghi Sản lượng, lập Bảng thanh toán (PAY-01);<br/>ContractLifecycleJob bỏ qua Hợp đồng Đã hủy và hết hạn các Phụ lục Đã duyệt/Hiệu lực của Hợp đồng gốc đó.
+    Note over NVKD,DB: Đã hủy là trạng thái kết thúc, không quay về Nháp hoặc khôi phục.<br/>Hợp đồng Đã hủy không dùng được để tạo Phụ lục, Bảng giá, ghi Sản lượng, lập Bảng thanh toán (PAY-01).<br/>ContractLifecycleJob bỏ qua Hợp đồng Đã hủy và hết hạn các Phụ lục Đã duyệt/Hiệu lực của Hợp đồng gốc đó.
 ```
 
 ## Ghi chú đối chiếu đặc tả

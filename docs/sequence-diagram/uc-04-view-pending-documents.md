@@ -5,12 +5,15 @@
 - **Ràng buộc chính**: APR-01 (giao đích danh theo người xử lý cụ thể), APR-02 (kiểm soát race condition / hồ sơ đã xử lý), phân quyền theo ngữ cảnh.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Approver as Người duyệt (Pháp chế / BGĐ / Kế toán)
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Approver->>UI: 1. Chọn menu "Hồ sơ chờ xử lý" (hoặc nhấn từ Notification)
     UI->>API: GET /api/v1/approvals/pending (Kèm Bearer Token của Approver)

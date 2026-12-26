@@ -23,12 +23,15 @@
 - **Triển khai**: TASK-93 (#288): [PaymentSheetAdjustments.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetAdjustments.cs), `PaymentSheetsController`, `PaymentSheetSigningDocumentHandler.OnSigningCompletedAsync`. Phần `PUT` (UC-39) và đối soát (UC-40) thuộc TASK-90.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as PaymentSheetsController /<br/>Calculation Engine
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     opt Sửa trực tiếp bảng đã duyệt hoặc đã ký (UC-39 A4, PAY-05)
         KT->>UI: Chọn "Chỉnh sửa" trên Bảng thanh toán
@@ -78,7 +81,7 @@ sequenceDiagram
                 API-->>UI: 400 Bad Request
                 UI-->>KT: Báo không có nội dung điều chỉnh hoặc nêu dịch vụ thiếu đơn giá, kết thúc
             else Sản lượng đã đối soát lại (Agreed)
-                API->>API: 5. Tính lại Quantity theo (ServiceId, PriceListId) từ Sản lượng;<br/>chép Unit, UnitPrice, TaxRate, PriceListId từ dòng bảng gốc (PAY-03);<br/>giữ OldQuantity / OldLineTotal của bảng gốc cho từng dòng
+                API->>API: 5. Tính lại Quantity theo (ServiceId, PriceListId) từ Sản lượng,<br/>chép Unit, UnitPrice, TaxRate, PriceListId từ dòng bảng gốc (PAY-03),<br/>giữ OldQuantity / OldLineTotal của bảng gốc cho từng dòng
                 API-->>UI: 200 OK (bản xem trước: số cũ / số mới, tổng tiền)
             end
         else AdjustmentKind = Cancellation
@@ -121,7 +124,7 @@ sequenceDiagram
                     else Dữ liệu hợp lệ
                         API->>DB: 8. Cấp mã TT-YYYY-NNNN & INSERT payment_sheets<br/>(IsAdjustment = true, OriginalPaymentSheetId, AdjustmentKind,<br/>CustomerId, ContractId, PeriodId, DocumentTypeId = PaymentSheet,<br/>AdjustmentReason = Reason, Status = 'Draft', CreatedBy = currentUser.Id)
                         opt AdjustmentKind = Adjustment
-                            API->>DB: INSERT payment_sheet_lines (đủ mọi dòng, số mới;<br/>UnitPrice, TaxRate, PriceListId chép từ bảng gốc)
+                            API->>DB: INSERT payment_sheet_lines (đủ mọi dòng, số mới,<br/>UnitPrice, TaxRate, PriceListId chép từ bảng gốc)
                         end
                         Note over API,DB: Bảng thanh toán gốc giữ nguyên dữ liệu và trạng thái
                         API->>DB: 9. INSERT system_audit_logs (Action = 'CreatePaymentSheetAdjustment',<br/>EntityType = 'PaymentSheet', StatusAfter = 'Draft', Note = Reason, kèm OriginalPaymentSheetId)

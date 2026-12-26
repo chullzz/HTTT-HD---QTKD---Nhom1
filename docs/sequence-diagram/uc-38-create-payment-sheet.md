@@ -22,12 +22,15 @@
 - **Triển khai**: Đã triển khai ở TASK-89 (PB-40, Sprint 4) với [PaymentSheetsController.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetsController.cs), [PaymentSheetOperations.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetOperations.cs) và migration `MovePriceListIdToPaymentSheetLines`.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KT as Nhân viên Kế toán
     participant UI as Giao diện Web (Frontend)
     participant API as Billing Controller /<br/>Calculation Engine
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KT->>UI: 1. Chọn "Lập bảng thanh toán"
     UI->>API: GET /api/v1/payment-sheets/lookups

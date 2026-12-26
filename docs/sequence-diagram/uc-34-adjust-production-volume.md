@@ -14,13 +14,16 @@
 - **Triển khai**: TASK-84 (#193). Luồng gọi liên kết từ xử lý cảnh báo: [UC-35 A6a](uc-35-validate-production-volume.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKT as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant Storage as Lưu trữ tệp (AttachmentStorage)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKT->>UI: 1. Tìm bản ghi sản lượng theo Hợp đồng, Kỳ sản lượng, Dịch vụ
     UI->>API: GET /api/v1/production-volumes?contractId=...&periodId=...&serviceId=...
@@ -47,7 +50,7 @@ sequenceDiagram
         alt Kỳ sản lượng đã bị khóa IsLocked = true (UC-34 A4)
             UI-->>NVKT: 4a. Từ chối chỉnh sửa, thông báo kỳ đã khóa & hướng dẫn dùng UC-46 (Điều chỉnh sau khóa kỳ), kết thúc
         else Kỳ sản lượng chưa khóa IsLocked = false
-            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc; cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
+            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc, cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
 
             NVKT->>UI: 5. Sửa số lượng và/hoặc thông tin chứng từ, nhập Lý do điều chỉnh
             alt Chọn "Hủy" (UC-34 A6)

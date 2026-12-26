@@ -17,13 +17,16 @@
 ## 1. Khởi tạo phiên giao diện, lọc menu Sidebar và ẩn/hiện nút thao tác theo Quyền
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor User as Người dùng (Nội bộ / Khách hàng)
     participant Router as App Router & AuthContext (Frontend)
     participant Sidebar as Sidebar & Screen UI (Frontend)
     participant API as Backend API (/api/me)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     User->>Router: 1. Mở ứng dụng hoặc hoàn tất Đăng nhập (UC-07.2)
     Router->>API: GET /api/me (kèm Bearer Access Token)
@@ -61,13 +64,16 @@ sequenceDiagram
 ## 2. Chặn truy cập trực tiếp qua URL (Frontend Route Guard & Backend RBAC Guard)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor User as Người dùng
     participant Browser as Trình duyệt (Address Bar)
     participant Guard as Frontend Route Guard
     participant Screen as Component Màn hình
     participant API as Backend API (RBAC Guard)
+    end
 
     User->>Browser: 1. Nhập trực tiếp URL của chức năng trên thanh địa chỉ<br/>(ví dụ Nhân viên Kinh doanh mở /vai-tro-phan-quyen hoặc /portal/bang-gia)
     Browser->>Guard: Yêu cầu kích hoạt route đích
@@ -104,12 +110,15 @@ sequenceDiagram
 ## 3. Tương tác trên màn hình Ma trận Vai trò × Quyền cho 6 Phòng ban (TASK-27)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Màn hình Ma trận Phân quyền (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: 1. Chọn menu "Quản trị hệ thống" → "Vai trò và phân quyền" (yêu cầu Role.View)
     UI->>API: GET /api/v1/roles & GET /api/v1/permissions

@@ -9,12 +9,15 @@
 ## 1. Xem danh sách và tạo Vai trò, gán Quyền (luồng chính)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: 1. Chọn "Vai trò và phân quyền"
     UI->>API: GET /api/v1/roles?q=
@@ -67,12 +70,15 @@ sequenceDiagram
 TASK-26 triển khai luồng sửa. Luồng xóa là phạm vi của issue riêng theo [docs/deferred.md](../deferred.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Chọn Vai trò → "Sửa"
     UI->>API: GET /api/v1/roles/{id}
@@ -133,14 +139,17 @@ sequenceDiagram
 ## 3. RBAC Guard cho API nội bộ (kiểm tra Quyền phía API)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NV as Người dùng nội bộ
     participant UI as Giao diện Web (Frontend)
     participant Auth as Middleware xác thực (JWT)
     participant Guard as Authorization Guard (RBAC)
     participant API as Controller / Use case
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NV->>UI: Mở một chức năng
     UI->>API: GET /api/v1/... kèm Bearer access token
@@ -180,14 +189,17 @@ sequenceDiagram
 ## 4. Kiểm tra tài khoản khách hàng tại Cổng khách hàng
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Auth as Middleware xác thực (JWT)
     participant Guard as Portal Authorization Guard
     participant API as Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: Mở một chức năng trên cổng (xem bảng giá, gửi yêu cầu đăng ký dịch vụ, ...)
     UI->>API: GET /api/v1/portal/... kèm Bearer access token

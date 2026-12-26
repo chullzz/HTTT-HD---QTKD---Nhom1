@@ -9,13 +9,16 @@
 - **Đặc tả & Schema**: [UC-37 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-38, PB-39, PAY-02, [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Mgr as Trưởng phòng Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations Controller / Service
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Notify as Outbox / Notification Service
+    end
 
     Mgr->>UI: 1. Chọn Hợp đồng & Kỳ sản lượng cần khóa
     UI->>API: GET /api/v1/production-periods/{periodId}

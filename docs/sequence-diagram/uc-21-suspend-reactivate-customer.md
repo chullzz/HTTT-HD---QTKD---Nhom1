@@ -9,12 +9,15 @@
 ## 1. Tạm ngưng Khách hàng
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên / Trưởng phòng Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở hồ sơ Khách hàng từ danh sách Khách hàng
     UI->>API: GET /api/v1/customers/{id}
@@ -76,21 +79,24 @@ sequenceDiagram
         end
     end
 
-    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được; Nháp / Yêu cầu sửa chưa được gửi duyệt khi Khách hàng Tạm ngưng
+    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được.<br/>Nháp / Yêu cầu sửa chưa được gửi duyệt khi Khách hàng Tạm ngưng
 ```
 
 ## 2. Kích hoạt lại Khách hàng
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên / Trưởng phòng Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở hồ sơ Khách hàng Tạm ngưng
-    Note over NVKD,UI: Có thể mở từ danh sách Khách hàng, hoặc từ nút "Mở hồ sơ cũ" khi Mã số thuế đăng ký mới trùng Khách hàng Tạm ngưng (UC-01 A5, UC-51)
+    Note over NVKD,UI: Có thể mở từ danh sách Khách hàng, hoặc từ nút "Mở hồ sơ cũ"<br/>khi Mã số thuế đăng ký mới trùng Khách hàng<br/>Tạm ngưng (UC-01 A5, UC-51)
     UI->>API: GET /api/v1/customers/{id}
     API->>DB: SELECT Customer (Status, SuspensionReason, Version) + Hợp đồng của Khách hàng
     DB-->>API: Khách hàng và danh sách Hợp đồng
@@ -143,12 +149,15 @@ sequenceDiagram
 Sơ đồ này cho thấy điều kiện nghiệm thu "Khách hàng tạm ngưng không chọn được khi tạo hợp đồng" (PB-23) được bảo đảm ở cả giao diện và backend. Phần lập Hợp đồng thuộc [UC-02](uc-02-create-contract.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: Mở form tạo Hợp đồng
     UI->>API: GET /api/v1/customers?status=Active

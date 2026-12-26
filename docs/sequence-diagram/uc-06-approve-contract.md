@@ -10,14 +10,17 @@
 - **Đặc tả & Thiết kế**: [UC-06 trong docs/suc/suc01-16.md](../suc/suc01-16.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Thành viên Ban Giám đốc
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
     participant Svc as ApprovalService
     participant Handler as ContractApprovalHandler
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     BOD->>UI: 1. Mở chi tiết HĐ từ danh sách chờ duyệt (UC-04), xem nội dung & ý kiến Pháp chế
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}
@@ -85,5 +88,5 @@ sequenceDiagram
     deactivate Ctrl
 
     Note over Svc,DB: Ghi chú APR-07 (Outbox / Notification & E-Sign): Dự kiến phát sự kiện qua outbox_events<br/>để thông báo NVKD và chuẩn bị ký điện tử (UC-16) (hiện chưa triển khai worker, xem docs/deferred.md).
-    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): ContractLifecycleJob chạy lúc khởi động rồi mỗi giờ, chuyển Hợp đồng<br/>Approved sang Active khi tới ngày hiệu lực, không chờ ký điện tử (ADR 0013, TASK-103).
+    Note over Handler,DB: Ghi chú CTR-05 (Approved → Active): ContractLifecycleJob<br/>chạy lúc khởi động rồi mỗi giờ, chuyển Hợp đồng<br/>Approved sang Active khi tới ngày hiệu lực,<br/>không chờ ký điện tử (ADR 0013, TASK-103).
 ```

@@ -5,12 +5,15 @@
 Mỗi lần mở hoặc đổi bộ lọc, Cổng khách hàng đọc số liệu Kế toán đã ghi nhận. Tổng và số dư của khoản phải thu tính trên tất cả lần thu đã ghi nhận, kể cả khi người xem lọc lịch sử giao dịch theo ngày. Luồng chỉ đọc.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng
     participant API as API Công nợ
     participant DB as PostgreSQL
+    end
     KH->>UI: Mở Công nợ, chọn khoảng thời gian hoặc Bảng thanh toán
     UI->>API: Yêu cầu danh sách với bộ lọc
     API->>API: Xác thực CustomerPortal, lấy CustomerId từ ICurrentCustomer
