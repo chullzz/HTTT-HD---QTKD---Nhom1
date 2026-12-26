@@ -111,7 +111,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Lập lại Bảng thanh toán cho kỳ đã hủy:** unique index theo `PeriodId` (`is_adjustment = false`) vẫn tính bảng gốc đã Hết hiệu lực, nên hủy xong chưa lập được bảng mới cho cùng kỳ. Cần chốt nghiệp vụ trước khi nới index.
 - **Điều chỉnh tiếp một Bảng điều chỉnh đã ký:** chưa hỗ trợ (409).
 - **Điều kiện Gửi duyệt Bảng thanh toán (PAY-04):** `PaymentSheetApprovalHandler.CanSubmitAsync` mới kiểm tra trạng thái `CustomerAgreed` và người lập. TASK-90 (#285) bổ sung kiểm tra tổng tiền không âm và đủ dòng dịch vụ bắt buộc tại hàm này.
-- **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt và gửi ký đang kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
+- **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt, gửi ký và Phát hành theo thiết kế UC-42 (TASK-92 #287) kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
 - **Xem thông báo kết quả duyệt Bảng thanh toán:** TASK-91 ghi `notifications` cho Nhân viên Kế toán lập bảng trong cùng transaction với quyết định duyệt. Màn hình đọc thông báo và gửi email chưa có, làm cùng mục Outbox, Notification ở phần Phê duyệt.
 - **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
 

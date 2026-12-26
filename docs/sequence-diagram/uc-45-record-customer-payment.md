@@ -4,12 +4,16 @@
 - **Quan hệ**: Mở từ [UC-44](uc-44-track-receivables.md) (A6). Khoản Công nợ sinh từ [UC-42](uc-42-publish-payment-sheet.md). Khách hàng xem lịch sử ở [UC-62](uc-62-view-receivables.md); đề nghị ở [UC-63](uc-63-reconcile-receivables.md) không tự ghi nhận tiền.
 - **Mục tiêu**: Ghi một **Khoản thanh toán của khách hàng** cho đúng một Bảng thanh toán, cập nhật ngay số đã thu, số còn nợ và trạng thái Công nợ trong cùng transaction.
 - **Ràng buộc chính**:
-  - **Bắt buộc**: Bảng thanh toán được trả (qua khoản Công nợ), số tiền, ngày thanh toán, chứng từ (số chứng từ; tệp chứng từ tùy chọn). Ngày thanh toán không ở tương lai theo giờ Việt Nam.
+  - **Quyền**: xem danh sách Công nợ cần `Settlement.View`, ghi nhận cần `Settlement.Create`.
+  - **Bắt buộc**: Bảng thanh toán được trả (qua khoản Công nợ), số tiền, ngày thanh toán, chứng từ (số chứng từ; tệp chứng từ tùy chọn). Ngày thanh toán không ở tương lai theo giờ Việt Nam, `paidAt` lưu theo quy ước ngày ở [UC-44](uc-44-track-receivables.md).
+  - **Tệp chứng từ**: gửi `multipart/form-data`, giới hạn theo `AttachmentRules`: `.pdf`, `.doc`, `.docx`, `.xls`, `.xlsx`, `.png`, `.jpg`, `.jpeg`, tối đa 10 MB mỗi tệp và 10 tệp mỗi lần. Tệp chỉ được lưu sau khi đã qua kiểm tra trùng khóa và số còn nợ.
   - **Số tiền**: lớn hơn 0, tối đa 2 chữ số thập phân và **không vượt số còn nợ** của khoản (UC-45 A6b). Trả nhiều Bảng thanh toán bằng một lần chuyển tiền thì ghi từng khoản riêng.
   - **Trả một phần** được phép, nhiều lần (UC-45 A7). `PaidAmount` tăng, `RemainingAmount = TotalAmount - PaidAmount`; còn nợ bằng 0 thì `Settled`, ngược lại `PartiallyPaid`. Trạng thái Quá hạn tính lúc đọc theo UC-44.
-  - **Lưu trữ**: thêm một phần tử vào `Receivable.PaymentRecords` (JSONB) gồm `id`, `paidAt`, `amount`, `method`, `documentNumber`, `note`, `attachments`, `recordedBy`, `recordedAt`, `idempotencyKey`, `requestHash`. Khoản đã ghi không sửa hoặc xóa.
+  - **Lưu trữ**: thêm một phần tử vào `Receivable.PaymentRecords` (JSONB) gồm `id`, `paidAt`, `amount`, `method`, `documentNumber`, `note`, `attachments`, `recordedBy`, `recordedAt`, `idempotencyKey`, `requestHash`. Khoản đã ghi không sửa hoặc xóa. Dữ liệu mẫu thiếu một số trường, xem ghi chú ở [UC-44](uc-44-track-receivables.md).
   - **Hai người ghi đồng thời**: khóa dòng Công nợ (`FOR UPDATE`) rồi mới kiểm tra số còn nợ, nên tổng đã thu không vượt số phải thu.
-  - **Double submit (đề bài mục 5.5)**: header `Idempotency-Key` (UUID). Cùng khóa và cùng nội dung thì trả kết quả cũ; cùng khóa khác nội dung thì 409.
+  - **Double submit (đề bài mục 5.5)**: header `Idempotency-Key` bắt buộc và phải là UUID, sai thì 400. Cùng khóa và cùng nội dung thì trả kết quả cũ; cùng khóa khác nội dung thì 409.
+    - Phạm vi khóa: trong một khoản Công nợ (`receivableId`). Khóa được tìm trong `PaymentRecords` sau khi đã khóa dòng Công nợ nên hai lần gửi đồng thời không cùng lọt qua.
+    - `requestHash`: SHA-256 của số tiền, ngày thanh toán, phương thức, số chứng từ, ghi chú và danh sách tên kèm SHA-256 của từng tệp chứng từ, giống `AddendumRequestHashAsync` trong `ContractsController.cs`. Đổi tệp cũng là đổi nội dung.
 - **Đặc tả & Schema**: [UC-45 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-47, PB-13, [Receivable.cs](../../backend/src/Qtkd.Api/Billing/Receivable.cs).
 - **Triển khai**: TASK-95 (#290).
 
@@ -27,6 +31,9 @@ sequenceDiagram
 
     KT->>UI: 1. Chọn Khách hàng cần ghi nhận thanh toán
     UI->>API: GET /api/v1/receivables?customerId={id}
+    break Thiếu quyền Settlement.View
+        API-->>UI: 403 Forbidden
+    end
     API->>DB: SELECT Công nợ của Khách hàng
     DB-->>API: Các khoản Công nợ
     API-->>UI: 200 OK
@@ -42,18 +49,19 @@ sequenceDiagram
         UI-->>KT: Đóng biểu mẫu, không lưu
     end
     KT->>UI: 5. Chọn "Lưu"
-    UI->>API: POST /api/v1/receivables/{receivableId}/payments<br/>{Amount, PaidAt, Method, DocumentNumber, Note, Files} + Idempotency-Key
+    UI->>API: POST /api/v1/receivables/{receivableId}/payments (multipart/form-data)<br/>{Amount, PaidAt, Method, DocumentNumber, Note, Files} + Idempotency-Key
     activate API
     break Thiếu quyền Settlement.Create
         API-->>UI: 403 Forbidden
     end
-    break 6. Thiếu thông tin bắt buộc, ngày ở tương lai, số tiền <= 0 hoặc tệp không hợp lệ (UC-45 A6a, A6b)
+    break Thiếu Idempotency-Key hoặc không phải UUID
+        API-->>UI: 400 Bad Request
+    end
+    break 6. Thiếu thông tin bắt buộc, ngày ở tương lai, số tiền <= 0<br/>hoặc tệp sai định dạng, quá 10 MB, quá 10 tệp (UC-45 A6a, A6b)
         API-->>UI: 400 Bad Request (lỗi theo từng ô)
         UI-->>KT: Báo lỗi, quay lại bước 4
     end
-    opt Có tệp chứng từ
-        API->>File: Lưu tệp
-    end
+    API->>API: Tính requestHash (gồm SHA-256 từng tệp)
 
     rect rgb(240, 248, 255)
         Note over API,DB: Transaction: khoản thanh toán + số dư + trạng thái + Nhật ký thao tác
@@ -73,14 +81,22 @@ sequenceDiagram
             API-->>UI: 400 Bad Request (kèm số còn nợ hiện tại)
             UI-->>KT: Báo lỗi, quay lại bước 4
         else Hợp lệ
+            opt Có tệp chứng từ
+                API->>File: Lưu tệp
+            end
             API->>DB: 7. UPDATE receivables (thêm phần tử PaymentRecords,<br/>PaidAmount += Amount, RemainingAmount -= Amount,<br/>Status = PartiallyPaid hoặc Settled, UpdatedAt)
             API->>DB: INSERT system_audit_logs (Action = 'RecordCustomerPayment',<br/>EntityType = 'Receivable', số đã thu / còn nợ trước và sau)
             API->>DB: COMMIT
+            break Lưu tệp, lưu dữ liệu hoặc COMMIT thất bại
+                API->>DB: ROLLBACK
+                API->>File: Xóa tệp vừa lưu
+                API-->>UI: 500 Internal Server Error
+                UI-->>KT: Báo chưa ghi nhận, giữ biểu mẫu<br/>và Idempotency-Key để thử lại
+            end
             API-->>UI: 201 Created (khoản thanh toán, số đã thu, số còn nợ, trạng thái)
             UI-->>KT: Thông báo thành công, cập nhật ngay số còn nợ
         end
     end
-    Note over API,File: Transaction không commit khoản mới<br/>thì xóa tệp vừa lưu
     deactivate API
 ```
 

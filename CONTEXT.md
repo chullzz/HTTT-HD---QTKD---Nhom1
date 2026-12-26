@@ -374,12 +374,12 @@ _Avoid_: Hết hạn (dành cho Hợp đồng, Bảng giá)
 Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước khi trình duyệt (`Agreed`, `Disputed`), tương ứng các trạng thái Bảng thanh toán `WaitingCustomer`, `CustomerAgreed`, `CustomerDisputed` (UC-40, UC-53, UC-54).
 
 **Phát hành** (`PaymentSheet.Status`: `SigningComplete` → `Published`):
-Nhân viên Kế toán đưa Bảng thanh toán đã Ký hoàn tất vào theo dõi thu tiền: lưu bản PDF đã ký và tạo đúng một khoản Công nợ trong cùng transaction (PB-44, [sequence UC-42](docs/sequence-diagram/uc-42-publish-payment-sheet.md)). Kế toán xác nhận hạn thanh toán lúc phát hành, đối chiếu điều khoản thanh toán của Hợp đồng. Không phát hành Bảng hủy hoặc bảng gốc đang có Hồ sơ điều chỉnh / hủy chưa kết thúc. Trạng thái sau phát hành: **Đã phát hành**.
+Nhân viên Kế toán lập bảng đưa Bảng thanh toán đã Ký hoàn tất vào theo dõi thu tiền: lưu bản PDF đã ký và tạo đúng một khoản Công nợ trong cùng transaction (PB-44, [sequence UC-42](docs/sequence-diagram/uc-42-publish-payment-sheet.md)). Kế toán xác nhận hạn thanh toán lúc phát hành, đối chiếu điều khoản thanh toán của Hợp đồng. Không phát hành Bảng hủy hoặc bảng gốc đang có Hồ sơ điều chỉnh / hủy chưa kết thúc. Trạng thái sau phát hành: **Đã phát hành**.
 _Avoid_: Xuất bản, xuất hóa đơn
 
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
-Trạng thái: **Chưa thanh toán** (`Outstanding`), **Thanh toán một phần** (`PartiallyPaid`), **Đã thanh toán** (`Settled`, còn nợ bằng 0) và **Quá hạn** (`Overdue`).
+Trạng thái: **Chưa thanh toán** (`Outstanding`), **Thanh toán một phần** (`PartiallyPaid`), **Đã thanh toán** (`Settled`, còn nợ bằng 0) và **Quá hạn** (`Overdue`) *(tính lúc đọc, không ghi mới vào DB)*.
 _Avoid_: Đã tất toán
 
 **Quá hạn** (`Overdue`):
