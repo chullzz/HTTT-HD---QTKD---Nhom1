@@ -1,0 +1,88 @@
+# [UC-45] Ghi nhận thanh toán của khách hàng (Sequence Diagram)
+
+- **Actor**: Nhân viên Kế toán (có quyền `Settlement.Create`)
+- **Quan hệ**: Mở từ [UC-44](uc-44-track-receivables.md) (A6). Khoản Công nợ sinh từ [UC-42](uc-42-publish-payment-sheet.md). Khách hàng xem lịch sử ở [UC-62](uc-62-view-receivables.md); đề nghị ở [UC-63](uc-63-reconcile-receivables.md) không tự ghi nhận tiền.
+- **Mục tiêu**: Ghi một **Khoản thanh toán của khách hàng** cho đúng một Bảng thanh toán, cập nhật ngay số đã thu, số còn nợ và trạng thái Công nợ trong cùng transaction.
+- **Ràng buộc chính**:
+  - **Bắt buộc**: Bảng thanh toán được trả (qua khoản Công nợ), số tiền, ngày thanh toán, chứng từ (số chứng từ; tệp chứng từ tùy chọn). Ngày thanh toán không ở tương lai theo giờ Việt Nam.
+  - **Số tiền**: lớn hơn 0, tối đa 2 chữ số thập phân và **không vượt số còn nợ** của khoản (UC-45 A6b). Trả nhiều Bảng thanh toán bằng một lần chuyển tiền thì ghi từng khoản riêng.
+  - **Trả một phần** được phép, nhiều lần (UC-45 A7). `PaidAmount` tăng, `RemainingAmount = TotalAmount - PaidAmount`; còn nợ bằng 0 thì `Settled`, ngược lại `PartiallyPaid`. Trạng thái Quá hạn tính lúc đọc theo UC-44.
+  - **Lưu trữ**: thêm một phần tử vào `Receivable.PaymentRecords` (JSONB) gồm `id`, `paidAt`, `amount`, `method`, `documentNumber`, `note`, `attachments`, `recordedBy`, `recordedAt`, `idempotencyKey`, `requestHash`. Khoản đã ghi không sửa hoặc xóa.
+  - **Hai người ghi đồng thời**: khóa dòng Công nợ (`FOR UPDATE`) rồi mới kiểm tra số còn nợ, nên tổng đã thu không vượt số phải thu.
+  - **Double submit (đề bài mục 5.5)**: header `Idempotency-Key` (UUID). Cùng khóa và cùng nội dung thì trả kết quả cũ; cùng khóa khác nội dung thì 409.
+- **Đặc tả & Schema**: [UC-45 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-47, PB-13, [Receivable.cs](../../backend/src/Qtkd.Api/Billing/Receivable.cs).
+- **Triển khai**: TASK-95 (#290).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor KT as Nhân viên Kế toán
+    participant UI as Giao diện Web (Frontend)
+    participant API as API Công nợ
+    participant File as Kho tệp
+    participant DB as Cơ sở dữ liệu (PostgreSQL)
+
+    KT->>UI: 1. Chọn Khách hàng cần ghi nhận thanh toán
+    UI->>API: GET /api/v1/receivables?customerId={id}
+    API->>DB: SELECT Công nợ của Khách hàng
+    DB-->>API: Các khoản Công nợ
+    API-->>UI: 200 OK
+    break Không còn khoản nào có RemainingAmount > 0 (UC-45 A2)
+        UI-->>KT: Thông báo Khách hàng không còn nợ
+    end
+    UI-->>KT: 2. Hiển thị các Bảng thanh toán còn nợ
+
+    KT->>UI: 3. Chọn "Ghi nhận thanh toán"
+    KT->>UI: 4. Chọn Bảng thanh toán được trả, nhập số tiền, ngày và chứng từ
+    break Chọn "Hủy" (UC-45 A5)
+        KT->>UI: 5. Chọn "Hủy"
+        UI-->>KT: Đóng biểu mẫu, không lưu
+    end
+    KT->>UI: 5. Chọn "Lưu"
+    UI->>API: POST /api/v1/receivables/{receivableId}/payments<br/>{Amount, PaidAt, Method, DocumentNumber, Note, Files} + Idempotency-Key
+    activate API
+    break Thiếu quyền Settlement.Create
+        API-->>UI: 403 Forbidden
+    end
+    break 6. Thiếu thông tin bắt buộc, ngày ở tương lai, số tiền <= 0 hoặc tệp không hợp lệ (UC-45 A6a, A6b)
+        API-->>UI: 400 Bad Request (lỗi theo từng ô)
+        UI-->>KT: Báo lỗi, quay lại bước 4
+    end
+    opt Có tệp chứng từ
+        API->>File: Lưu tệp
+    end
+
+    rect rgb(240, 248, 255)
+        Note over API,DB: Transaction: khoản thanh toán + số dư + trạng thái + Nhật ký thao tác
+        API->>DB: BEGIN, SELECT Receivable FOR UPDATE
+        DB-->>API: Số còn nợ hiện tại và PaymentRecords
+        alt Không tìm thấy khoản Công nợ
+            API->>DB: ROLLBACK
+            API-->>UI: 404 Not Found
+        else Trùng Idempotency-Key, cùng nội dung
+            API->>DB: ROLLBACK
+            API-->>UI: 200 OK (kết quả đã ghi trước đó)
+        else Trùng Idempotency-Key, khác nội dung
+            API->>DB: ROLLBACK
+            API-->>UI: 409 Conflict
+        else Số tiền lớn hơn số còn nợ (UC-45 A6b)
+            API->>DB: ROLLBACK
+            API-->>UI: 400 Bad Request (kèm số còn nợ hiện tại)
+            UI-->>KT: Báo lỗi, quay lại bước 4
+        else Hợp lệ
+            API->>DB: 7. UPDATE receivables (thêm phần tử PaymentRecords,<br/>PaidAmount += Amount, RemainingAmount -= Amount,<br/>Status = PartiallyPaid hoặc Settled, UpdatedAt)
+            API->>DB: INSERT system_audit_logs (Action = 'RecordCustomerPayment',<br/>EntityType = 'Receivable', số đã thu / còn nợ trước và sau)
+            API->>DB: COMMIT
+            API-->>UI: 201 Created (khoản thanh toán, số đã thu, số còn nợ, trạng thái)
+            UI-->>KT: Thông báo thành công, cập nhật ngay số còn nợ
+        end
+    end
+    Note over API,File: Transaction không commit khoản mới thì xóa tệp vừa lưu
+    deactivate API
+```
+
+## Ghi chú đối chiếu đặc tả
+
+- **Trả thừa hoặc trả trước**: đặc tả A6b chặn số tiền lớn hơn số còn nợ, nên hệ thống không giữ số dư trả trước.
+- **"Đã tất toán"** trong đặc tả A7 là trạng thái **Đã thanh toán** (`Settled`).
+- **Ghi nhầm khoản thanh toán**: đặc tả chưa có luồng hủy hoặc sửa khoản đã ghi (xem `docs/deferred.md`, mục Bảng thanh toán).
