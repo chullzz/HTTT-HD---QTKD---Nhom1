@@ -30,6 +30,8 @@ import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage
 import CustomerContractsPage from './pages/customer-portal/CustomerContractsPage';
 import CustomerPendingDocumentsPage from './pages/customer-portal/CustomerPendingDocumentsPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
+import CustomerProductionVolumesPage from './pages/customer-portal/CustomerProductionVolumesPage';
+import CustomerPaymentSheetsPage from './pages/customer-portal/CustomerPaymentSheetsPage';
 import CustomerSigningPage from './pages/customer-portal/CustomerSigningPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -190,6 +192,10 @@ export const publicRoutes = [
   { path: '/cong-khach-hang/ho-so-cho-xu-ly/:documentType/:documentId', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
+  { path: '/cong-khach-hang/san-luong', element: <CustomerProductionVolumesPage /> },
+  { path: '/cong-khach-hang/san-luong/:periodId', element: <CustomerProductionVolumesPage /> },
+  { path: '/cong-khach-hang/bang-thanh-toan', element: <CustomerPaymentSheetsPage /> },
+  { path: '/cong-khach-hang/bang-thanh-toan/:paymentSheetId', element: <CustomerPaymentSheetsPage /> },
   { path: '/cong-khach-hang/ky-dien-tu/xem-truoc', element: <CustomerSigningPage previewMode /> },
   { path: '/cong-khach-hang/ky-dien-tu/:sessionId', element: <CustomerSigningPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },
