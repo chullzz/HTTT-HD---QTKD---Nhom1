@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
@@ -10,5 +10,11 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:5080'
     }
+  },
+  // Test component và hook (cần trình duyệt giả lập). Hàm thuần vẫn dùng node --test trong tests/*.test.js.
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['tests/vitest/setup.js'],
+    include: ['tests/vitest/**/*.test.{js,jsx}']
   }
 });
