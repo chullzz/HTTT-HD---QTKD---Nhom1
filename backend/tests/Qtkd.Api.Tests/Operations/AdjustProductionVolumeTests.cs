@@ -32,13 +32,13 @@ public class AdjustProductionVolumeTests(ApiFactory api)
             reason: "   "));
         Assert.Equal(HttpStatusCode.BadRequest, missingReason.StatusCode);
 
-        // Số lượng <= 0 -> 400
-        var nonPositive = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", BuildAdjustForm(
-            quantity: "0",
+        // Số lượng âm -> 400
+        var negative = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", BuildAdjustForm(
+            quantity: "-1",
             documentNumber: "CT-84-01",
             documentDate: "2027-03-10",
             reason: "Kiểm đếm lại"));
-        Assert.Equal(HttpStatusCode.BadRequest, nonPositive.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);
 
         // Không có thay đổi nào so với dữ liệu hiện tại -> 400
         var unchanged = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", BuildAdjustForm(
@@ -47,6 +47,18 @@ public class AdjustProductionVolumeTests(ApiFactory api)
             documentDate: null,
             reason: "Không sửa gì"));
         Assert.Equal(HttpStatusCode.BadRequest, unchanged.StatusCode);
+
+        // Sửa về 0 để bỏ dòng nhập nhầm -> 200 OK, giữ số cũ và lý do
+        var zeroed = await ops.PutAsync($"/api/v1/production-volumes/{created.Id}", BuildAdjustForm(
+            quantity: "0",
+            documentNumber: "CT-84-01",
+            documentDate: null,
+            reason: "Hủy dòng nhập nhầm"));
+        Assert.Equal(HttpStatusCode.OK, zeroed.StatusCode);
+        var zeroResult = (await zeroed.Content.ReadFromJsonAsync<AdjustVolumeResult>())!;
+        Assert.Equal(0m, zeroResult.Volume.Quantity);
+        Assert.Equal(15m, zeroResult.Volume.PreviousQuantity);
+        Assert.Equal("Hủy dòng nhập nhầm", zeroResult.Volume.AdjustmentReason);
     }
 
     [Fact]

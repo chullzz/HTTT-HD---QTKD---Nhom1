@@ -46,8 +46,8 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
     const parsed = parseQuantityInput(quantity);
     if (parsed.error) {
       localErrors.quantity = parsed.error;
-    } else if (!parsed.value || Number(parsed.value) <= 0) {
-      localErrors.quantity = 'Số lượng phải lớn hơn 0.';
+    } else if (parsed.value === '' || parsed.value === null || Number(parsed.value) < 0) {
+      localErrors.quantity = 'Số lượng không được âm.';
     }
 
     if (!documentNumber.trim()) {

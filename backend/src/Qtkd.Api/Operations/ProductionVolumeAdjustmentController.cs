@@ -347,11 +347,11 @@ public sealed class ProductionVolumeAdjustmentController(
 
         if (string.IsNullOrWhiteSpace(request.Quantity)
             || !decimal.TryParse(request.Quantity.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out quantity)
-            || quantity <= 0
+            || quantity < 0
             || quantity >= ProductionVolumeRules.QuantityLimit
             || decimal.Round(quantity, ProductionVolumeRules.QuantityScale) != quantity)
         {
-            errors["quantity"] = ["Số lượng phải lớn hơn 0 và tối đa 4 chữ số thập phân."];
+            errors["quantity"] = ["Số lượng không được âm và tối đa 4 chữ số thập phân."];
         }
 
         var docNumber = request.DocumentNumber?.Trim() ?? string.Empty;
