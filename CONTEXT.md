@@ -245,6 +245,10 @@ Giá trị ngẫu nhiên cấp một lần khi Quản trị hệ thống Đặt 
 **Bắt buộc đổi mật khẩu** (`MustChangePassword`):
 Cờ trạng thái bật khi cấp Mật khẩu tạm (và với tài khoản mới tạo). Khi cờ bật, backend chỉ cho đổi mật khẩu, đăng xuất và xem thông tin phiên (`/api/me`); cờ được bỏ khi đổi mật khẩu xong (UC-24).
 
+**Bản nháp form** (`useFormDraft`):
+Nội dung đang nhập trên một form, tự lưu trong trình duyệt theo người dùng, form và Hồ sơ, giữ tối đa 7 ngày (PB-69). Chỉ nằm trên máy của người nhập, chưa phải Hồ sơ.
+_Avoid_: Nháp (đó là trạng thái `Draft` của Hồ sơ đã lưu trong hệ thống)
+
 ## Bảng giá
 
 **Bảng giá** (`PriceList`):

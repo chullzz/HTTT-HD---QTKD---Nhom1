@@ -225,6 +225,34 @@ Hệ thống sử dụng mức độ bo góc **Mềm (Soft - Level 1)**:
 - Thay thế các khối Card KPI đồ sộ bằng dải thanh tóm lược (Metric Strip) thanh mảnh, trải ngang trên đỉnh bảng công nợ. 
 - Mỗi số liệu được chia tách bằng đường kẻ dọc `1px solid #E2E8F0`, hiển thị ngắn gọn: Tên chỉ số (`label-sm`), Giá trị tiền tệ lớn rõ ràng (`headline-md`) kèm mã đồng tiền nhỏ màu Slate 500 phía sau. Không dùng icon trang trí nền to bản hay đồ thị mini gây nhiễu.
 
+### 7. Tự lưu nháp form (`useFormDraft`)
+Dùng cho mọi form tạo hoặc sửa hồ sơ. Ba phần dùng chung: hook `useFormDraft`, `FormDraftBanner` đặt ở đầu form, và `UnsavedChangesGuard` đã gắn sẵn ở `App.jsx` (trang không tự gọi `useBlocker` hay `beforeunload`).
+
+```jsx
+const formDraft = useFormDraft('contract', contractId, {
+  values: form,
+  initialValues: contract && toForm(contract), // null khi đang tải; tạo mới thì truyền form trống
+  onRestore: (draft) => setForm((current) => ({ ...current, ...draft })),
+});
+
+<FormDraftBanner formDraft={formDraft} />
+
+await apiFetch(...);      // lưu hoặc gửi thành công
+formDraft.clearDraft();   // xóa nháp trước khi chuyển trang
+navigate(...);
+```
+
+- **Khóa nháp** gồm người dùng, tên form và id Hồ sơ. Form tạo mới để trống `recordId`. Mỗi form dùng một tên riêng.
+- **Cổng khách hàng** truyền thêm `getOwnerId: () => getCustomerAccount()?.id`. Không có người đăng nhập thì không lưu nháp, vẫn hỏi khi rời trang.
+- **Nội dung hiển thị:** "Có bản nháp lúc 14:05" với hai nút Khôi phục và Bỏ nháp; "Đã lưu nháp lúc 14:05" khi đang nhập. Bản nháp của ngày khác hiện thêm ngày.
+- **Khi còn bản nháp cũ chưa chọn**, nội dung mới nhập chưa được tự lưu để không ghi đè bản cũ.
+- **Mật khẩu** không được lưu: hook tự bỏ trường có tên chứa `password`, `pwd`, `matKhau`. Trường nhạy cảm khác thì khai báo trong `excludeFields`.
+- **Tệp chưa tải lên** không được lưu, chỉ nhớ tên để nhắc chọn lại. Giữ tệp (`File`) trong `values` để hook nhận ra.
+- **Sau khi lưu mà vẫn ở lại form**, cập nhật `initialValues` theo dữ liệu mới từ API.
+- **Đóng tab hoặc tải lại trang** hiện hộp thoại của trình duyệt, vì trình duyệt không cho thay bằng hộp thoại riêng.
+- **Test component và hook** đặt trong `frontend/tests/vitest/`; `npm test` chạy cả bộ này và bộ hàm thuần `tests/*.test.js`.
+- **Hai tab mở cùng một form** dùng chung một bản nháp; tab ghi sau thắng.
+
 ## Quy tắc điều hướng & Trang Việc cần làm
 
 Áp dụng thống nhất cho toàn bộ ứng dụng nội bộ và **Cổng khách hàng** (`PB-70`, chốt ở `TASK-115`, làm đầu vào triển khai cho `TASK-116` và `TASK-117`). Thuật ngữ hiển thị theo [CONTEXT.md](CONTEXT.md).
