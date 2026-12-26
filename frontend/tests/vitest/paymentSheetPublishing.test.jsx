@@ -38,11 +38,12 @@ afterEach(cleanup);
 describe('PublishPaymentSheetModal', () => {
   const onPublished = vi.fn();
   const onFailed = vi.fn();
-  const openDialog = () => render(
+  const dialog = (extra = {}) => (
     <MemoryRouter>
-      <PublishPaymentSheetModal sheet={sheet} isOpen onClose={vi.fn()} onPublished={onPublished} onFailed={onFailed} formatCurrency={formatCurrency} />
-    </MemoryRouter>,
+      <PublishPaymentSheetModal sheet={{ ...sheet, ...extra }} isOpen onClose={vi.fn()} onPublished={onPublished} onFailed={onFailed} formatCurrency={formatCurrency} />
+    </MemoryRouter>
   );
+  const openDialog = (extra) => render(dialog(extra));
   const dueDateInput = () => screen.getByLabelText(/^Hạn thanh toán/);
   const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phát hành' }));
 
@@ -105,6 +106,24 @@ describe('PublishPaymentSheetModal', () => {
     expect((await screen.findByRole('link', { name: 'Xem khoản Công nợ đã có' })).getAttribute('href')).toBe('#cong-no');
     expect(screen.queryByRole('button', { name: 'Xác nhận phát hành' })).toBeNull();
     expect(screen.queryByText('Chưa phát hành được')).toBeNull();
+  });
+
+  it('reports the sheet as published when the reload shows the failed request was saved', async () => {
+    publishPaymentSheet.mockRejectedValue(Object.assign(new Error('Chưa xác nhận được kết quả.'), { payload: {} }));
+    const { rerender } = openDialog();
+    confirm();
+    expect(await screen.findByText('Chưa phát hành được')).toBeTruthy();
+
+    rerender(dialog({ status: 'Published', receivable }));
+    expect(screen.getByText('Bảng này đã phát hành')).toBeTruthy();
+    expect(screen.queryByText('Chưa phát hành được')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Xem khoản Công nợ đã có' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Xác nhận phát hành' })).toBeNull();
+  });
+
+  it.each([null, '   '])('says so when the contract has no payment terms (%j)', (paymentTerms) => {
+    openDialog({ paymentTerms });
+    expect(screen.getByText('Hợp đồng chưa ghi điều khoản thanh toán.')).toBeTruthy();
   });
 
   it('links to the open adjustment that blocks publishing', async () => {

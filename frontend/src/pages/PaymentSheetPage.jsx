@@ -280,8 +280,11 @@ export default function PaymentSheetPage() {
 
   const reloadDetail = () =>
     getPaymentSheet(paymentSheetId)
-      .then(setDetail)
-      .catch((err) => setDetailError(err.message || 'Không tải được chi tiết bảng thanh toán.'));
+      .then((data) => {
+        setDetail(data);
+        setDetailError('');
+      })
+      .catch((err) => setDetailError(`${err.message || 'Không tải lại được bảng thanh toán.'} Nội dung bên dưới có thể đã cũ, vui lòng tải lại trang.`));
 
   const handleSubmitForApproval = async () => {
     setSubmitting(true);

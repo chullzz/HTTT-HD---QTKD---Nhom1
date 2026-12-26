@@ -35,33 +35,32 @@ public sealed class PaymentSheetPublishingService(
     public async Task<PaymentSheetPublishingResult> PublishAsync(Guid id, string? dueDate, string? ipAddress, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        if (ValidateDueDate(dueDate, now, out var dueDay) is { } dueDateError)
-        {
-            return new(StatusCodes.Status400BadRequest, "Hạn thanh toán chưa hợp lệ.", DueDateError: dueDateError);
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Khóa dòng trước khi đọc trạng thái để hai lần phát hành, hoặc phát hành và lập hồ sơ điều chỉnh, không chạy chen nhau.
         await sheets.LockDocumentAsync(id, ct);
         var sheet = await db.Set<PaymentSheet>().SingleOrDefaultAsync(s => s.Id == id, ct);
         if (sheet is null) return new(StatusCodes.Status404NotFound, "Không tìm thấy Bảng thanh toán.");
         if (await FindBlockAsync(sheet, now, ct) is { } blocked) return blocked;
+        if (ValidateDueDate(dueDate, now, out var dueDay) is { } dueDateError)
+        {
+            return new(StatusCodes.Status400BadRequest, "Hạn thanh toán chưa hợp lệ.", DueDateError: dueDateError);
+        }
 
-        var pdf = await ReadSignedPdfAsync(id, ct);
+        using var pdf = await ReadSignedPdfAsync(id, ct);
         if (pdf is null)
         {
             return Conflict("Chưa lấy được bản PDF đã ký nên chưa phát hành được. Vui lòng thử lại sau.", sheet.Status);
         }
 
         string? copyPath = null;
+        var commitAttempted = false;
         try
         {
             var attachmentId = Guid.NewGuid();
             var fileName = $"{sheet.Code}-da-ky-dien-tu.pdf";
-            using var stream = new MemoryStream(pdf);
             var stored = await storage.SaveAsync(
                 attachmentId,
-                new FormFile(stream, 0, stream.Length, "file", fileName) { Headers = new HeaderDictionary(), ContentType = PdfContentType },
+                new FormFile(pdf, 0, pdf.Length, "file", fileName) { Headers = new HeaderDictionary(), ContentType = PdfContentType },
                 ct);
             copyPath = stored.StoragePath;
 
@@ -110,17 +109,41 @@ public sealed class PaymentSheetPublishingService(
             });
 
             await db.SaveChangesAsync(ct);
+            commitAttempted = true;
             await transaction.CommitAsync(ct);
             return new(StatusCodes.Status200OK);
         }
         catch (Exception ex)
         {
-            // Chỉ xóa bản sao vừa lưu, không đụng tệp gốc ở EsignSession.PdfFilePath.
-            if (copyPath is not null) storage.Delete(copyPath);
+            if (commitAttempted)
+            {
+                // PostgreSQL có thể đã commit dù kết nối đứt trước khi nhận xác nhận, khi đó bảng đang dùng bản sao này.
+                logger.LogWarning("Chưa rõ kết quả commit khi phát hành {PaymentSheetId}; giữ bản sao PDF {CopyPath} để kiểm tra.", id, copyPath);
+            }
+            else if (copyPath is not null)
+            {
+                DeleteCopy(copyPath);
+            }
+
             if (ex is OperationCanceledException) throw;
 
             logger.LogError(ex, "Phát hành Bảng thanh toán {PaymentSheetId} thất bại.", id);
-            return new(StatusCodes.Status500InternalServerError, "Chưa phát hành được Bảng thanh toán, chưa có Công nợ nào được tạo. Vui lòng thử lại.");
+            return new(StatusCodes.Status500InternalServerError, commitAttempted
+                ? "Chưa xác nhận được kết quả phát hành do mất kết nối. Vui lòng kiểm tra trạng thái Bảng thanh toán trước khi thử lại."
+                : "Chưa phát hành được Bảng thanh toán, chưa có Công nợ nào được tạo. Vui lòng thử lại.");
+        }
+    }
+
+    /// <summary>Chỉ xóa bản sao vừa lưu, không đụng tệp gốc ở EsignSession.PdfFilePath; lỗi dọn tệp không che mất lỗi gốc.</summary>
+    private void DeleteCopy(string copyPath)
+    {
+        try
+        {
+            storage.Delete(copyPath);
+        }
+        catch (Exception cleanupError)
+        {
+            logger.LogWarning(cleanupError, "Không xóa được bản sao PDF {CopyPath}.", copyPath);
         }
     }
 
@@ -185,16 +208,18 @@ public sealed class PaymentSheetPublishingService(
     }
 
     /// <summary>Đọc bản PDF cố định của Phiên ký thành công; <c>null</c> nếu thiếu phiên, thiếu tệp hoặc nội dung lệch mã băm.</summary>
-    private async Task<byte[]?> ReadSignedPdfAsync(Guid id, CancellationToken ct)
+    private async Task<MemoryStream?> ReadSignedPdfAsync(Guid id, CancellationToken ct)
     {
         if (await FindSignedSessionAsync(id, ct) is not { } session) return null;
         await using var source = storage.OpenRead(session.PdfFilePath);
         if (source is null) return null;
 
-        using var buffer = new MemoryStream();
-        await source.CopyToAsync(buffer, ct);
-        var pdf = buffer.ToArray();
-        return HashEquals(Convert.ToHexStringLower(SHA256.HashData(pdf)), session.PdfHash) ? pdf : null;
+        var pdf = new MemoryStream();
+        await source.CopyToAsync(pdf, ct);
+        pdf.Position = 0;
+        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, ct));
+        pdf.Position = 0;
+        return HashEquals(hash, session.PdfHash) ? pdf : null;
     }
 
     private Task<EsignSession?> FindSignedSessionAsync(Guid id, CancellationToken ct) =>
@@ -203,6 +228,7 @@ public sealed class PaymentSheetPublishingService(
                 && s.DocumentId == id
                 && s.Status == EsignSessionStatuses.Signed)
             .OrderByDescending(s => s.CreatedAt)
+            .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(ct);
 
     private static bool HashEquals(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

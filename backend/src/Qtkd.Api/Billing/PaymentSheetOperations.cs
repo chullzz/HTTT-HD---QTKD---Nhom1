@@ -173,6 +173,7 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
         var session = await db.Set<EsignSession>().AsNoTracking()
             .Where(s => s.DocumentType == PaymentSheetSigningDocumentHandler.DocumentTypeCode && s.DocumentId == id)
             .OrderByDescending(s => s.CreatedAt)
+            .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(ct);
         var receivable = await db.Set<Receivable>().AsNoTracking().SingleOrDefaultAsync(r => r.PaymentSheetId == id, ct);
 

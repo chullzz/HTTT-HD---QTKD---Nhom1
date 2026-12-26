@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -7,6 +8,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qtkd.Api.Attachments;
@@ -74,6 +76,8 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
     [InlineData("Draft")]
     [InlineData("WaitingCustomer")]
     [InlineData("CustomerAgreed")]
+    [InlineData("CustomerDisputed")]
+    [InlineData("Reconciled")]
     [InlineData("PendingApproval")]
     [InlineData("RevisionRequested")]
     [InlineData("Rejected")]
@@ -179,20 +183,7 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
     public async Task Failure_while_creating_the_receivable_rolls_back_and_removes_only_the_copy()
     {
         var (sheet, session, pdf) = await SeedSignedAsync();
-        // Dòng Công nợ có sẵn làm unique index ix_receivables_payment_sheet_id từ chối lần ghi (UC-42 A6).
-        await api.QueryAsync(db =>
-        {
-            db.Add(new Receivable
-            {
-                Id = Guid.NewGuid(),
-                PaymentSheetId = sheet.Id,
-                CustomerId = sheet.CustomerId,
-                TotalAmount = 1m,
-                RemainingAmount = 1m,
-                DueDate = DateTimeOffset.UtcNow,
-            });
-            return db.SaveChangesAsync();
-        });
+        await SeedConflictingReceivableAsync(sheet);
         using var factory = WithStorage(out var storage);
 
         using var response = await PublishAsync(sheet.Id, factory: factory);
@@ -205,6 +196,63 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
         Assert.Single(storage.Deleted);
         Assert.Equal(pdf, await ReadStoredAsync(session.PdfFilePath));
         Assert.False(await api.QueryAsync(db => db.Set<SystemAuditLog>().AnyAsync(l => l.EntityId == sheet.Id && l.Action == "PublishPaymentSheet")));
+    }
+
+    [Fact]
+    public async Task Failure_to_remove_the_copy_keeps_the_original_error_response()
+    {
+        var (sheet, _, _) = await SeedSignedAsync();
+        await SeedConflictingReceivableAsync(sheet);
+        using var factory = WithStorage(out var storage);
+        storage.DeleteError = new IOException("Tệp đang bị khóa.");
+
+        using var response = await PublishAsync(sheet.Id, factory: factory);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("chưa có Công nợ nào được tạo", await ReadTitleAsync(response));
+        Assert.Single(storage.Deleted);
+        Assert.Equal("SigningComplete", (await LoadAsync(sheet.Id)).Status);
+        Assert.Equal(1m, Assert.Single(await ReceivablesAsync(sheet.Id)).TotalAmount);
+    }
+
+    [Fact]
+    public async Task Connection_lost_after_commit_keeps_the_published_pdf()
+    {
+        var (sheet, _, pdf) = await SeedSignedAsync();
+        using var recording = WithStorage(out var storage);
+        using var factory = recording.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(new LostCommitAckInterceptor()))));
+
+        using var response = await PublishAsync(sheet.Id, factory: factory);
+
+        // PostgreSQL đã commit nhưng ứng dụng không nhận được xác nhận: không được nói là chưa tạo Công nợ.
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("Chưa xác nhận được kết quả", await ReadTitleAsync(response));
+        Assert.Empty(storage.Deleted);
+        Assert.Equal("Published", (await LoadAsync(sheet.Id)).Status);
+
+        using var client = api.CreateClientAs(Accountant);
+        Assert.Equal(pdf, await client.GetByteArrayAsync($"/api/v1/payment-sheets/{sheet.Id}/signed-pdf"));
+        using var retry = await PublishAsync(sheet.Id);
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+        Assert.Single(await ReceivablesAsync(sheet.Id));
+    }
+
+    [Fact]
+    public async Task Due_date_is_checked_after_permission_and_status()
+    {
+        var yesterday = Iso(TodayInVietnam.AddDays(-1));
+        var (sheet, _, _) = await SeedSignedAsync();
+        await AssertRejectedAsync(sheet, HttpStatusCode.Forbidden, yesterday, IdentitySeed.Users.BaoNgoc.Id);
+
+        using var published = await PublishAsync(sheet.Id);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        // Gửi lại sau nửa đêm với hạn cũ vẫn phải biết bảng đã phát hành.
+        using var again = await PublishAsync(sheet.Id, yesterday);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        using var unknown = await PublishAsync(Guid.NewGuid(), yesterday);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
     [Fact]
@@ -400,6 +448,25 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
         return text.StartsWith('{') ? JsonSerializer.Deserialize<JsonElement>(text) : default;
     }
 
+    /// <summary>Dòng Công nợ có sẵn làm unique index ix_receivables_payment_sheet_id từ chối lần ghi (UC-42 A6).</summary>
+    private Task<int> SeedConflictingReceivableAsync(PaymentSheet sheet) =>
+        api.QueryAsync(db =>
+        {
+            db.Add(new Receivable
+            {
+                Id = Guid.NewGuid(),
+                PaymentSheetId = sheet.Id,
+                CustomerId = sheet.CustomerId,
+                TotalAmount = 1m,
+                RemainingAmount = 1m,
+                DueDate = DateTimeOffset.UtcNow,
+            });
+            return db.SaveChangesAsync();
+        });
+
+    private static async Task<string?> ReadTitleAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString();
+
     private Task<PaymentSheet> LoadAsync(Guid id) =>
         api.QueryAsync(db => db.Set<PaymentSheet>().AsNoTracking().SingleAsync(s => s.Id == id));
 
@@ -437,6 +504,8 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
 
         public List<string> Deleted { get; } = [];
 
+        public Exception? DeleteError { get; set; }
+
         public async Task<StoredFile> SaveAsync(Guid attachmentId, IFormFile file, CancellationToken cancellationToken)
         {
             var stored = await inner.SaveAsync(attachmentId, file, cancellationToken);
@@ -447,10 +516,19 @@ public sealed class PaymentSheetPublishingTests(RealContractApiFactory api)
         public void Delete(string storagePath)
         {
             lock (Deleted) Deleted.Add(storagePath);
+            if (DeleteError is not null) throw DeleteError;
             inner.Delete(storagePath);
         }
 
         public Stream? OpenRead(string storagePath) => inner.OpenRead(storagePath);
+    }
+
+    /// <summary>Giả lập đứt kết nối ngay sau khi PostgreSQL commit xong.</summary>
+    private sealed class LostCommitAckInterceptor : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default) =>
+            throw new IOException("Mất kết nối khi chờ xác nhận commit.");
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
