@@ -16,11 +16,16 @@ public class CustomerRequest
     public string? ContactPhone { get; set; }
     public string? RelatedEntityType { get; set; }
     public Guid? RelatedEntityId { get; set; }
+    public string? PaymentRecordReference { get; set; }
     public required string Content { get; set; }
     public string? Reason { get; set; }
     public string Status { get; set; } = "Submitted";
     public Guid? AssignedTo { get; set; }
     public string Attachments { get; set; } = "[]"; // JSONB array
+    public string Exchanges { get; set; } = "[]"; // JSONB array of customer/accountant exchanges
+    public string? ResolutionResult { get; set; }
+    public Guid? ResolvedBy { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
 }

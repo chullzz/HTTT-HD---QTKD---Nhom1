@@ -34,8 +34,11 @@ public class CustomerRequestConfiguration : IEntityTypeConfiguration<CustomerReq
         builder.Property(cr => cr.RequestCode).HasMaxLength(50).IsRequired();
         builder.HasIndex(cr => cr.RequestCode).IsUnique();
         builder.Property(cr => cr.RequestType).HasMaxLength(30).IsRequired();
+        builder.Property(cr => cr.PaymentRecordReference).HasMaxLength(200);
         builder.Property(cr => cr.Status).HasMaxLength(30).HasDefaultValue("Submitted");
         builder.Property(cr => cr.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
+        builder.Property(cr => cr.Exchanges).HasColumnType("jsonb").HasDefaultValue("[]");
+        builder.Property(cr => cr.ResolutionResult).HasMaxLength(2000);
 
         builder.HasOne<CustomerAccount>()
             .WithMany()
@@ -50,6 +53,11 @@ public class CustomerRequestConfiguration : IEntityTypeConfiguration<CustomerReq
         builder.HasOne<User>()
             .WithMany()
             .HasForeignKey(cr => cr.AssignedTo)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(cr => cr.ResolvedBy)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }
