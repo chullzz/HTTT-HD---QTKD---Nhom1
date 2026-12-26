@@ -17,11 +17,26 @@ public sealed class PaymentSheetApprovalHandler(AppDbContext db, TimeProvider cl
 
     public string DocumentType => ApprovalSeed.PaymentSheetDocumentType;
 
-    // shortcut: chỉ dựa vào trạng thái Khách hàng đồng ý, TASK-90 bổ sung kiểm tra đối soát đầy đủ (PAY-04) tại đây.
-    public Task<bool> CanSubmitAsync(Guid documentId, Guid submittedByUserId, CancellationToken cancellationToken) =>
-        db.Set<PaymentSheet>().AnyAsync(
-            s => s.Id == documentId && s.CreatedBy == submittedByUserId && s.Status == CustomerAgreedStatus,
-            cancellationToken);
+    public async Task<bool> CanSubmitAsync(Guid documentId, Guid submittedByUserId, CancellationToken cancellationToken)
+    {
+        var sheet = await db.Set<PaymentSheet>().AsNoTracking()
+            .SingleOrDefaultAsync(
+                s => s.Id == documentId && s.CreatedBy == submittedByUserId && s.Status == CustomerAgreedStatus,
+                cancellationToken);
+        if (sheet is null) return false;
+
+        if (await PaymentSheetValidation.IsPeriodPendingReReconciliationAsync(db, sheet.PeriodId, cancellationToken))
+        {
+            return false;
+        }
+
+        var lines = await db.Set<PaymentSheetLine>().AsNoTracking()
+            .Where(l => l.PaymentSheetId == sheet.Id)
+            .ToListAsync(cancellationToken);
+
+        var pay04 = await PaymentSheetValidation.ValidatePay04Async(db, sheet, lines, cancellationToken);
+        return pay04.IsValid;
+    }
 
     public async Task OnSubmittedAsync(Guid documentId, CancellationToken cancellationToken)
     {

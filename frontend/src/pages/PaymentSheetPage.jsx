@@ -6,6 +6,9 @@ import {
   AlertCircle,
   ArrowLeft,
   Calculator,
+  CheckCircle2,
+  Download,
+  Edit3,
   ExternalLink,
   FileCheck2,
   FilePenLine,
@@ -17,9 +20,12 @@ import {
   Send,
 } from 'lucide-react';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
+import EditPaymentSheetModal from '../components/payment-sheets/EditPaymentSheetModal';
 import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
 import PaymentSheetPublishingSection from '../components/payment-sheets/PaymentSheetPublishingSection';
 import PublishPaymentSheetModal from '../components/payment-sheets/PublishPaymentSheetModal';
+import ReconcilePaymentSheetModal from '../components/payment-sheets/ReconcilePaymentSheetModal';
+import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import Modal from '../components/ui/Modal';
@@ -29,6 +35,7 @@ import { hasPermission, PERMISSIONS } from '../services/permissions';
 import { ADJUSTMENT_KIND_LABELS, getPaymentSheetActions } from '../services/paymentSheetActions';
 import {
   createPaymentSheet,
+  exportPaymentSheet,
   getPaymentSheet,
   getPaymentSheetLookups,
   listPaymentSheets,
@@ -140,10 +147,15 @@ function LinesTable({ lines, subtotal, totalTax, grandTotal }) {
                 <td className="px-4 py-3 text-right font-mono text-slate-900">
                   {formatNumber(line.quantity)}
                   {line.previousQuantity != null && (
-                    <div className="text-xs text-slate-500">Bảng gốc: {formatNumber(line.previousQuantity)}</div>
+                    <div className="text-xs text-slate-500">Trước sửa: {formatNumber(line.previousQuantity)}</div>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right font-mono text-slate-900">{formatMoney(line.unitPrice)}</td>
+                <td className="px-4 py-3 text-right font-mono text-slate-900">
+                  {formatMoney(line.unitPrice)}
+                  {line.previousUnitPrice != null && (
+                    <div className="text-xs text-slate-500">Trước sửa: {formatMoney(line.previousUnitPrice)}</div>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-right font-mono font-medium text-slate-900">{formatMoney(line.lineTotal)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-700">{formatPercent(line.taxRate)}</td>
                 <td className="px-4 py-3 text-right font-mono text-slate-900">{formatMoney(line.taxAmount)}</td>
@@ -208,6 +220,9 @@ export default function PaymentSheetPage() {
   const [signOpen, setSignOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [reconcileMode, setReconcileMode] = useState(null);
+  const [exportingFormat, setExportingFormat] = useState('');
 
   // State lập mới
   const [lookups, setLookups] = useState({ customers: [], contracts: [], periods: [] });
@@ -263,7 +278,29 @@ export default function PaymentSheetPage() {
     };
   }, [isDetailMode, paymentSheetId]);
 
-  const { canSubmit, canSendForSigning, canPublish, canCreateAdjustment } = getPaymentSheetActions(detail, currentUser);
+  const {
+    canEditDirect,
+    canExport,
+    canSendReconciliation,
+    canRecordReconciliation,
+    canSubmit,
+    canSendForSigning,
+    canPublish,
+    canCreateAdjustment,
+  } = getPaymentSheetActions(detail, currentUser);
+
+  const handleExport = async (format) => {
+    if (!detail || exportingFormat) return;
+    setExportingFormat(format);
+    setDetailError('');
+    try {
+      await exportPaymentSheet(detail.id, format);
+    } catch (err) {
+      setDetailError(err?.message || 'Không xuất được tệp bảng thanh toán.');
+    } finally {
+      setExportingFormat('');
+    }
+  };
 
   const reloadDetail = () =>
     getPaymentSheet(paymentSheetId)
@@ -669,6 +706,41 @@ export default function PaymentSheetPage() {
                   Xem tiến độ duyệt
                 </Link>
               )}
+              {canEditDirect && (
+                <Button variant="secondary" icon={Edit3} onClick={() => setEditOpen(true)}>
+                  Chỉnh sửa
+                </Button>
+              )}
+              {canExport && (
+                <>
+                  <Button
+                    variant="secondary"
+                    icon={Download}
+                    disabled={Boolean(exportingFormat)}
+                    onClick={() => handleExport('pdf')}
+                  >
+                    {exportingFormat === 'pdf' ? 'Đang xuất PDF…' : 'Xuất PDF'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon={FileSpreadsheet}
+                    disabled={Boolean(exportingFormat)}
+                    onClick={() => handleExport('xlsx')}
+                  >
+                    {exportingFormat === 'xlsx' ? 'Đang xuất Excel…' : 'Xuất Excel'}
+                  </Button>
+                </>
+              )}
+              {canSendReconciliation && (
+                <Button variant="secondary" icon={Send} onClick={() => setReconcileMode('send')}>
+                  Gửi đối soát
+                </Button>
+              )}
+              {canRecordReconciliation && (
+                <Button icon={CheckCircle2} onClick={() => setReconcileMode('record')}>
+                  Ghi nhận đối soát
+                </Button>
+              )}
               {canSubmit && (
                 <Button
                   icon={Send}
@@ -731,9 +803,17 @@ export default function PaymentSheetPage() {
               <div>
                 <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Tổng cộng thanh toán</div>
                 <div className="mt-1 font-mono text-lg font-bold text-teal-800">{formatMoney(detail.grandTotal)}</div>
-                <div className="text-xs text-slate-600">{detail.lines.length} dòng dịch vụ</div>
+                <div className="text-xs text-slate-600">
+                  {detail.lines.length} dòng dịch vụ · Đối soát: {RECONCILIATION_LABELS[detail.reconciliationStatus] ?? 'Chưa đối soát'}
+                </div>
               </div>
             </div>
+
+            {detail.editReason && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-6 py-3 text-sm text-sky-950">
+                <strong>Lý do chỉnh sửa gần nhất:</strong> {detail.editReason}
+              </div>
+            )}
 
             {detail.isAdjustment && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-950">
@@ -843,6 +923,35 @@ export default function PaymentSheetPage() {
                 <p>Trong lúc chờ duyệt, bảng thanh toán không chỉnh sửa được.</p>
               </div>
             </Modal>
+
+            <EditPaymentSheetModal
+              sheet={detail}
+              isOpen={editOpen}
+              onClose={() => setEditOpen(false)}
+              onSaved={(updated) => {
+                setEditOpen(false);
+                setDetail(updated);
+                showToast({ title: 'Đã lưu chỉnh sửa bảng thanh toán và ghi nhận số cũ/số mới.' });
+              }}
+            />
+
+            <ReconcilePaymentSheetModal
+              sheet={detail}
+              mode={reconcileMode}
+              isOpen={Boolean(reconcileMode)}
+              onClose={() => setReconcileMode(null)}
+              onCompleted={(updated, mode, outcome) => {
+                setReconcileMode(null);
+                setDetail(updated);
+                showToast({
+                  title: mode === 'send'
+                    ? 'Đã xuất tệp và gửi đối soát cho khách hàng.'
+                    : outcome === 'Agreed'
+                      ? 'Đã ghi nhận khách hàng đồng ý bảng thanh toán.'
+                      : 'Đã ghi nhận khách hàng báo sai. Vui lòng chỉnh sửa và gửi đối soát lại.',
+                });
+              }}
+            />
 
             <SendForSigningModal
               resource="payment-sheets"

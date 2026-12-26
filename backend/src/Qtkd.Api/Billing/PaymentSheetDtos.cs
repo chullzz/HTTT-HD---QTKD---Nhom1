@@ -85,6 +85,14 @@ public sealed record PaymentSheetListItem(
     string? CreatedByName,
     DateTimeOffset CreatedAt);
 
+public sealed record PaymentSheetAttachmentItem(Guid Id, string FileName, long SizeBytes);
+
+public sealed record EditPaymentSheetLineInput(Guid LineId, decimal Quantity, decimal UnitPrice);
+
+public sealed record EditPaymentSheetRequest(int ExpectedVersion, string EditReason, IReadOnlyList<EditPaymentSheetLineInput> Lines);
+
+public sealed record SendReconciliationRequest(string Format, string? Note, int ExpectedVersion);
+
 public sealed record PaymentSheetDetail(
     Guid Id,
     string Code,
@@ -118,7 +126,9 @@ public sealed record PaymentSheetDetail(
     IReadOnlyList<PaymentSheetRelatedAdjustment> Adjustments,
     string? PaymentTerms,
     PaymentSheetSigningOutcome? Signing,
-    PaymentSheetReceivable? Receivable);
+    PaymentSheetReceivable? Receivable,
+    string? EditReason = null,
+    IReadOnlyList<PaymentSheetAttachmentItem>? Attachments = null);
 
 /// <summary>Kết quả Phiên ký gần nhất của Bảng thanh toán (UC-42 bước 2).</summary>
 public sealed record PaymentSheetSigningOutcome(Guid SessionId, string Status, IReadOnlyList<PaymentSheetSigningRound> Rounds);

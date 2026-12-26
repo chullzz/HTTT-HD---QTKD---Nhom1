@@ -139,7 +139,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 8. PendingApproval (Gemadept T0 chờ duyệt)
             new(Sheet8Id, "TT-2025-0008", ContractDevSeed.ActiveContract3Id, OperationsDevSeed.GemadeptPeriod2Id, PricingDevSeed.ActivePriceList3Id,
-                "PendingApproval", "CustomerAgreed", IdentitySeed.Users.ThuHuong.Id, Day(-3),
+                "PendingApproval", ReconciliationStatuses.Agreed, IdentitySeed.Users.ThuHuong.Id, Day(-3),
                 [
                     (PricingDevSeed.Container40HandlingServiceId, 45m, 2_100_000m),
                     (PricingDevSeed.ReeferStorageServiceId, 210m, 420_000m),
@@ -161,7 +161,7 @@ public sealed class BillingDevSeed(
                 ]),
             // 11. CustomerAgreed (Sotrans T-2, sẵn sàng Gửi duyệt để demo trọn luồng duyệt và gửi ký)
             new(Sheet11Id, "TT-2025-0011", ContractDevSeed.ActiveContract4Id, OperationsDevSeed.SotransPeriod3Id, PricingDevSeed.ActivePriceList4Id,
-                "CustomerAgreed", "CustomerAgreed", IdentitySeed.Users.BaoNgoc.Id, Day(-1),
+                "CustomerAgreed", ReconciliationStatuses.Agreed, IdentitySeed.Users.BaoNgoc.Id, Day(-1),
                 [
                     (PricingDevSeed.BondedWarehouseServiceId, 480m, 65_000m),
                     (PricingDevSeed.YardLiftServiceId, 30m, 320_000m),
