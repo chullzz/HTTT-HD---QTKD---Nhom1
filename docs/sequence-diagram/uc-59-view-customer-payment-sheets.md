@@ -114,7 +114,7 @@ sequenceDiagram
         alt Bảng đang bị báo sai (CustomerDisputed) hoặc đã hết hiệu lực do điều chỉnh (Expired) (Luồng phụ A2)
             UI-->>KH: 4. Hiển thị trạng thái hiện tại ở chế độ chỉ đọc kèm cảnh báo bản cũ không còn hiệu lực<br/>(và liên kết mở Hồ sơ điều chỉnh mới nếu đã lập), không cung cấp nút tải bản cũ làm bản hiệu lực
         else Bảng thanh toán còn hiệu lực (WaitingCustomer / CustomerAgreed / Reconciled / PendingApproval / Approved / Signing / SigningComplete / Published)
-            UI-->>KH: 4. Hiển thị chi tiết ở chế độ chỉ đọc (không cho sửa trực tiếp — PB-60, PAY-05):<br/>- Kỳ thanh toán, Hợp đồng, cờ Hồ sơ điều chỉnh (nếu có)<br/>- Bảng Dòng thanh toán: Dịch vụ, Mã/Phiên bản Bảng giá (ADR 0018), ĐVT, Sản lượng tính phí,<br/>Đơn giá tại thời điểm tính (PAY-03), Thành tiền, Thuế suất, Tiền thuế<br/>- Tổng hợp: Tiền trước thuế (Subtotal), Tổng thuế (TotalTax), Tổng tiền (GrandTotal)<br/>- 3 trục trạng thái: Đối soát / Phê duyệt nội bộ / Ký điện tử (PendingSend | Signing | Signed | Failed | Cancelled)<br/>- Lối tắt phù hợp trạng thái: Xác nhận (UC-53) khi WaitingCustomer; Ký (UC-60) / Từ chối ký (UC-61) khi Approved + Signing lượt KH khớp người ký được chỉ định (ADR 0015)
+            UI-->>KH: 4. Hiển thị chi tiết ở chế độ chỉ đọc (không cho sửa trực tiếp — PB-60, PAY-05):<br/>- Kỳ thanh toán, Hợp đồng, cờ Hồ sơ điều chỉnh (nếu có)<br/>- Bảng Dòng thanh toán: Dịch vụ, Mã/Phiên bản Bảng giá (ADR 0018), ĐVT, Sản lượng tính phí,<br/>Đơn giá tại thời điểm tính (PAY-03), Thành tiền, Thuế suất, Tiền thuế<br/>- Tổng hợp: Tiền trước thuế (Subtotal), Tổng thuế (TotalTax), Tổng tiền (GrandTotal)<br/>- 3 trục trạng thái: Đối soát / Phê duyệt nội bộ / Ký điện tử (PendingSend | Signing | Signed | Failed | Cancelled)<br/>- Lối tắt phù hợp trạng thái: Xác nhận (UC-53) khi WaitingCustomer, Ký (UC-60) / Từ chối ký (UC-61) khi Approved + Signing lượt KH khớp người ký được chỉ định (ADR 0015)
 
             opt 5. Khách hàng chọn xem hoặc tải tài liệu được phép (tệp đối soát, tệp Customer hoặc bản PDF đã ký)
                 KH->>UI: Chọn xem / tải tài liệu (@attachmentId)
@@ -150,7 +150,7 @@ sequenceDiagram
                     KH->>UI: Chọn "Phản hồi / Đề nghị chỉnh sửa"
                     UI-->>KH: Chuyển sang [UC-54] Phản hồi / đề nghị chỉnh sửa hồ sơ<br/>(lưu bản ghi riêng customer_requests, không sửa trực tiếp bảng đã duyệt/ký — PAY-05), kết thúc UC-59
                 else Đã duyệt / Đã ký / Đã phát hành và không nằm trong whitelist chờ xử lý của UC-54
-                    UI-->>KH: Hiển thị thông báo "Bảng thanh toán đã duyệt/ký không thể sửa trực tiếp (PAY-05)";<br/>hướng dẫn liên hệ Bộ phận Kế toán lập Hồ sơ điều chỉnh (UC-43) hoặc gửi đề nghị đối chiếu công nợ (UC-63)
+                    UI-->>KH: Hiển thị thông báo "Bảng thanh toán đã duyệt/ký không thể sửa trực tiếp (PAY-05)",<br/>hướng dẫn liên hệ Bộ phận Kế toán lập Hồ sơ điều chỉnh (UC-43) hoặc gửi đề nghị đối chiếu công nợ (UC-63)
                 end
             end
         end

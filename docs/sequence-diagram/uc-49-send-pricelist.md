@@ -57,7 +57,7 @@ sequenceDiagram
                 deactivate PDF
 
                 API->>DB: INSERT INTO AuditLogs (UserId, Action='ExportPriceListPdf', DocumentId=@PriceListId, Version=@Version, ...)
-                API-->>UI: 200 OK (Content-Type: application/pdf, Content-Disposition: attachment; filename="BangGia_{Code}_v{Version}.pdf")
+                API-->>UI: 200 OK (Content-Type: application/pdf, Content-Disposition: attachment#59; filename="BangGia_{Code}_v{Version}.pdf")
                 deactivate API
                 UI-->>NVKD: 5a. Tải tệp PDF bảng giá về máy thành công
             end

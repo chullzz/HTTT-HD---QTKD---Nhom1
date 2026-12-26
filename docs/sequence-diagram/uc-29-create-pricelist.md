@@ -18,7 +18,7 @@ sequenceDiagram
     API->>DB: Lọc theo quyền và trạng thái nghiệp vụ
     DB-->>API: Khách hàng/Hợp đồng/Dịch vụ khả dụng
     API-->>UI: Dữ liệu lookup, đơn vị theo Dịch vụ
-    Owner->>UI: Nhập phạm vi, ngày, nhiều Dòng giá; Lưu nháp
+    Owner->>UI: Nhập phạm vi, ngày, nhiều Dòng giá, Lưu nháp
     UI->>UI: Kiểm tra sơ bộ, khóa nút trong lúc gửi
     UI->>API: POST /api/v1/pricelists + Idempotency-Key
     API->>API: Xác thực người gọi và quyền tạo
@@ -28,14 +28,14 @@ sequenceDiagram
         API->>DB: Đọc lại phạm vi, quan hệ, trạng thái, Đơn vị tính
         API->>API: Kiểm PRC-01/02, dòng giá dương, Dịch vụ không lặp
         alt Dữ liệu không hợp lệ
-            API-->>UI: 400, lỗi theo trường/dòng; không ghi dữ liệu
+            API-->>UI: 400, lỗi theo trường/dòng, không ghi dữ liệu
         else Dữ liệu hợp lệ
             API->>DB: Tìm Approved/Active cùng phạm vi và Dịch vụ giao kỳ
             alt Có xung đột
                 API-->>UI: 409, mã/phạm vi/kỳ bị trùng trong quyền xem
             else Không trùng
                 rect rgb(240,248,255)
-                    Note over API,DB: Giao dịch tạo nguyên tử; sinh mã xử lý va chạm unique
+                    Note over API,DB: Giao dịch tạo nguyên tử, sinh mã xử lý va chạm unique
                     API->>DB: Lưu price_lists (Draft, VersionNumber=1)
                     API->>DB: Lưu price_list_lines (Unit từ danh mục)
                     API->>DB: Lưu Nhật ký tạo thành công
@@ -45,7 +45,7 @@ sequenceDiagram
             end
         end
     end
-    UI-->>Owner: Thành công mở chi tiết; lỗi giữ form và chỉ rõ trường
+    UI-->>Owner: Thành công mở chi tiết. Lỗi giữ form và chỉ rõ trường
     Note over UI,API: Gửi duyệt là thao tác riêng ở chi tiết (UC-03), không tự gửi khi Lưu nháp
 ```
 

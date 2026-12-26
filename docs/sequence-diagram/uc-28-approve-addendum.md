@@ -85,17 +85,17 @@ sequenceDiagram
                             Svc-->>Ctrl: 409 Conflict ("Ngày kết thúc mới của phụ lục không còn sau ngày kết thúc hiện tại của hợp đồng gốc...")
                             UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Yêu cầu sửa hoặc Từ chối
                         else Hợp lệ
-                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
+                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30, Hợp đồng gốc chưa đổi - ADR 0014)
                             Handler->>DB: 6. INSERT outbox_events (AddendumApproved cho NVKD)
                             opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
-                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1.<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
                             end
                         end
                         Note over Handler,Outbox: Bước duyệt cuối tạo điều kiện gửi ký (APR-05, ADR 0015):<br/>Người phụ trách chủ động gửi ký điện tử qua UC-16 (không tự động tạo Phiên ký)
                     else Còn bước tiếp theo theo cấu hình quy trình (A4.1)
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: LockForApprovalAsync & chốt ApprovalStepApprover cho nextStep (ADR 0006)
-                        Svc->>DB: INSERT outbox_events (thông báo Người duyệt bước tiếp theo; Phụ lục vẫn Chờ duyệt)
+                        Svc->>DB: INSERT outbox_events (thông báo Người duyệt bước tiếp theo, Phụ lục vẫn Chờ duyệt)
                         Svc->>DB: SaveChanges
                     end
                 else Decision = RequestRevision (A3.1, ADR 0004)

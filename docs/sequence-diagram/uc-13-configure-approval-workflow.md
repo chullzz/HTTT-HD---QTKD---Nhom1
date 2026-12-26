@@ -52,7 +52,7 @@ sequenceDiagram
         else Chọn phiên bản đã có để sửa (A3.1)
             QT->>UI: Chọn một phiên bản quy trình
             alt Phiên bản đang Active hoặc Inactive (đã từng dùng)
-                UI-->>QT: Chỉ cho xem, không cho sửa trực tiếp; gợi ý "Tạo phiên bản mới" (bước 3)
+                UI-->>QT: Chỉ cho xem, không cho sửa trực tiếp, gợi ý "Tạo phiên bản mới" (bước 3)
             else Phiên bản ở trạng thái Nháp (Draft)
                 UI-->>QT: Mở màn hình soạn thảo phiên bản Nháp
             end
@@ -99,7 +99,7 @@ sequenceDiagram
         end
         deactivate API
     else Kích hoạt phiên bản (A3.3)
-        Note over QT,DB: Chuyển sang UC-20 Kích hoạt phiên bản quy trình (uc-20-activate-workflow-version.md).<br/>Hồ sơ đang duyệt giữ nguyên WorkflowDefinitionId cũ; hồ sơ gửi mới áp dụng phiên bản vừa kích hoạt.
+        Note over QT,DB: Chuyển sang UC-20 Kích hoạt phiên bản quy trình (uc-20-activate-workflow-version.md).<br/>Hồ sơ đang duyệt giữ nguyên WorkflowDefinitionId cũ, hồ sơ gửi mới áp dụng phiên bản vừa kích hoạt.
     end
 ```
 

@@ -44,7 +44,7 @@ sequenceDiagram
                 alt Mã số thuế đã tồn tại
                     API-->>UI: 409 Conflict, id, mã, tên và trạng thái Khách hàng
                     UI-->>Staff: Khách hàng đã tồn tại, nút Mở hồ sơ cũ
-                    Note over Staff,UI: Giữ nguyên form; nếu Tạm ngưng thì gợi ý UC-21, không tự kích hoạt
+                    Note over Staff,UI: Giữ nguyên form. Nếu Tạm ngưng thì gợi ý UC-21, không tự kích hoạt
                     opt Bấm Mở hồ sơ cũ
                         UI->>API: GET /api/v1/customers/{id}
                         API->>API: Kiểm tra quyền xem dữ liệu Khách hàng dùng chung

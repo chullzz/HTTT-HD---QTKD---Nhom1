@@ -58,7 +58,7 @@ sequenceDiagram
         deactivate API
     end
 
-    Note over UI,DB: Không trả mật khẩu trong response và không ghi mật khẩu (kể cả dạng băm mới) vào Nhật ký thao tác.<br/>Khi must_change_password = true, mọi API khác bị chặn cho tới khi đổi mật khẩu xong (A1).<br/>Trong lúc dùng mật khẩu tạm, giao diện lấy thông tin phiên qua GET /api/me và vẫn làm mới token qua<br/>POST /api/v1/auth/refresh-token; lượt làm mới này cũng khoá hàng users nên không tạo được phiên sống sót sau khi đổi mật khẩu.
+    Note over UI,DB: Không trả mật khẩu trong response và không ghi mật khẩu (kể cả dạng băm mới) vào Nhật ký thao tác.<br/>Khi must_change_password = true, mọi API khác bị chặn cho tới khi đổi mật khẩu xong (A1).<br/>Trong lúc dùng mật khẩu tạm, giao diện lấy thông tin phiên qua GET /api/me và vẫn làm mới token qua<br/>POST /api/v1/auth/refresh-token. Lượt làm mới này cũng khoá hàng users nên không tạo được phiên sống sót sau khi đổi mật khẩu.
 ```
 
 ## Ghi chú đối chiếu đặc tả

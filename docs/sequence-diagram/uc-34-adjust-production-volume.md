@@ -47,7 +47,7 @@ sequenceDiagram
         alt Kỳ sản lượng đã bị khóa IsLocked = true (UC-34 A4)
             UI-->>NVKT: 4a. Từ chối chỉnh sửa, thông báo kỳ đã khóa & hướng dẫn dùng UC-46 (Điều chỉnh sau khóa kỳ), kết thúc
         else Kỳ sản lượng chưa khóa IsLocked = false
-            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc; cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
+            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc, cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
 
             NVKT->>UI: 5. Sửa số lượng và/hoặc thông tin chứng từ, nhập Lý do điều chỉnh
             alt Chọn "Hủy" (UC-34 A6)

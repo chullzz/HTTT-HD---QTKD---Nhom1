@@ -65,7 +65,7 @@ sequenceDiagram
             API->>DB: UPDATE users SET status = 'Active', failed_login_count = 0, locked_until = NULL
             API->>DB: INSERT INTO system_audit_logs (action='UnlockUser', note=@reason)
             API-->>UI: 200 OK (UserDetails, status = Active)
-            UI-->>Admin: Người dùng đăng nhập lại được; phiên cũ không dùng lại
+            UI-->>Admin: Người dùng đăng nhập lại được, phiên cũ không dùng lại
         end
     end
 ```

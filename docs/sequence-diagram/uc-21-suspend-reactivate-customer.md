@@ -76,7 +76,7 @@ sequenceDiagram
         end
     end
 
-    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được; Nháp / Yêu cầu sửa chưa được gửi duyệt khi Khách hàng Tạm ngưng
+    Note over NVKD,DB: Hợp đồng đang có giữ nguyên trạng thái và vẫn xử lý bình thường, mọi Hồ sơ đã có vẫn tra cứu được.<br/>Nháp / Yêu cầu sửa chưa được gửi duyệt khi Khách hàng Tạm ngưng
 ```
 
 ## 2. Kích hoạt lại Khách hàng

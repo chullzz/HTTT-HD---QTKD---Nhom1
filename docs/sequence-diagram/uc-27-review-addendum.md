@@ -32,7 +32,7 @@ sequenceDiagram
     Ctrl-->>UI: 200 OK (fields + comparison: dòng so sánh song song có isChanged theo ChangeTypes,<br/>Phụ lục đã Hiệu lực, tệp đính kèm, người đang xử lý, bước đã xong / còn lại)
     UI-->>Legal: 2. Hiển thị song song Hợp đồng gốc và Phụ lục<br/>(đánh dấu Đơn giá, Thời hạn, Thanh toán, Bổ sung dịch vụ)
 
-    Legal->>UI: 3-4. Đối chiếu nội dung; chọn Đồng ý / Yêu cầu sửa / Từ chối<br/>& nhập nhận xét/lý do → Xác nhận
+    Legal->>UI: 3-4. Đối chiếu nội dung, chọn Đồng ý / Yêu cầu sửa / Từ chối<br/>& nhập nhận xét/lý do → Xác nhận
     UI->>Ctrl: POST /api/v1/approvals/{instanceId}/decision<br/>{Decision, Reason}
     activate Ctrl
 

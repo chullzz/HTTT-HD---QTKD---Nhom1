@@ -52,7 +52,7 @@ sequenceDiagram
         Guard->>API: Cho qua kèm @customerId
         activate API
 
-        API->>DB: 2. Truy vấn chỉ đọc (AsNoTracking):<br/>SELECT pp.id, pp.contract_id, c.code AS contract_code, pp.period_name, pp.period_start, pp.period_end,<br/>pp.reconciliation_status, pp.reconciliation_due_at, pp.is_locked, tổng hợp dịch vụ & số lượng từ production_volumes (truy vấn riêng theo period_id)<br/>FROM production_periods pp<br/>JOIN contracts c ON pp.contract_id = c.id<br/>WHERE c.customer_id = @customerId AND c.is_addendum = false AND c.status IN ('Approved', 'Active', 'Expired')<br/>AND EXISTS (SELECT 1 FROM production_volumes pv WHERE pv.period_id = pp.id AND (@serviceId IS NULL OR pv.service_id = @serviceId))<br/>AND (@contractId IS NULL OR pp.contract_id = @contractId)<br/>AND (@periodId IS NULL OR pp.id = @periodId)<br/>AND (@reconciliationStatus IS NULL OR pp.reconciliation_status = @reconciliationStatus)<br/>(Dùng EXISTS để không nhân bản dòng khi kỳ có nhiều sản lượng; không trả pp.warnings và pp.reconciliation_attachments)
+        API->>DB: 2. Truy vấn chỉ đọc (AsNoTracking):<br/>SELECT pp.id, pp.contract_id, c.code AS contract_code, pp.period_name, pp.period_start, pp.period_end,<br/>pp.reconciliation_status, pp.reconciliation_due_at, pp.is_locked, tổng hợp dịch vụ & số lượng từ production_volumes (truy vấn riêng theo period_id)<br/>FROM production_periods pp<br/>JOIN contracts c ON pp.contract_id = c.id<br/>WHERE c.customer_id = @customerId AND c.is_addendum = false AND c.status IN ('Approved', 'Active', 'Expired')<br/>AND EXISTS (SELECT 1 FROM production_volumes pv WHERE pv.period_id = pp.id AND (@serviceId IS NULL OR pv.service_id = @serviceId))<br/>AND (@contractId IS NULL OR pp.contract_id = @contractId)<br/>AND (@periodId IS NULL OR pp.id = @periodId)<br/>AND (@reconciliationStatus IS NULL OR pp.reconciliation_status = @reconciliationStatus)<br/>(Dùng EXISTS để không nhân bản dòng khi kỳ có nhiều sản lượng, không trả pp.warnings và pp.reconciliation_attachments)
         DB-->>API: Danh sách Kỳ sản lượng có dữ liệu + bộ lọc Hợp đồng & Dịch vụ thuộc @customerId
 
         alt Không có Kỳ sản lượng nào thuộc Khách hàng hoặc không khớp bộ lọc (Luồng phụ A1)
@@ -101,7 +101,7 @@ sequenceDiagram
                 API-->>UI: 200 OK {period, volumes: [], summaryByService: []}
                 UI-->>KH: Thông báo "Không có dữ liệu sản lượng cho kỳ/dịch vụ đã chọn", kết thúc Use Case
             else Có dữ liệu Sản lượng
-                API->>API: Lọc tệp nội bộ trên từng pv.attachments (JSONB):<br/>chỉ giữ StoredAttachment thỏa AttachmentVisibilities.IsCustomerVisible (Visibility = 'Customer'),<br/>loại bỏ tuyệt đối tệp Visibility = 'Internal'; ẩn pp.warnings, pp.reconciliation_attachments & thông tin nhân viên nội bộ.<br/>Xác định statementDownloadable = (reconciliationStatus IN ('PendingCustomerReconciliation', 'Agreed'))
+                API->>API: Lọc tệp nội bộ trên từng pv.attachments (JSONB):<br/>chỉ giữ StoredAttachment thỏa AttachmentVisibilities.IsCustomerVisible (Visibility = 'Customer'),<br/>loại bỏ tuyệt đối tệp Visibility = 'Internal'. Ẩn pp.warnings, pp.reconciliation_attachments & thông tin nhân viên nội bộ.<br/>Xác định statementDownloadable = (reconciliationStatus IN ('PendingCustomerReconciliation', 'Agreed'))
                 API-->>UI: 200 OK {period: {id, contractCode, periodName, periodStart, periodEnd, reconciliationStatus,<br/>reconciliationDueAt, isLocked, statementVersion, statementAttachments, statementDownloadable}, summaryByService[],<br/>volumes: [{id, serviceCode, serviceName, occurrenceDate, quantity, unit,<br/>documentNumber, documentDate, attachments: [chỉ tệp Visibility = Customer]}]}
 
                 UI-->>KH: 5. Hiển thị chi tiết sản lượng theo Dịch vụ & Ngày phát sinh (số lượng, đơn vị tính,<br/>số/ngày chứng từ, chứng từ được phép xem), bảng tổng hợp theo Dịch vụ<br/>và nhãn trạng thái đối soát / khóa kỳ ở chế độ chỉ đọc
@@ -109,7 +109,7 @@ sequenceDiagram
                 alt Kỳ đang chờ Khách hàng xác nhận — ReconciliationStatus = 'PendingCustomerReconciliation' (Luồng phụ A3)
                     UI-->>KH: Hiển thị nổi bật trạng thái "Chờ khách hàng xác nhận"<br/>kèm lối tắt chuyển sang [UC-53] Xác nhận hồ sơ hoặc [UC-54] Phản hồi / đề nghị chỉnh sửa<br/>(sau khi hoàn tất xác nhận, quay lại UC-58 để theo dõi trạng thái mới)
                 else Kỳ đã xác nhận (Agreed — Chưa khóa / Đã khóa) hoặc đang cập nhật (PendingReconciliation / Disputed / PendingReReconciliation) (Luồng phụ A4)
-                    UI-->>KH: Hiển thị rõ trạng thái hiện tại ở chế độ chỉ đọc (Đã xác nhận — Chưa khóa / Đã khóa; hoặc Chưa đối soát / Báo sai / Chờ đối soát lại);<br/>nếu phát hiện sai lệch, hướng dẫn liên hệ bộ phận Khai thác theo quy trình liên quan (UC-54 chỉ mở khi kỳ đang Chờ khách hàng đối soát)
+                    UI-->>KH: Hiển thị rõ trạng thái hiện tại ở chế độ chỉ đọc (Đã xác nhận — Chưa khóa / Đã khóa, hoặc Chưa đối soát / Báo sai / Chờ đối soát lại).<br/>Nếu phát hiện sai lệch, hướng dẫn liên hệ bộ phận Khai thác theo quy trình liên quan (UC-54 chỉ mở khi kỳ đang Chờ khách hàng đối soát)
                 end
 
                 opt 6a. Khách hàng chọn xem hoặc tải một Chứng từ đính kèm của dòng Sản lượng

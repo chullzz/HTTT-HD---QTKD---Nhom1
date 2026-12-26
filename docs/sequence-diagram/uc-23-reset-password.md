@@ -45,7 +45,7 @@ sequenceDiagram
             DB-->>API: Commit
         end
         API-->>UI: 200 OK { temporaryPassword } (Cache-Control: no-store)
-        UI-->>Admin: 4. Hiển thị mật khẩu tạm một lần, có nút sao chép; đóng hộp thoại thì xóa khỏi state
-        Note over Admin: Admin chuyển mật khẩu cho nhân viên; nhân viên đăng nhập bị ép sang màn đổi mật khẩu (UC-24)
+        UI-->>Admin: 4. Hiển thị mật khẩu tạm một lần, có nút sao chép. Đóng hộp thoại thì xóa khỏi state
+        Note over Admin: Admin chuyển mật khẩu cho nhân viên, nhân viên đăng nhập bị ép sang màn đổi mật khẩu (UC-24)
     end
 ```

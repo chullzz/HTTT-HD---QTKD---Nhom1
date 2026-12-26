@@ -89,7 +89,7 @@ sequenceDiagram
                     else Còn bước tiếp theo theo cấu hình quy trình
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: Chốt ApprovalStepApprover cho nextStep, trừ người gửi (ADR 0006)
-                        Svc->>DB: INSERT outbox_events (báo Người duyệt bước tiếp theo; bảng vẫn Chờ duyệt)
+                        Svc->>DB: INSERT outbox_events (báo Người duyệt bước tiếp theo, bảng vẫn Chờ duyệt)
                         Svc->>DB: SaveChanges
                     end
                 else Decision = RequestRevision (A5a, ADR 0004)
@@ -102,7 +102,7 @@ sequenceDiagram
                     Svc->>Svc: instance.Status = Rejected, CompletedAtUtc = now
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRejectedAsync(documentId)
-                    Handler->>DB: UPDATE payment_sheets SET Status = 'Rejected', Version = Version + 1<br/>(kết thúc; bảng gốc của bảng điều chỉnh / hủy giữ nguyên)
+                    Handler->>DB: UPDATE payment_sheets SET Status = 'Rejected', Version = Version + 1<br/>(kết thúc, bảng gốc của bảng điều chỉnh / hủy giữ nguyên)
                     Svc->>DB: INSERT outbox_events (báo Kế toán kèm lý do)
                 end
 
