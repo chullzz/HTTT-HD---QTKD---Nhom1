@@ -12,12 +12,15 @@
 - **Đặc tả & Schema**: [UC-46 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-48, PAY-02, PAY-05, [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs), [LockedVolumeAdjustmentController.cs](../../backend/src/Qtkd.Api/Operations/LockedVolumeAdjustmentController.cs) (TASK-87).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Mgr as Trưởng phòng Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations Controller / Service
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Mgr->>UI: 1. Chọn Hợp đồng, Kỳ đã khóa & bản ghi ProductionVolume cần điều chỉnh
     UI->>API: GET /api/v1/production-volumes/{volumeId}/adjustment-context
