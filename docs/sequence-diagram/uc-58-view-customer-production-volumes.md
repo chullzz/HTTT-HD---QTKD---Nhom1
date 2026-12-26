@@ -23,7 +23,7 @@
     - Tệp bản kê đối soát tổng hợp (PDF/Excel tạo ở [UC-36](uc-36-reconcile-production-volume.md)) chỉ cung cấp đúng bản của `StatementVersion` hiện hành khi kỳ ở trạng thái `PendingCustomerReconciliation` hoặc `Agreed`; chặn tải bản kê cũ khi kỳ đang `PendingReconciliation`, `Disputed` hoặc `PendingReReconciliation` (bản kê đã hủy).
   - **Chỉ đọc & Bảo toàn dữ liệu**: Toàn bộ truy vấn dùng `AsNoTracking`; thao tác tra cứu, lọc và tải chứng từ/bản kê không làm thay đổi dữ liệu Sản lượng hay Kỳ sản lượng.
 - **Đặc tả & Schema**: [UC-58 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-36](uc-36-reconcile-production-volume.md), [UC-37](uc-37-lock-production-period.md), [UC-46](uc-46-adjust-locked-production-volume.md), [UC-52](uc-52-view-customer-pending-documents.md), [UC-53](uc-53-confirm-document.md), [UC-54](uc-54-submit-document-feedback.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), PB-59 (#247), [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs), [ProductionVolume.cs](../../backend/src/Qtkd.Api/Operations/ProductionVolume.cs), [StoredAttachment.cs](../../backend/src/Qtkd.Api/Attachments/StoredAttachment.cs).
-- **Triển khai**: Các endpoint `/api/v1/customer-portal/production-periods...` là thiết kế dự kiến cho Sprint 4, thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
+- **Triển khai**: Các endpoint `/api/v1/customer-portal/production-periods...` đã triển khai ở TASK-96 (#291), thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
 
 ---
 

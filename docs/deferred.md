@@ -98,6 +98,8 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Giới hạn import Excel:** chỉ đọc trang tính đầu tiên của tệp `.xlsx`, tối đa 2.000 dòng dữ liệu và 10 MB; chưa hỗ trợ `.xls`, import chạy nền cho tệp lớn hay đính kèm chứng từ theo từng dòng.
 - **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
+- **Nhắc Khách hàng quá hạn đối soát sản lượng** (UC-36 A5c): `ReconciliationDueAt` đã lưu và hiển thị nhưng chưa có tác vụ nền tự gửi nhắc cho Khách hàng và báo Nhân viên Khai thác (phát hiện ở TASK-99, #294).
+- **[Nợ kỹ thuật] Dữ liệu mẫu ghi sai người khóa kỳ:** `OperationsDevSeed` ghi `LockedBy` là `minhhoang` (Nhân viên Khai thác, không có quyền `Volume.Lock`); đúng phải là `quanghuy` (phát hiện ở TASK-99, #294).
 
 ## Bảng thanh toán
 
@@ -114,6 +116,9 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt, gửi ký và Phát hành theo thiết kế UC-42 (TASK-92 #287) kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
 - **Xem thông báo kết quả duyệt Bảng thanh toán:** TASK-91 ghi `notifications` cho Nhân viên Kế toán lập bảng trong cùng transaction với quyết định duyệt. Màn hình đọc thông báo và gửi email chưa có, làm cùng mục Outbox, Notification ở phần Phê duyệt.
 - **Đặc tả UC-43 cần sửa cho khớp sơ đồ:** hậu điều kiện ghi bảng gốc "chuyển thành Hết hạn" ngay khi tạo hồ sơ; sơ đồ giữ nguyên bảng gốc tới khi hồ sơ Ký hoàn tất. A9 chuyển thẳng sang UC-03; sơ đồ đi qua đối soát UC-40 trước theo sơ đồ trạng thái 5.3.
+- **Câu hỏi: Dòng thanh toán có số lượng 0 có được tính là đủ dịch vụ bắt buộc không (PAY-04)?** Sản lượng được điều chỉnh về 0 (UC-34, UC-46) để bỏ dòng nhập nhầm. Khi mọi dòng của một Dịch vụ trong kỳ đều về 0, `PaymentSheetOperations` vẫn sinh Dòng thanh toán số lượng 0, thành tiền 0. Tổng tiền không sai, nhưng sequence UC-40 chỉ kiểm Dịch vụ có mặt trong bảng, còn sequence UC-39 yêu cầu mỗi dòng `Quantity > 0`. Nhóm cần chốt trước khi TASK-90 (#285) làm kiểm tra PAY-04: tính dòng 0 là đủ, hay bỏ Dịch vụ có tổng sản lượng 0 khỏi bảng và khỏi danh sách bắt buộc (phát hiện ở TASK-99, #294).
+- **Phân hợp đồng cho Nhân viên Kế toán** (UC-65): có đặc tả nhưng chưa có PB, task và sequence. ADR 0018 đã đóng UC-50 (giao hồ sơ lập bảng) và lấy người lập (`CreatedBy`) làm Người phụ trách; cột `PaymentSheet.AssignedTo` chưa dùng. Nhóm cần chốt đóng UC-65 theo ADR 0018 hay lập PB riêng (phát hiện ở TASK-99, #294).
+- **[Nợ kỹ thuật] Dữ liệu mẫu Bảng thanh toán trái quy tắc nghiệp vụ** (`BillingDevSeed`): `TT-2025-0007` đến `TT-2025-0010` gắn Kỳ sản lượng chưa khóa (trái PAY-02); `TT-2025-0005`, `0007`, `0008` thiếu một Dịch vụ và `TT-2025-0009` thiếu hai Dịch vụ có sản lượng trong kỳ (trái PAY-04 theo sequence UC-40). Khi TASK-90 (#285) bật kiểm tra PAY-04, các bảng này không gửi đối soát hoặc gửi duyệt lại được (phát hiện ở TASK-99, #294).
 
 ## Ký điện tử
 
