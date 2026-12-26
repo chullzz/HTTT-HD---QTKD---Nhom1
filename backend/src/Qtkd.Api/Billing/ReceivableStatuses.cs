@@ -11,6 +11,8 @@ public static class ReceivableStatuses
     public const string Settled = "Settled";
     public const string Overdue = "Overdue";
 
+    public static readonly IReadOnlyList<string> All = [Outstanding, PartiallyPaid, Settled, Overdue];
+
     private static readonly TimeSpan VnOffset = TimeSpan.FromHours(7);
 
     /// <summary>Lấy điều kiện đúng đầu tiên: hết nợ, quá hạn, đã trả một phần, chưa trả. Đúng ngày hạn thì chưa quá hạn.</summary>
