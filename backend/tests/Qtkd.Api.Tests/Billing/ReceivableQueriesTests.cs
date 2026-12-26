@@ -193,10 +193,11 @@ public sealed class ReceivableQueriesTests(RealContractApiFactory api)
     public async Task Detail_shows_sheet_contract_and_payment_history_newest_first()
     {
         var recordedBy = IdentitySeed.Users.BaoNgoc;
-        // Phần tử đầu theo dữ liệu mẫu (thiếu nhiều trường), phần tử sau đủ trường như UC-45.
+        // Hai phần tử đầu thiếu trường như dữ liệu mẫu, phần tử cuối đủ trường như UC-45 và ghi sau trong cùng ngày.
         var records = $$"""
             [
               {"paidAt":"2026-06-01T09:30:00+00:00","amount":300,"method":"BankTransfer","note":"UNC-01"},
+              {"paidAt":"2026-06-10T00:00:00Z","amount":50,"method":"Cash"},
               {"id":"{{Guid.NewGuid()}}","paidAt":"2026-06-10T00:00:00Z","amount":200,"method":"Cash","documentNumber":"PT-02","note":null,
                "attachments":[{"id":"{{Guid.NewGuid()}}","fileName":"phieu-thu.pdf","contentType":"application/pdf","sizeBytes":10,"checksumSha256":"x","storagePath":"secret/path","uploadedById":"{{recordedBy.Id}}","uploadedAt":"2026-06-10T02:00:00Z","visibility":"Internal"}],
                "recordedBy":"{{recordedBy.Id}}","recordedAt":"2026-06-10T02:00:00Z","idempotencyKey":"{{Guid.NewGuid()}}","requestHash":"secret-hash"}
@@ -219,12 +220,14 @@ public sealed class ReceivableQueriesTests(RealContractApiFactory api)
         Assert.Equal((contract.Code, contract.Name), (Text(body, "contractCode"), Text(body, "contractName")));
 
         var payments = body.GetProperty("payments").EnumerateArray().ToList();
-        Assert.Equal(["2026-06-10", "2026-06-01"], payments.Select(p => Text(p, "paidOn")));
+        Assert.Equal(
+            [("2026-06-10", 200m), ("2026-06-10", 50m), ("2026-06-01", 300m)],
+            payments.Select(p => (Text(p, "paidOn"), p.GetProperty("amount").GetDecimal())));
         Assert.Equal((200m, "Cash", "PT-02", recordedBy.FullName),
             (payments[0].GetProperty("amount").GetDecimal(), Text(payments[0], "method"), Text(payments[0], "documentNumber"), Text(payments[0], "recordedByName")));
         Assert.Equal("phieu-thu.pdf", Assert.Single(payments[0].GetProperty("attachmentNames").EnumerateArray()).GetString());
         Assert.Equal((300m, "BankTransfer", null, null, "UNC-01"),
-            (payments[1].GetProperty("amount").GetDecimal(), Text(payments[1], "method"), Text(payments[1], "documentNumber"), Text(payments[1], "recordedByName"), Text(payments[1], "note")));
+            (payments[2].GetProperty("amount").GetDecimal(), Text(payments[2], "method"), Text(payments[2], "documentNumber"), Text(payments[2], "recordedByName"), Text(payments[2], "note")));
         Assert.DoesNotContain("secret", json);
     }
 
