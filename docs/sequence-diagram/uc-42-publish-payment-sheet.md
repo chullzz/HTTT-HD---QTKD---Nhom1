@@ -129,6 +129,6 @@ sequenceDiagram
 
 - **Hạn thanh toán**: đặc tả bước 6 chỉ ghi "số phải thu, hạn thanh toán", không nêu cách xác định. Sơ đồ để Kế toán xác nhận vì điều khoản Hợp đồng chưa có cấu trúc.
 - **Bản PDF đã ký**: Dịch vụ ký điện tử hiện trả kết quả ký, không trả tệp có chữ ký nhúng. Bản lưu là đúng văn bản hai bên đã ký, kèm kết quả từng Lượt ký ở Phiên ký (xem `docs/deferred.md`, mục Bảng thanh toán).
-- **Liên kết sang Công nợ**: `GET /api/v1/payment-sheets/{id}` trả kèm khoản Công nợ của bảng, thông báo thành công liên kết tới khối Công nợ trên cùng trang cho tới khi có màn hình Công nợ (TASK-94 #289, xem `docs/deferred.md`, mục Bảng thanh toán).
+- **Liên kết sang Công nợ**: `GET /api/v1/payment-sheets/{id}` trả kèm khoản Công nợ của bảng, thông báo thành công và khối Công nợ trên trang liên kết tới chi tiết khoản đó ở màn hình Theo dõi công nợ ([UC-44](uc-44-track-receivables.md)).
 - **Dữ liệu mẫu**: bảng `Published` trong `BillingDevSeed.cs` chưa có Phiên ký và bản PDF đã ký nên tải PDF trả 404. Công nợ mẫu xem ghi chú ở [UC-44](uc-44-track-receivables.md).
 - **Bảng Đã phát hành bị sai**: chưa lập được Hồ sơ điều chỉnh / hủy (xem `docs/deferred.md`, mục Bảng thanh toán).
