@@ -69,7 +69,7 @@ sequenceDiagram
         activate Context
         DB-->>Context: Ngoại lệ DB (DbUpdateException, ConcurrencyException, Timeout...)
         Context->>DB: ROLLBACK TRANSACTION
-        Note over DB: Toàn bộ thay đổi nghiệp vụ<br/>và bản ghi SystemAuditLog bị hủy bỏ.<br/>Không để lại nhật ký rác (PB-13)
+        Note over CurrentUser,DB: Toàn bộ thay đổi nghiệp vụ<br/>và bản ghi SystemAuditLog bị hủy bỏ.<br/>Không để lại nhật ký rác (PB-13)
         DB-->>Context: Rollback hoàn tất, giải phóng transaction
         Context-->>API: Ném Exception lên tầng trên
         deactivate Context
@@ -112,7 +112,7 @@ sequenceDiagram
     else Trường hợp 3: Thao tác can thiệp trực tiếp tại CSDL (Cấp độ CSDL)
         DBA->>DB: Chạy trực tiếp: UPDATE hoặc DELETE FROM system_audit_logs WHERE id = ...
         DB->>DB: Kích hoạt Database Trigger:<br/>BEFORE UPDATE OR DELETE<br/>ON system_audit_logs
-        Note over DB: Trigger chặn đứng thao tác:<br/>RAISE EXCEPTION 'Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!'<br/>Đồng thời App DB Role chỉ có quyền SELECT, INSERT (thu hồi UPDATE, DELETE)
+        Note over Context,DB: Trigger chặn đứng thao tác:<br/>RAISE EXCEPTION 'Bảng system_audit_logs là bất biến<br/>(append-only), không được phép sửa hoặc xóa!'<br/>Đồng thời App DB Role chỉ có quyền SELECT, INSERT<br/>(thu hồi UPDATE, DELETE)
         DB-->>DBA: ERROR: Bảng system_audit_logs là bất biến (append-only), không được phép sửa hoặc xóa!
     end
 ```

@@ -26,7 +26,7 @@ sequenceDiagram
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant Storage as Lưu trữ tệp (AttachmentStorage)
-    participant DB as Cơ sở dữ liệu (PostgreSQL)
+    participant DB as Cơ sở dữ liệu hệ thống (PostgreSQL)
     end
 
     NVKT->>UI: 1. Chọn chức năng "Ghi nhận sản lượng"
