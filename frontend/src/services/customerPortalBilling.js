@@ -235,6 +235,7 @@ export function formatUtcDateRange(start, end) {
 }
 
 export function formatCurrencyAmount(value) {
+  if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (!Number.isFinite(num)) return '—';
   return new Intl.NumberFormat('vi-VN', {
@@ -244,6 +245,7 @@ export function formatCurrencyAmount(value) {
 }
 
 export function formatQuantity(value) {
+  if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (!Number.isFinite(num)) return '—';
   return new Intl.NumberFormat('vi-VN', {
@@ -253,6 +255,7 @@ export function formatQuantity(value) {
 }
 
 export function formatTaxRatePercent(rate) {
+  if (rate === null || rate === undefined || rate === '') return '—';
   const num = Number(rate);
   if (!Number.isFinite(num)) return '—';
   const pct = num * 100;

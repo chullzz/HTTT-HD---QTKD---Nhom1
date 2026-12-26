@@ -209,12 +209,20 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         var periodAgreed = SeedPeriod(contract.Id, "Kỳ CustomerAgreed");
         var periodLegacy = SeedPeriod(contract.Id, "Kỳ Legacy Reconciled");
         var periodSigning = SeedPeriod(contract.Id, "Kỳ Signing");
+        var periodApprovedSigning = SeedPeriod(contract.Id, "Kỳ Approved Đang Ký");
+        var periodApprovedCancelledSession = SeedPeriod(contract.Id, "Kỳ Approved Phiên Hủy");
         var periodWaiting = SeedPeriod(contract.Id, "Kỳ WaitingCustomer");
 
         var agreedSheet = SeedPaymentSheet(customer.Id, contract.Id, periodAgreed.Id, "CustomerAgreed", reconciliationStatus: "CustomerAgreed");
         var legacyReconciledSheet = SeedPaymentSheet(customer.Id, contract.Id, periodLegacy.Id, "Reconciled", reconciliationStatus: null);
         var signingSheet = SeedPaymentSheet(customer.Id, contract.Id, periodSigning.Id, "Signing", reconciliationStatus: "Agreed");
+        var approvedSigningSheet = SeedPaymentSheet(customer.Id, contract.Id, periodApprovedSigning.Id, "Approved", reconciliationStatus: "CustomerAgreed");
+        var approvedCancelledSessionSheet = SeedPaymentSheet(customer.Id, contract.Id, periodApprovedCancelledSession.Id, "Approved", reconciliationStatus: "CustomerAgreed");
         var waitingSheet = SeedPaymentSheet(customer.Id, contract.Id, periodWaiting.Id, "WaitingCustomer", reconciliationStatus: null);
+
+        var esignPdf = await SaveAttachmentAsync("signing-filter.pdf", "application/pdf", AttachmentVisibilities.Customer, "PDF");
+        SeedEsignSession(approvedSigningSheet.Id, EsignSessionStatuses.Signing, esignPdf.StoragePath, []);
+        SeedEsignSession(approvedCancelledSessionSheet.Id, EsignSessionStatuses.Cancelled, esignPdf.StoragePath, []);
 
         var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
         var login = await LoginPortalAsync(email);
@@ -225,14 +233,24 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         Assert.Equal(2, agreedFilter.TotalCount);
         Assert.Contains(agreedFilter.Items, x => x.Id == agreedSheet.Id && x.ReconciliationStatus == "CustomerAgreed" && x.ApprovalStatus == "NotSubmitted");
         Assert.Contains(agreedFilter.Items, x => x.Id == legacyReconciledSheet.Id && x.ReconciliationStatus == "CustomerAgreed" && x.ApprovalStatus == "NotSubmitted");
-        Assert.DoesNotContain(agreedFilter.Items, x => x.Id == signingSheet.Id || x.Id == waitingSheet.Id);
+        Assert.DoesNotContain(agreedFilter.Items, x => x.Id == signingSheet.Id || x.Id == approvedSigningSheet.Id || x.Id == waitingSheet.Id);
 
         var signingFilter = (await client.GetFromJsonAsync<ListResponseDto>(
             "/api/v1/customer-portal/payment-sheets?status=Signing", JsonOptions))!;
-        var matchedSigning = Assert.Single(signingFilter.Items);
-        Assert.Equal(signingSheet.Id, matchedSigning.Id);
-        Assert.Equal("Approved", matchedSigning.ApprovalStatus);
-        Assert.True(matchedSigning.IsEffective);
+        Assert.Equal(2, signingFilter.TotalCount);
+        Assert.Contains(signingFilter.Items, x => x.Id == signingSheet.Id && x.ApprovalStatus == "Approved" && x.IsEffective);
+        Assert.Contains(signingFilter.Items, x => x.Id == approvedSigningSheet.Id && x.EsignStatus == EsignSessionStatuses.Signing && x.IsEffective);
+        Assert.DoesNotContain(signingFilter.Items, x => x.Id == approvedCancelledSessionSheet.Id || x.Id == agreedSheet.Id || x.Id == waitingSheet.Id);
+
+        // Kiểm tra payload lỗi từ controller có đủ title/detail khớp message cho toApiError ở frontend
+        var missingRes = await client.GetAsync($"/api/v1/customer-portal/payment-sheets/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+        var missingPayload = await missingRes.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        var msg = missingPayload.GetProperty("message").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(msg));
+        Assert.Equal(msg, missingPayload.GetProperty("detail").GetString());
+        Assert.Equal(msg, missingPayload.GetProperty("title").GetString());
+        Assert.Equal(StatusCodes.Status404NotFound, missingPayload.GetProperty("status").GetInt32());
     }
 
     [Fact]

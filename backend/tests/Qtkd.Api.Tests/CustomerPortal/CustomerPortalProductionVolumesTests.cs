@@ -26,6 +26,7 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
     private const string Password = "KhachHang@123";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static long _taxCodeSequence = (DateTimeOffset.UtcNow.Ticks + 700_000) % 1_000_000_000;
+    private static int _periodOffsetSequence;
 
     private sealed record RegisterResponse(Guid Id, string Status, bool EmailSent, string? ActivationUrl);
     private sealed record ErrorResponse(string Code, string Message, Dictionary<string, string[]>? Errors);
@@ -317,12 +318,14 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
         var xlsxAtt = await SaveAttachmentAsync("statement-v1.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", AttachmentVisibilities.Customer, "STATEMENT-XLSX-CONTENT");
 
         var agreedPeriod = SeedPeriod(contractA.Id, "Kỳ Agreed", ReconciliationStatuses.Agreed, isLocked: true, statementVersion: 1, statementAttachments: [pdfAtt, xlsxAtt]);
+        var pendingCustomerPeriod = SeedPeriod(contractA.Id, "Kỳ Chờ KH xác nhận", ReconciliationStatuses.PendingCustomerReconciliation, isLocked: false, statementVersion: 1, statementAttachments: [pdfAtt, xlsxAtt]);
         var pendingReconcilePeriod = SeedPeriod(contractA.Id, "Kỳ Chưa đối soát", ReconciliationStatuses.PendingReconciliation, isLocked: false, statementVersion: 0, statementAttachments: [pdfAtt]);
         var disputedPeriod = SeedPeriod(contractA.Id, "Kỳ Báo sai", ReconciliationStatuses.Disputed, isLocked: false, statementVersion: 1, statementAttachments: [pdfAtt]);
         var reReconcilePeriod = SeedPeriod(contractA.Id, "Kỳ Chờ đối soát lại", ReconciliationStatuses.PendingReReconciliation, isLocked: false, statementVersion: 1, statementAttachments: [pdfAtt]);
         var otherPeriod = SeedPeriod(contractB.Id, "Kỳ Khách B", ReconciliationStatuses.Agreed, isLocked: true, statementVersion: 1, statementAttachments: [pdfAtt]);
 
         SeedVolume(agreedPeriod.Id, service1.Id, 10m, "Container");
+        SeedVolume(pendingCustomerPeriod.Id, service1.Id, 10m, "Container");
         SeedVolume(pendingReconcilePeriod.Id, service1.Id, 10m, "Container");
         SeedVolume(disputedPeriod.Id, service1.Id, 10m, "Container");
         SeedVolume(reReconcilePeriod.Id, service1.Id, 10m, "Container");
@@ -341,9 +344,25 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.OK, xlsxRes.StatusCode);
         Assert.Equal("STATEMENT-XLSX-CONTENT", await xlsxRes.Content.ReadAsStringAsync());
 
-        // PendingReconciliation / Disputed / PendingReReconciliation → chặn tải 409
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{pendingReconcilePeriod.Id}/statement?format=pdf")).StatusCode);
+        // PendingCustomerReconciliation → tải được theo format lẫn attachmentId
+        var pendingCustomerPdf = await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{pendingCustomerPeriod.Id}/statement?format=pdf");
+        Assert.Equal(HttpStatusCode.OK, pendingCustomerPdf.StatusCode);
+        Assert.Equal("STATEMENT-PDF-CONTENT", await pendingCustomerPdf.Content.ReadAsStringAsync());
+
+        var pendingCustomerById = await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{pendingCustomerPeriod.Id}/statement?attachmentId={xlsxAtt.Id}");
+        Assert.Equal(HttpStatusCode.OK, pendingCustomerById.StatusCode);
+        Assert.Equal("STATEMENT-XLSX-CONTENT", await pendingCustomerById.Content.ReadAsStringAsync());
+
+        // PendingReconciliation / Disputed / PendingReReconciliation → chặn tải 409 kèm detail/title cho frontend
+        var conflictRes = await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{pendingReconcilePeriod.Id}/statement?format=pdf");
+        Assert.Equal(HttpStatusCode.Conflict, conflictRes.StatusCode);
+        var conflictPayload = await conflictRes.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        var conflictMsg = conflictPayload.GetProperty("message").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(conflictMsg));
+        Assert.Equal(conflictMsg, conflictPayload.GetProperty("detail").GetString());
+        Assert.Equal(conflictMsg, conflictPayload.GetProperty("title").GetString());
+        Assert.Equal(StatusCodes.Status409Conflict, conflictPayload.GetProperty("status").GetInt32());
+
         Assert.Equal(HttpStatusCode.Conflict,
             (await clientA.GetAsync($"/api/v1/customer-portal/production-periods/{disputedPeriod.Id}/statement?format=pdf")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
@@ -514,7 +533,7 @@ public class CustomerPortalProductionVolumesTests(ApiFactory api)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var offset = Random.Shared.Next(1, 300);
+        var offset = Interlocked.Increment(ref _periodOffsetSequence) * 30;
         var period = new ProductionPeriod
         {
             Id = Guid.NewGuid(),

@@ -122,7 +122,15 @@ test('date, currency, quantity, and tax rate formatters produce readable Vietnam
   assert.equal(formatUtcDate('2026-12-05T00:00:00Z'), '05/12/2026');
   assert.equal(formatUtcDate(null), '—');
   assert.match(formatCurrencyAmount(1250000), /1[.,]250[.,]000/);
+  assert.equal(formatCurrencyAmount(0), '0');
+  assert.equal(formatCurrencyAmount(null), '—');
+  assert.equal(formatCurrencyAmount(''), '—');
   assert.match(formatQuantity(12.5), /12[.,]5/);
+  assert.equal(formatQuantity(0), '0');
+  assert.equal(formatQuantity(null), '—');
+  assert.equal(formatQuantity(undefined), '—');
   assert.equal(formatTaxRatePercent(0.08), '8%');
   assert.equal(formatTaxRatePercent(0.1), '10%');
+  assert.equal(formatTaxRatePercent(0), '0%');
+  assert.equal(formatTaxRatePercent(null), '—');
 });

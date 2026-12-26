@@ -176,6 +176,18 @@ public sealed class CustomerPortalPaymentSheetsService(
             {
                 query = query.Where(x => x.Sheet.Status == "CustomerAgreed" || x.Sheet.Status == "Reconciled");
             }
+            else if (trimmed == "Signing")
+            {
+                query = query.Where(x =>
+                    x.Sheet.Status == "Signing"
+                    || (x.Sheet.Status == "Approved"
+                        && db.Set<EsignSession>()
+                            .Where(s => s.DocumentType == PaymentSheetDocumentType && s.DocumentId == x.Sheet.Id)
+                            .OrderByDescending(s => s.CreatedAt)
+                            .ThenByDescending(s => s.Id)
+                            .Select(s => s.Status)
+                            .FirstOrDefault() == EsignSessionStatuses.Signing));
+            }
             else
             {
                 query = query.Where(x => x.Sheet.Status == trimmed);
@@ -194,6 +206,7 @@ public sealed class CustomerPortalPaymentSheetsService(
             var sessions = await db.Set<EsignSession>().AsNoTracking()
                 .Where(s => s.DocumentType == PaymentSheetDocumentType && sheetIds.Contains(s.DocumentId))
                 .OrderByDescending(s => s.CreatedAt)
+                .ThenByDescending(s => s.Id)
                 .Select(s => new { s.DocumentId, s.Status, s.CreatedAt })
                 .ToListAsync(cancellationToken);
 
@@ -269,7 +282,7 @@ public sealed class CustomerPortalPaymentSheetsService(
             join s in db.Set<Service>().AsNoTracking() on psl.ServiceId equals s.Id
             join pl in db.Set<PriceList>().AsNoTracking() on psl.PriceListId equals pl.Id
             where psl.PaymentSheetId == id
-            orderby s.Code, pl.VersionNumber
+            orderby s.Code, pl.EffectiveFrom, pl.VersionNumber
             select new PortalPaymentSheetLineDto(
                 psl.Id,
                 psl.ServiceId,
@@ -309,6 +322,7 @@ public sealed class CustomerPortalPaymentSheetsService(
         var latestSession = await db.Set<EsignSession>().AsNoTracking()
             .Where(s => s.DocumentType == PaymentSheetDocumentType && s.DocumentId == id)
             .OrderByDescending(s => s.CreatedAt)
+            .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
         var esignSummary = BuildEsignSummary(latestSession, customerAccountId, customerEmail);
@@ -423,13 +437,16 @@ public sealed class CustomerPortalPaymentSheetsService(
         {
             storagePath = matchedAttachment.StoragePath;
             fileName = matchedAttachment.FileName;
-            contentType = matchedAttachment.ContentType;
+            contentType = string.IsNullOrWhiteSpace(matchedAttachment.ContentType)
+                ? "application/octet-stream"
+                : matchedAttachment.ContentType;
         }
         else
         {
             var latestSession = await db.Set<EsignSession>().AsNoTracking()
                 .Where(s => s.DocumentType == PaymentSheetDocumentType && s.DocumentId == id)
                 .OrderByDescending(s => s.CreatedAt)
+                .ThenByDescending(s => s.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (IsDownloadableEsignSession(latestSession) && latestSession!.Id == attachmentId)

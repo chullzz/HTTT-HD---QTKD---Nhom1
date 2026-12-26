@@ -436,7 +436,7 @@ public sealed class CustomerPortalProductionService(
 
         return new(StatusCodes.Status200OK, Data: new PortalAttachmentDownload(
             stream,
-            attachment.ContentType,
+            string.IsNullOrWhiteSpace(attachment.ContentType) ? "application/octet-stream" : attachment.ContentType,
             attachment.FileName));
     }
 
@@ -522,7 +522,7 @@ public sealed class CustomerPortalProductionService(
 
         return new(StatusCodes.Status200OK, Data: new PortalAttachmentDownload(
             stream,
-            chosen.ContentType,
+            string.IsNullOrWhiteSpace(chosen.ContentType) ? "application/octet-stream" : chosen.ContentType,
             chosen.FileName));
     }
 

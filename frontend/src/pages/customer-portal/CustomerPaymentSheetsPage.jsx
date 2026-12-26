@@ -397,6 +397,9 @@ export default function CustomerPaymentSheetsPage() {
                       </td>
                       <td className="px-5 py-3 text-right tabular-nums text-[#0F172A]">
                         {formatCurrencyAmount(line.unitPrice)}
+                        {line.previousUnitPrice != null && line.previousUnitPrice !== line.unitPrice && (
+                          <p className="text-xs text-[#64748B]">Trước: {formatCurrencyAmount(line.previousUnitPrice)}</p>
+                        )}
                       </td>
                       <td className="px-5 py-3 text-right tabular-nums font-semibold text-[#0F172A]">
                         {formatCurrencyAmount(line.lineTotal)}

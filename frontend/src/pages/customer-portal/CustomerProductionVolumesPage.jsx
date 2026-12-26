@@ -91,6 +91,8 @@ export default function CustomerProductionVolumesPage() {
 
   useEffect(() => {
     if (!isCustomerAuthenticated()) return;
+    const hasSecondaryFilters = Boolean(selectedPeriodFilter || serviceId || reconciliationStatus);
+    if (periodId || !hasSecondaryFilters) return;
     let cancelled = false;
 
     async function loadPeriodOptions() {
@@ -104,14 +106,12 @@ export default function CustomerProductionVolumesPage() {
       }
     }
 
-    if (!periodId) {
-      loadPeriodOptions();
-    }
+    loadPeriodOptions();
 
     return () => {
       cancelled = true;
     };
-  }, [contractId, periodId]);
+  }, [contractId, periodId, selectedPeriodFilter, serviceId, reconciliationStatus]);
 
   useEffect(() => {
     if (!isCustomerAuthenticated()) return;
@@ -122,7 +122,11 @@ export default function CustomerProductionVolumesPage() {
       setError('');
       setDownloadError('');
       setNotLinked(false);
-      setDetail(null);
+      if (periodId) {
+        setDetail((prev) => (prev?.period?.periodId === periodId ? prev : null));
+      } else {
+        setDetail(null);
+      }
 
       try {
         if (periodId) {
@@ -137,7 +141,11 @@ export default function CustomerProductionVolumesPage() {
             reconciliationStatus,
           });
           if (cancelled) return;
-          setListData(response ?? { items: [], totalCount: 0, filterOptions: { contracts: [], services: [] } });
+          const safeResponse = response ?? { items: [], totalCount: 0, filterOptions: { contracts: [], services: [] } };
+          setListData(safeResponse);
+          if (!selectedPeriodFilter && !serviceId && !reconciliationStatus) {
+            setAllPeriods(safeResponse.items ?? []);
+          }
         }
       } catch (loadError) {
         if (cancelled) return;
@@ -197,8 +205,14 @@ export default function CustomerProductionVolumesPage() {
       const result = await downloadCustomerProductionStatement(periodId, { format });
       if (result?.blob) {
         const ext = format === 'xlsx' ? 'xlsx' : 'pdf';
+        const matchedAttachment = (detail?.period?.statementAttachments ?? []).find((att) =>
+          ext === 'xlsx'
+            ? att.fileName?.toLowerCase().endsWith('.xlsx')
+            : att.fileName?.toLowerCase().endsWith('.pdf')
+        );
         const code = detail?.period?.contractCode ?? 'san-luong';
-        triggerBlobDownload(result.blob, `ban-ke-san-luong-${code}-v${detail?.period?.statementVersion ?? 1}.${ext}`);
+        const fallbackName = `ban-ke-san-luong-${code}-v${detail?.period?.statementVersion ?? 1}.${ext}`;
+        triggerBlobDownload(result.blob, matchedAttachment?.fileName || fallbackName);
       }
     } catch (err) {
       setDownloadError(err?.message ?? 'Không thể tải bản kê sản lượng.');

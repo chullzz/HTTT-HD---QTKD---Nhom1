@@ -86,5 +86,13 @@ public class CustomerPortalPaymentSheetsController(
         string code,
         string message,
         IReadOnlyDictionary<string, string[]>? errors = null) =>
-        StatusCode(statusCode, new { code, message, errors });
+        StatusCode(statusCode, new
+        {
+            status = statusCode,
+            title = message,
+            detail = message,
+            code,
+            message,
+            errors,
+        });
 }
