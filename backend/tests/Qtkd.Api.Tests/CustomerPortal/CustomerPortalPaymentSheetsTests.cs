@@ -29,6 +29,7 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
     private const string Password = "KhachHang@123";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static long _taxCodeSequence = (DateTimeOffset.UtcNow.Ticks + 800_000) % 1_000_000_000;
+    private static int _periodOffsetSequence;
 
     private sealed record RegisterResponse(Guid Id, string Status, bool EmailSent, string? ActivationUrl);
     private sealed record ErrorResponse(string Code, string Message, Dictionary<string, string[]>? Errors);
@@ -198,6 +199,40 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         var cross = (await clientA.GetFromJsonAsync<ListResponseDto>(
             $"/api/v1/customer-portal/payment-sheets?contractId={contractB.Id}", JsonOptions))!;
         Assert.Empty(cross.Items);
+    }
+
+    [Fact]
+    public async Task List_status_filter_merges_legacy_reconciled_into_customer_agreed_and_supports_signing()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var periodAgreed = SeedPeriod(contract.Id, "Kỳ CustomerAgreed");
+        var periodLegacy = SeedPeriod(contract.Id, "Kỳ Legacy Reconciled");
+        var periodSigning = SeedPeriod(contract.Id, "Kỳ Signing");
+        var periodWaiting = SeedPeriod(contract.Id, "Kỳ WaitingCustomer");
+
+        var agreedSheet = SeedPaymentSheet(customer.Id, contract.Id, periodAgreed.Id, "CustomerAgreed", reconciliationStatus: "CustomerAgreed");
+        var legacyReconciledSheet = SeedPaymentSheet(customer.Id, contract.Id, periodLegacy.Id, "Reconciled", reconciliationStatus: null);
+        var signingSheet = SeedPaymentSheet(customer.Id, contract.Id, periodSigning.Id, "Signing", reconciliationStatus: "Agreed");
+        var waitingSheet = SeedPaymentSheet(customer.Id, contract.Id, periodWaiting.Id, "WaitingCustomer", reconciliationStatus: null);
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var agreedFilter = (await client.GetFromJsonAsync<ListResponseDto>(
+            "/api/v1/customer-portal/payment-sheets?status=CustomerAgreed", JsonOptions))!;
+        Assert.Equal(2, agreedFilter.TotalCount);
+        Assert.Contains(agreedFilter.Items, x => x.Id == agreedSheet.Id && x.ReconciliationStatus == "CustomerAgreed" && x.ApprovalStatus == "NotSubmitted");
+        Assert.Contains(agreedFilter.Items, x => x.Id == legacyReconciledSheet.Id && x.ReconciliationStatus == "CustomerAgreed" && x.ApprovalStatus == "NotSubmitted");
+        Assert.DoesNotContain(agreedFilter.Items, x => x.Id == signingSheet.Id || x.Id == waitingSheet.Id);
+
+        var signingFilter = (await client.GetFromJsonAsync<ListResponseDto>(
+            "/api/v1/customer-portal/payment-sheets?status=Signing", JsonOptions))!;
+        var matchedSigning = Assert.Single(signingFilter.Items);
+        Assert.Equal(signingSheet.Id, matchedSigning.Id);
+        Assert.Equal("Approved", matchedSigning.ApprovalStatus);
+        Assert.True(matchedSigning.IsEffective);
     }
 
     [Fact]
@@ -581,7 +616,7 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var offset = Random.Shared.Next(1, 300);
+        var offset = Interlocked.Increment(ref _periodOffsetSequence) * 30;
         var period = new ProductionPeriod
         {
             Id = Guid.NewGuid(),

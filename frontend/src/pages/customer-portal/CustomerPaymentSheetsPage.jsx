@@ -36,6 +36,7 @@ const STATUS_FILTER_OPTIONS = [
   { value: 'CustomerDisputed', label: 'Khách hàng báo sai' },
   { value: 'PendingApproval', label: 'Chờ phê duyệt' },
   { value: 'Approved', label: 'Đã duyệt' },
+  { value: 'Signing', label: 'Đang ký điện tử' },
   { value: 'SigningComplete', label: 'Ký hoàn tất' },
   { value: 'Published', label: 'Đã phát hành' },
   { value: 'Expired', label: 'Hết hiệu lực' },

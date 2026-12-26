@@ -172,7 +172,14 @@ public sealed class CustomerPortalPaymentSheetsService(
                 return new PortalPaymentSheetListResponse([], 0);
             }
 
-            query = query.Where(x => x.Sheet.Status == trimmed);
+            if (trimmed is "CustomerAgreed" or "Reconciled")
+            {
+                query = query.Where(x => x.Sheet.Status == "CustomerAgreed" || x.Sheet.Status == "Reconciled");
+            }
+            else
+            {
+                query = query.Where(x => x.Sheet.Status == trimmed);
+            }
         }
 
         var rows = await query
