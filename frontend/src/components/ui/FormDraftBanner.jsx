@@ -30,7 +30,7 @@ export default function FormDraftBanner({ formDraft, className = '' }) {
     <div className={`space-y-2 ${className}`}>
       {missingFiles.length > 0 && <AlertBanner type="warning" title="Cần chọn lại tệp đính kèm" message={fileReminder(missingFiles)} />}
       {saveFailed && (
-        <AlertBanner type="warning" title="Không lưu được bản nháp" message="Trình duyệt không cho lưu nháp. Hãy lưu hồ sơ trước khi rời trang." />
+        <AlertBanner type="warning" title="Không lưu được bản nháp" message="Trình duyệt không cho lưu nháp. Hãy lưu form trước khi rời trang." />
       )}
       <p role="status" className="text-xs text-[#64748B] tabular-nums">
         {savedAt && !saveFailed ? `Đã lưu nháp lúc ${formatDraftTime(savedAt)}` : ''}

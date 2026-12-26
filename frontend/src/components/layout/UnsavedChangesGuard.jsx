@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Outlet, useBlocker } from 'react-router';
-import { flushUnsavedDrafts, hasUnsavedChanges } from '../../services/unsavedChanges';
+import { flushUnsavedDrafts, hasUnsavedChanges, isLeavingUnsavedForm } from '../../services/unsavedChanges';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 
@@ -9,7 +9,7 @@ export default function UnsavedChangesGuard() {
   const draftKept = useRef(true);
 
   const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => {
-    if (currentLocation.pathname === nextLocation.pathname || !hasUnsavedChanges()) return false;
+    if (!isLeavingUnsavedForm(currentLocation, nextLocation)) return false;
     draftKept.current = flushUnsavedDrafts();
     return true;
   }, []));

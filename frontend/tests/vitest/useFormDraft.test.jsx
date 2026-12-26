@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Link, RouterProvider, createMemoryRouter } from 'react-router';
+import { Link, RouterProvider, createMemoryRouter, useSearchParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import UnsavedChangesGuard from '../../src/components/layout/UnsavedChangesGuard';
 import FormDraftBanner from '../../src/components/ui/FormDraftBanner';
@@ -11,11 +11,12 @@ const EMPTY = { name: '', password: '', files: [] };
 let userId;
 const getOwnerId = () => userId;
 
-function DemoForm({ recordId = null, initialValues = EMPTY }) {
+function DemoForm({ recordId = null, recordParam, initialValues = EMPTY }) {
   const [values, setValues] = useState(initialValues ?? EMPTY);
   const formDraft = useFormDraft('demo', recordId, {
     values,
     initialValues,
+    recordParam,
     getOwnerId,
     onRestore: (draft) => setValues((current) => ({ ...current, ...draft })),
   });
@@ -29,15 +30,22 @@ function DemoForm({ recordId = null, initialValues = EMPTY }) {
       <button onClick={() => { formDraft.clearDraft(); setValues(EMPTY); }}>Lưu và nhập tiếp</button>
       <Link to="/khac">Trang khác</Link>
       <Link to="?tab=2">Đổi tab</Link>
+      <Link to="?id=kh-2">Mở KH 2</Link>
     </div>
   );
 }
 
-function open(props) {
+/** Trang mở hồ sơ bằng ?id= trên cùng một đường dẫn, như trang Khách hàng. */
+function QueryRecordPage() {
+  const [searchParams] = useSearchParams();
+  return <DemoForm recordId={searchParams.get('id')} recordParam="id" />;
+}
+
+function open(props, page = <DemoForm {...props} />) {
   const router = createMemoryRouter([{
     element: <UnsavedChangesGuard />,
     children: [
-      { path: '/', element: <DemoForm {...props} /> },
+      { path: '/', element: page },
       { path: '/khac', element: <p>Nội dung trang khác</p> },
     ],
   }]);
@@ -139,6 +147,16 @@ describe('restoring', () => {
     expect(screen.queryByText(/Hãy chọn lại/)).toBeNull();
   });
 
+  it('keeps reminding about the files that were not picked again', async () => {
+    writeDraft(key(), { name: 'Nháp cũ', files: [] }, { missingFiles: ['hop-dong.pdf', 'phu-luc.pdf'] });
+    open();
+    await click('Khôi phục');
+    await click('Chọn tệp');
+    expect(screen.getByText(/Hãy chọn lại: phu-luc.pdf\./)).toBeTruthy();
+    await wait(2000);
+    expect(readDraft(key()).fileNames).toEqual(['hop-dong.pdf', 'phu-luc.pdf']);
+  });
+
   it('discards the draft', async () => {
     writeDraft(key(), { name: 'Nháp cũ' });
     open();
@@ -199,6 +217,26 @@ describe('leaving', () => {
     expect(screen.getByText('Nội dung trang khác')).toBeTruthy();
   });
 
+  it('asks when the query parameter holding the record id changes', async () => {
+    const router = open({}, <QueryRecordPage />);
+    type('Khách mới');
+    await click('Đổi tab');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await click('Mở KH 2');
+    expect(screen.getByRole('dialog').textContent).toContain('Rời trang khi chưa lưu?');
+    await click('Ở lại');
+    expect(router.state.location.search).toBe('?tab=2');
+    expect(screen.getByLabelText('Tên').value).toBe('Khách mới');
+
+    await click('Mở KH 2');
+    await click('Rời trang');
+    expect(router.state.location.search).toBe('?id=kh-2');
+    await wait(2000);
+    expect(readDraft(key()).values.name).toBe('Khách mới');
+    expect(readDraft(key('kh-2'))).toBeNull();
+  });
+
   it('asks the browser to confirm closing the tab and saves the draft first', () => {
     open();
     type('Hợp đồng');
@@ -236,5 +274,39 @@ describe('leaving', () => {
     userId = null;
     expect(closeTab()).toBe(false);
     expect(readDraft(key()).values.name).toBe('Hợp đồng');
+  });
+
+  // apiFetch trả về null khi hết phiên, nên trang vẫn chạy tiếp tới clearDraft.
+  it.each(['Lưu', 'Lưu và nhập tiếp'])('keeps the draft when the session expires on "%s"', async (button) => {
+    open();
+    type('Hợp đồng');
+    await wait(2000);
+    type('Hợp đồng vận chuyển');
+    userId = null;
+    await click(button);
+    await wait(5000);
+    expect(readDraft(key()).values.name).toBe('Hợp đồng vận chuyển');
+    expect(closeTab()).toBe(false);
+  });
+});
+
+describe('another user signs in from another tab', () => {
+  it('keeps saving under the user who opened the form', async () => {
+    open();
+    type('Của A');
+    await wait(2000);
+    userId = 'user-2';
+    type('Của A, nhập thêm');
+    await wait(2000);
+    expect(readDraft(key()).values.name).toBe('Của A, nhập thêm');
+    expect(readDraft(key(null, 'user-2'))).toBeNull();
+
+    cleanup();
+    open();
+    expect(screen.queryByText(/Có bản nháp/)).toBeNull();
+    type('Của B');
+    await wait(2000);
+    expect(readDraft(key(null, 'user-2')).values.name).toBe('Của B');
+    expect(readDraft(key()).values.name).toBe('Của A, nhập thêm');
   });
 });

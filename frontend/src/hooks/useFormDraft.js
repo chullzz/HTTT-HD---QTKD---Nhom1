@@ -14,6 +14,15 @@ import { registerUnsavedForm } from '../services/unsavedChanges';
 const SAVE_DELAY_MS = 1500;
 const getInternalUserId = () => getCurrentUser()?.id ?? null;
 
+/** Hết phiên, đăng xuất hoặc người khác đã đăng nhập: thao tác trên form không còn là của chủ nháp. */
+const hasOwnerLeft = ({ ownerId, getOwnerId }) => ownerId !== null && getOwnerId() !== ownerId;
+
+/** Tệp còn phải chọn lại: bỏ những tệp đã chọn đúng tên; đã chọn đủ số lượng thì coi như đã thay bằng tệp khác. */
+function findMissingFiles(restoredFiles, pickedFiles) {
+  if (pickedFiles.length >= restoredFiles.length) return [];
+  return restoredFiles.filter((name) => !pickedFiles.includes(name));
+}
+
 /**
  * Tự lưu nháp form vào trình duyệt và báo "còn thay đổi chưa lưu" cho UnsavedChangesGuard. Cách dùng: DESIGN.md, mục Tự lưu nháp.
  *
@@ -21,8 +30,9 @@ const getInternalUserId = () => getCurrentUser()?.id ?? null;
  * @param {string|null} recordId id Hồ sơ đang sửa; để trống khi tạo mới
  * @param {object} options
  * @param {object} options.values nội dung form hiện tại
- * @param {object|null} options.initialValues nội dung lúc mở form; null khi còn đang tải
+ * @param {object|null} options.initialValues nội dung lúc mở form, không đổi giữa các lần render; null khi đang tải hoặc chỉ xem
  * @param {(values: object) => void} options.onRestore nhận nội dung nháp để đưa vào form
+ * @param {string} [options.recordParam] tham số query chứa id Hồ sơ, ví dụ 'id' với /khach-hang?id=...; đổi giá trị thì hỏi như rời trang
  * @param {string[]} [options.excludeFields] trường không lưu, ngoài mật khẩu
  * @param {() => string|null} [options.getOwnerId] id người dùng; Cổng khách hàng truyền hàm riêng
  */
@@ -30,12 +40,17 @@ export default function useFormDraft(formKey, recordId, {
   values,
   initialValues,
   onRestore,
+  recordParam,
   excludeFields,
   getOwnerId = getInternalUserId,
 }) {
   const ready = initialValues != null;
-  const ownerId = getOwnerId();
   const formId = `${formKey}:${recordId || ''}`;
+  // Chủ nháp chốt lúc mở form: người khác đăng nhập ở tab khác thì nội dung này vẫn thuộc người đã nhập.
+  const openedForm = ready ? formId : null;
+  const [owner, setOwner] = useState(() => ({ openedForm, id: getOwnerId() ?? null }));
+  if (owner.openedForm !== openedForm) setOwner({ openedForm, id: getOwnerId() ?? null });
+  const ownerId = owner.id;
   const storageKey = ready && ownerId ? draftStorageKey(ownerId, formKey, recordId) : null;
   const serialized = ready ? serializeFormValues(values) : null;
   const initialSerialized = ready ? serializeFormValues(initialValues) : null;
@@ -55,8 +70,9 @@ export default function useFormDraft(formKey, recordId, {
   const [savedAt, setSavedAt] = useState(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [restoredFiles, setRestoredFiles] = useState([]);
-  const hasPickedFiles = restoredFiles.length > 0 && sanitizeDraftValues(values).fileNames.length > 0;
-  const missingFiles = hasPickedFiles ? [] : restoredFiles;
+  const missingFiles = restoredFiles.length > 0
+    ? findMissingFiles(restoredFiles, sanitizeDraftValues(values, excludeFields).fileNames)
+    : restoredFiles;
 
   const latest = useRef({});
   const writtenContent = useRef(null);
@@ -69,6 +85,7 @@ export default function useFormDraft(formKey, recordId, {
       values,
       serialized,
       isDirty,
+      recordParam,
       excludeFields,
       missingFiles,
       onRestore,
@@ -108,7 +125,7 @@ export default function useFormDraft(formKey, recordId, {
     if (!storageKey || draft) return undefined;
     if (!isDirty) {
       // Người dùng tự sửa về nội dung ban đầu: bản nháp vừa ghi không còn ý nghĩa.
-      if (writtenContent.current !== null) {
+      if (writtenContent.current !== null && !hasOwnerLeft(latest.current)) {
         removeDraft(storageKey);
         writtenContent.current = null;
         setSavedAt(null);
@@ -121,7 +138,8 @@ export default function useFormDraft(formKey, recordId, {
 
   useEffect(() => registerUnsavedForm({
     // Đã đăng xuất hoặc hết phiên thì không giữ người dùng lại; bản nháp vẫn còn.
-    isDirty: () => Boolean(latest.current.isDirty) && latest.current.getOwnerId() === latest.current.ownerId,
+    isDirty: () => Boolean(latest.current.isDirty) && !hasOwnerLeft(latest.current),
+    getRecordParam: () => latest.current.recordParam,
     flush,
   }), [flush]);
 
@@ -141,6 +159,11 @@ export default function useFormDraft(formKey, recordId, {
   /** Gọi sau khi lưu hoặc gửi thành công, trước khi chuyển trang. */
   const clearDraft = useCallback(() => {
     const now = latest.current;
+    // Hết phiên thì apiFetch trả về null thay vì ném lỗi, nên trang vẫn gọi tới đây dù chưa lưu được.
+    if (hasOwnerLeft(now)) {
+      flush();
+      return;
+    }
     if (now.storageKey) removeDraft(now.storageKey);
     now.isDirty = false;
     writtenContent.current = null;
@@ -149,7 +172,7 @@ export default function useFormDraft(formKey, recordId, {
     setSavedAt(null);
     setRestoredFiles([]);
     setSaveFailed(false);
-  }, []);
+  }, [flush]);
 
   return { draft, savedAt, saveFailed, missingFiles, isDirty, restoreDraft, discardDraft, clearDraft };
 }

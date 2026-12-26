@@ -74,8 +74,8 @@ export function readDraft(key, now = Date.now()) {
 export function writeDraft(key, values, { excludeFields, missingFiles = [], now = Date.now() } = {}) {
   try {
     const draft = sanitizeDraftValues(values, excludeFields);
-    // Vừa khôi phục mà chưa chọn lại tệp thì vẫn nhớ tên tệp cũ để lần sau còn nhắc.
-    if (draft.fileNames.length === 0) draft.fileNames = missingFiles;
+    // Tệp của bản nháp trước mà chưa chọn lại thì vẫn nhớ tên để lần sau còn nhắc.
+    draft.fileNames.push(...missingFiles);
     localStorage.setItem(key, JSON.stringify({ savedAt: now, ...draft }));
     return now;
   } catch {

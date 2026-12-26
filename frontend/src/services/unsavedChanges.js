@@ -3,7 +3,7 @@
 
 const forms = new Set();
 
-/** `form` gồm isDirty() và flush() (lưu nháp ngay). Trả về hàm hủy đăng ký. */
+/** `form` gồm isDirty(), getRecordParam() và flush() (lưu nháp ngay). Trả về hàm hủy đăng ký. */
 export function registerUnsavedForm(form) {
   forms.add(form);
   return () => forms.delete(form);
@@ -11,6 +11,16 @@ export function registerUnsavedForm(form) {
 
 export function hasUnsavedChanges() {
   return [...forms].some((form) => form.isDirty());
+}
+
+/** Chuyển trang có rời khỏi form chưa lưu không: đổi đường dẫn, hoặc đổi tham số query chứa id Hồ sơ của form đó. */
+export function isLeavingUnsavedForm(current, next) {
+  if (current.pathname !== next.pathname) return hasUnsavedChanges();
+  const [from, to] = [current, next].map((location) => new URLSearchParams(location.search));
+  return [...forms].some((form) => {
+    const param = form.getRecordParam();
+    return Boolean(param) && from.get(param) !== to.get(param) && form.isDirty();
+  });
 }
 
 /** Lưu nháp ngay cho mọi form; trả về true khi mọi form còn thay đổi đều đã có bản nháp. */
