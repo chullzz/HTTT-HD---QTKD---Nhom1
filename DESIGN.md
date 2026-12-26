@@ -231,23 +231,28 @@ Dùng cho mọi form tạo hoặc sửa hồ sơ. Ba phần dùng chung: hook `u
 ```jsx
 const formDraft = useFormDraft('contract', contractId, {
   values: form,
-  initialValues: contract && toForm(contract), // null khi đang tải; tạo mới thì truyền form trống
+  initialValues, // form lúc bắt đầu sửa; tạo mới thì truyền form trống; đang tải hoặc chỉ xem thì truyền null
   onRestore: (draft) => setForm((current) => ({ ...current, ...draft })),
 });
 
 <FormDraftBanner formDraft={formDraft} />
 
-await apiFetch(...);      // lưu hoặc gửi thành công
-formDraft.clearDraft();   // xóa nháp trước khi chuyển trang
+const saved = await apiFetch(...);
+if (!saved) return;       // hết phiên: apiFetch trả về null và đang chuyển tới trang đăng nhập, nháp được giữ
+formDraft.clearDraft();   // lưu hoặc gửi thành công: xóa nháp trước khi chuyển trang
 navigate(...);
 ```
 
-- **Khóa nháp** gồm người dùng, tên form và id Hồ sơ. Form tạo mới để trống `recordId`. Mỗi form dùng một tên riêng.
+- **Khóa nháp** gồm người dùng, tên form và id Hồ sơ. Form tạo mới để trống `recordId`. Mỗi form dùng một tên riêng. Tạo mới từ một Hồ sơ gốc thì truyền id của Hồ sơ gốc, ví dụ tạo Phụ lục: `useFormDraft('addendum-create', contractId, ...)`, để nháp của hai Hợp đồng không lẫn nhau.
+- **Chủ nháp** được chốt lúc mở form. Hết phiên hoặc người khác đăng nhập ở tab khác thì nháp vẫn thuộc người đã nhập và không bị xóa.
+- **`initialValues` phải giữ nguyên nội dung giữa các lần render**, chỉ đổi khi dữ liệu gốc đổi. Form có giá trị sinh ngẫu nhiên, ví dụ `key: crypto.randomUUID()` của dòng Bảng giá, thì tạo một lần bằng `useState` hoặc `useMemo`; tạo lại mỗi lần render sẽ gây render vô hạn.
+- **Trang vừa xem vừa sửa** chỉ truyền `initialValues` khi đang sửa, còn lại truyền `null`. Nếu không, form trống bị so với Hồ sơ và bị coi là chưa lưu.
+- **Trang mở Hồ sơ bằng tham số query** như `/khach-hang?id=...` truyền thêm `recordParam: 'id'` để đổi Hồ sơ cũng hỏi như rời trang. Đưa form về rỗng sau khi id đã đổi, không làm trước khi chuyển: người dùng có thể chọn Ở lại.
 - **Cổng khách hàng** truyền thêm `getOwnerId: () => getCustomerAccount()?.id`. Không có người đăng nhập thì không lưu nháp, vẫn hỏi khi rời trang.
 - **Nội dung hiển thị:** "Có bản nháp lúc 14:05" với hai nút Khôi phục và Bỏ nháp; "Đã lưu nháp lúc 14:05" khi đang nhập. Bản nháp của ngày khác hiện thêm ngày.
 - **Khi còn bản nháp cũ chưa chọn**, nội dung mới nhập chưa được tự lưu để không ghi đè bản cũ.
 - **Mật khẩu** không được lưu: hook tự bỏ trường có tên chứa `password`, `pwd`, `matKhau`. Trường nhạy cảm khác thì khai báo trong `excludeFields`.
-- **Tệp chưa tải lên** không được lưu, chỉ nhớ tên để nhắc chọn lại. Giữ tệp (`File`) trong `values` để hook nhận ra.
+- **Tệp chưa tải lên** không được lưu, chỉ nhớ tên để nhắc chọn lại cho tới khi chọn đủ. Giữ tệp (`File`) trong `values` để hook nhận ra.
 - **Sau khi lưu mà vẫn ở lại form**, cập nhật `initialValues` theo dữ liệu mới từ API.
 - **Đóng tab hoặc tải lại trang** hiện hộp thoại của trình duyệt, vì trình duyệt không cho thay bằng hộp thoại riêng.
 - **Test component và hook** đặt trong `frontend/tests/vitest/`; `npm test` chạy cả bộ này và bộ hàm thuần `tests/*.test.js`.
