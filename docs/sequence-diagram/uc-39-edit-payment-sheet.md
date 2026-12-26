@@ -4,7 +4,7 @@
 - **Mục tiêu**: Cho phép Nhân viên Kế toán chỉnh sửa số lượng hoặc đơn giá trên các dòng của **Bảng thanh toán** (`PaymentSheet`) khi bảng đang ở trạng thái cho phép sửa, bắt buộc nhập lý do chỉnh sửa, lưu lại số cũ và số mới, tính lại thuế/tổng tiền và ghi Nhật ký hệ thống bất biến (`PB-41`, `PAY-04`, `PAY-05`, `PB-13`).
 - **Ràng buộc chính**:
   - **Phân quyền & sở hữu (`403 Forbidden`)**: Chỉ người có quyền `Settlement.Create` và đúng `PaymentSheet.CreatedBy == currentUser.Id` mới được chỉnh sửa.
-  - **Chặn sửa tay hồ sơ điều chỉnh (`IsAdjustment == true`)**: Theo [deferred.md](../deferred.md) (giao cho TASK-90), khi `IsAdjustment == true` (`PAY-02`, `PAY-03`), **không cho sửa tay** `Quantity` hoặc `UnitPrice` (trả `409 Conflict` / chế độ chỉ đọc; nếu sai số liệu phải lập điều chỉnh mới hoặc hủy).
+  - **Chặn sửa tay hồ sơ điều chỉnh (`IsAdjustment == true`)**: Theo [deferred.md](../deferred.md) mục Bảng thanh toán (giao cho TASK-90), khi `IsAdjustment == true` (`PAY-02`, `PAY-03`), **không cho sửa tay** `Quantity` hoặc `UnitPrice` (trả `409 Conflict` / chế độ chỉ đọc; hiện chưa hỗ trợ lập điều chỉnh tiếp từ bảng `IsAdjustment == true` hoặc bỏ hồ sơ điều chỉnh lập nhầm — xem [deferred.md](../deferred.md)).
   - **PAY-05 (Whitelist trạng thái được sửa)**:
     - Chỉ cho phép chỉnh sửa trực tiếp khi `PaymentSheet.Status` thuộc whitelist: **`Draft`**, **`RevisionRequested`**, **`CustomerDisputed`** (theo đặc tả `UC-39`, `PB-41` và `UC-40 A9`). *(Nếu về sau mở rộng cho phép sửa ở `WaitingCustomer` / `CustomerAgreed`, cần reset `ReconciliationStatus` về `PendingReReconciliation`, thu hồi/đánh dấu tệp đối soát cũ `Visibility = Customer` và thông báo lại cho Khách hàng).*
     - Mọi trạng thái còn lại đều bị **từ chối sửa trực tiếp** (`409 Conflict`), tách rõ 2 nhóm thông báo cho người dùng:
@@ -15,7 +15,7 @@
   - **Kiểm tra dữ liệu hợp lệ, bảo toàn dòng & PAY-04 (`UC-39 A7b`, `PAY-03`)**:
     - `PUT /api/v1/payment-sheets/{id}` *(endpoint đề xuất mới cho TASK-90; `GET /api/v1/payment-sheets/{id}` đã có sẵn)* chỉ cập nhật các `LineId` hiện có (không thêm/xóa dòng để bảo toàn đủ dịch vụ bắt buộc của kỳ), giữ nguyên `TaxRate` đã snapshot trên `PaymentSheetLine` (`PAY-03`).
     - Khi sửa tay trên bảng thông thường (`IsAdjustment == false`): từng dòng phải có `Quantity > 0`, `UnitPrice >= 0`, `TaxRate >= 0`. *(Ghi chú: check constraint `quantity >= 0` trong `BillingModelConfiguration.cs` là để hỗ trợ dòng `Quantity = 0` do hệ thống sinh tự động ở hồ sơ điều chỉnh `UC-43` trong `PaymentSheetAdjustments.cs`).*
-    - Tính lại từng dòng với `MidpointRounding.AwayFromZero` làm tròn 2 chữ số thập phân: `LineTotal = Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero)`, `TaxAmount = Math.Round(LineTotal * TaxRate / 100m, 2, MidpointRounding.AwayFromZero)`.
+    - Tính lại từng dòng với `MidpointRounding.AwayFromZero` làm tròn 2 chữ số thập phân (lưu ý `TaxRate` lưu dạng thập phân như `0.08`, `0.10`, `HasPrecision(5, 4)` ở `BillingModelConfiguration.cs`): `LineTotal = Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero)`, `TaxAmount = Math.Round(LineTotal * TaxRate, 2, MidpointRounding.AwayFromZero)`.
     - Tổng hợp toàn bảng: `Subtotal`, `TotalTax`, `GrandTotal >= 0` (chặn tổng tiền âm ngay khi lưu theo `UC-39 A7b` và khi trình duyệt theo `PAY-04`).
   - **Lưu lại số cũ và số mới ở hai lớp (`PB-41`, `PB-13`, `ADR 0005`)**:
     1. Trên từng `PaymentSheetLine`: khi `Quantity` hoặc `UnitPrice` thay đổi, lưu giá trị liền kề trước lần sửa gần nhất vào `PreviousQuantity` / `PreviousUnitPrice`, rồi cập nhật `Quantity`, `UnitPrice`, `LineTotal`, `TaxAmount`.
@@ -32,28 +32,30 @@ sequenceDiagram
     participant API as PaymentSheetsController (Billing)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
 
-    KT->>UI: 1. Mở chi tiết Bảng thanh toán & chọn "Chỉnh sửa"
-    UI->>API: GET /api/v1/payment-sheets/{id} (endpoint đã có)
+    KT->>UI: 1. Mở chi tiết Bảng thanh toán
+    UI->>API: GET /api/v1/payment-sheets/{id} (endpoint đã có, quyền Settlement.View)
     activate API
     API->>DB: SELECT PaymentSheet + PaymentSheetLines
     DB-->>API: Dữ liệu Bảng thanh toán & các dòng dịch vụ
-    alt Không có quyền Settlement.Create hoặc CreatedBy != currentUser.Id
+    alt Không có quyền Settlement.View
         API-->>UI: 403 Forbidden
-        UI-->>KT: Thông báo không có quyền thao tác Bảng thanh toán này
+        UI-->>KT: Thông báo không có quyền xem Bảng thanh toán
     else Không tìm thấy
         API-->>UI: 404 Not Found
         UI-->>KT: Thông báo không tìm thấy Bảng thanh toán
     else Hợp lệ
-        API-->>UI: 200 OK (chi tiết Bảng thanh toán, Status, IsAdjustment, Version, Lines)
+        API-->>UI: 200 OK (chi tiết Bảng thanh toán, Status, IsAdjustment, CreatedBy, Version, Lines)
     end
     deactivate API
 
-    alt IsAdjustment == true (hồ sơ điều chỉnh / hủy)
-        UI-->>KT: 2a. Khóa sửa tay số lượng/đơn giá (chế độ chỉ đọc; nếu sai cần lập điều chỉnh mới hoặc hủy)
+    alt Thiếu quyền Settlement.Create hoặc CreatedBy != currentUser.Id
+        UI-->>KT: 2a. Hiển thị chế độ chỉ đọc (ẩn nút Chỉnh sửa)
+    else IsAdjustment == true (hồ sơ điều chỉnh / hủy)
+        UI-->>KT: 2b. Khóa sửa tay số lượng/đơn giá (chế độ chỉ đọc — xem deferred.md)
     else Status không thuộc whitelist (Draft, RevisionRequested, CustomerDisputed)
-        UI-->>KT: 2b. Từ chối sửa trực tiếp:<br/>- Nếu Approved / SigningComplete: hướng dẫn lập hồ sơ điều chỉnh hoặc hủy<br/>- Nếu PendingApproval / Signing / Published / Rejected / Expired: thông báo trạng thái đã khóa
+        UI-->>KT: 2c. Từ chối sửa trực tiếp:<br/>- Nếu Approved / SigningComplete: hướng dẫn lập hồ sơ điều chỉnh hoặc hủy<br/>- Nếu PendingApproval / Signing / Published / Rejected / Expired: thông báo trạng thái đã khóa
     else Status thuộc whitelist (Draft, RevisionRequested, CustomerDisputed) & IsAdjustment == false
-        UI-->>KT: 2c. Hiển thị biểu mẫu chỉnh sửa các dòng hiện có & ô bắt buộc "Lý do chỉnh sửa"
+        UI-->>KT: 2d. Hiển thị biểu mẫu chỉnh sửa các dòng hiện có & ô bắt buộc "Lý do chỉnh sửa"
 
         alt Kế toán chọn "Hủy" (UC-39 A6)
             KT->>UI: Chọn "Hủy"

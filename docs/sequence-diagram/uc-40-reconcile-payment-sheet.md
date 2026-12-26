@@ -9,7 +9,7 @@
     1. Bảng thanh toán phải có ít nhất một `PaymentSheetLine` (`Lines.Count > 0`).
     2. **Nguồn sự thật dịch vụ bắt buộc**: Vì model `Contract` không lưu danh sách dịch vụ bắt buộc riêng, tập dịch vụ bắt buộc của kỳ là tập `(ServiceId, PriceListId)` theo [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md) phát sinh từ `ProductionVolume` thuộc `PeriodId` đã khóa & `Agreed` (tất cả đều phải có mặt trong `PaymentSheetLines`).
     3. Không có dòng nào có `LineTotal < 0` và tổng tiền thanh toán phải không âm (`GrandTotal >= 0`, `Subtotal >= 0`).
-  - Khi vi phạm bất kỳ điều kiện nào ở trên: **chặn gửi duyệt** tại `PaymentSheetApprovalHandler.CanSubmitAsync` (`POST /api/v1/payment-sheets/{id}/submit`, `UC-03`) với `400 Bad Request` và cảnh báo ngay trên giao diện trước khi xuất/gửi đối soát.
+  - Khi vi phạm bất kỳ điều kiện nào ở trên: **chặn gửi duyệt** tại `PaymentSheetsController.Submit` (`POST /api/v1/payment-sheets/{id}/submit`, `UC-03`, `400 Bad Request` kèm thông báo chi tiết, đồng thời kiểm tra lại ở `PaymentSheetApprovalHandler.CanSubmitAsync(documentId, submittedByUserId, ct) -> Task<bool>` như lớp bảo vệ thứ hai) và cảnh báo ngay trên giao diện trước khi xuất/gửi đối soát.
   - Kiểm tra thêm trạng thái `ProductionPeriod`: nếu kỳ sản lượng vừa bị `UC-46` đưa về `PendingReReconciliation` thì chặn gửi đối soát / trình duyệt (`409 Conflict`).
 
 ---
@@ -123,9 +123,9 @@ sequenceDiagram
 ## 2. Khách hàng phản hồi (Cổng KH) / Kế toán ghi nhận thủ công & Submit theo PAY-04 (UC-40 bước 7–10, A8, A9)
 
 > Tách rõ ranh giới xác thực (`ADR 0010`):
-> - **Cổng khách hàng (`CustomerPortalDocumentsController`, `CustomerPortalModule.AuthenticationScheme`)**: Khách hàng gọi `POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm` (`UC-53`) hoặc `.../feedback` (`UC-54`), kèm `Idempotency-Key`, `expectedVersion` và kiểm tra `customer_id == @customerId`. TASK-90 cần mở rộng `PortalDocumentTypes.IsSupported()` cho `PortalDocumentTypes.PaymentSheet`.
+> - **Cổng khách hàng (`CustomerPortalDocumentsController`, `CustomerPortalModule.AuthenticationScheme`)**: Khách hàng gọi `POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm` (`UC-53`) hoặc `.../feedback` (`UC-54`), truyền HTTP header `Idempotency-Key`, `expectedVersion` (trong body/form) và kiểm tra `customer_id == @customerId`. TASK-90 cần mở rộng `PortalDocumentTypes.IsSupported()` cho `PortalDocumentTypes.PaymentSheet`.
 > - **Nội bộ Kế toán**: Endpoint đề xuất mới `POST /api/v1/payment-sheets/{id}/reconcile-manual` (quyền `Settlement.Create` & `CreatedBy == currentUser.Id`) để Kế toán ghi nhận kết quả đối soát qua kênh Email/ngoài hệ thống.
-> - **Trình duyệt (`POST /api/v1/payment-sheets/{id}/submit`, endpoint đã có)**: `PaymentSheetApprovalHandler.CanSubmitAsync` kiểm tra `Status == CustomerAgreed`, `CreatedBy == currentUser.Id`, kỳ không ở `PendingReReconciliation`, và điều kiện `PAY-04` (miễn cho Bảng hủy).
+> - **Trình duyệt (`POST /api/v1/payment-sheets/{id}/submit`, endpoint đã có)**: `PaymentSheetsController.Submit` kiểm tra `CreatedBy == currentUser.Id` (`403`), `Status == CustomerAgreed` (`409`), kỳ không ở `PendingReReconciliation` (`409`), và `PAY-04` (`400` kèm message chi tiết, miễn cho Bảng hủy) trước khi gọi `approvals.SubmitAsync(...)`; `PaymentSheetApprovalHandler.CanSubmitAsync(documentId, submittedByUserId, ct) -> Task<bool>` kiểm tra lại `PAY-04` làm lớp bảo vệ thứ hai.
 
 ```mermaid
 sequenceDiagram
@@ -142,7 +142,7 @@ sequenceDiagram
         Note over Portal,DB: Status giữ WaitingCustomer / ReconciliationStatus = PendingCustomerReconciliation.<br/>Chưa cho phép gửi duyệt nội bộ (UC-03).
     else Nhánh A: Khách hàng phản hồi trực tiếp trên Cổng KH (ADR 0010, UC-53 / UC-54)
         alt Khách hàng "Đồng ý" (UC-53)
-            KH->>Portal: POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm<br/>{Idempotency-Key, expectedVersion}
+            KH->>Portal: POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm<br/>Header: Idempotency-Key | Body: {expectedVersion}
             activate Portal
             Portal->>DB: Kiểm tra customer_id == @customerId & PortalDocumentTypes.IsSupported()<br/>+ SELECT ... FOR UPDATE + kiểm tra Status == WaitingCustomer & Version
             alt Xung đột Version / sai trạng thái
@@ -153,7 +153,7 @@ sequenceDiagram
             end
             deactivate Portal
         else Khách hàng "Báo sai" (UC-54)
-            KH->>Portal: POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/feedback<br/>(multipart: Note, expectedVersion, files[])
+            KH->>Portal: POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/feedback<br/>Header: Idempotency-Key | Multipart: {feedbackType, content, expectedVersion, files[]}
             activate Portal
             Portal->>Storage: Lưu tệp đính kèm phản hồi (nếu có)
             Portal->>DB: Kiểm tra customer_id == @customerId + SELECT ... FOR UPDATE + kiểm tra Version
@@ -189,15 +189,14 @@ sequenceDiagram
     opt Sau khi đạt CustomerAgreed → Kế toán bấm "Gửi trình duyệt" (UC-03)
         KT->>Billing: POST /api/v1/payment-sheets/{id}/submit (endpoint đã có)
         activate Billing
-        Billing->>Handler: PaymentSheetApprovalHandler.CanSubmitAsync(sheet, currentUser)
-        Handler->>DB: Kiểm tra Status == CustomerAgreed, CreatedBy == currentUser.Id,<br/>kỳ không ở PendingReReconciliation, và PAY-04 (miễn đủ dòng nếu Bảng hủy)
+        Billing->>DB: Kiểm tra CreatedBy == currentUser.Id, Status == CustomerAgreed,<br/>kỳ không ở PendingReReconciliation, và PAY-04 (miễn đủ dòng nếu Bảng hủy)
         alt Thiếu quyền hoặc sai trạng thái / kỳ chưa đối soát lại
-            Handler-->>Billing: 403 / 409 Conflict
-            Billing-->>KT: Thông báo lỗi quyền hoặc trạng thái không hợp lệ
+            Billing-->>KT: 403 / 409 Conflict (Thông báo lỗi quyền hoặc trạng thái không hợp lệ)
         else Tổng tiền âm hoặc thiếu dòng dịch vụ bắt buộc
-            Handler-->>Billing: 400 Bad Request (Tổng tiền không được âm hoặc thiếu dịch vụ phát sinh trong kỳ)
-            Billing-->>KT: Chặn gửi duyệt, yêu cầu Kế toán chỉnh sửa lại (UC-39)
-        else Đạt mọi điều kiện
+            Billing-->>KT: 400 Bad Request (Tổng tiền không được âm hoặc thiếu dịch vụ phát sinh trong kỳ)
+        else Đạt điều kiện controller → gọi approvals.SubmitAsync(...)
+            Billing->>Handler: PaymentSheetApprovalHandler.CanSubmitAsync(documentId, submittedByUserId, ct) -> Task&lt;bool&gt;
+            Handler->>DB: Bảo vệ lớp thứ hai: xác minh lại PAY-04
             Billing->>DB: Khởi tạo ApprovalInstance (ADR 0005), chuyển PaymentSheet.Status = 'PendingApproval'
             Billing-->>KT: 200 OK (PendingApproval)
         end
