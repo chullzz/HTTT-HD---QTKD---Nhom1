@@ -30,6 +30,7 @@ export const PERMISSIONS = Object.freeze({
   VolumeImport: 'Volume.Import',
   VolumeReconcile: 'Volume.Reconcile',
   VolumeLock: 'Volume.Lock',
+  VolumeAdjustLocked: 'Volume.AdjustLocked',
 
   SettlementView: 'Settlement.View',
   SettlementCreate: 'Settlement.Create',
@@ -104,6 +105,7 @@ export const PERMISSION_MODULES = [
       { code: PERMISSIONS.VolumeImport, label: 'Nhập' },
       { code: PERMISSIONS.VolumeReconcile, label: 'Đối soát' },
       { code: PERMISSIONS.VolumeLock, label: 'Khóa kỳ' },
+      { code: PERMISSIONS.VolumeAdjustLocked, label: 'Sửa sau khóa kỳ' },
     ],
   },
   {

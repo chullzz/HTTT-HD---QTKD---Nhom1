@@ -29,6 +29,7 @@ export const RECONCILIATION_ACTION_LABELS = Object.freeze({
   VolumeAdded: 'Bổ sung sản lượng (hủy đối soát trước đó)',
   VolumeImported: 'Import bổ sung sản lượng (hủy đối soát trước đó)',
   AdjustProductionVolume: 'Điều chỉnh sản lượng (hủy đối soát trước đó)',
+  LockedVolumeAdjusted: 'Điều chỉnh sản lượng sau khóa kỳ',
   SeedNote: 'Ghi nhận đối soát',
 });
 
