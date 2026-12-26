@@ -15,7 +15,7 @@
   - **Công nợ ban đầu**: `TotalAmount = GrandTotal`, `PaidAmount = 0`, `RemainingAmount = GrandTotal`, `Status = 'Outstanding'`. Bảng có tổng tiền bằng 0 tạo Công nợ `Settled` ngay.
   - **`Version`** là concurrency token của Bảng thanh toán: phát hành cập nhật bảng bằng một lệnh `UPDATE`, tăng `Version` một lần và ghi `UpdatedAt`.
 - **Đặc tả & Schema**: [UC-42 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-44, PAY-05, PAY-06, [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [Receivable.cs](../../backend/src/Qtkd.Api/Billing/Receivable.cs), [EsignSession.cs](../../backend/src/Qtkd.Api/System/EsignSession.cs).
-- **Triển khai**: TASK-92 (#287).
+- **Triển khai**: TASK-92 (#287), `PaymentSheetPublishingService`, `PaymentSheetPublishingTests`.
 
 ```mermaid
 %%{init: {"theme":"default"}}%%
@@ -31,7 +31,7 @@ sequenceDiagram
 
     KT->>UI: 1. Chọn Bảng thanh toán đã ký cần phát hành
     UI->>API: GET /api/v1/payment-sheets/{id}
-    API->>DB: SELECT PaymentSheet, dòng thanh toán, Phiên ký, Contract.PaymentTerms
+    API->>DB: SELECT PaymentSheet, dòng thanh toán, Phiên ký,<br/>Contract.PaymentTerms, Công nợ (nếu có)
     DB-->>API: Chi tiết bảng và kết quả ký
     API-->>UI: 200 OK
     UI-->>KT: 2. Hiển thị chi tiết bảng, kết quả ký và nút "Phát hành" khi đủ điều kiện
@@ -123,6 +123,6 @@ sequenceDiagram
 
 - **Hạn thanh toán**: đặc tả bước 6 chỉ ghi "số phải thu, hạn thanh toán", không nêu cách xác định. Sơ đồ để Kế toán xác nhận vì điều khoản Hợp đồng chưa có cấu trúc.
 - **Bản PDF đã ký**: Dịch vụ ký điện tử hiện trả kết quả ký, không trả tệp có chữ ký nhúng. Bản lưu là đúng văn bản hai bên đã ký, kèm kết quả từng Lượt ký ở Phiên ký (xem `docs/deferred.md`, mục Bảng thanh toán).
-- **Cho TASK-92 (#287)**: `PaymentSheetDetail` hiện chưa trả `Contract.PaymentTerms` và kết quả Phiên ký, cần bổ sung vào `GET /api/v1/payment-sheets/{id}` cho bước 2 và 3.
+- **Liên kết sang Công nợ**: `GET /api/v1/payment-sheets/{id}` trả kèm khoản Công nợ của bảng, thông báo thành công liên kết tới khối Công nợ trên cùng trang cho tới khi có màn hình Công nợ (TASK-94 #289, xem `docs/deferred.md`, mục Bảng thanh toán).
 - **Dữ liệu mẫu**: bảng `Published` trong `BillingDevSeed.cs` chưa có Phiên ký và bản PDF đã ký nên tải PDF trả 404. Công nợ mẫu xem ghi chú ở [UC-44](uc-44-track-receivables.md).
 - **Bảng Đã phát hành bị sai**: chưa lập được Hồ sơ điều chỉnh / hủy (xem `docs/deferred.md`, mục Bảng thanh toán).
