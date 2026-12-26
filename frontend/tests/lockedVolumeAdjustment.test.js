@@ -41,6 +41,7 @@ test('affected payment sheets show a readable status and next step', () => {
     status: 'Đã duyệt',
     action: 'Không sửa trực tiếp bảng này. Kế toán cần lập hồ sơ điều chỉnh.',
   });
+  assert.equal(describeAffectedSheet({ status: 'CustomerAgreed', requiredAction: 'Recalculate' }).status, 'Khách hàng đã đồng ý');
   assert.match(describeAffectedSheet({ status: 'Draft', requiredAction: 'Recalculate' }).action, /tính lại/);
 });
 

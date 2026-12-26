@@ -1,20 +1,11 @@
 // Hàm thuần cho hộp thoại Điều chỉnh sản lượng sau khóa kỳ (UC-46, PB-48, TASK-87);
 // có test ở tests/lockedVolumeAdjustment.test.js.
 
+import { DOCUMENT_APPROVAL_STATUS_LABELS } from '../data/signingStatus.js';
 import { PERMISSIONS, hasPermission } from './permissions.js';
 import { parseQuantityInput } from './productionVolume.js';
 
 export const MAX_ADJUSTMENT_REASON_LENGTH = 500;
-
-const PAYMENT_SHEET_STATUS_LABELS = Object.freeze({
-  Draft: 'Nháp',
-  PendingApproval: 'Chờ duyệt',
-  RevisionRequested: 'Yêu cầu sửa',
-  Approved: 'Đã duyệt',
-  Signing: 'Đang ký',
-  SigningComplete: 'Ký hoàn tất',
-  Published: 'Đã phát hành',
-});
 
 const REQUIRED_ACTION_LABELS = Object.freeze({
   Recalculate: 'Kế toán tính lại bảng này sau khi khách hàng đồng ý lại.',
@@ -29,7 +20,7 @@ export function canAdjustLockedVolume(user, isLocked) {
 
 export function describeAffectedSheet(sheet) {
   return {
-    status: PAYMENT_SHEET_STATUS_LABELS[sheet.status] ?? sheet.status,
+    status: DOCUMENT_APPROVAL_STATUS_LABELS[sheet.status] ?? sheet.status,
     action: REQUIRED_ACTION_LABELS[sheet.requiredAction] ?? '',
   };
 }
