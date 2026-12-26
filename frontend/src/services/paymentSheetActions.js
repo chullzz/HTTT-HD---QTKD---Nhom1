@@ -12,6 +12,11 @@ export function getPaymentSheetActions(sheet, user) {
   return {
     canSubmit: isOwner && sheet.status === 'CustomerAgreed',
     canSendForSigning: isOwner && sheet.status === 'Approved' && !hasOpenAdjustment,
+    // UC-42: Bảng hủy không phát sinh Công nợ nên không phát hành.
+    canPublish: isOwner
+      && sheet.status === 'SigningComplete'
+      && sheet.adjustmentKind !== 'Cancellation'
+      && !hasOpenAdjustment,
     // UC-43: mọi Kế toán có quyền lập, không chỉ người lập bảng gốc.
     canCreateAdjustment: canEdit
       && ['Approved', 'SigningComplete'].includes(sheet.status)

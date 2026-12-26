@@ -102,7 +102,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 ## Bảng thanh toán
 
 - **Điều chỉnh / hủy Bảng thanh toán đã phát hành** (`Published`): TASK-93 chỉ lập hồ sơ từ bảng Đã duyệt hoặc Ký hoàn tất (PAY-05), bảng Đã phát hành trả 409 vì đã sinh Công nợ (UC-42). Ví dụ chưa chốt: bảng đã phát hành 100 triệu, Khách hàng đã trả 40 triệu, bảng đúng chỉ 80 triệu; cần quyết định sửa Công nợ cũ hay tạo Công nợ bù trừ, và chuyển 40 triệu đã trả sang đâu. Làm cùng phân hệ Công nợ (UC-44, UC-45).
-- **Phát hành khi có hồ sơ điều chỉnh / hủy:** TASK-92 (#287) cần chặn phát hành bảng gốc đang có hồ sơ chưa kết thúc (`PaymentSheetAdjustments.FindOpenAsync`) và chặn phát hành Bảng hủy (`AdjustmentKind = Cancellation`), nếu không sẽ sinh sai Công nợ.
+- **Liên kết từ thông báo Phát hành sang màn hình Công nợ:** màn hình Công nợ (UC-44) chưa có, nên sau khi Phát hành (UC-42, TASK-92 #287) thông báo liên kết tới khối Công nợ ngay trên trang chi tiết Bảng thanh toán. TASK-94 (#289) đổi đích sang màn hình Công nợ và dùng lại `ReceivableStatuses` (backend), `services/receivables.js` (frontend) cho trạng thái.
 - **Hạn thanh toán tự tính từ Hợp đồng:** `Contract.PaymentTerms` là chữ tự do nên Kế toán xác nhận hạn khi Phát hành (UC-42). Muốn tự tính cần thêm số ngày thanh toán có cấu trúc trên Hợp đồng và Phụ lục.
 - **Bản PDF có chữ ký nhúng:** Dịch vụ ký điện tử giả lập chỉ trả kết quả ký, nên bản PDF lưu khi Phát hành (UC-42) là đúng văn bản đã ký, chưa có chữ ký số nhúng trong tệp. Làm khi tích hợp nhà cung cấp thật.
 - **Hủy hoặc sửa Khoản thanh toán đã ghi nhầm:** UC-45 chưa có luồng này; cần chốt cách ghi bút toán đảo trước khi làm.

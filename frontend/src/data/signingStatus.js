@@ -9,10 +9,13 @@ export const ESIGN_SESSION_STATUSES = Object.freeze({
   Cancelled: 'Cancelled',
 });
 
+// Signing, Signed là mã trạng thái Phiên ký trong API của Hồ sơ; InProgress, Completed là mã của trang ký.
 export const ESIGN_SESSION_STATUS_LABELS = Object.freeze({
   PendingSend: 'Chờ gửi ký',
   InProgress: 'Đang ký',
+  Signing: 'Đang ký',
   Completed: 'Ký thành công',
+  Signed: 'Ký thành công',
   Failed: 'Ký thất bại',
   Cancelled: 'Hủy ký',
 });
@@ -20,7 +23,9 @@ export const ESIGN_SESSION_STATUS_LABELS = Object.freeze({
 export const ESIGN_SESSION_STATUS_BADGES = Object.freeze({
   PendingSend: 'warning',
   InProgress: 'warning',
+  Signing: 'warning',
   Completed: 'active',
+  Signed: 'active',
   Failed: 'error',
   Cancelled: 'error',
 });
@@ -38,6 +43,7 @@ export const SIGN_ROUND_STATUSES = Object.freeze({
 export const SIGN_ROUND_STATUS_LABELS = Object.freeze({
   Pending: 'Chưa tới',
   Waiting: 'Đang chờ ký',
+  InProgress: 'Đang chờ ký',
   Signed: 'Đã ký',
   Declined: 'Đã từ chối',
   Failed: 'Thất bại',
@@ -47,6 +53,7 @@ export const SIGN_ROUND_STATUS_LABELS = Object.freeze({
 export const SIGN_ROUND_STATUS_BADGES = Object.freeze({
   Pending: 'draft',
   Waiting: 'warning',
+  InProgress: 'warning',
   Signed: 'active',
   Declined: 'error',
   Failed: 'error',

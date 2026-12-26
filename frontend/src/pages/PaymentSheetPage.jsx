@@ -6,6 +6,7 @@ import {
   Calculator,
   CheckCircle2,
   ExternalLink,
+  FileCheck2,
   FilePenLine,
   FileSpreadsheet,
   Plus,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
+import PaymentSheetPublishingSection from '../components/payment-sheets/PaymentSheetPublishingSection';
+import PublishPaymentSheetModal from '../components/payment-sheets/PublishPaymentSheetModal';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -213,6 +216,7 @@ export default function PaymentSheetPage() {
   const [submitError, setSubmitError] = useState('');
   const [signOpen, setSignOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
 
   // State lập mới
   const [lookups, setLookups] = useState({ customers: [], contracts: [], periods: [] });
@@ -272,12 +276,15 @@ export default function PaymentSheetPage() {
     };
   }, [isDetailMode, paymentSheetId]);
 
-  const { canSubmit, canSendForSigning, canCreateAdjustment } = getPaymentSheetActions(detail, currentUser);
+  const { canSubmit, canSendForSigning, canPublish, canCreateAdjustment } = getPaymentSheetActions(detail, currentUser);
 
   const reloadDetail = () =>
     getPaymentSheet(paymentSheetId)
-      .then(setDetail)
-      .catch((err) => setDetailError(err.message || 'Không tải được chi tiết bảng thanh toán.'));
+      .then((data) => {
+        setDetail(data);
+        setDetailError('');
+      })
+      .catch((err) => setDetailError(`${err.message || 'Không tải lại được bảng thanh toán.'} Nội dung bên dưới có thể đã cũ, vui lòng tải lại trang.`));
 
   const handleSubmitForApproval = async () => {
     setSubmitting(true);
@@ -699,6 +706,11 @@ export default function PaymentSheetPage() {
                   Gửi ký điện tử
                 </Button>
               )}
+              {canPublish && (
+                <Button icon={FileCheck2} onClick={() => setPublishOpen(true)}>
+                  Phát hành
+                </Button>
+              )}
               {canCreateAdjustment && (
                 <Button variant="secondary" icon={FilePenLine} onClick={() => setAdjustOpen(true)}>
                   Lập hồ sơ điều chỉnh / hủy
@@ -766,6 +778,8 @@ export default function PaymentSheetPage() {
               </div>
             )}
 
+            <PaymentSheetPublishingSection key={detail.id} sheet={detail} formatCurrency={formatCurrency} />
+
             <LinesTable
               lines={detail.lines}
               subtotal={detail.subtotal}
@@ -818,6 +832,24 @@ export default function PaymentSheetPage() {
                   />
                 </div>
               )}
+            />
+
+            <PublishPaymentSheetModal
+              sheet={detail}
+              isOpen={publishOpen}
+              onClose={() => setPublishOpen(false)}
+              onFailed={reloadDetail}
+              onPublished={(published) => {
+                setDetail(published);
+                setPublishOpen(false);
+                setFlashMessage(
+                  <>
+                    Đã phát hành bảng thanh toán {published.code} và tạo Công nợ.{' '}
+                    <a className="font-semibold underline" href="#cong-no">Xem khoản Công nợ</a>
+                  </>,
+                );
+              }}
+              formatCurrency={formatCurrency}
             />
 
             <Modal

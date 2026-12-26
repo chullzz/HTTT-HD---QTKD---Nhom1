@@ -7,6 +7,8 @@ using Qtkd.Api.Identity;
 using Qtkd.Api.Operations;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Billing;
 
@@ -106,6 +108,7 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 ps.ContractId,
                 ContractCode = ctItem.Code,
                 ContractName = ctItem.Name,
+                ctItem.PaymentTerms,
                 ps.PeriodId,
                 p.PeriodName,
                 p.PeriodStart,
@@ -167,6 +170,13 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 s.Id, s.Code, s.AdjustmentKind, s.AdjustmentReason, s.Status, s.CreatedAt))
             .ToListAsync(ct);
 
+        var session = await db.Set<EsignSession>().AsNoTracking()
+            .Where(s => s.DocumentType == PaymentSheetSigningDocumentHandler.DocumentTypeCode && s.DocumentId == id)
+            .OrderByDescending(s => s.CreatedAt)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        var receivable = await db.Set<Receivable>().AsNoTracking().SingleOrDefaultAsync(r => r.PaymentSheetId == id, ct);
+
         return new PaymentSheetDetail(
             header.Id,
             header.Code,
@@ -197,8 +207,18 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             header.AdjustmentReason,
             header.OriginalPaymentSheetId,
             originalCode,
-            adjustments);
+            adjustments,
+            header.PaymentTerms,
+            session is null ? null : ToSigningOutcome(session),
+            receivable is null ? null : PaymentSheetReceivable.From(receivable, clock.GetUtcNow()));
     }
+
+    private static PaymentSheetSigningOutcome ToSigningOutcome(EsignSession session) => new(
+        session.Id,
+        session.Status,
+        ContractSigningService.ToSummary(session).Rounds
+            .Select(r => new PaymentSheetSigningRound(r.Order, r.Party, r.SignerName, r.Status, r.SignedAt))
+            .ToList());
 
     public async Task<PaymentSheetLookupsResponse> LookupsAsync(CancellationToken ct)
     {

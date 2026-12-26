@@ -19,6 +19,7 @@ public sealed class PaymentSheetsController(
     PaymentSheetOperations operations,
     PaymentSheetAdjustments adjustments,
     PaymentSheetSigningDocumentHandler sheets,
+    PaymentSheetPublishingService publishing,
     IApprovalService approvals) : ControllerBase
 {
     [HttpGet]
@@ -263,6 +264,33 @@ public sealed class PaymentSheetsController(
 
         return CreatedAtAction(nameof(Get), new { id = sheet.Id }, await operations.DetailAsync(sheet.Id, ct));
     }
+
+    /// <summary>Phát hành bảng đã Ký hoàn tất: lưu bản PDF đã ký và tạo đúng một Công nợ (UC-42, PB-44).</summary>
+    [HttpPost("{id:guid}/publish")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> Publish(Guid id, [FromBody] PublishPaymentSheetRequest request, CancellationToken ct)
+    {
+        var result = await publishing.PublishAsync(id, request.DueDate, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        if (result.StatusCode == StatusCodes.Status200OK) return Ok(await operations.DetailAsync(id, ct));
+
+        return StatusCode(result.StatusCode, new
+        {
+            title = result.ErrorTitle,
+            errors = result.DueDateError is null ? null : new { dueDate = new[] { result.DueDateError } },
+            currentStatus = result.CurrentStatus,
+            openAdjustmentId = result.OpenAdjustment?.Id,
+            openAdjustmentCode = result.OpenAdjustment?.Code,
+            receivable = result.Receivable,
+        });
+    }
+
+    /// <summary>Tải bản PDF đã ký đã lưu khi phát hành (UC-42).</summary>
+    [HttpGet("{id:guid}/signed-pdf")]
+    [RequirePermission(Permissions.SettlementView)]
+    public async Task<IActionResult> SignedPdf(Guid id, CancellationToken ct) =>
+        await publishing.OpenSignedPdfAsync(id, ct) is var (content, file)
+            ? File(content, file.ContentType, file.FileName)
+            : NotFound(new { title = "Bảng thanh toán chưa phát hành hoặc không còn bản PDF đã ký." });
 
     /// <summary>Cấp mã TT-YYYY-NNNN kế tiếp; chỉ gọi khi đang giữ advisory lock 380038.</summary>
     private async Task<string> NextCodeAsync(DateTimeOffset now, CancellationToken ct)
