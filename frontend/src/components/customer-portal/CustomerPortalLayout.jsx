@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, PackageCheck, Receipt, Tags, UserRound } from 'lucide-react';
+import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, PackageCheck, Receipt, Tags, UserRound, Wallet } from 'lucide-react';
 import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 
 /**
@@ -102,6 +102,17 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 >
                   <Receipt size={15} />
                   Bảng thanh toán
+                </Link>
+                <Link
+                  to="/cong-khach-hang/cong-no"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/cong-no')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Wallet size={15} />
+                  Công nợ
                 </Link>
                 <span className="hidden lg:inline-flex items-center gap-1.5 pl-2 border-l border-[#E2E8F0] text-[#475569] whitespace-nowrap">
                   <UserRound size={15} />
