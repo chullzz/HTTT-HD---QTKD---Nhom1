@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Qtkd.Api.Attachments;
+using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Operations;
@@ -34,9 +35,6 @@ public static class PortalDocumentTypes
             _ => null
         };
     }
-
-    public static bool IsSupported(string documentType) =>
-        documentType is Contract or Addendum or ProductionPeriod;
 }
 
 public static class PortalPendingActions
@@ -62,6 +60,18 @@ public static class PortalFeedbackTypes
         [AttachmentIssue] = "Vấn đề về tệp đính kèm",
         [Other] = "Ý kiến khác"
     };
+
+    private const string ReasonSeparator = " — ";
+
+    /// <summary>Gộp loại phản hồi và mục cần sửa để lưu vào <see cref="CustomerRequest.Reason"/>.</summary>
+    public static string FormatReason(string feedbackType, string? targetSection) =>
+        string.IsNullOrWhiteSpace(targetSection) ? feedbackType : $"{feedbackType}{ReasonSeparator}{targetSection}";
+
+    public static (string FeedbackType, string? TargetSection) ParseReason(string? reason)
+    {
+        var parts = (reason ?? string.Empty).Split(ReasonSeparator, 2);
+        return (parts[0], parts.Length > 1 ? parts[1] : null);
+    }
 }
 
 public record PortalPendingAttachmentDto(
@@ -158,7 +168,8 @@ public record PortalPendingDocumentDetailDto(
     bool? IsPeriodLocked = null,
     List<PortalProductionSummaryLineDto>? ProductionSummaryLines = null,
     List<PortalProductionVolumeLineDto>? ProductionVolumeLines = null,
-    Guid? SigningSessionId = null);
+    Guid? SigningSessionId = null,
+    PortalPendingPaymentSheetDto? PaymentSheet = null);
 
 public record ConfirmDocumentInput(
     int ExpectedVersion,
@@ -212,9 +223,9 @@ public record PortalAttachmentDownload(
 /// <summary>
 /// Dịch vụ xử lý Hồ sơ chờ khách hàng xử lý, Xác nhận hồ sơ và Phản hồi / đề nghị chỉnh sửa trên Cổng khách hàng
 /// (UC-52, UC-53, UC-54; PB-53, PB-54, PB-55; TASK-69).
-/// Phạm vi Sprint 3 áp dụng cho Hợp đồng và Phụ lục; Sản lượng và Bảng thanh toán triển khai ở Sprint 4.
+/// Áp dụng cho Hợp đồng, Phụ lục, Kỳ sản lượng và Bảng thanh toán (nhánh Bảng thanh toán ở file <c>.PaymentSheets.cs</c>).
 /// </summary>
-public sealed class CustomerPortalDocumentService(
+public sealed partial class CustomerPortalDocumentService(
     AppDbContext db,
     IAttachmentStorage storage)
 {
@@ -239,7 +250,7 @@ public sealed class CustomerPortalDocumentService(
     {
         var normalizedDocType = PortalDocumentTypes.Normalize(documentTypeFilter);
         if (!string.IsNullOrWhiteSpace(documentTypeFilter)
-            && (normalizedDocType is null || !PortalDocumentTypes.IsSupported(normalizedDocType)))
+            && normalizedDocType is null)
         {
             return new PortalPendingDocumentListDto([], 0);
         }
@@ -376,6 +387,11 @@ public sealed class CustomerPortalDocumentService(
             await AppendPendingProductionPeriodsAsync(customerId, actionTypeFilter, items, cancellationToken);
         }
 
+        if (normalizedDocType is null or PortalDocumentTypes.PaymentSheet)
+        {
+            await AppendPendingPaymentSheetsAsync(customerId, actionTypeFilter, items, cancellationToken);
+        }
+
         // Sắp xếp theo hạn xử lý tăng dần (có hạn lên trước), sau đó ngày gửi mới nhất.
         var sorted = items
             .OrderBy(i => i.DueDate.HasValue ? 0 : 1)
@@ -402,15 +418,14 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
-        {
-            return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xử lý Hợp đồng, Phụ lục và Kỳ sản lượng.");
-        }
-
         if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
         {
             return await GetPendingProductionPeriodDetailAsync(customerId, documentId, cancellationToken);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.PaymentSheet)
+        {
+            return await GetPendingPaymentSheetDetailAsync(customerId, documentId, cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -512,7 +527,7 @@ public sealed class CustomerPortalDocumentService(
         CancellationToken cancellationToken)
     {
         var normalizedDocType = PortalDocumentTypes.Normalize(documentTypeRaw);
-        if (normalizedDocType is null || !PortalDocumentTypes.IsSupported(normalizedDocType))
+        if (normalizedDocType is null)
         {
             return new(StatusCodes.Status404NotFound, ErrorCode: "customer_portal.attachment_not_found",
                 ErrorMessage: "Tệp đính kèm không còn khả dụng.");
@@ -521,6 +536,11 @@ public sealed class CustomerPortalDocumentService(
         if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
         {
             return await OpenPendingProductionPeriodAttachmentAsync(customerId, documentId, attachmentId, cancellationToken);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.PaymentSheet)
+        {
+            return await OpenPendingPaymentSheetAttachmentAsync(customerId, documentId, attachmentId, cancellationToken);
         }
 
         var expectAddendum = normalizedDocType == PortalDocumentTypes.Addendum;
@@ -585,12 +605,6 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
-        {
-            return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ xác nhận Hợp đồng, Phụ lục và Kỳ sản lượng.");
-        }
-
         var idempotencyKey = idempotencyKeyRaw?.Trim();
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -607,7 +621,7 @@ public sealed class CustomerPortalDocumentService(
             errors["expectedVersion"] = ["Phiên bản hồ sơ không hợp lệ."];
         }
 
-        if (normalizedDocType != PortalDocumentTypes.ProductionPeriod && input.ContentVersion < 1)
+        if ((normalizedDocType is PortalDocumentTypes.Contract or PortalDocumentTypes.Addendum) && input.ContentVersion < 1)
         {
             errors["contentVersion"] = ["Phiên bản nội dung hồ sơ không hợp lệ."];
         }
@@ -636,6 +650,20 @@ public sealed class CustomerPortalDocumentService(
         if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
         {
             return await ConfirmProductionPeriodAsync(
+                customerId,
+                customerAccountId,
+                ipAddress,
+                documentId,
+                idempotencyKey!,
+                requestHash,
+                input.ExpectedVersion,
+                note,
+                cancellationToken);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.PaymentSheet)
+        {
+            return await ConfirmPaymentSheetAsync(
                 customerId,
                 customerAccountId,
                 ipAddress,
@@ -847,12 +875,6 @@ public sealed class CustomerPortalDocumentService(
                 ErrorMessage: "Loại hồ sơ không hợp lệ.");
         }
 
-        if (!PortalDocumentTypes.IsSupported(normalizedDocType))
-        {
-            return new(StatusCodes.Status400BadRequest, ErrorCode: "customer_portal.unsupported_document_type",
-                ErrorMessage: "Hiện tại Cổng khách hàng mới hỗ trợ phản hồi cho Hợp đồng, Phụ lục và Kỳ sản lượng.");
-        }
-
         var idempotencyKey = idempotencyKeyRaw?.Trim();
         var feedbackType = input.FeedbackType?.Trim();
         var targetSection = input.TargetSection?.Trim();
@@ -901,7 +923,7 @@ public sealed class CustomerPortalDocumentService(
             errors["expectedVersion"] = ["Phiên bản hồ sơ không hợp lệ."];
         }
 
-        if (normalizedDocType != PortalDocumentTypes.ProductionPeriod && input.ContentVersion < 1)
+        if ((normalizedDocType is PortalDocumentTypes.Contract or PortalDocumentTypes.Addendum) && input.ContentVersion < 1)
         {
             errors["contentVersion"] = ["Phiên bản nội dung hồ sơ không hợp lệ."];
         }
@@ -927,6 +949,23 @@ public sealed class CustomerPortalDocumentService(
         if (normalizedDocType == PortalDocumentTypes.ProductionPeriod)
         {
             return await SubmitProductionPeriodFeedbackAsync(
+                customerId,
+                customerAccountId,
+                ipAddress,
+                documentId,
+                idempotencyKey!,
+                requestHash,
+                feedbackType!,
+                targetSection,
+                content!,
+                input.ExpectedVersion,
+                files,
+                cancellationToken);
+        }
+
+        if (normalizedDocType == PortalDocumentTypes.PaymentSheet)
+        {
+            return await SubmitPaymentSheetFeedbackAsync(
                 customerId,
                 customerAccountId,
                 ipAddress,
@@ -1286,6 +1325,21 @@ public sealed class CustomerPortalDocumentService(
                 .ToDictionaryAsync(x => x.Id, x => new { x.Code, x.Name }, cancellationToken)
             : [];
 
+        var sheetIds = requests
+            .Where(r => r.RelatedEntityId.HasValue && r.RelatedEntityType == PortalDocumentTypes.PaymentSheet)
+            .Select(r => r.RelatedEntityId!.Value)
+            .Distinct()
+            .ToList();
+
+        var sheetLookup = sheetIds.Count > 0
+            ? await (
+                from ps in db.Set<PaymentSheet>().AsNoTracking()
+                join p in db.Set<ProductionPeriod>().AsNoTracking() on ps.PeriodId equals p.Id
+                where sheetIds.Contains(ps.Id)
+                select new { ps.Id, ps.Code, Name = p.PeriodName })
+                .ToDictionaryAsync(x => x.Id, x => new { x.Code, x.Name }, cancellationToken)
+            : [];
+
         var items = requests.Select(r =>
         {
             string? docCode = null;
@@ -1301,6 +1355,11 @@ public sealed class CustomerPortalDocumentService(
                 {
                     docCode = pDoc.Code;
                     docTitle = pDoc.Name;
+                }
+                else if (sheetLookup.TryGetValue(r.RelatedEntityId.Value, out var sheetDoc))
+                {
+                    docCode = sheetDoc.Code;
+                    docTitle = sheetDoc.Name;
                 }
             }
 
@@ -1638,8 +1697,7 @@ public sealed class CustomerPortalDocumentService(
 
     private static PortalFeedbackItemDto ToFeedbackDto(CustomerRequest request, string? documentCode, string? documentTitle)
     {
-        var rawReason = request.Reason ?? string.Empty;
-        var feedbackType = rawReason.Split(" — ", 2, StringSplitOptions.None)[0];
+        var (feedbackType, _) = PortalFeedbackTypes.ParseReason(request.Reason);
         var attachments = StoredAttachments.FromJson(request.Attachments)
             .Select(ToAttachmentDto)
             .ToList();

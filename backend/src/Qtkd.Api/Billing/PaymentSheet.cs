@@ -1,3 +1,5 @@
+using Qtkd.Api.Operations;
+
 namespace Qtkd.Api.Billing;
 
 public class PaymentSheet
@@ -26,4 +28,16 @@ public class PaymentSheet
     public Guid CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>
+    /// Ghi kết quả đối soát của Khách hàng (UC-40): dùng chung cho Cổng khách hàng và Kế toán ghi nhận thủ công.
+    /// Nơi gọi đã khóa dòng và kiểm tra bảng đang <c>WaitingCustomer</c>.
+    /// </summary>
+    public void RecordCustomerDecision(bool agreed, DateTimeOffset now)
+    {
+        Status = agreed ? PaymentSheetApprovalHandler.CustomerAgreedStatus : PaymentSheetApprovalHandler.CustomerDisputedStatus;
+        ReconciliationStatus = agreed ? ReconciliationStatuses.Agreed : ReconciliationStatuses.Disputed;
+        Version++;
+        UpdatedAt = now;
+    }
 }

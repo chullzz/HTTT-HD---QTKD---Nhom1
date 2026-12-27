@@ -4,7 +4,10 @@ import { getFeedback, settleConfirm, subscribeFeedback } from '../../services/fe
 import Button from './Button';
 import Modal from './Modal';
 
-/** Hộp thoại xác nhận dùng chung. Trang thường gọi confirmDialog() trong services/feedback.js thay vì dựng trực tiếp. */
+/**
+ * Hộp thoại xác nhận dùng chung. Trang thường gọi confirmDialog() trong services/feedback.js thay vì dựng trực tiếp.
+ * Chỉ dựng trực tiếp khi cần thêm ô không bắt buộc (`children`) hoặc giữ hộp thoại mở trong lúc gửi (`pending`).
+ */
 export default function ConfirmDialog({
   isOpen,
   title,
@@ -14,22 +17,27 @@ export default function ConfirmDialog({
   destructive = false,
   onConfirm,
   onCancel,
+  pending = false,
+  children,
 }) {
+  const close = pending ? () => {} : onCancel;
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onCancel}
+      onClose={close}
       title={title}
       maxWidth="max-w-md"
       footer={(
         <>
-          <Button variant="secondary" onClick={onCancel}>{cancelLabel}</Button>
+          <Button variant="secondary" disabled={pending} onClick={close}>{cancelLabel}</Button>
           {/* Focus sẵn để Enter xác nhận được ngay (DESIGN.md, Components 9). */}
-          <Button autoFocus variant={destructive ? 'destructive' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button autoFocus disabled={pending} variant={destructive ? 'destructive' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
         </>
       )}
     >
       <p className="text-sm text-[#475569] whitespace-pre-line">{message}</p>
+      {children}
     </Modal>
   );
 }

@@ -11,7 +11,9 @@ namespace Qtkd.Api.Billing;
 /// </summary>
 public sealed class PaymentSheetApprovalHandler(AppDbContext db, TimeProvider clock) : IDocumentApprovalHandler
 {
+    public const string WaitingCustomerStatus = "WaitingCustomer";
     public const string CustomerAgreedStatus = "CustomerAgreed";
+    public const string CustomerDisputedStatus = "CustomerDisputed";
     public const string PendingApprovalStatus = "PendingApproval";
     public const string RejectedStatus = "Rejected";
 

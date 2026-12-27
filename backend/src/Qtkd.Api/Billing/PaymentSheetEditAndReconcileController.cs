@@ -289,6 +289,18 @@ public sealed class PaymentSheetEditAndReconcileController(
             $"{detail.Code}.xlsx");
     }
 
+    /// <summary>Tải tệp minh chứng trong phản hồi báo sai của Khách hàng (UC-40 A9, UC-54).</summary>
+    [HttpGet("{id:guid}/customer-feedback-attachments/{attachmentId:guid}")]
+    [RequirePermission(Permissions.SettlementView)]
+    public async Task<IActionResult> DownloadCustomerFeedbackAttachment(Guid id, Guid attachmentId, CancellationToken ct)
+    {
+        var attachment = await operations.FindCustomerFeedbackAttachmentAsync(id, attachmentId, ct);
+        var stream = attachment is null ? null : storage.OpenRead(attachment.StoragePath);
+        return attachment is null || stream is null
+            ? NotFound(new { title = "Tệp minh chứng không còn khả dụng." })
+            : File(stream, attachment.ContentType, attachment.FileName);
+    }
+
     [HttpPost("{id:guid}/send-reconciliation")]
     [RequirePermission(Permissions.SettlementCreate)]
     public async Task<IActionResult> SendReconciliation(
@@ -582,10 +594,7 @@ public sealed class PaymentSheetEditAndReconcileController(
                 sheet.Attachments = StoredAttachments.ToJson(attachments);
             }
 
-            sheet.Status = isAgreed ? PaymentSheetApprovalHandler.CustomerAgreedStatus : "CustomerDisputed";
-            sheet.ReconciliationStatus = isAgreed ? ReconciliationStatuses.Agreed : ReconciliationStatuses.Disputed;
-            sheet.Version++;
-            sheet.UpdatedAt = now;
+            sheet.RecordCustomerDecision(isAgreed, now);
 
             db.Add(new SystemAuditLog
             {

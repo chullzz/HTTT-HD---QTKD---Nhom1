@@ -57,6 +57,9 @@ export const editPaymentSheet = (id, payload) =>
 export const exportPaymentSheet = (id, format) =>
   apiDownload(`/api/v1/payment-sheets/${id}/export?format=${encodeURIComponent(format)}`);
 
+export const downloadCustomerFeedbackAttachment = (sheetId, attachment) =>
+  apiDownload(`/api/v1/payment-sheets/${sheetId}/customer-feedback-attachments/${attachment.id}`, attachment.fileName);
+
 export const sendPaymentSheetReconciliation = (id, payload) =>
   apiFetch(`/api/v1/payment-sheets/${id}/send-reconciliation`, {
     method: 'POST',

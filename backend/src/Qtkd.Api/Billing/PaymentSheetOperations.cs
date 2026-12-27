@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
+using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Operations;
@@ -180,6 +181,10 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             .FirstOrDefaultAsync(ct);
         var receivable = await db.Set<Receivable>().AsNoTracking().SingleOrDefaultAsync(r => r.PaymentSheetId == id, ct);
 
+        var customerFeedbacks = await CustomerFeedbackRequests(id)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync(ct);
+
         return new PaymentSheetDetail(
             header.Id,
             header.Code,
@@ -217,7 +222,34 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             header.EditReason,
             StoredAttachments.FromJson(header.Attachments)
                 .Select(a => new PaymentSheetAttachmentItem(a.Id, a.FileName, a.SizeBytes))
-                .ToList());
+                .ToList(),
+            customerFeedbacks.Select(ToCustomerFeedback).ToList());
+    }
+
+    /// <summary>Tệp minh chứng Khách hàng gửi kèm phản hồi về Bảng thanh toán; <c>null</c> khi không có.</summary>
+    public async Task<StoredAttachment?> FindCustomerFeedbackAttachmentAsync(Guid sheetId, Guid attachmentId, CancellationToken ct)
+    {
+        var attachments = await CustomerFeedbackRequests(sheetId).Select(r => r.Attachments).ToListAsync(ct);
+        return attachments.SelectMany(StoredAttachments.FromJson).SingleOrDefault(a => a.Id == attachmentId);
+    }
+
+    private IQueryable<CustomerRequest> CustomerFeedbackRequests(Guid sheetId) =>
+        db.Set<CustomerRequest>().AsNoTracking()
+            .Where(r => r.RequestType == CustomerPortalDocumentService.DocumentFeedbackRequestType
+                && r.RelatedEntityType == PortalDocumentTypes.PaymentSheet
+                && r.RelatedEntityId == sheetId);
+
+    private static PaymentSheetCustomerFeedback ToCustomerFeedback(CustomerRequest request)
+    {
+        var (feedbackType, targetSection) = PortalFeedbackTypes.ParseReason(request.Reason);
+        return new PaymentSheetCustomerFeedback(
+            request.Id,
+            request.RequestCode,
+            PortalFeedbackTypes.Labels.GetValueOrDefault(feedbackType, feedbackType),
+            targetSection,
+            request.Content,
+            request.CreatedAt,
+            [.. StoredAttachments.FromJson(request.Attachments).Select(a => new PaymentSheetAttachmentItem(a.Id, a.FileName, a.SizeBytes))]);
     }
 
     private static PaymentSheetSigningOutcome ToSigningOutcome(EsignSession session) => new(

@@ -16,15 +16,16 @@ import {
   Search,
   Send,
   Trash2,
-  X,
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
+import PaymentSheetLinesTable from '../../components/customer-portal/PaymentSheetLinesTable';
 import AlertBanner from '../../components/ui/AlertBanner';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
 import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import {
   confirmCustomerPendingDocument,
   createIdempotencyKey,
@@ -51,8 +52,58 @@ const DOC_TYPE_LABELS = {
 const PENDING_STATUS_META = {
   PendingConfirmation: { badge: 'warning', label: 'Chờ xác nhận' },
   PendingCustomerReconciliation: { badge: 'warning', label: 'Chờ đối soát sản lượng' },
+  WaitingCustomer: { badge: 'warning', label: 'Chờ đối soát bảng thanh toán' },
   WaitingCustomerSign: { badge: 'pending', label: 'Chờ ký điện tử' },
 };
+
+// Câu chữ khác nhau theo loại hồ sơ; Hợp đồng và Phụ lục dùng DEFAULT_COPY.
+const DEFAULT_COPY = {
+  subject: 'hồ sơ',
+  versionLabel: 'Phiên bản',
+  confirmAction: 'Xác nhận hồ sơ',
+  confirmedTitle: (code) => `Đã xác nhận hồ sơ ${code} thành công`,
+  notePlaceholder: 'Nhập ghi chú thêm cho bộ phận Kinh doanh nếu có...',
+  department: 'bộ phận phụ trách',
+  feedbackAction: 'Phản hồi / Đề nghị sửa',
+  feedbackTitle: 'Phản hồi / Đề nghị chỉnh sửa hồ sơ',
+  feedbackSubtitle: 'Phản hồi được lưu thành bản ghi riêng gửi bộ phận phụ trách và không làm thay đổi trực tiếp hồ sơ đã duyệt.',
+  feedbackResult: 'Phản hồi đã được lưu riêng trong lịch sử và không làm thay đổi trực tiếp hồ sơ đã duyệt.',
+  targetLabel: 'Điều khoản / Mục cần điều chỉnh (không bắt buộc)',
+  targetPlaceholder: 'Ví dụ: Điều 4.2 — Điều khoản thanh toán',
+};
+
+const COPY_BY_DOC_TYPE = {
+  ProductionPeriod: {
+    subject: 'bảng kê sản lượng',
+    versionLabel: 'Phiên bản bản kê',
+    confirmAction: 'Xác nhận bảng kê',
+    confirmedTitle: (code) => `Đã xác nhận bảng kê sản lượng (${code}) thành công`,
+    notePlaceholder: 'Nhập ghi chú thêm cho bộ phận Khai thác nếu có...',
+    department: 'bộ phận Khai thác',
+    feedbackAction: 'Phản hồi / Báo sai số liệu',
+    feedbackTitle: 'Phản hồi / Báo sai bảng kê sản lượng',
+    feedbackSubtitle: 'Phản hồi được gửi tới bộ phận Khai thác và chuyển kỳ sản lượng sang trạng thái Khách hàng báo sai để kiểm tra, điều chỉnh số liệu.',
+    feedbackResult: 'Kỳ sản lượng đã chuyển sang trạng thái Khách hàng báo sai để bộ phận Khai thác kiểm tra, điều chỉnh số liệu và gửi lại bản kê đối soát.',
+    targetLabel: 'Dòng chứng từ / Dịch vụ cần kiểm tra (không bắt buộc)',
+    targetPlaceholder: 'Ví dụ: Vận đơn BL-0301 — Bốc xếp container 20ft',
+  },
+  PaymentSheet: {
+    subject: 'bảng thanh toán',
+    versionLabel: 'Phiên bản',
+    confirmAction: 'Xác nhận bảng thanh toán',
+    confirmedTitle: (code) => `Đã xác nhận bảng thanh toán ${code} thành công`,
+    notePlaceholder: 'Nhập ghi chú thêm cho bộ phận Kế toán nếu có...',
+    department: 'bộ phận Kế toán',
+    feedbackAction: 'Phản hồi / Báo sai số liệu',
+    feedbackTitle: 'Phản hồi / Báo sai bảng thanh toán',
+    feedbackSubtitle: 'Phản hồi được gửi tới bộ phận Kế toán và chuyển bảng thanh toán sang trạng thái Khách hàng báo sai để kiểm tra, chỉnh sửa.',
+    feedbackResult: 'Bảng thanh toán đã chuyển sang trạng thái Khách hàng báo sai để bộ phận Kế toán kiểm tra, chỉnh sửa và gửi đối soát lại.',
+    targetLabel: 'Dòng dịch vụ cần kiểm tra (không bắt buộc)',
+    targetPlaceholder: 'Ví dụ: Đơn giá bốc xếp container 40ft',
+  },
+};
+
+const getCopy = (documentType) => COPY_BY_DOC_TYPE[documentType] ?? DEFAULT_COPY;
 
 const CONTRACT_STATUS_LABELS = {
   Approved: 'Đã duyệt',
@@ -147,95 +198,42 @@ function validateSelectedFiles(fileList) {
   return errors;
 }
 
-function ConfirmModal({
-  documentDetail,
-  submitting,
-  onNoteChange,
-  onCancel,
-  onConfirm,
-}) {
+function ConfirmDocumentDialog({ documentDetail, submitting, onNoteChange, onCancel, onConfirm }) {
   const [note, setNote] = useState('');
+  const copy = getCopy(documentDetail.documentType);
   const isProductionPeriod = documentDetail.documentType === 'ProductionPeriod';
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    onConfirm(note.trim() || null);
-  };
+  const version = isProductionPeriod ? documentDetail.version : documentDetail.contentVersion;
+  const name = isProductionPeriod ? `${documentDetail.title} (${documentDetail.documentCode})` : documentDetail.documentCode;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-white shadow-xl border border-[#E2E8F0]">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
-          <div>
-            <h2 className="text-base font-heading font-bold text-[#0F172A]">
-              {isProductionPeriod ? 'Xác nhận bảng kê sản lượng' : 'Xác nhận hồ sơ'}
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              {DOC_TYPE_LABELS[documentDetail.documentType] ?? documentDetail.documentType} {documentDetail.documentCode} ·{' '}
-              {isProductionPeriod
-                ? `Phiên bản bản kê v${documentDetail.version}`
-                : `Phiên bản v${documentDetail.contentVersion}`}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={onCancel}
-            className="rounded p-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50"
-            aria-label="Đóng hộp thoại"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="rounded-lg bg-[#F0FDFA] border border-[#99F6E4] p-4 text-sm text-[#115E59]">
-            Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của{' '}
-            {isProductionPeriod ? 'bảng kê sản lượng' : 'hồ sơ'}{' '}
-            <strong className="font-semibold">
-              {isProductionPeriod ? `${documentDetail.title} (${documentDetail.documentCode})` : documentDetail.documentCode}
-            </strong>{' '}
-            ({isProductionPeriod ? 'phiên bản bản kê' : 'phiên bản'}{' '}
-            <strong className="font-semibold">
-              v{isProductionPeriod ? documentDetail.version : documentDetail.contentVersion}
-            </strong>).
-            Hệ thống sẽ ghi nhận người xác nhận, thời điểm và chuyển sang bước tiếp theo cho bộ phận phụ trách.
-          </div>
-
-          <div>
-            <label htmlFor="confirm-note" className="block text-xs font-medium text-[#475569] mb-1">
-              Ghi chú kèm theo (không bắt buộc)
-            </label>
-            <textarea
-              id="confirm-note"
-              rows={3}
-              maxLength={1000}
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value);
-                onNoteChange?.();
-              }}
-              disabled={submitting}
-              placeholder={
-                isProductionPeriod
-                  ? 'Nhập ghi chú thêm cho bộ phận Khai thác nếu có...'
-                  : 'Nhập ghi chú thêm cho bộ phận Kinh doanh nếu có...'
-              }
-              className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-            <Button type="button" variant="secondary" disabled={submitting} onClick={onCancel}>
-              Hủy
-            </Button>
-            <Button type="submit" variant="primary" icon={CheckCircle2} disabled={submitting}>
-              {submitting ? 'Đang ghi nhận...' : isProductionPeriod ? 'Xác nhận bảng kê' : 'Xác nhận hồ sơ'}
-            </Button>
-          </div>
-        </form>
+    <ConfirmDialog
+      isOpen
+      title={`Xác nhận ${copy.subject} ${documentDetail.documentCode}?`}
+      message={`Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của ${copy.subject} ${name}, ${copy.versionLabel.toLowerCase()} v${version}. Hệ thống sẽ ghi nhận người xác nhận, thời điểm và chuyển sang bước tiếp theo cho bộ phận phụ trách.`}
+      confirmLabel={submitting ? 'Đang ghi nhận...' : copy.confirmAction}
+      pending={submitting}
+      onConfirm={() => onConfirm(note.trim() || null)}
+      onCancel={onCancel}
+    >
+      <div className="mt-4">
+        <label htmlFor="confirm-note" className="block text-xs font-medium text-[#475569] mb-1">
+          Ghi chú kèm theo (không bắt buộc)
+        </label>
+        <textarea
+          id="confirm-note"
+          rows={3}
+          maxLength={1000}
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+            onNoteChange();
+          }}
+          disabled={submitting}
+          placeholder={copy.notePlaceholder}
+          className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
+        />
       </div>
-    </div>
+    </ConfirmDialog>
   );
 }
 
@@ -446,7 +444,11 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   const canConfirm = Boolean(detail?.allowedActions?.includes('Confirm')) && !confirmSuccess && !feedbackSuccess;
   const canSign = Boolean(detail?.allowedActions?.includes('Sign')) && !confirmSuccess && !feedbackSuccess;
   const canFeedback = Boolean(detail?.allowedActions?.includes('Feedback')) && !confirmSuccess && !feedbackSuccess;
-  const isProductionPeriod = (detail?.documentType ?? documentType) === 'ProductionPeriod';
+  const activeType = detail?.documentType ?? documentType;
+  const isProductionPeriod = activeType === 'ProductionPeriod';
+  const isPaymentSheet = activeType === 'PaymentSheet';
+  const isCancellationSheet = detail?.paymentSheet?.adjustmentKind === 'Cancellation';
+  const copy = getCopy(activeType);
   const statusMeta = PENDING_STATUS_META[detail?.status] ?? { badge: 'draft', label: detail?.status ?? '—' };
 
   return (
@@ -511,13 +513,11 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
               <CheckCircle2 size={22} className="text-[#15803D] shrink-0 mt-0.5" />
               <div>
                 <h2 className="text-base font-heading font-bold text-[#14532D]">
-                  {isProductionPeriod
-                    ? `Đã xác nhận bảng kê sản lượng (${confirmSuccess.documentCode}) thành công`
-                    : `Đã xác nhận hồ sơ ${confirmSuccess.documentCode} thành công`}
+                  {copy.confirmedTitle(confirmSuccess.documentCode)}
                 </h2>
                 <p className="mt-1 text-sm text-[#166534]">
                   Thời điểm xác nhận: <strong>{formatDateTime(confirmSuccess.confirmedAt)}</strong> ·{' '}
-                  {isProductionPeriod ? 'Phiên bản bản kê:' : 'Phiên bản:'}{' '}
+                  {copy.versionLabel}:{' '}
                   <strong>v{confirmSuccess.confirmedVersion}</strong>.
                 </p>
                 <p className="mt-1 text-sm text-[#166534]">{confirmSuccess.nextStep}</p>
@@ -546,16 +546,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                   Đã tiếp nhận phản hồi — Mã tiếp nhận: {feedbackSuccess.requestCode}
                 </h2>
                 <p className="mt-1 text-sm text-[#334155]">
-                  {isProductionPeriod ? (
-                    <>
-                      Trạng thái: <strong>Đã tiếp nhận — Chờ bộ phận Khai thác xử lý</strong>. Kỳ sản lượng đã chuyển sang trạng thái{' '}
-                      <strong>Khách hàng báo sai</strong> để bộ phận Khai thác kiểm tra, điều chỉnh số liệu và gửi lại bản kê đối soát.
-                    </>
-                  ) : (
-                    <>
-                      Trạng thái: <strong>Đã tiếp nhận — Chờ bộ phận phụ trách xử lý</strong>. Phản hồi đã được lưu riêng trong lịch sử và không làm thay đổi trực tiếp hồ sơ đã duyệt.
-                    </>
-                  )}
+                  Trạng thái: <strong>Đã tiếp nhận — Chờ {copy.department} xử lý</strong>. {copy.feedbackResult}
                 </p>
               </div>
             </div>
@@ -591,8 +582,8 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
             <Card
               title={`${detail.documentCode} — ${detail.title}`}
               subtitle={
-                isProductionPeriod
-                  ? `${DOC_TYPE_LABELS[detail.documentType] ?? detail.documentType} · Phiên bản bản kê v${detail.version}`
+                isProductionPeriod || isPaymentSheet
+                  ? `${DOC_TYPE_LABELS[detail.documentType]} · ${copy.versionLabel} v${detail.version}`
                   : `${DOC_TYPE_LABELS[detail.documentType] ?? detail.documentType} · Phiên bản nội dung v${detail.contentVersion}`
               }
               headerAction={<Badge status={statusMeta.badge} text={statusMeta.label} />}
@@ -621,13 +612,13 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                 )}
                 <div>
                   <dt className="text-xs text-[#64748B]">
-                    {detail.documentType === 'ProductionPeriod' ? 'Khoảng thời gian kỳ sản lượng' : 'Thời gian hiệu lực'}
+                    {isProductionPeriod || isPaymentSheet ? 'Khoảng thời gian kỳ sản lượng' : 'Thời gian hiệu lực'}
                   </dt>
                   <dd className="mt-0.5 text-[#0F172A] tabular-nums">
                     {formatDate(detail.effectiveDate)} – {formatDate(detail.expiryDate)}
                   </dd>
                 </div>
-                {detail.documentType === 'ProductionPeriod' ? (
+                {isProductionPeriod ? (
                   <div>
                     <dt className="text-xs text-[#64748B]">Phiên bản bản kê</dt>
                     <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
@@ -636,9 +627,9 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                   </div>
                 ) : (
                   <div>
-                    <dt className="text-xs text-[#64748B]">Giá trị hợp đồng</dt>
+                    <dt className="text-xs text-[#64748B]">{isPaymentSheet ? 'Tổng tiền thanh toán' : 'Giá trị hợp đồng'}</dt>
                     <dd className="mt-0.5 font-semibold text-[#0F172A] tabular-nums">
-                      {formatMoney(detail.contractValue, detail.currency)}
+                      {formatMoney(isPaymentSheet ? detail.paymentSheet?.grandTotal : detail.contractValue, detail.currency)}
                     </dd>
                   </div>
                 )}
@@ -659,7 +650,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                     <dd className="mt-0.5 text-[#0F172A]">{detail.ownerName}</dd>
                   </div>
                 )}
-                {detail.documentType !== 'ProductionPeriod' && (
+                {!isProductionPeriod && !isPaymentSheet && (
                   <>
                     <div className="sm:col-span-2 pt-2 border-t border-[#F1F5F9]">
                       <dt className="text-xs font-medium text-[#64748B]">Điều khoản thanh toán</dt>
@@ -678,7 +669,29 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
               </dl>
             </Card>
 
-            {detail.documentType === 'ProductionPeriod' && (
+            {isPaymentSheet && detail.paymentSheet && (
+              <Card
+                title="Chi tiết Dòng thanh toán"
+                subtitle={`Tiền trước thuế ${formatMoney(detail.paymentSheet.subtotal, detail.currency)} · Thuế ${formatMoney(detail.paymentSheet.totalTax, detail.currency)}`}
+                headerAction={
+                  detail.paymentSheet.isAdjustment ? (
+                    <Badge status="warning" text={isCancellationSheet ? 'Bảng hủy' : 'Hồ sơ điều chỉnh'} />
+                  ) : null
+                }
+                bodyClassName="p-0"
+              >
+                {detail.paymentSheet.isAdjustment && (
+                  <p className="border-b border-[#CBD5E1] px-6 py-4 text-sm text-[#475569]">
+                    {isCancellationSheet ? 'Hủy' : 'Điều chỉnh'} bảng thanh toán{' '}
+                    <strong className="font-semibold text-[#0F172A]">{detail.paymentSheet.originalPaymentSheetCode}</strong>
+                    {detail.paymentSheet.adjustmentReason && `. Lý do: ${detail.paymentSheet.adjustmentReason}`}
+                  </p>
+                )}
+                <PaymentSheetLinesTable lines={detail.paymentSheet.lines} />
+              </Card>
+            )}
+
+            {isProductionPeriod && (
               <>
                 <Card
                   title="Tổng hợp sản lượng theo dịch vụ"
@@ -812,12 +825,8 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
 
             {showFeedbackForm && canFeedback && (
               <Card
-                title={isProductionPeriod ? 'Phản hồi / Báo sai bảng kê sản lượng' : 'Phản hồi / Đề nghị chỉnh sửa hồ sơ'}
-                subtitle={
-                  isProductionPeriod
-                    ? 'Phản hồi được gửi tới bộ phận Khai thác và chuyển kỳ sản lượng sang trạng thái Khách hàng báo sai để kiểm tra, điều chỉnh số liệu.'
-                    : 'Phản hồi được lưu thành bản ghi riêng gửi bộ phận phụ trách và không làm thay đổi trực tiếp hồ sơ đã duyệt.'
-                }
+                title={copy.feedbackTitle}
+                subtitle={copy.feedbackSubtitle}
                 headerAction={<MessageSquareWarning size={18} className="text-[#B45309]" />}
               >
                 <form onSubmit={handleFeedbackSubmit} className="space-y-4">
@@ -850,9 +859,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
 
                     <div>
                       <label htmlFor="target-section" className="block text-xs font-medium text-[#475569] mb-1">
-                        {isProductionPeriod
-                          ? 'Dòng chứng từ / Dịch vụ cần kiểm tra (không bắt buộc)'
-                          : 'Điều khoản / Mục cần điều chỉnh (không bắt buộc)'}
+                        {copy.targetLabel}
                       </label>
                       <input
                         id="target-section"
@@ -864,11 +871,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                           feedbackKeyRef.current = null;
                         }}
                         disabled={feedbackSubmitting}
-                        placeholder={
-                          isProductionPeriod
-                            ? 'Ví dụ: Vận đơn BL-0301 — Bốc xếp container 20ft'
-                            : 'Ví dụ: Điều 4.2 — Điều khoản thanh toán'
-                        }
+                        placeholder={copy.targetPlaceholder}
                         className="w-full h-10 rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
                       />
                       {feedbackFieldErrors.targetSection && (
@@ -973,7 +976,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                     className="w-full justify-center"
                     onClick={handleOpenConfirmModal}
                   >
-                    {isProductionPeriod ? 'Xác nhận bảng kê' : 'Xác nhận hồ sơ'}
+                    {copy.confirmAction}
                   </Button>
                 )}
 
@@ -1007,11 +1010,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                     className="w-full justify-center"
                     onClick={() => setShowFeedbackForm((prev) => !prev)}
                   >
-                    {showFeedbackForm
-                      ? 'Ẩn biểu mẫu phản hồi'
-                      : isProductionPeriod
-                        ? 'Phản hồi / Báo sai số liệu'
-                        : 'Phản hồi / Đề nghị sửa'}
+                    {showFeedbackForm ? 'Ẩn biểu mẫu phản hồi' : copy.feedbackAction}
                   </Button>
                 )}
 
@@ -1023,8 +1022,8 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
 
                 <p className="text-xs text-[#64748B] pt-2 border-t border-[#F1F5F9]">
                   Nếu phát hiện thông tin chưa chính xác, quý khách không cần xác nhận mà chọn{' '}
-                  <strong>{isProductionPeriod ? 'Phản hồi / Báo sai số liệu' : 'Phản hồi / Đề nghị sửa'}</strong>{' '}
-                  để gửi yêu cầu tới {isProductionPeriod ? 'bộ phận Khai thác' : 'bộ phận phụ trách'}.
+                  <strong>{copy.feedbackAction}</strong>{' '}
+                  để gửi yêu cầu tới {copy.department}.
                 </p>
               </div>
             </Card>
@@ -1055,7 +1054,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
       )}
 
       {showConfirmModal && detail && (
-        <ConfirmModal
+        <ConfirmDocumentDialog
           documentDetail={detail}
           submitting={confirmSubmitting}
           onNoteChange={() => {
@@ -1170,7 +1169,7 @@ function CustomerPendingDocumentsOverview() {
   return (
     <CustomerPortalLayout
       title="Hồ sơ chờ xử lý"
-      subtitle="Xem danh sách Hợp đồng, Phụ lục và Bản kê sản lượng đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
+      subtitle="Xem danh sách Hợp đồng, Phụ lục, Bản kê sản lượng và Bảng thanh toán đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
     >
       {notLinked && (
         <AlertBanner
@@ -1243,10 +1242,11 @@ function CustomerPendingDocumentsOverview() {
                   onChange={(event) => setDocTypeFilter(event.target.value)}
                   className="w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                 >
-                  <option value="">Tất cả (Hợp đồng, Phụ lục &amp; Sản lượng)</option>
+                  <option value="">Tất cả loại hồ sơ</option>
                   <option value="Contract">Hợp đồng</option>
                   <option value="Addendum">Phụ lục</option>
                   <option value="ProductionPeriod">Sản lượng</option>
+                  <option value="PaymentSheet">Bảng thanh toán</option>
                 </select>
               </div>
             </div>
@@ -1269,7 +1269,7 @@ function CustomerPendingDocumentsOverview() {
                     : 'Hiện không có hồ sơ nào đang chờ quý khách xử lý'}
                   hint={searchText.trim() || docTypeFilter
                     ? 'Hãy thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.'
-                    : 'Khi bộ phận phụ trách gửi Hợp đồng, Phụ lục hoặc Bản kê sản lượng cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
+                    : 'Khi bộ phận phụ trách gửi Hợp đồng, Phụ lục, Bản kê sản lượng hoặc Bảng thanh toán cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
                 />
               </Card>
             ) : (

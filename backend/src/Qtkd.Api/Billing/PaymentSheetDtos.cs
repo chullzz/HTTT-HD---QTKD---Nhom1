@@ -128,7 +128,18 @@ public sealed record PaymentSheetDetail(
     PaymentSheetSigningOutcome? Signing,
     PaymentSheetReceivable? Receivable,
     string? EditReason = null,
-    IReadOnlyList<PaymentSheetAttachmentItem>? Attachments = null);
+    IReadOnlyList<PaymentSheetAttachmentItem>? Attachments = null,
+    IReadOnlyList<PaymentSheetCustomerFeedback>? CustomerFeedbacks = null);
+
+/// <summary>Phản hồi báo sai Khách hàng gửi từ Cổng khách hàng cho Bảng thanh toán (UC-54, UC-40 A9).</summary>
+public sealed record PaymentSheetCustomerFeedback(
+    Guid Id,
+    string RequestCode,
+    string FeedbackTypeLabel,
+    string? TargetSection,
+    string Content,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<PaymentSheetAttachmentItem> Attachments);
 
 /// <summary>Kết quả Phiên ký gần nhất của Bảng thanh toán (UC-42 bước 2).</summary>
 public sealed record PaymentSheetSigningOutcome(Guid SessionId, string Status, IReadOnlyList<PaymentSheetSigningRound> Rounds);
