@@ -1,11 +1,11 @@
 # Kết quả kiểm thử chức năng TASK-72: Quy trình duyệt, Phụ lục, Cổng khách hàng và Sản lượng
 
-Nguồn yêu cầu: [TASK-72 (#196)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/196) và 16 PB liên kết. Kịch bản lấy từ [hướng dẫn Sprint 3](huong-dan-nghiem-thu.md) và [hướng dẫn Sprint 4](../sprint-4/huong-dan-nghiem-thu.md). Chạy ngày 27/12/2026 trên `main`; commit của từng lượt ghi ở [Cách chạy và môi trường](#cách-chạy-và-môi-trường). Task này không sửa mã nguồn.
+Nguồn yêu cầu: [TASK-72 (#196)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/196) và 16 PB liên kết. Kịch bản lấy từ [hướng dẫn Sprint 3](huong-dan-nghiem-thu.md) và [hướng dẫn Sprint 4](../sprint-4/huong-dan-nghiem-thu.md). Chạy ngày 27–28/12/2026 trên `main`; commit của từng lượt ghi ở [Cách chạy và môi trường](#cách-chạy-và-môi-trường). Task này không sửa mã nguồn.
 
 ## Kết quả
 
-- **124 kịch bản** (111 gọi API, 13 trên giao diện): **120 đạt, 4 không đạt**.
-- **50 ô nghiệm thu: 46 đạt, 2 đạt một phần, 2 không đạt.** Hai ô không đạt thuộc PB-38 và PB-54, xem [Lỗi](#lỗi). Hai ô đạt một phần thuộc PB-55 và PB-57, xem O1 ở [Quan sát](#quan-sát).
+- **124 kịch bản** (111 gọi API, 13 trên giao diện): **124 đạt**, tính theo lượt chạy mới nhất của từng kịch bản. Bốn kịch bản không đạt ở lượt đầu (PB38-06, PB38-08, PB54-07, UI-13) thuộc hai lỗi đã sửa ở TASK-86.1 (#323) và TASK-90.1 (#324); chạy lại đều đạt, xem [Lỗi](#lỗi).
+- **50 ô nghiệm thu: 48 đạt, 2 đạt một phần.** Hai ô đạt một phần thuộc PB-55 và PB-57, xem O1 ở [Quan sát](#quan-sát).
 - Rule APR-04, CTR-07 và PAY-02 đều có kịch bản đúng và ca bị chặn, tất cả đạt.
 - Test tự động tại `129e82a`: 996/996 test backend, 101 test Node và 88 test Vitest đều đạt. `dotnet build`, `dotnet format --verify-no-changes` và `npm run build` không có lỗi.
 
@@ -19,16 +19,18 @@ Nguồn yêu cầu: [TASK-72 (#196)](https://github.com/chullzz/HTTT-HD---QTKD--
 | [PB-29](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/149) | Pháp chế kiểm tra phụ lục | KB-DP-01, KB-DP-02, KB-DP-03 | 7/7 | ✅ Đạt |
 | [PB-30](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/150) | Ban Giám đốc phê duyệt phụ lục | KB-DP-03, KB-DP-04 | 5/5 | ✅ Đạt |
 | [PB-53](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/151) | Khách hàng xem hồ sơ chờ xử lý | KB-CK-01, KB-CK-02 | 7/7 | ✅ Đạt |
-| [PB-54](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/152) | Khách hàng xác nhận hồ sơ | KB-CK-03, KB-CK-04 | 7/8 | ❌ Còn ô chưa đạt |
+| [PB-54](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/152) | Khách hàng xác nhận hồ sơ | KB-CK-03, KB-CK-04 | 8/8 | ✅ Đạt |
 | [PB-55](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/153) | Khách hàng phản hồi / đề nghị chỉnh sửa hồ sơ | KB-CK-05, KB-CK-06 | 7/7 | ⚠️ Đạt một phần (O1) |
 | [PB-56](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/154) | Khách hàng tra cứu hợp đồng và phụ lục | KB-CK-07 | 7/7 | ✅ Đạt |
 | [PB-57](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/155) | Khách hàng gửi đề nghị thay đổi hợp đồng | KB-CK-08, KB-CK-09 | 5/5 | ⚠️ Đạt một phần (O1) |
 | [PB-35](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/158) | Ghi nhận sản lượng thực tế | KB-SL-01, KB-SL-02, KB-SL-03 | 6/6 | ✅ Đạt |
 | [PB-36](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/159) | Sửa sản lượng khi kỳ chưa khóa | KB-SL-04 | 4/4 | ✅ Đạt |
-| [PB-38](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/160) | Xuất bảng kê sản lượng và ghi ý kiến khách hàng | KB-SL-06, KB-SL-07, KB-SL-08 | 6/8 | ❌ Còn ô chưa đạt |
+| [PB-38](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/160) | Xuất bảng kê sản lượng và ghi ý kiến khách hàng | KB-SL-06, KB-SL-07, KB-SL-08 | 8/8 | ✅ Đạt |
 | [PB-39](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/161) | Khóa kỳ sản lượng | KB-SL-04, KB-SL-08, KB-TT-02 | 6/6 | ✅ Đạt |
 
 ## Lỗi
+
+Cả hai lỗi phát hiện ở các lượt chạy đến `a231bf7` và đã sửa trên `main`. Phần dưới giữ lại cách tái hiện và nguyên nhân tại thời điểm phát hiện.
 
 ### L1. Gửi bản kê đối soát kèm hạn phản hồi trả 500 (PB-38)
 
@@ -37,8 +39,9 @@ Nguồn yêu cầu: [TASK-72 (#196)](https://github.com/chullzz/HTTT-HD---QTKD--
 - **Cách tái hiện:** kỳ đang Báo sai → Gửi yêu cầu đối soát. Hộp thoại điền sẵn hạn phản hồi → Phát hành & Gửi đối soát. Gửi lần đầu có nhập hạn cũng gặp lỗi này (PB38-08).
 - **Thực tế:** `POST /api/v1/production-periods/{id}/reconcile` trả 500. Kỳ giữ nguyên trạng thái Báo sai và phiên bản bản kê.
 - **Nguyên nhân:** giao diện gửi hạn theo giờ `+07:00`, `ProductionReconciliationOperations` lưu thẳng `request.DueAt`. Cột `timestamp with time zone` chỉ nhận UTC: `Cannot write DateTimeOffset with Offset=07:00:00`.
-- **Cách tránh tạm:** xóa trống hạn phản hồi trước khi gửi (PB38-07 đạt).
+- **Cách tránh tạm trước khi sửa:** xóa trống hạn phản hồi trước khi gửi (PB38-07 đạt).
 - TASK-99 đã phát hiện lỗi này trước; lỗi vẫn còn tại `a231bf7`.
+- **Chạy lại tại `14218d6`:** đạt. PB38-06, PB38-08 và UI-13 đều trả 200, hạn phản hồi lưu đúng thời điểm và hiển thị đúng giờ Việt Nam ([ảnh](evidence/task-72/ui-gui-lai-doi-soat.png)).
 
 ### L2. Khách hàng chưa xác nhận được Bảng thanh toán trên Cổng khách hàng (PB-54)
 
@@ -47,8 +50,9 @@ Nguồn yêu cầu: [TASK-72 (#196)](https://github.com/chullzz/HTTT-HD---QTKD--
 - **Cách tái hiện:** `baongoc` gửi `TT-2025-0010` cho Sotrans đối soát (chức năng của TASK-90), rồi Sotrans mở Hồ sơ chờ xử lý.
 - **Thực tế:** Bảng thanh toán chuyển Chờ khách hàng đối soát và khách hàng có thông báo, nhưng hồ sơ không có trong danh sách chờ. Mở, xác nhận hoặc phản hồi đều trả 400 `customer_portal.unsupported_document_type`; khách hàng chỉ xem được ở màn hình Bảng thanh toán. Phần xác nhận Sản lượng của cùng ô nghiệm thu đạt (PB54-06).
 - **Nguyên nhân:** `PortalDocumentTypes.IsSupported` chỉ nhận Hợp đồng, Phụ lục và Kỳ sản lượng; hàm lấy danh sách chờ trong `CustomerPortalDocumentService` cũng chưa có nhánh cho Bảng thanh toán.
-- **Liên quan:** PB-53 (danh sách chờ thiếu Bảng thanh toán) và PB-55 (không phản hồi được Bảng thanh toán). Kết luận của hai PB này tính theo Hợp đồng, Phụ lục và Sản lượng.
-- **Cách tránh tạm:** Kế toán ghi nhận thay ý kiến khách hàng (TASK-90, [#285](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/285)). Nghiệm thu của TASK-90 không gồm phần khách hàng tự xác nhận trên Cổng.
+- **Liên quan:** PB-53 (danh sách chờ thiếu Bảng thanh toán) và PB-55 (không phản hồi được Bảng thanh toán). Ở các lượt trước, kết luận của hai PB này tính theo Hợp đồng, Phụ lục và Sản lượng.
+- **Cách tránh tạm trước khi sửa:** Kế toán ghi nhận thay ý kiến khách hàng (TASK-90, [#285](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/285)). Nghiệm thu của TASK-90 không gồm phần khách hàng tự xác nhận trên Cổng.
+- **Chạy lại tại `14218d6`:** đạt. Sotrans thấy `TT-2025-0010` trong danh sách chờ, mở được chi tiết và tệp, báo sai rồi xác nhận sau khi `baongoc` gửi lại ([ảnh](evidence/task-72/ui-xac-nhan-bang-thanh-toan.png)). Vì vậy phần liên quan ở PB-53 và PB-55 cũng đã có.
 
 ## Quan sát
 
@@ -57,8 +61,8 @@ O1 làm hai ô nghiệm thu chỉ đạt một phần. Các điểm còn lại k
 - **O1. Nhân viên Kinh doanh chưa có nơi đọc đề nghị thay đổi và phản hồi (PB-55, PB-57).** Yêu cầu được lưu, giao đúng Người phụ trách và sinh thông báo trong database (PB55-04, PB57-03). Giao diện và API nội bộ chưa có màn hình đọc thông báo hay danh sách yêu cầu này. Màn hình đọc thông báo đã được hoãn trong [deferred.md](../../deferred.md), mục Phê duyệt.
 - **O2. Thông tin và tệp bắt buộc của Loại hồ sơ chưa được áp dụng khi Gửi duyệt (PB-14).** Khai báo và lưu được; việc áp dụng đã hoãn trong [deferred.md](../../deferred.md), mục Phê duyệt.
 - **O3. Bảng giá mẫu `BG-2025-0009` có thời hạn vượt Hợp đồng `HD-2025-0006`.** Sửa lại Bảng giá này phải đổi ngày thì mới lưu được (PB16-09).
-- **O4. Nhãn trạng thái cũ sau khi khách hàng xác nhận (UI-09).** Trang báo xác nhận thành công nhưng thẻ hồ sơ ngay bên dưới vẫn ghi "Chờ xác nhận". Đã ghi trong [deferred.md](../../deferred.md), mục Đăng nhập và Cổng khách hàng.
-- **O5. Phụ lục mẫu dùng sai mã loại thay đổi (PB-29).** `ContractDevSeed` lưu `ExtendTerm`, `UpdatePaymentTerms`, `UpdateUnitPrice`, còn hệ thống dùng `Term`, `PaymentTerms`, `UnitPrice`. Vì vậy `HD-2025-0006-PL02` có đổi thời hạn và điều khoản thanh toán nhưng khối so sánh ghi "Không đổi" ở mọi dòng, và danh sách Phụ lục đã hiệu lực hiện mã `UpdateUnitPrice` của `HD-2025-0006-PL01`. Phụ lục tạo qua giao diện hoặc API hiển thị đúng (PB29-01, UI-06). Đã ghi trong [deferred.md](../../deferred.md), mục Hợp đồng.
+- **O4. Nhãn trạng thái cũ sau khi khách hàng xác nhận (UI-09).** Trang báo xác nhận thành công nhưng thẻ hồ sơ ngay bên dưới vẫn ghi "Chờ xác nhận"; Bảng thanh toán cũng vậy, vẫn ghi "Chờ đối soát bảng thanh toán". Vẫn còn tại `14218d6`. Đã ghi trong [deferred.md](../../deferred.md), mục Đăng nhập và Cổng khách hàng.
+- **O5. Phụ lục mẫu dùng sai mã loại thay đổi (PB-29), đã sửa ở TASK-82.1 ([#325](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/325)).** Đến `a231bf7`, `ContractDevSeed` lưu `ExtendTerm`, `UpdatePaymentTerms`, `UpdateUnitPrice` thay vì `Term`, `PaymentTerms`, `UnitPrice`, nên khối so sánh của `HD-2025-0006-PL02` ghi "Không đổi" ở mọi dòng và `HD-2025-0006-PL01` hiện mã `UpdateUnitPrice`. Tại `14218d6`, PL02 đánh dấu đúng Thời hạn và Điều khoản thanh toán, PL01 hiện "Đơn giá, Bổ sung dịch vụ". Database Development tạo trước bản sửa phải tạo lại mới có dữ liệu đúng.
 
 ## Cách chạy và môi trường
 
@@ -67,7 +71,8 @@ O1 làm hai ô nghiệm thu chỉ đạt một phần. Các điểm còn lại k
 - Các lượt chạy:
   - `129e82a`: 109 kịch bản API, 13 kịch bản giao diện và test tự động.
   - `bbb28cc` (sau TASK-87): chạy lại 109 kịch bản API với database mới, kết quả không đổi.
-  - `a231bf7` (sau TASK-95): chạy lại 13 kịch bản giao diện, PB29-01, PB29-04, PB29-05, PB29-06 và chạy mới PB29-07, PB38-08, với database mới `qtkd_task72_rerun`; dùng .NET SDK 10.0.402, PostgreSQL 18.6, Node.js 22.16.0. Kết quả các kịch bản chạy lại không đổi. Bảng chi tiết của các kịch bản này và 5 ảnh lấy từ lượt này. Các kịch bản API còn lại và test tự động không chạy lại ở commit này.
+  - `a231bf7` (sau TASK-95): chạy lại 13 kịch bản giao diện, PB29-01, PB29-04, PB29-05, PB29-06 và chạy mới PB29-07, PB38-08, với database mới `qtkd_task72_rerun`; dùng .NET SDK 10.0.402, PostgreSQL 18.6, Node.js 22.16.0. Kết quả các kịch bản chạy lại không đổi. Các kịch bản API còn lại và test tự động không chạy lại ở commit này.
+  - `14218d6` (sau TASK-90.1): chạy lại bốn kịch bản từng không đạt, 13 kịch bản giao diện, PB29-01, PB29-04, PB29-05, PB29-06, PB29-07 và kiểm lại O5, với database mới `qtkd_task72_rerun2`, cùng phiên bản công cụ với lượt `a231bf7`. Tất cả đạt. Kết quả trong bảng của các kịch bản này lấy từ lượt này. Ảnh `ui-doi-soat-500.png` là bằng chứng của lỗi L1 trước khi sửa. Các kịch bản API còn lại không chạy lại ở commit này.
 - Kịch bản API gọi HTTP thật bằng tài khoản mẫu và đọc database để kiểm chứng. Kịch bản giao diện chạy trên Vite, nối tiếp dữ liệu của lượt API.
 - Test backend chia ba phần chạy song song, mỗi phần một database riêng (319 + 308 + 369).
 - Kết quả "Hợp đồng gốc không đổi" so trạng thái, tên, thời hạn, giá trị, điều khoản, `ContentVersion` và `Version` trước và sau.
@@ -112,7 +117,7 @@ Sau đó làm theo các bước của mã KB tương ứng.
 | PB-54 | Chỉ xác nhận được hồ sơ được gửi đến khách hàng và đang chờ phản hồi | PB54-02, PB54-04, PB54-05 | ✅ |
 | PB-54 | Xem được nội dung và tệp đính kèm trước khi xác nhận | PB54-01, PB54-06, UI-09 | ✅ |
 | PB-54 | Lưu người xác nhận, thời điểm và kết quả | PB54-03, PB54-08, UI-09 | ✅ |
-| PB-54 | Việc xác nhận sản lượng/bảng thanh toán được ghi nhận để các bộ phận tiếp tục xử lý | PB54-06, PB54-07, PB54-08 | ❌ PB54-07 |
+| PB-54 | Việc xác nhận sản lượng/bảng thanh toán được ghi nhận để các bộ phận tiếp tục xử lý | PB54-06, PB54-07, PB54-08 | ✅ |
 | PB-55 | Chỉ phản hồi hồ sơ đang chờ khách hàng xử lý | PB55-02 | ✅ |
 | PB-55 | Phải nhập ý kiến/lý do và có thể đính kèm tài liệu | PB55-01, PB55-03, UI-10 | ✅ |
 | PB-55 | Phản hồi được lưu trong lịch sử hồ sơ và chuyển đến bộ phận phụ trách | PB55-03, PB55-04 | ⚠️ Một phần: đã lưu và giao đúng người, chưa có màn hình nội bộ để đọc (O1) |
@@ -132,7 +137,7 @@ Sau đó làm theo các bước của mã KB tương ứng.
 | PB-36 | Bắt buộc ghi lý do | PB36-01, PB36-02 | ✅ |
 | PB-36 | Lưu lại số cũ và số mới | PB36-02 | ✅ |
 | PB-38 | Xuất được bảng kê theo khách hàng và kỳ | PB38-01, PB38-02 | ✅ |
-| PB-38 | Ghi được khách hàng đồng ý hoặc báo sai | PB38-03, PB38-06, PB38-07, PB38-08, UI-13 | ❌ PB38-06, PB38-08, UI-13 |
+| PB-38 | Ghi được khách hàng đồng ý hoặc báo sai | PB38-03, PB38-06, PB38-07, PB38-08, UI-13 | ✅ |
 | PB-38 | Kỳ chỉ khóa được khi khách hàng đã đồng ý | PB38-04, PB38-05 | ✅ |
 | PB-39 | Khóa xong thì không sửa được sản lượng của kỳ | PB39-02, PB39-03, PB39-05 | ✅ |
 | PB-39 | Kế toán nhận được thông báo | PB39-04 | ✅ |
@@ -218,7 +223,7 @@ Bằng chứng là mã HTTP, nội dung trả về rút gọn hoặc giá trị 
 | PB29-04 | Yêu cầu sửa có lý do | Phụ lục về Yêu cầu sửa, Hợp đồng gốc không đổi | ✅ | HTTP 204, Yêu cầu sửa; gốc không đổi |
 | PB29-05 | Đồng ý; người Pháp chế thứ hai quyết định lại bước đã xong | Sang bước Ban Giám đốc, Hợp đồng gốc không đổi; người sau bị chặn 409 | ✅ | HTTP 204, gốc không đổi / HTTP 409: Bước duyệt này đã được xử lý. |
 | PB29-06 | Từ chối `HD-2025-0006-PL02` có lý do | Phụ lục Từ chối, Hợp đồng gốc không đổi | ✅ | HTTP 204, Từ chối; gốc không đổi |
-| PB29-07 | Xem danh sách Phụ lục đã hiệu lực khi `HD-2025-0006` có PL01 Hiệu lực, PL02 Chờ duyệt, PL04 Nháp | Chỉ có PL01 | ✅ | relatedItems: HD-2025-0006-PL01, hiệu lực từ 12/11/2026; không có PL02, PL04 (nhãn loại thay đổi xem O5) |
+| PB29-07 | Xem danh sách Phụ lục đã hiệu lực khi `HD-2025-0006` có PL01 Hiệu lực, PL02 Chờ duyệt, PL04 Nháp | Chỉ có PL01 | ✅ | relatedItems: HD-2025-0006-PL01, hiệu lực từ 12/11/2026; không có PL02, PL04; loại thay đổi "Đơn giá, Bổ sung dịch vụ" |
 
 ### PB-30 · Ban Giám đốc phê duyệt phụ lục
 
@@ -252,7 +257,7 @@ Bằng chứng là mã HTTP, nội dung trả về rút gọn hoặc giá trị 
 | PB54-04 | Gửi lặp cùng khóa; xác nhận lần nữa bằng khóa mới | 200 trả kết quả cũ; 409 | ✅ | HTTP 200; HTTP 409 `customer_portal.document_not_confirmable`: Hồ sơ đã được xác nhận hoặc không còn chờ phản hồi. |
 | PB54-05 | Xác nhận Hợp đồng không chờ phản hồi | 409 | ✅ | HTTP 409 `customer_portal.document_not_confirmable`: Hồ sơ không ở trạng thái cho phép khách hàng xác nhận. |
 | PB54-06 | Khai thác gửi bảng kê kỳ T0 `HD-2025-0006`; khách hàng xem và xác nhận | Kỳ chuyển Đã đồng ý, nội bộ nhận thông báo | ✅ | gửi HTTP 200; 4 dòng; xác nhận HTTP 200; f\|Agreed\|1; 2 thông báo |
-| PB54-07 | Kế toán gửi `TT-2025-0010` cho Sotrans đối soát (TASK-90); khách hàng mở Hồ sơ chờ xử lý và xác nhận | Bảng thanh toán có trong danh sách chờ, mở và xác nhận được | ❌ | gửi HTTP 200, WaitingCustomer/PendingCustomerReconciliation; danh sách chờ không có TT-2025-0010; mở và xác nhận HTTP 400/400 `customer_portal.unsupported_document_type` |
+| PB54-07 | Kế toán gửi `TT-2025-0010` cho Sotrans đối soát (TASK-90); khách hàng mở Hồ sơ chờ xử lý và xác nhận | Bảng thanh toán có trong danh sách chờ, mở và xác nhận được | ✅ | gửi: WaitingCustomer; có trong danh sách chờ, mở chi tiết và tải tệp HTTP 200; xác nhận: CustomerAgreed, kỳ đối soát Agreed; `baongoc` nhận thông báo kèm ghi chú của khách hàng. Trước khi sửa: HTTP 400 (L2) |
 | PB54-08 | Hải An mở lại Hồ sơ chờ xử lý sau khi xác nhận | `HD-2025-0009-PL01` rời danh sách chờ | ✅ | còn lại: trống |
 
 ### PB-55 · Khách hàng phản hồi / đề nghị chỉnh sửa hồ sơ
@@ -318,9 +323,9 @@ Bằng chứng là mã HTTP, nội dung trả về rút gọn hoặc giá trị 
 | PB38-03 | Gửi đối soát, ghi Báo sai: thiếu nội dung, rồi có nội dung | 400; sau đó Báo sai | ✅ | gửi HTTP 200; HTTP 400: note: Vui lòng nhập nội dung phản hồi hoặc lý do khách hàng báo sai.; f\|Disputed\|1 |
 | PB38-04 | Khóa kỳ khi khách hàng chưa đồng ý | 409 | ✅ | HTTP 409: Bảng kê đang chờ khách hàng phản hồi đối soát, chưa thể khóa kỳ. |
 | PB38-05 | Khóa kỳ T0 của Hải An đang Báo sai | 409 | ✅ | HTTP 409: Khách hàng đang báo sai số liệu bảng kê sản lượng. Vui lòng điều chỉnh và đối soát lại trước khi khóa kỳ. |
-| PB38-06 | Gửi lại bảng kê kèm hạn phản hồi giờ Việt Nam (`+07:00`) như giao diện gửi | 200 | ❌ | HTTP 500: ; dueAt=2027-01-01T17:00:00+07:00 |
+| PB38-06 | Gửi lại bảng kê kèm hạn phản hồi giờ Việt Nam (`+07:00`) như giao diện gửi | 200 | ✅ | HTTP 200, chờ khách hàng đối soát, hạn 17:00 01/01/2027. Trước khi sửa: HTTP 500 (L1) |
 | PB38-07 | Gửi lại không kèm hạn, ghi Đồng ý kèm tệp xác nhận | Đã đồng ý; lịch sử giữ cả hai ý kiến | ✅ | f\|Agreed\|2; Agreed → PendingCustomerReconciliation → Disputed → PendingCustomerReconciliation → |
-| PB38-08 | Gửi lần đầu kỳ T0 `HD-2025-0011` kèm hạn phản hồi `+07:00`; gửi lại cùng thời điểm dạng UTC để đối chứng | 200 cả hai | ❌ | `+07:00`: HTTP 500, kỳ giữ nguyên; UTC: HTTP 200, chờ khách hàng đối soát, hạn 05/01/2027 |
+| PB38-08 | Gửi lần đầu kỳ T0 `HD-2025-0011` kèm hạn phản hồi `+07:00`; gửi lại cùng thời điểm dạng UTC để đối chứng | 200 cả hai | ✅ | Cả hai HTTP 200, chờ khách hàng đối soát, cùng hạn 23:59 05/01/2027. Trước khi sửa: `+07:00` trả HTTP 500 (L1) |
 
 ### PB-39 · Khóa kỳ sản lượng
 
@@ -349,4 +354,4 @@ Bằng chứng là mã HTTP, nội dung trả về rút gọn hoặc giá trị 
 | UI-10 | Gửi phản hồi khi chưa nhập nội dung | Báo "Vui lòng nhập nội dung phản hồi hoặc lý do đề nghị chỉnh sửa." | ✅ |
 | UI-11 | Tân Cảng mở `HD-2025-0006`, gửi đề nghị thay đổi khi trống rồi khi đủ | Trống: báo lỗi nội dung và lý do. Đủ: có mã `YC-2026-0002`, trạng thái Đã tiếp nhận; Phụ lục hiện dưới Hợp đồng gốc ([ảnh](evidence/task-72/ui-de-nghi-thay-doi.png)) | ✅ |
 | UI-12 | `minhhoang` mở `/san-luong` | Ô chọn Hợp đồng chỉ có 4 Hợp đồng Hiệu lực | ✅ |
-| UI-13 | Sau khi Hải An báo sai, `minhhoang` gửi lại bản kê với hạn phản hồi được điền sẵn | Mong đợi gửi được. Thực tế API trả 500, kỳ giữ nguyên Báo sai ([ảnh](evidence/task-72/ui-doi-soat-500.png)) | ❌ |
+| UI-13 | Sau khi Hải An báo sai, `minhhoang` gửi lại bản kê với hạn phản hồi được điền sẵn | Gửi được, kỳ chuyển Chờ khách hàng đối soát, hạn 23:59 01/01/2027 ([ảnh](evidence/task-72/ui-gui-lai-doi-soat.png)). Trước khi sửa: API trả 500, kỳ giữ nguyên Báo sai ([ảnh](evidence/task-72/ui-doi-soat-500.png)) | ✅ |
