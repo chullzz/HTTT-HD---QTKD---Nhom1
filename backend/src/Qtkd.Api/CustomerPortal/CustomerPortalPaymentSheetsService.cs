@@ -277,29 +277,7 @@ public sealed class CustomerPortalPaymentSheetsService(
                 ErrorMessage: "Bảng thanh toán đang được cập nhật hoặc đã thu hồi.");
         }
 
-        var lineRows = await (
-            from psl in db.Set<PaymentSheetLine>().AsNoTracking()
-            join s in db.Set<Service>().AsNoTracking() on psl.ServiceId equals s.Id
-            join pl in db.Set<PriceList>().AsNoTracking() on psl.PriceListId equals pl.Id
-            where psl.PaymentSheetId == id
-            orderby s.Code, pl.EffectiveFrom, pl.VersionNumber
-            select new PortalPaymentSheetLineDto(
-                psl.Id,
-                psl.ServiceId,
-                s.Code,
-                s.Name,
-                psl.PriceListId,
-                pl.Code,
-                pl.VersionNumber,
-                psl.Unit,
-                psl.Quantity,
-                psl.UnitPrice,
-                psl.LineTotal,
-                psl.TaxRate,
-                psl.TaxAmount,
-                psl.PreviousQuantity,
-                psl.PreviousUnitPrice))
-            .ToListAsync(cancellationToken);
+        var lineRows = await LoadLinesAsync(db, id, cancellationToken);
 
         PortalPaymentSheetLinkDto? originalLink = null;
         if (row.Sheet.OriginalPaymentSheetId is { } originalId)
@@ -397,6 +375,35 @@ public sealed class CustomerPortalPaymentSheetsService(
             Attachments: attachments,
             AllowedActions: allowedActions));
     }
+
+    /// <summary>Dòng thanh toán kèm đơn giá, thuế đã chốt; dùng chung với Hồ sơ chờ xử lý (UC-52).</summary>
+    internal static Task<List<PortalPaymentSheetLineDto>> LoadLinesAsync(
+        AppDbContext db,
+        Guid paymentSheetId,
+        CancellationToken cancellationToken) =>
+        (
+            from psl in db.Set<PaymentSheetLine>().AsNoTracking()
+            join s in db.Set<Service>().AsNoTracking() on psl.ServiceId equals s.Id
+            join pl in db.Set<PriceList>().AsNoTracking() on psl.PriceListId equals pl.Id
+            where psl.PaymentSheetId == paymentSheetId
+            orderby s.Code, pl.EffectiveFrom, pl.VersionNumber
+            select new PortalPaymentSheetLineDto(
+                psl.Id,
+                psl.ServiceId,
+                s.Code,
+                s.Name,
+                psl.PriceListId,
+                pl.Code,
+                pl.VersionNumber,
+                psl.Unit,
+                psl.Quantity,
+                psl.UnitPrice,
+                psl.LineTotal,
+                psl.TaxRate,
+                psl.TaxAmount,
+                psl.PreviousQuantity,
+                psl.PreviousUnitPrice))
+            .ToListAsync(cancellationToken);
 
     public async Task<PortalOperationResult<PortalAttachmentDownload>> OpenAttachmentAsync(
         Guid customerId,

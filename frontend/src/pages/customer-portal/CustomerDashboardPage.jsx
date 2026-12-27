@@ -169,7 +169,7 @@ export default function CustomerDashboardPage() {
           {!notLinked && (
             <Card
               title="Hồ sơ chờ xử lý"
-              subtitle="Hợp đồng và Phụ lục đang chờ quý khách xác nhận hoặc phản hồi."
+              subtitle="Hợp đồng, Phụ lục, Bản kê sản lượng và Bảng thanh toán đang chờ quý khách xác nhận hoặc phản hồi."
               headerAction={
                 <Link
                   to="/cong-khach-hang/ho-so-cho-xu-ly"

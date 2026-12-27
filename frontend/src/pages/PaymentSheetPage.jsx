@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import EditPaymentSheetModal from '../components/payment-sheets/EditPaymentSheetModal';
+import CustomerFeedbackSection from '../components/payment-sheets/CustomerFeedbackSection';
 import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
 import PaymentSheetPublishingSection from '../components/payment-sheets/PaymentSheetPublishingSection';
 import PublishPaymentSheetModal from '../components/payment-sheets/PublishPaymentSheetModal';
@@ -826,6 +827,8 @@ export default function PaymentSheetPage() {
                 <div className="mt-1 whitespace-pre-wrap break-words">Lý do: {detail.adjustmentReason || '—'}</div>
               </div>
             )}
+
+            <CustomerFeedbackSection sheet={detail} />
 
             <PaymentSheetPublishingSection key={detail.id} sheet={detail} formatCurrency={formatMoney} />
 

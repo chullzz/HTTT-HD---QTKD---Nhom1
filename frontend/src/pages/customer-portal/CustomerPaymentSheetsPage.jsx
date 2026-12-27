@@ -10,6 +10,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
+import PaymentSheetLinesTable from '../../components/customer-portal/PaymentSheetLinesTable';
 import AlertBanner from '../../components/ui/AlertBanner';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
 import { showToast } from '../../services/feedback';
@@ -25,8 +26,6 @@ import {
 } from '../../services/customerApi';
 import {
   formatCurrencyAmount,
-  formatQuantity,
-  formatTaxRatePercent,
   formatUtcDateRange,
   getPaymentSheetStatusSummary,
 } from '../../services/customerPortalBilling';
@@ -221,6 +220,16 @@ export default function CustomerPaymentSheetsPage() {
             Quay lại danh sách bảng thanh toán
           </Button>
 
+          {detail.status === 'WaitingCustomer' && (
+            <Link
+              to={`/cong-khach-hang/ho-so-cho-xu-ly/PaymentSheet/${detail.id}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#115E59] transition-colors"
+            >
+              Xác nhận / Phản hồi bảng thanh toán
+              <ArrowRight size={15} />
+            </Link>
+          )}
+
           {canSign && (
             <Link
               to={`/cong-khach-hang/ky-dien-tu/${detail.esignSessionSummary.sessionId}`}
@@ -366,62 +375,7 @@ export default function CustomerPaymentSheetsPage() {
           subtitle="Đơn giá và thuế suất được lưu cố định tại thời điểm lập bảng thanh toán."
           bodyClassName="p-0"
         >
-          {detail.lines.length === 0 ? (
-            <p className="p-6 text-sm text-[#475569]">Bảng thanh toán này không có dòng dịch vụ nào.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569] border-b border-[#CBD5E1]">
-                  <tr>
-                    <th className="px-5 py-3">Dịch vụ</th>
-                    <th className="px-5 py-3">Bảng giá áp dụng</th>
-                    <th className="px-5 py-3">ĐVT</th>
-                    <th className="px-5 py-3 text-right">Sản lượng tính phí</th>
-                    <th className="px-5 py-3 text-right">Đơn giá tại thời điểm tính</th>
-                    <th className="px-5 py-3 text-right">Thành tiền</th>
-                    <th className="px-5 py-3 text-right">Thuế suất</th>
-                    <th className="px-5 py-3 text-right">Tiền thuế</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
-                  {detail.lines.map((line) => (
-                    <tr key={line.id} className="hover:bg-[#F8FAFC]">
-                      <td className="px-5 py-3">
-                        <p className="font-medium text-[#0F172A]">{line.serviceName}</p>
-                        <p className="text-xs text-[#64748B]">{line.serviceCode}</p>
-                      </td>
-                      <td className="px-5 py-3 text-[#475569] whitespace-nowrap">
-                        <span className="font-medium text-[#0F172A]">{line.priceListCode}</span>{' '}
-                        <span className="text-xs text-[#64748B]">v{line.priceListVersion}</span>
-                      </td>
-                      <td className="px-5 py-3 text-[#475569]">{line.unit}</td>
-                      <td className="px-5 py-3 text-right tabular-nums text-[#0F172A]">
-                        {formatQuantity(line.quantity)}
-                        {line.previousQuantity != null && (
-                          <p className="text-xs text-[#64748B]">Trước: {formatQuantity(line.previousQuantity)}</p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-right tabular-nums text-[#0F172A]">
-                        {formatCurrencyAmount(line.unitPrice)}
-                        {line.previousUnitPrice != null && line.previousUnitPrice !== line.unitPrice && (
-                          <p className="text-xs text-[#64748B]">Trước: {formatCurrencyAmount(line.previousUnitPrice)}</p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-right tabular-nums font-semibold text-[#0F172A]">
-                        {formatCurrencyAmount(line.lineTotal)}
-                      </td>
-                      <td className="px-5 py-3 text-right tabular-nums text-[#475569]">
-                        {formatTaxRatePercent(line.taxRate)}
-                      </td>
-                      <td className="px-5 py-3 text-right tabular-nums text-[#0F172A]">
-                        {formatCurrencyAmount(line.taxAmount)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <PaymentSheetLinesTable lines={detail.lines} />
         </Card>
 
         {summary.isEffective && (

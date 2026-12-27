@@ -123,7 +123,7 @@ sequenceDiagram
 ## 2. Khách hàng phản hồi (Cổng KH) / Kế toán ghi nhận thủ công & Submit theo PAY-04 (UC-40 bước 7–10, A8, A9)
 
 > Tách rõ ranh giới xác thực (`ADR 0010`):
-> - **Cổng khách hàng (`CustomerPortalDocumentsController`, `CustomerPortalModule.AuthenticationScheme`)**: Khách hàng gọi `POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm` (`UC-53`) hoặc `.../feedback` (`UC-54`), truyền HTTP header `Idempotency-Key`, `expectedVersion` (trong body/form) và kiểm tra `customer_id == @customerId`. TASK-90 cần mở rộng `PortalDocumentTypes.IsSupported()` cho `PortalDocumentTypes.PaymentSheet`.
+> - **Cổng khách hàng (`CustomerPortalDocumentsController`, `CustomerPortalModule.AuthenticationScheme`)**: Khách hàng gọi `POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm` (`UC-53`) hoặc `.../feedback` (`UC-54`), truyền HTTP header `Idempotency-Key`, `expectedVersion` (trong body/form) và kiểm tra `customer_id == @customerId`. Đã triển khai ở TASK-90.1 (#324), `CustomerPortalDocumentService.PaymentSheets.cs`; Kế toán đọc phản hồi và tải tệp minh chứng ở chi tiết Bảng thanh toán (`customerFeedbacks`).
 > - **Nội bộ Kế toán**: Endpoint đề xuất mới `POST /api/v1/payment-sheets/{id}/reconcile-manual` (quyền `Settlement.Create` & `CreatedBy == currentUser.Id`) để Kế toán ghi nhận kết quả đối soát qua kênh Email/ngoài hệ thống.
 > - **Trình duyệt (`POST /api/v1/payment-sheets/{id}/submit`, endpoint đã có)**: `PaymentSheetsController.Submit` kiểm tra `CreatedBy == currentUser.Id` (`403`), `Status == CustomerAgreed` (`409`), kỳ không ở `PendingReReconciliation` (`409`), và `PAY-04` (`400` kèm message chi tiết, miễn cho Bảng hủy) trước khi gọi `approvals.SubmitAsync(...)`; `PaymentSheetApprovalHandler.CanSubmitAsync(documentId, submittedByUserId, ct) -> Task<bool>` kiểm tra lại `PAY-04` làm lớp bảo vệ thứ hai.
 
@@ -144,7 +144,7 @@ sequenceDiagram
         alt Khách hàng "Đồng ý" (UC-53)
             KH->>Portal: POST /api/v1/customer-portal/pending-documents/PaymentSheet/{id}/confirm<br/>Header: Idempotency-Key | Body: {expectedVersion}
             activate Portal
-            Portal->>DB: Kiểm tra customer_id == @customerId & PortalDocumentTypes.IsSupported()<br/>+ SELECT ... FOR UPDATE + kiểm tra Status == WaitingCustomer & Version
+            Portal->>DB: Kiểm tra customer_id == @customerId<br/>+ SELECT ... FOR UPDATE + kiểm tra Status == WaitingCustomer & Version
             alt Xung đột Version / sai trạng thái
                 Portal-->>KH: 409 Conflict
             else Hợp lệ
