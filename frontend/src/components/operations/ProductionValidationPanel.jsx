@@ -6,6 +6,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AlertBanner from '../ui/AlertBanner';
+import { showToast } from '../../services/feedback';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
@@ -87,7 +88,6 @@ export default function ProductionValidationPanel({
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
-  const [actionNotice, setActionNotice] = useState(null);
 
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -128,7 +128,6 @@ export default function ProductionValidationPanel({
   }, [periodId, syncValidation]);
 
   useEffect(() => {
-    setActionNotice(null);
     setTypeFilter('');
     setStatusFilter('');
     loadStoredWarnings();
@@ -136,7 +135,7 @@ export default function ProductionValidationPanel({
 
   const handleRunValidation = async () => {
     if (!periodId) {
-      setActionNotice({
+      showToast({
         type: 'info',
         title: 'Kỳ sản lượng chưa có dữ liệu',
         message: 'Kỳ sản lượng chưa có dòng sản lượng nào được lưu để chạy kiểm tra.',
@@ -145,8 +144,6 @@ export default function ProductionValidationPanel({
     }
 
     setRunning(true);
-    setError(null);
-    setActionNotice(null);
     try {
       const data = await apiFetch(`/api/v1/production-periods/${periodId}/validate`, {
         method: 'POST',
@@ -154,26 +151,26 @@ export default function ProductionValidationPanel({
       syncValidation(data);
 
       if (data.isEmpty) {
-        setActionNotice({
+        showToast({
           type: 'info',
           title: 'Không có dữ liệu để kiểm tra',
           message: data.summaryMessage || 'Kỳ sản lượng chưa có dòng sản lượng nào.',
         });
       } else if (data.totalWarnings === 0) {
-        setActionNotice({
+        showToast({
           type: 'success',
           title: 'Dữ liệu sản lượng hợp lệ',
           message: `Đã kiểm tra ${data.totalVolumeRows} dòng sản lượng: không phát hiện trùng chứng từ, ngoài hạn hợp đồng, dịch vụ ngoài phạm vi hay khối lượng dị thường.`,
         });
       } else {
-        setActionNotice({
+        showToast({
           type: data.openWarnings > 0 ? 'warning' : 'info',
           title: `Hoàn tất kiểm tra: phát hiện ${data.totalWarnings} cảnh báo`,
           message: data.summaryMessage,
         });
       }
     } catch (err) {
-      setError(err?.payload?.detail || err?.message || 'Không thể chạy kiểm tra dữ liệu sản lượng.');
+      showToast({ type: 'error', title: 'Không kiểm tra được dữ liệu', message: err?.payload?.detail || err?.message });
       if (err?.status === 409) {
         loadStoredWarnings();
       }
@@ -218,7 +215,7 @@ export default function ProductionValidationPanel({
       syncValidation(data);
       setActiveWarning(null);
       setAckNote('');
-      setActionNotice({
+      showToast({
         type: 'success',
         title: 'Đã xác nhận xem xét cảnh báo',
         message: 'Hệ thống đã lưu ghi chú xác nhận và ghi nhận vào nhật ký thao tác.',
@@ -227,12 +224,8 @@ export default function ProductionValidationPanel({
       const fieldNoteError = Array.isArray(err?.errors?.note)
         ? err.errors.note[0]
         : err?.errors?.note;
-      setAckError(
-        fieldNoteError
-        || err?.payload?.detail
-        || err?.message
-        || 'Không thể lưu xác nhận cảnh báo.'
-      );
+      if (fieldNoteError) setAckError(fieldNoteError);
+      else showToast({ type: 'error', title: 'Không thể lưu xác nhận cảnh báo', message: err?.payload?.detail || err?.message });
       if (err?.status === 409) {
         loadStoredWarnings();
       }
@@ -278,13 +271,6 @@ export default function ProductionValidationPanel({
     >
       <div className="space-y-4">
         {error && <AlertBanner type="error" title="Không kiểm tra được dữ liệu" message={error} />}
-        {actionNotice && (
-          <AlertBanner
-            type={actionNotice.type}
-            title={actionNotice.title}
-            message={actionNotice.message}
-          />
-        )}
 
         {effectiveIsLocked && (
           <AlertBanner
@@ -388,7 +374,7 @@ export default function ProductionValidationPanel({
           </div>
         )}
 
-        {!loading && validation?.hasValidated && warnings.length === 0 && !validation.isEmpty && !actionNotice && (
+        {!loading && validation?.hasValidated && warnings.length === 0 && !validation.isEmpty && (
           <AlertBanner
             type="success"
             title="Không phát hiện cảnh báo bất thường"
