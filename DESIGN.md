@@ -258,6 +258,46 @@ navigate(...);
 - **Test component và hook** đặt trong `frontend/tests/vitest/`; `npm test` chạy cả bộ này và bộ hàm thuần `tests/*.test.js`.
 - **Hai tab mở cùng một form** dùng chung một bản nháp; tab ghi sau thắng.
 
+### 8. Thông báo kết quả (toast)
+`ToastHost` đã gắn sẵn ở `App.jsx`, dùng cho cả trang nội bộ và Cổng khách hàng. Trang chỉ gọi `showToast` của `src/services/feedback.js`, không tạo state thông báo riêng.
+
+```jsx
+showToast({ title: 'Đã gửi duyệt hợp đồng.' });                                     // type mặc định là 'success'
+showToast({ type: 'error', title: 'Không gửi duyệt được', message: err.message });  // 'info', 'warning', 'error'
+```
+
+- **Tự ẩn:** chỉ `success` tự ẩn sau 5 giây. `info`, `warning`, `error` ở lại tới khi người dùng đóng. Mỗi lúc chỉ có một toast, toast mới thay toast cũ.
+- **Khi nào dùng:** kết quả của một thao tác như lưu, gửi duyệt, tải tệp; cả thành công lẫn lỗi API. Gọi trước `navigate(...)` thì toast vẫn hiện ở trang mới.
+- **Hiện tại chỗ, không dùng toast:** lỗi kiểm tra ô nhập (ngay tại ô), lỗi tải dữ liệu (`ErrorState` hoặc `AlertBanner`), trạng thái của Hồ sơ, và khối có danh sách, link hay nút mà người dùng cần xử lý tiếp (ví dụ các dòng thiếu giá, link mở Hồ sơ đang trùng).
+
+### 9. Hộp thoại xác nhận (`confirmDialog`)
+```jsx
+if (!await confirmDialog({
+  title: 'Xóa quy trình?',
+  message: 'Quy trình sẽ không dùng được cho hồ sơ mới.',
+  confirmLabel: 'Xóa',
+  destructive: true, // nút đỏ, dùng cho thao tác làm mất dữ liệu
+})) return;
+```
+
+- Trả về `true` khi xác nhận; `false` khi bấm Hủy, `Esc` hoặc chuyển sang trang khác.
+- `title` là câu hỏi, `message` nêu hệ quả, `confirmLabel` là động từ của thao tác. Không dùng "OK" hay "Đồng ý" chung chung.
+- Cần nhập thêm dữ liệu khi xác nhận (lý do hủy, hạn thanh toán) thì dùng `Modal` riêng.
+
+### 10. Trạng thái danh sách (`ListState`)
+Mọi danh sách và bảng tải từ API dùng `LoadingState`, `EmptyState`, `ErrorState` của `components/ui/ListState.jsx`, theo đúng thứ tự dưới đây:
+
+```jsx
+{loading ? <LoadingState colSpan={6} message="Đang tải danh sách hợp đồng…" />
+  : error ? <ErrorState colSpan={6} message={error} onRetry={load} />
+  : items.length === 0 ? <EmptyState colSpan={6} title="Chưa có hợp đồng nào." />
+  : items.map(...)}
+```
+
+- Trong `<tbody>` thì truyền `colSpan` bằng số cột; ngoài bảng thì bỏ.
+- Tải lỗi chỉ hiện `ErrorState`, không hiện kèm "Chưa có dữ liệu". Luôn truyền `onRetry` khi tải lại được.
+- `EmptyState` phân biệt chưa có dữ liệu với không có kết quả khớp bộ lọc. `hint` và `action` chỉ ra việc làm tiếp theo nếu có.
+
 ## Quy tắc điều hướng & Trang Việc cần làm
 
 Áp dụng thống nhất cho toàn bộ ứng dụng nội bộ và **Cổng khách hàng** (`PB-70`, chốt ở `TASK-115`, làm đầu vào triển khai cho `TASK-116` và `TASK-117`). Thuật ngữ hiển thị theo [CONTEXT.md](CONTEXT.md).
@@ -275,8 +315,8 @@ navigate(...);
 | **Breadcrumb** | Bắt buộc **bấm được** ở mọi cấp cha, hiển thị ngay trên `Header` (nội bộ) và đầu trang (Cổng khách hàng) theo cấu trúc `Trang chủ / Phân hệ (hoặc Danh sách) / Mã hồ sơ hoặc hành động`. Mục cuối cùng là trang hiện tại (chữ `#0F172A`, đậm 600, không bấm); các cấp trước là `<Link>` màu `#475569` hover `#0F766E` và giữ query bộ lọc khi quay về danh sách. Không dùng text tĩnh không bấm được như hiện tại ở `Header.jsx`. |
 | **Nút Quay lại** | Mọi trang chi tiết / tạo mới / chỉnh sửa có nút **Quay lại** đặt cố định ở góc trên bên trái vùng nội dung. Quay về đúng trang danh sách kèm bộ lọc, từ khóa tìm kiếm và số trang đang xem (đồng bộ qua `useSearchParams` / `location.search`, không hard-code `navigate('/hop-dong')` làm mất bộ lọc và không dùng `navigate(-1)` trần khi có nguy cơ thoát khỏi ứng dụng khi mở link trực tiếp). |
 | **Hành vi sau khi lưu / gửi** | Tạo mới xong chuyển sang trang chi tiết bằng `navigate('<detail-path>', { replace: true })` (để bấm Back không quay lại form trống). Sửa, Gửi duyệt, Duyệt, Hủy hoặc Xác nhận xong **ở lại trang chi tiết**, tải lại dữ liệu mới nhất và hiển thị thông báo kết quả rõ ràng; không tự đẩy người dùng về danh sách. |
-| **Thông báo kết quả** | Thống nhất **một kiểu duy nhất** trên toàn hệ thống: `AlertBanner` inline tại đầu vùng làm việc (cho kết quả thao tác/lỗi tải trang) hoặc một component Toast dùng chung đặt góc trên bên phải, tự ẩn sau 4–5 giây cho thông báo thành công nhẹ. **Cấm** dùng `window.alert()` (hiện còn ở `Header.jsx`, `Sidebar.jsx`, `SystemAuditLogPage.jsx`). Không chèn mã kỹ thuật (`CTR-xx`, `PRC-xx`, `PAY-xx`, `APR-xx`, `UC-xx`, `PB-xx`) vào thông báo người dùng. |
-| **Hộp thoại xác nhận** | Dùng chung **một component `ConfirmDialog`** (xây trên `Modal.jsx`) cho mọi thao tác phá hủy, chuyển trạng thái quan trọng, đăng xuất hoặc rời form chưa lưu: tiêu đề rõ ràng, mô tả hệ quả, 2 nút `Hủy` (Secondary) và nút hành động chính (Primary `#0F766E` hoặc Destructive `#BE123C`), hỗ trợ phím `Esc` để đóng và `Enter` để xác nhận khi hợp lệ. **Cấm** dùng `window.confirm()` (hiện còn ở `Sidebar.jsx`, `PriceListPage.jsx`, `WorkflowPage.jsx`). |
+| **Thông báo kết quả** | Kết quả thao tác báo bằng toast dùng chung ([Components, mục 8](#8-thông-báo-kết-quả-toast)); lỗi ô nhập, lỗi tải và khối cần xử lý tiếp hiện tại chỗ. **Cấm** dùng `window.alert()`. Không chèn mã kỹ thuật (`CTR-xx`, `PRC-xx`, `PAY-xx`, `APR-xx`, `UC-xx`, `PB-xx`) vào thông báo người dùng. |
+| **Hộp thoại xác nhận** | Dùng chung **một component `ConfirmDialog`** (xây trên `Modal.jsx`, gọi qua `confirmDialog`, xem [Components, mục 9](#9-hộp-thoại-xác-nhận-confirmdialog)) cho mọi thao tác phá hủy, chuyển trạng thái quan trọng, đăng xuất hoặc rời form chưa lưu: tiêu đề rõ ràng, mô tả hệ quả, 2 nút `Hủy` (Secondary) và nút hành động chính (Primary `#0F766E` hoặc Destructive `#BE123C`), hỗ trợ phím `Esc` để đóng và `Enter` để xác nhận khi hợp lệ. **Cấm** dùng `window.confirm()`. |
 | **Đường dẫn sai (404)** | Bổ sung trang **Không tìm thấy** (`NotFoundPage`) cho cả `<Route path="*">` nội bộ (nút "Về trang Việc cần làm" → `/`) và `/cong-khach-hang/*` (nút "Về Trang của tôi" → `/cong-khach-hang`). Không âm thầm redirect khi người dùng gõ sai URL hoặc mở đường dẫn cũ đã hỏng. |
 | **Cổng khách hàng** | Áp dụng đầy đủ 7 quy tắc trên trong `CustomerPortalLayout`: giữ thanh điều hướng gọn (`flex-wrap` khi màn hình nhỏ), thêm breadcrumb bấm được ở trang chi tiết, nút Quay lại giữ bộ lọc query, thông báo kết quả và hộp thoại xác nhận dùng chung component với ứng dụng nội bộ, không hiển thị Phòng ban/Vai trò. |
 
