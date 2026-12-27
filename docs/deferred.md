@@ -62,6 +62,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Mã `BG-{năm}`** lấy năm theo UTC; chốt năm theo múi giờ nghiệp vụ khi có quy ước mã chung.
 - **[Nợ kỹ thuật] `Down` của migration `AddPriceListSubmission`** xóa seed Loại hồ sơ/Quy trình đang được `price_lists` và `approval_instances` tham chiếu, nên rollback lỗi khi đã có dữ liệu.
 - **[Nợ kỹ thuật] Giao diện:** cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ.
+- **[Nợ kỹ thuật] Dữ liệu mẫu `BG-2025-0009` vượt thời hạn Hợp đồng:** `PricingDevSeed` đặt thời hạn từ ngày 246 đến 365, trong khi `HD-2025-0006` kết thúc ở ngày 245 (trái ADR 0012). Sửa Bảng giá này phải đổi ngày thì mới lưu được (phát hiện ở TASK-72, #196).
 
 ## Người dùng, vai trò và phân quyền
 
@@ -87,11 +88,13 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Lưu token ở `localStorage`**: chấp nhận cho giai đoạn phát triển; cân nhắc cookie HttpOnly khi triển khai thật.
 - **[Nợ kỹ thuật] Bộ E2E Sprint 1 (`tests/e2e`)** còn dùng header `X-Dev-User` và ô "Đang đóng vai", cần chuyển sang đăng nhập bằng token khi chạy lại nghiệm thu.
 - **Phân loại phạm vi hiển thị Tệp đính kèm trên Cổng khách hàng** (UC-58, UC-59): TASK-69 đã bổ sung `StoredAttachment.Visibility` (`Customer` | `Internal`); tiếp tục áp dụng nhất quán cho `production_volumes.attachments` (UC-58) và `payment_sheets.attachments` (UC-59) khi triển khai Sprint 4.
-- **Hiển thị Hợp đồng Đã hủy (`Cancelled`) trên Cổng khách hàng** (UC-55): Hiện TASK-24.1 (`CustomerAccountsController.Contracts`, `CustomerAccountTests`) chỉ trả `Approved`, `Active`, `Expired`. Chốt khi triển khai TASK-70 xem có hiển thị thêm `Cancelled` hoặc bọc response `{items, totalCount}` hay không (nếu đổi thì cập nhật kèm `CustomerAccountTests`).
+- **Hiển thị Hợp đồng Đã hủy (`Cancelled`) trên Cổng khách hàng** (UC-55): TASK-70 đã xong nhưng câu hỏi chưa chốt; `CustomerPortalContractsService` hiện chỉ trả `Approved`, `Active`, `Expired`. Nhóm cần chốt có hiển thị thêm `Cancelled` hay không.
 - **Thời hạn đối soát (`dueDate`) cho Bảng thanh toán** (UC-40, UC-52): Hợp đồng, Phụ lục và Kỳ sản lượng đã có hạn phản hồi; gửi đối soát Bảng thanh toán (TASK-90) chưa có tham số này nên Hồ sơ chờ xử lý hiện "Không giới hạn".
 - **[Nợ kỹ thuật] Kế toán ghi nhận đồng ý thủ công khi kỳ đang đối soát lại** (UC-40): `reconcile-manual` chưa chặn kỳ `PendingReReconciliation` như Cổng khách hàng (TASK-90.1); bước gửi duyệt vẫn chặn.
 - **Bảng thanh toán đang ở lượt Khách hàng ký chưa có trong Hồ sơ chờ xử lý** (UC-52, UC-54): TASK-90.1 (#324) chỉ làm bước đối soát (`WaitingCustomer`). Khách hàng đang mở trang ký từ màn hình Bảng thanh toán; phản hồi ở bước ký chưa có.
 - **Quan hệ giữa bước Khách hàng xác nhận trước khi ký (UC-53) và Gửi ký điện tử (UC-16)**: Hiện UC-16 và [ADR 0015 (đề xuất)](adr/0015-shared-electronic-signing-session.md) chỉ kiểm Hợp đồng/Phụ lục ở trạng thái `Approved` mà chưa kiểm `CustomerConfirmationStatus = Confirmed`. Nhóm cần chốt trước khi triển khai TASK-63 / TASK-66 / TASK-70 xem xác nhận trước ký là điều kiện bắt buộc để gửi ký hay là bước phối hợp tùy chọn/cảnh báo. Ảnh hưởng nghiệm thu PB-18 (phát hiện ở TASK-71.3, #229): nếu chốt bắt buộc thì cần cập nhật UC-16, ADR 0015 và bổ sung điều kiện/ca âm vào [kịch bản KB-DP](testing/sprint-3/huong-dan-nghiem-thu.md#kb-dp-duyệt-phụ-lục-gửi-ký); nếu giữ là bước phối hợp tùy chọn thì không ảnh hưởng PB-18.
+- **[Nợ kỹ thuật] Nhãn "Chờ xác nhận" còn hiện sau khi Khách hàng đã xác nhận** (UC-53): trang chi tiết Hồ sơ chờ xử lý báo xác nhận thành công nhưng thẻ hồ sơ bên dưới giữ nhãn cũ (phát hiện ở TASK-72, #196).
+- **Màn hình nội bộ đọc phản hồi và đề nghị thay đổi của Khách hàng** (PB-55, PB-57): yêu cầu `DocumentFeedback` (Hợp đồng, Phụ lục) và `ContractChange` được lưu, giao Người phụ trách và sinh thông báo, nhưng Nhân viên Kinh doanh chưa có màn hình hay API để đọc (phát hiện ở TASK-72, #196).
 
 ## Sản lượng
 
