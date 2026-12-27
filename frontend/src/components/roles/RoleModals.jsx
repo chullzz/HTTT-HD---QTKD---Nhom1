@@ -13,7 +13,6 @@ export function CreateRoleModal({
   form,
   onChangeForm,
   errors,
-  errorMessage,
   saving,
   permissionMatrix,
   onToggleCode,
@@ -38,9 +37,6 @@ export function CreateRoleModal({
       }
     >
       <form id="create-role-form" onSubmit={onSubmit} className="space-y-4">
-        {errorMessage && (
-          <AlertBanner type="error" title="Không thể tạo vai trò" message={errorMessage} />
-        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <InputField
             label="Mã vai trò"

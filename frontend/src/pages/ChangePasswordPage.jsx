@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import { changePassword, getCurrentUser, setAuthSession } from '../services/api';
 import { PASSWORD_HINT, isStrongPassword } from '../services/passwordPolicy';
+import { showToast } from '../services/feedback';
 import { getDefaultPathForUser } from '../services/permissions';
 import useAuthUser from '../hooks/useAuthUser';
 import { routes } from '../routes';
@@ -20,16 +21,13 @@ export default function ChangePasswordPage() {
   const { user: currentUser } = useAuthUser();
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState('');
-  const [success, setSuccess] = useState('');
+  const [changed, setChanged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const change = (event) => {
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value }));
     setErrors((previous) => ({ ...previous, [name]: null }));
-    setMessage('');
-    setSuccess('');
   };
 
   const submit = async (event) => {
@@ -59,16 +57,15 @@ export default function ChangePasswordPage() {
     }
 
     setSubmitting(true);
-    setMessage('');
-    setSuccess('');
     setErrors({});
     try {
       const result = await changePassword(form.currentPassword, form.newPassword, form.confirmPassword);
       setAuthSession({ user: { ...(getCurrentUser() ?? currentUser), mustChangePassword: false } });
       setForm({ ...EMPTY_FORM });
-      setSuccess(result?.message ?? 'Đổi mật khẩu thành công.');
+      setChanged(true);
+      showToast({ title: result?.message ?? 'Đổi mật khẩu thành công.' });
     } catch (error) {
-      setMessage(error.message);
+      showToast({ type: 'error', title: 'Chưa thể đổi mật khẩu', message: error.message });
       setErrors(error.errors ?? {});
     } finally {
       setSubmitting(false);
@@ -92,18 +89,6 @@ export default function ChangePasswordPage() {
           title="Bạn đang dùng mật khẩu tạm"
           message="Cần đổi mật khẩu trước khi sử dụng các chức năng khác của hệ thống."
         />
-      )}
-
-      {message && <AlertBanner type="error" title="Chưa thể đổi mật khẩu" message={message} />}
-
-      {success && (
-        <AlertBanner type="success" title={success}>
-          <div className="mt-2">
-            <Button size="sm" onClick={goToWork}>
-              Về trang làm việc
-            </Button>
-          </div>
-        </AlertBanner>
       )}
 
       <Card>
@@ -142,9 +127,12 @@ export default function ChangePasswordPage() {
               <ShieldCheck size={14} />
               Không dùng lại mật khẩu cũ hoặc mật khẩu tạm.
             </p>
-            <Button type="submit" icon={KeyRound} disabled={submitting}>
-              {submitting ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
-            </Button>
+            <div className="flex gap-3">
+              {changed && <Button variant="secondary" onClick={goToWork}>Về trang làm việc</Button>}
+              <Button type="submit" icon={KeyRound} disabled={submitting}>
+                {submitting ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
+              </Button>
+            </div>
           </div>
         </form>
       </Card>
