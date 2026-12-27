@@ -18,7 +18,7 @@ const HEAD_ROW = 'whitespace-nowrap border-b border-[#CBD5E1] bg-[#F8FAFC] text-
 const SELECT = 'h-10 w-full rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#0284C7]';
 
 /** Ngày trên URL dạng yyyy-MM-dd. URL gõ tay sai thì giữ nguyên chữ để người dùng thấy mà sửa. */
-const toFieldDate = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? isoToDmy(value) : value);
+const toFieldDate = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) && isoToDmy(value)) || value;
 
 const toForm = (filters) => ({ ...filters, dueFrom: toFieldDate(filters.dueFrom), dueTo: toFieldDate(filters.dueTo) });
 

@@ -121,6 +121,13 @@ describe('ReceivablesPage', () => {
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 
+  it('keeps an impossible date from the URL visible next to its error', async () => {
+    listReceivables.mockRejectedValue(Object.assign(new Error('Bộ lọc Công nợ chưa hợp lệ.'), { errors: { dueFrom: 'Từ ngày không đúng định dạng ngày.' } }));
+    open('/cong-no?dueFrom=2026-02-31');
+    expect(await screen.findByText('Từ ngày không đúng định dạng ngày.')).toBeTruthy();
+    expect(screen.getByLabelText('Hạn từ ngày').value).toBe('2026-02-31');
+  });
+
   it('keeps the retry button while the filter form is edited after a loading error', async () => {
     listReceivables.mockRejectedValueOnce(new Error('Lỗi.'));
     open('/cong-no');
