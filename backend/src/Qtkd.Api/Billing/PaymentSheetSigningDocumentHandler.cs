@@ -93,10 +93,17 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
         (document.OwnerId == user.Id || document.AssignedUserId == user.Id)
         && user.HasPermission(Permissions.SettlementCreate);
 
-    public Task LockDocumentAsync(Guid documentId, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlInterpolatedAsync(
+    public Task LockDocumentAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        foreach (var entry in db.ChangeTracker.Entries<PaymentSheet>().Where(e => e.Entity.Id == documentId).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        return db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT 1 FROM payment_sheets WHERE id = {documentId} FOR UPDATE",
             cancellationToken);
+    }
 
     public async Task OnSigningStoppedAsync(
         Guid documentId,
