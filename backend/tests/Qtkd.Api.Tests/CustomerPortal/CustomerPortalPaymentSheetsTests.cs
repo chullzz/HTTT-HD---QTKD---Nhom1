@@ -34,7 +34,7 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
     private sealed record RegisterResponse(Guid Id, string Status, bool EmailSent, string? ActivationUrl);
     private sealed record ErrorResponse(string Code, string Message, Dictionary<string, string[]>? Errors);
 
-    private sealed record PaymentSheetLinkDto(Guid Id, string Code, string Status, bool IsAdjustment);
+    private sealed record PaymentSheetLinkDto(Guid Id, string Code, string Status, bool IsAdjustment, string? AdjustmentKind);
 
     private sealed record PaymentSheetLineDto(
         Guid Id,
@@ -73,6 +73,7 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         DateTimeOffset PeriodStart,
         DateTimeOffset PeriodEnd,
         bool IsAdjustment,
+        string? AdjustmentKind,
         Guid? OriginalPaymentSheetId,
         decimal Subtotal,
         decimal TotalTax,
@@ -96,6 +97,8 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         DateTimeOffset PeriodStart,
         DateTimeOffset PeriodEnd,
         bool IsAdjustment,
+        string? AdjustmentKind,
+        string? AdjustmentReason,
         PaymentSheetLinkDto? OriginalPaymentSheet,
         PaymentSheetLinkDto? AdjustmentPaymentSheet,
         bool IsEffective,
@@ -139,6 +142,12 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
 
         Assert.Equal(HttpStatusCode.Forbidden,
             (await unlinkedClient.GetAsync($"/api/v1/customer-portal/payment-sheets/{sampleId}")).StatusCode);
+
+        var attachmentRes = await unlinkedClient.GetAsync(
+            $"/api/v1/customer-portal/payment-sheets/{sampleId}/attachments/{sampleAttachmentId}");
+        Assert.Equal(HttpStatusCode.Forbidden, attachmentRes.StatusCode);
+        var attachmentError = await attachmentRes.Content.ReadFromJsonAsync<ErrorResponse>(JsonOptions);
+        Assert.Equal("customer_portal.not_linked", attachmentError?.Code);
     }
 
     [Fact]
@@ -517,6 +526,146 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         Assert.Equal(signedSheet.Code, viewAudit.EntityCode);
     }
 
+    [Fact]
+    public async Task Cancellation_sheet_returns_adjustment_kind_reason_zero_totals_and_expired_original_links_to_cancellation()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var period = SeedPeriod(contract.Id, "Kỳ 07/2026 Hủy");
+
+        var original = SeedPaymentSheet(
+            customer.Id,
+            contract.Id,
+            period.Id,
+            status: "Expired",
+            reconciliationStatus: "CustomerAgreed",
+            subtotal: 500_000m,
+            totalTax: 40_000m,
+            grandTotal: 540_000m);
+
+        var cancellation = SeedPaymentSheet(
+            customer.Id,
+            contract.Id,
+            period.Id,
+            status: "SigningComplete",
+            reconciliationStatus: "CustomerAgreed",
+            subtotal: 0m,
+            totalTax: 0m,
+            grandTotal: 0m,
+            isAdjustment: true,
+            originalPaymentSheetId: original.Id,
+            adjustmentKind: "Cancellation",
+            adjustmentReason: "Hủy do lập trùng kỳ sản lượng.");
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var list = (await client.GetFromJsonAsync<ListResponseDto>(
+            "/api/v1/customer-portal/payment-sheets", JsonOptions))!;
+        var listCancellation = Assert.Single(list.Items, x => x.Id == cancellation.Id);
+        Assert.True(listCancellation.IsAdjustment);
+        Assert.Equal("Cancellation", listCancellation.AdjustmentKind);
+        Assert.Equal(0m, listCancellation.GrandTotal);
+
+        var cancelDetail = (await client.GetFromJsonAsync<DetailResponseDto>(
+            $"/api/v1/customer-portal/payment-sheets/{cancellation.Id}", JsonOptions))!;
+        Assert.True(cancelDetail.IsAdjustment);
+        Assert.Equal("Cancellation", cancelDetail.AdjustmentKind);
+        Assert.Equal("Hủy do lập trùng kỳ sản lượng.", cancelDetail.AdjustmentReason);
+        Assert.Empty(cancelDetail.Lines);
+        Assert.Equal(0m, cancelDetail.Subtotal);
+        Assert.Equal(0m, cancelDetail.TotalTax);
+        Assert.Equal(0m, cancelDetail.GrandTotal);
+        Assert.NotNull(cancelDetail.OriginalPaymentSheet);
+        Assert.Equal(original.Id, cancelDetail.OriginalPaymentSheet.Id);
+        Assert.Null(cancelDetail.OriginalPaymentSheet.AdjustmentKind);
+
+        var originalDetail = (await client.GetFromJsonAsync<DetailResponseDto>(
+            $"/api/v1/customer-portal/payment-sheets/{original.Id}", JsonOptions))!;
+        Assert.False(originalDetail.IsEffective);
+        Assert.NotNull(originalDetail.AdjustmentPaymentSheet);
+        Assert.Equal(cancellation.Id, originalDetail.AdjustmentPaymentSheet.Id);
+        Assert.Equal("Cancellation", originalDetail.AdjustmentPaymentSheet.AdjustmentKind);
+    }
+
+    [Fact]
+    public async Task Signing_round_for_different_customer_email_disables_can_customer_sign_and_trims_matching_email()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var periodOther = SeedPeriod(contract.Id, "Kỳ Ký Người Khác");
+        var periodPadded = SeedPeriod(contract.Id, "Kỳ Ký Email Có Khoảng Trắng");
+
+        var sheetOtherSigner = SeedPaymentSheet(customer.Id, contract.Id, periodOther.Id, "Approved", "CustomerAgreed");
+        var sheetPaddedSigner = SeedPaymentSheet(customer.Id, contract.Id, periodPadded.Id, "Approved", "CustomerAgreed");
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var pdf = await SaveAttachmentAsync("round-check.pdf", "application/pdf", AttachmentVisibilities.Customer, "ROUND-PDF");
+        SeedEsignSession(
+            sheetOtherSigner.Id,
+            EsignSessionStatuses.Signing,
+            pdf.StoragePath,
+            [
+                new EsignSignRoundItem(1, EsignSignerParties.Director, "Hoàng Đức Hùng", "duchung@abc.local", IdentitySeed.Users.DucHung.Id, EsignSignRoundStatuses.Signed, DateTimeOffset.UtcNow.AddHours(-1)),
+                new EsignSignRoundItem(2, EsignSignerParties.Customer, "Người ký khác", "other-signer@customer.example.com", null, EsignSignRoundStatuses.InProgress, null),
+            ]);
+        SeedEsignSession(
+            sheetPaddedSigner.Id,
+            EsignSessionStatuses.Signing,
+            pdf.StoragePath,
+            [
+                new EsignSignRoundItem(1, EsignSignerParties.Director, "Hoàng Đức Hùng", "duchung@abc.local", IdentitySeed.Users.DucHung.Id, EsignSignRoundStatuses.Signed, DateTimeOffset.UtcNow.AddHours(-1)),
+                new EsignSignRoundItem(2, EsignSignerParties.Customer, "Nguyễn Văn Test", $"  {email.ToUpperInvariant()}  ", null, EsignSignRoundStatuses.InProgress, null),
+            ]);
+
+        var otherDetail = (await client.GetFromJsonAsync<DetailResponseDto>(
+            $"/api/v1/customer-portal/payment-sheets/{sheetOtherSigner.Id}", JsonOptions))!;
+        Assert.NotNull(otherDetail.EsignSessionSummary);
+        Assert.False(otherDetail.EsignSessionSummary.CanCustomerSign);
+        Assert.DoesNotContain("Sign", otherDetail.AllowedActions);
+        Assert.DoesNotContain("DeclineSign", otherDetail.AllowedActions);
+
+        var paddedDetail = (await client.GetFromJsonAsync<DetailResponseDto>(
+            $"/api/v1/customer-portal/payment-sheets/{sheetPaddedSigner.Id}", JsonOptions))!;
+        Assert.NotNull(paddedDetail.EsignSessionSummary);
+        Assert.True(paddedDetail.EsignSessionSummary.CanCustomerSign);
+        Assert.Contains("Sign", paddedDetail.AllowedActions);
+        Assert.Contains("DeclineSign", paddedDetail.AllowedActions);
+    }
+
+    [Fact]
+    public async Task Missing_physical_attachment_file_returns_404_attachment_missing()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var period = SeedPeriod(contract.Id, "Kỳ Tệp Bị Thiếu");
+        var missingAttachment = new StoredAttachment(
+            Id: Guid.NewGuid(),
+            FileName: "missing-file.pdf",
+            ContentType: "application/pdf",
+            SizeBytes: 128,
+            ChecksumSha256: "abc123",
+            StoragePath: $"nonexistent/{Guid.NewGuid():N}.pdf",
+            UploadedById: IdentitySeed.Users.ThuHuong.Id,
+            UploadedAt: DateTimeOffset.UtcNow,
+            Visibility: AttachmentVisibilities.Customer);
+
+        var sheet = SeedPaymentSheet(customer.Id, contract.Id, period.Id, "Approved", "CustomerAgreed", attachments: [missingAttachment]);
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var res = await client.GetAsync($"/api/v1/customer-portal/payment-sheets/{sheet.Id}/attachments/{missingAttachment.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        var error = await res.Content.ReadFromJsonAsync<ErrorResponse>(JsonOptions);
+        Assert.Equal("customer_portal.attachment_missing", error?.Code);
+    }
+
     private static string NextTaxCode()
     {
         var next = Interlocked.Increment(ref _taxCodeSequence);
@@ -687,7 +836,9 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         decimal grandTotal = 1_080_000m,
         bool isAdjustment = false,
         Guid? originalPaymentSheetId = null,
-        IReadOnlyList<StoredAttachment>? attachments = null)
+        IReadOnlyList<StoredAttachment>? attachments = null,
+        string? adjustmentKind = null,
+        string? adjustmentReason = null)
     {
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -701,6 +852,8 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
             DocumentTypeId = DocumentTypeSeed.PaymentSheet.Id,
             IsAdjustment = isAdjustment,
             OriginalPaymentSheetId = originalPaymentSheetId,
+            AdjustmentKind = adjustmentKind,
+            AdjustmentReason = adjustmentReason,
             Subtotal = subtotal,
             TotalTax = totalTax,
             GrandTotal = grandTotal,
