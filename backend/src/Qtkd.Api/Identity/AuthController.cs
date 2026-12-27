@@ -187,7 +187,7 @@ public class AuthController(
 
         var sessionId = Guid.NewGuid();
         var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, sessionId);
-        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(request.RememberMe);
 
         var session = new UserSession
         {
@@ -198,6 +198,7 @@ public class AuthController(
             RefreshTokenHash = tokenService.HashToken(refreshToken),
             IpAddress = clientIp,
             IsRevoked = false,
+            RememberMe = request.RememberMe,
             ExpiresAt = refreshExpiresAt,
             CreatedAt = now
         };
@@ -243,7 +244,8 @@ public class AuthController(
             refreshToken,
             (int)(accessExpiresAt - now).TotalSeconds,
             user.MustChangePassword,
-            userSummary
+            userSummary,
+            request.RememberMe
         ));
     }
 
@@ -443,12 +445,13 @@ public class AuthController(
             });
         }
 
-        // Token rotation: Thu hồi phiên cũ
+        // Token rotation: Thu hồi phiên cũ, giữ nguyên lựa chọn ghi nhớ đăng nhập
         session.IsRevoked = true;
+        var rememberMe = session.RememberMe;
 
         var newSessionId = Guid.NewGuid();
         var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, newSessionId);
-        var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+        var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(rememberMe);
 
         var newSession = new UserSession
         {
@@ -459,6 +462,7 @@ public class AuthController(
             RefreshTokenHash = tokenService.HashToken(newRefreshToken),
             IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
             IsRevoked = false,
+            RememberMe = rememberMe,
             ExpiresAt = refreshExpiresAt,
             CreatedAt = now
         };
@@ -470,7 +474,8 @@ public class AuthController(
         return Ok(new RefreshTokenResponse(
             newAccessToken,
             newRefreshToken,
-            (int)(accessExpiresAt - now).TotalSeconds
+            (int)(accessExpiresAt - now).TotalSeconds,
+            rememberMe
         ));
     }
 

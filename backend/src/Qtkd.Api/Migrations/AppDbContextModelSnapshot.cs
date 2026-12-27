@@ -2916,6 +2916,12 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("refresh_token_hash");
 
+                    b.Property<bool>("RememberMe")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("remember_me");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");

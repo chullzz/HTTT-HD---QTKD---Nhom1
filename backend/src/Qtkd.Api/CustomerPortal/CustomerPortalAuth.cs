@@ -11,9 +11,10 @@ public record CustomerLoginResponse(
     string AccessToken,
     string RefreshToken,
     int ExpiresIn,
-    CustomerAccountSummary Account);
+    CustomerAccountSummary Account,
+    bool RememberMe = false);
 
-public record CustomerRefreshResponse(string AccessToken, string RefreshToken, int ExpiresIn);
+public record CustomerRefreshResponse(string AccessToken, string RefreshToken, int ExpiresIn, bool RememberMe = false);
 
 public record CustomerLoginResult(
     CustomerLoginResponse? Response = null,
@@ -35,7 +36,8 @@ public class CustomerPortalAuthService(
         string? rawEmail,
         string? password,
         string? ipAddress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool rememberMe = false)
     {
         var email = rawEmail?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
@@ -142,7 +144,8 @@ public class CustomerPortalAuthService(
             userId: null,
             customerAccountId: account.Id,
             ipAddress,
-            now);
+            now,
+            rememberMe);
 
         AddAuditLog(account.Id, "CustomerLogin", "CustomerAccount", account.Id, account.Email,
             $"Tài khoản khách hàng đăng nhập Cổng khách hàng ({account.ContactName}).", ipAddress);
@@ -153,7 +156,8 @@ public class CustomerPortalAuthService(
             accessToken,
             refreshToken,
             expiresIn,
-            await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken)));
+            await CustomerAccountView.ToSummaryAsync(db, account, cancellationToken),
+            rememberMe));
     }
 
     public async Task<(CustomerRefreshResponse? Response, string? ErrorCode, string? ErrorMessage)> RefreshAsync(
@@ -189,6 +193,7 @@ public class CustomerPortalAuthService(
         }
 
         session.IsRevoked = true;
+        var rememberMe = session.RememberMe;
 
         var (accessToken, newRefreshToken, expiresIn) = AuthSessionHelper.IssueSession(
             db,
@@ -198,11 +203,12 @@ public class CustomerPortalAuthService(
             userId: null,
             customerAccountId: account.Id,
             ipAddress,
-            now);
+            now,
+            rememberMe);
 
         await db.SaveChangesAsync(cancellationToken);
 
-        return (new CustomerRefreshResponse(accessToken, newRefreshToken, expiresIn), null, null);
+        return (new CustomerRefreshResponse(accessToken, newRefreshToken, expiresIn, rememberMe), null, null);
     }
 
     public async Task LogoutAsync(string? refreshToken, string? accessToken, CancellationToken cancellationToken, string? ipAddress = null)

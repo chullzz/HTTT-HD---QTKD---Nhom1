@@ -9,7 +9,7 @@ namespace Qtkd.Api.CustomerPortal;
 
 public record ActivateCustomerAccountRequest(string? Token);
 public record ResendActivationRequest(string? Email);
-public record CustomerLoginRequest(string? Email, string? Password);
+public record CustomerLoginRequest(string? Email, string? Password, bool RememberMe = false);
 public record CustomerRefreshRequest(string? RefreshToken);
 
 /// <summary>
@@ -93,7 +93,8 @@ public class CustomerAccountsController(
             request.Email,
             request.Password,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
-            cancellationToken);
+            cancellationToken,
+            request.RememberMe);
 
         if (result.Response is null)
         {

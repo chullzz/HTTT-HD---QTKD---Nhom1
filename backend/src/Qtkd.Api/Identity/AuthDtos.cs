@@ -1,13 +1,14 @@
 namespace Qtkd.Api.Identity;
 
-public record LoginRequest(string UsernameOrEmail, string Password);
+public record LoginRequest(string UsernameOrEmail, string Password, bool RememberMe = false);
 
 public record LoginResponse(
     string AccessToken,
     string RefreshToken,
     int ExpiresIn,
     bool MustChangePassword,
-    UserSummary User
+    UserSummary User,
+    bool RememberMe = false
 );
 
 public record ChangePasswordRequest(
@@ -23,7 +24,8 @@ public record RefreshTokenRequest(string RefreshToken);
 public record RefreshTokenResponse(
     string AccessToken,
     string RefreshToken,
-    int ExpiresIn
+    int ExpiresIn,
+    bool RememberMe = false
 );
 
 public record LogoutRequest(string? RefreshToken);

@@ -61,10 +61,11 @@ public static class AuthSessionHelper
         Guid? userId,
         Guid? customerAccountId,
         string? ipAddress,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool rememberMe = false)
     {
         var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(claims);
-        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(rememberMe);
 
         db.Add(new UserSession
         {
@@ -76,6 +77,7 @@ public static class AuthSessionHelper
             RefreshTokenHash = tokenService.HashToken(refreshToken),
             IpAddress = ipAddress,
             IsRevoked = false,
+            RememberMe = rememberMe,
             ExpiresAt = refreshExpiresAt,
             CreatedAt = now
         });

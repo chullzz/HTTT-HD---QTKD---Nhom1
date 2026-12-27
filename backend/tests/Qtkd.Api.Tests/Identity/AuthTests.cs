@@ -81,6 +81,31 @@ public class AuthTokenUnitTests
         Assert.Equal(hash1, hash2);
         Assert.Equal(64, hash1.Length); // Hex SHA-256
     }
+
+    [Fact]
+    public void Refresh_token_lifetime_matches_remember_me_and_custom_jwt_options()
+    {
+        var defaultBefore = DateTimeOffset.UtcNow;
+        var (_, nonRememberedExpires) = _tokenService.GenerateRefreshToken(rememberMe: false);
+        var (_, rememberedExpires) = _tokenService.GenerateRefreshToken(rememberMe: true);
+
+        Assert.InRange((nonRememberedExpires - defaultBefore).TotalDays, 6.99, 7.01);
+        Assert.InRange((rememberedExpires - defaultBefore).TotalDays, 29.99, 30.01);
+
+        var customService = new TokenService(Options.Create(new JwtOptions
+        {
+            Key = TestAuth.JwtKey,
+            RefreshTokenLifetimeDays = 14,
+            RememberMeRefreshTokenLifetimeDays = 45
+        }));
+
+        var customBefore = DateTimeOffset.UtcNow;
+        var (_, customNonRememberedExpires) = customService.GenerateRefreshToken(rememberMe: false);
+        var (_, customRememberedExpires) = customService.GenerateRefreshToken(rememberMe: true);
+
+        Assert.InRange((customNonRememberedExpires - customBefore).TotalDays, 13.99, 14.01);
+        Assert.InRange((customRememberedExpires - customBefore).TotalDays, 44.99, 45.01);
+    }
 }
 
 [Collection(ApiCollection.Name)]
