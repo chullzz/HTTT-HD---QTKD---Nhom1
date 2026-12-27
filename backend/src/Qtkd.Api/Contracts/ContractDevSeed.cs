@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Attachments;
@@ -274,7 +275,7 @@ public sealed class ContractDevSeed(
                 "Áp dụng cùng điều khoản thanh toán với Hợp đồng gốc HD-2025-0006.",
                 "Bổ sung dịch vụ bốc xếp container 40ft và cập nhật đơn giá lưu bãi theo sản lượng cam kết.",
                 ContractStatus.Active, CustomerConfirmationStatus.Confirmed, now.AddDays(-48), now.AddDays(-43),
-                CustomerPortalDevSeed.TanCangAccountId, now.AddDays(-47), "[\"UpdateUnitPrice\",\"AddService\"]",
+                CustomerPortalDevSeed.TanCangAccountId, now.AddDays(-47), ChangeTypesJson(AddendumRules.UnitPriceChange, AddendumRules.AddServiceChange),
                 IdentitySeed.Users.MinhAnh.Id, IdentitySeed.Users.ThuHuong.Id, now.AddDays(-50),
                 Guid.Parse("22000000-0000-0000-0000-000000000121")),
 
@@ -282,7 +283,7 @@ public sealed class ContractDevSeed(
                 "Phụ lục 02 — Gia hạn thời hạn hợp đồng và mở rộng tuyến vận chuyển ICD", Day(15), Day(365), 350_000_000m, "VND",
                 "Giữ nguyên thời hạn thanh toán 15 ngày, bổ sung hạn mức công nợ tối đa 500 triệu VND.",
                 "Bổ sung tuyến vận chuyển container từ cảng về ICD Sóng Thần và gia hạn thêm 120 ngày.",
-                ContractStatus.PendingApproval, CustomerConfirmationStatus.None, null, null, null, null, "[\"ExtendTerm\",\"UpdatePaymentTerms\"]",
+                ContractStatus.PendingApproval, CustomerConfirmationStatus.None, null, null, null, null, ChangeTypesJson(AddendumRules.TermChange, AddendumRules.PaymentTermsChange),
                 IdentitySeed.Users.MinhAnh.Id, IdentitySeed.Users.ThuHuong.Id, now.AddDays(-2),
                 Guid.Parse("22000000-0000-0000-0000-000000000122")),
 
@@ -290,7 +291,7 @@ public sealed class ContractDevSeed(
                 "Phụ lục 01 — Bổ sung dịch vụ vận hành xe nâng bãi cho Hải An", Day(10), Day(270), 280_000_000m, "VND",
                 "Thanh toán gộp cùng Bảng thanh toán sản lượng hàng tháng của Hợp đồng HD-2025-0009.",
                 "Bổ sung gói thuê giờ xe nâng bãi và nâng hạ container 40ft tại khu bãi Hải Phòng.",
-                ContractStatus.Approved, CustomerConfirmationStatus.PendingConfirmation, now.AddHours(-6), now.AddDays(4), null, null, "[\"AddService\"]",
+                ContractStatus.Approved, CustomerConfirmationStatus.PendingConfirmation, now.AddHours(-6), now.AddDays(4), null, null, ChangeTypesJson(AddendumRules.AddServiceChange),
                 IdentitySeed.Users.VanBinh.Id, IdentitySeed.Users.BaoNgoc.Id, now.AddDays(-5),
                 Guid.Parse("22000000-0000-0000-0000-000000000123")),
 
@@ -298,7 +299,7 @@ public sealed class ContractDevSeed(
                 "Phụ lục 01 — Điều chỉnh hạn mức công suất điện container lạnh Gemadept", Day(20), Day(285), 310_000_000m, "VND",
                 "Giữ nguyên điều khoản thanh toán 20 ngày theo Hợp đồng gốc HD-2025-0010.",
                 "Mở rộng thêm 40 ổ cắm container lạnh trong mùa cao điểm xuất khẩu nông sản.",
-                ContractStatus.Draft, CustomerConfirmationStatus.None, null, null, null, null, "[\"UpdateUnitPrice\"]",
+                ContractStatus.Draft, CustomerConfirmationStatus.None, null, null, null, null, ChangeTypesJson(AddendumRules.UnitPriceChange),
                 IdentitySeed.Users.MinhAnh.Id, IdentitySeed.Users.ThuHuong.Id, now.AddDays(-1),
                 Guid.Parse("22000000-0000-0000-0000-000000000124")),
         };
@@ -483,6 +484,9 @@ public sealed class ContractDevSeed(
             await db.SaveChangesAsync(cancellationToken);
         }
     }
+
+    /// <summary>Nhận hằng số của <see cref="AddendumRules"/> để dữ liệu mẫu không lệch mã loại thay đổi.</summary>
+    private static string ChangeTypesJson(params string[] changeTypes) => JsonSerializer.Serialize(changeTypes);
 
     private sealed record ContractSpec(
         Guid Id,
