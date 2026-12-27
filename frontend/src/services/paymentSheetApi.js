@@ -47,3 +47,24 @@ export const createPaymentSheetAdjustment = (id, payload, idempotencyKey) =>
     },
     body: JSON.stringify(payload),
   });
+
+export const editPaymentSheet = (id, payload) =>
+  apiFetch(`/api/v1/payment-sheets/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+
+export const exportPaymentSheet = (id, format) =>
+  apiDownload(`/api/v1/payment-sheets/${id}/export?format=${encodeURIComponent(format)}`);
+
+export const sendPaymentSheetReconciliation = (id, payload) =>
+  apiFetch(`/api/v1/payment-sheets/${id}/send-reconciliation`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const reconcilePaymentSheetManual = (id, formData) =>
+  apiFetch(`/api/v1/payment-sheets/${id}/reconcile-manual`, {
+    method: 'POST',
+    body: formData,
+  });

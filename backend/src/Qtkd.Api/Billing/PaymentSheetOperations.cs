@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Approvals;
+using Qtkd.Api.Attachments;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
@@ -118,6 +119,8 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 ps.IsAdjustment,
                 ps.AdjustmentKind,
                 ps.AdjustmentReason,
+                ps.EditReason,
+                ps.Attachments,
                 ps.OriginalPaymentSheetId,
                 ps.Subtotal,
                 ps.TotalTax,
@@ -210,7 +213,11 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             adjustments,
             header.PaymentTerms,
             session is null ? null : ToSigningOutcome(session),
-            receivable is null ? null : PaymentSheetReceivable.From(receivable, clock.GetUtcNow()));
+            receivable is null ? null : PaymentSheetReceivable.From(receivable, clock.GetUtcNow()),
+            header.EditReason,
+            StoredAttachments.FromJson(header.Attachments)
+                .Select(a => new PaymentSheetAttachmentItem(a.Id, a.FileName, a.SizeBytes))
+                .ToList());
     }
 
     private static PaymentSheetSigningOutcome ToSigningOutcome(EsignSession session) => new(

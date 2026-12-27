@@ -140,9 +140,27 @@ public sealed class PaymentSheetsController(
         if (sheet is null) return NotFound();
         if (sheet.CreatedBy != user.Id) return Forbid();
 
-        if (!await HasOwnRunningApprovalAsync(id, ct) && sheet.Status != PaymentSheetApprovalHandler.CustomerAgreedStatus)
+        var hasRunning = await HasOwnRunningApprovalAsync(id, ct);
+        if (!hasRunning && sheet.Status != PaymentSheetApprovalHandler.CustomerAgreedStatus)
         {
             return Conflict(new { title = "Chỉ gửi duyệt được Bảng thanh toán đã được khách hàng đồng ý." });
+        }
+
+        if (!hasRunning)
+        {
+            if (await PaymentSheetValidation.IsPeriodPendingReReconciliationAsync(db, sheet.PeriodId, ct))
+            {
+                return Conflict(new { title = "Kỳ sản lượng vừa có thay đổi và đang chờ đối soát lại. Vui lòng đối soát lại trước khi gửi duyệt." });
+            }
+
+            var lines = await db.Set<PaymentSheetLine>().AsNoTracking()
+                .Where(l => l.PaymentSheetId == sheet.Id)
+                .ToListAsync(ct);
+            var pay04 = await PaymentSheetValidation.ValidatePay04Async(db, sheet, lines, ct);
+            if (!pay04.IsValid)
+            {
+                return BadRequest(new { title = pay04.ErrorMessage });
+            }
         }
 
         try
