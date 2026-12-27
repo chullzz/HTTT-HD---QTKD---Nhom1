@@ -60,12 +60,27 @@ public class ContractsController(
     /// <summary>
     /// Tạo Hợp đồng ở trạng thái Nháp (PB-02). Yêu cầu Quyền tạo Hợp đồng.
     /// Lỗi nhập liệu trả 400 kèm thông báo theo từng ô (khóa là tên trường dạng camelCase).
+    /// Gửi lại cùng Idempotency-Key và cùng nội dung trả Hợp đồng đã tạo; cùng khóa khác nội dung thì 409 (UC-02 A4.3).
     /// </summary>
     [HttpPost]
     [RequirePermission(Permissions.ContractCreate)]
     [RequestSizeLimit(MaxRequestBytes)]
-    public async Task<ActionResult<ContractDetail>> Create([FromForm] CreateContractRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<ContractDetail>> Create(
+        [FromForm] CreateContractRequest request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
     {
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+        {
+            return InvalidCreateKey();
+        }
+
+        // Trả kết quả cũ trước khi kiểm tra dữ liệu: Khách hàng có thể đã Tạm ngưng sau lần lưu đầu.
+        var hash = await ContractRequestHashAsync(request, cancellationToken);
+        if (await ReplayCreateAsync(key, hash, cancellationToken) is { } replay)
+        {
+            return replay;
+        }
+
         var errors = new Dictionary<string, string[]>();
         var content = ValidateContent(request, errors);
         var customer = await FindCustomerAsync(request.CustomerId, errors, cancellationToken);
@@ -102,10 +117,19 @@ public class ContractsController(
                     ServiceTerms = content.ServiceTerms,
                     Status = ContractStatus.Draft,
                     Attachments = StoredAttachments.ToJson(attachments),
+                    CreateKey = key,
+                    CreateRequestHash = hash,
                     CreatedBy = currentUser.Id,
                     CreatedAt = now,
                 },
                 cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsCreateKeyCollision(ex))
+        {
+            // Hai lần lưu cùng khóa chạy song song: lần sau trả kết quả của lần trước.
+            DeleteFiles(attachments);
+            db.ChangeTracker.Clear();
+            return (await ReplayCreateAsync(key, hash, cancellationToken))!;
         }
         catch
         {
@@ -365,15 +389,11 @@ public class ContractsController(
 
         if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = "Thiếu khóa lưu",
-                Detail = "Idempotency-Key phải là UUID; giữ nguyên khóa khi thử lưu lại.",
-            });
+            return InvalidCreateKey();
         }
 
         var hash = await AddendumRequestHashAsync(id, request, cancellationToken);
-        if (await ReplayAddendumAsync(key, hash, cancellationToken) is { } replay)
+        if (await ReplayCreateAsync(key, hash, cancellationToken) is { } replay)
         {
             return replay;
         }
@@ -447,15 +467,12 @@ public class ContractsController(
                 },
                 cancellationToken);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_created_by_create_key"
-        })
+        catch (DbUpdateException ex) when (IsCreateKeyCollision(ex))
         {
             // Hai lần lưu cùng khóa chạy song song: lần sau trả kết quả của lần trước.
             DeleteFiles(attachments);
             db.ChangeTracker.Clear();
-            return (await ReplayAddendumAsync(key, hash, cancellationToken))!;
+            return (await ReplayCreateAsync(key, hash, cancellationToken))!;
         }
         catch
         {
@@ -817,7 +834,14 @@ public class ContractsController(
         return Conflict(problem);
     }
 
-    private async Task<ActionResult<ContractDetail>?> ReplayAddendumAsync(Guid key, string hash, CancellationToken cancellationToken)
+    private BadRequestObjectResult InvalidCreateKey() => BadRequest(new ProblemDetails
+    {
+        Title = "Thiếu khóa lưu",
+        Detail = "Idempotency-Key phải là UUID; giữ nguyên khóa khi thử lưu lại.",
+    });
+
+    /// <summary>Kết quả của lần tạo trước cùng khóa (Hợp đồng hoặc Phụ lục); <c>null</c> khi khóa chưa dùng.</summary>
+    private async Task<ActionResult<ContractDetail>?> ReplayCreateAsync(Guid key, string hash, CancellationToken cancellationToken)
     {
         var existing = await db.Set<Contract>().AsNoTracking()
             .Where(c => c.CreatedBy == currentUser.Id && c.CreateKey == key)
@@ -838,16 +862,27 @@ public class ContractsController(
             });
     }
 
+    private static async Task<string> ContractRequestHashAsync(CreateContractRequest request, CancellationToken cancellationToken)
+    {
+        var fileHashes = await FileHashesAsync(request.Files, cancellationToken);
+        return HashContent(new
+        {
+            request.CustomerId,
+            request.Name,
+            request.StartDate,
+            request.EndDate,
+            request.Value,
+            request.Currency,
+            request.PaymentTerms,
+            request.ServiceTerms,
+            fileHashes,
+        });
+    }
+
     private static async Task<string> AddendumRequestHashAsync(Guid parentId, CreateAddendumRequest request, CancellationToken cancellationToken)
     {
-        var fileHashes = new List<string>();
-        foreach (var file in request.Files ?? [])
-        {
-            await using var input = file.OpenReadStream();
-            fileHashes.Add(file.FileName + ":" + Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken)));
-        }
-
-        var content = JsonSerializer.Serialize(new
+        var fileHashes = await FileHashesAsync(request.Files, cancellationToken);
+        return HashContent(new
         {
             parentId,
             request.ChangeTypes,
@@ -857,8 +892,22 @@ public class ContractsController(
             request.NewPaymentTerms,
             fileHashes,
         });
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
     }
+
+    private static async Task<List<string>> FileHashesAsync(List<IFormFile>? files, CancellationToken cancellationToken)
+    {
+        var hashes = new List<string>();
+        foreach (var file in files ?? [])
+        {
+            await using var input = file.OpenReadStream();
+            hashes.Add(file.FileName + ":" + Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken)));
+        }
+
+        return hashes;
+    }
+
+    private static string HashContent<T>(T content) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(content))));
 
     /// <summary>Mã Phụ lục là mã Hợp đồng gốc kèm số thứ tự: <c>HD-2026-0001-PL01</c> (ADR 0014).</summary>
     private async Task<string> NextAddendumCodeAsync(Contract parent, CancellationToken cancellationToken)
@@ -1070,6 +1119,12 @@ public class ContractsController(
         var next = last is not null && int.TryParse(last.AsSpan(prefix.Length), out var number) ? number + 1 : 1;
         return $"{prefix}{next:D4}";
     }
+
+    private static bool IsCreateKeyCollision(DbUpdateException ex) =>
+        ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_created_by_create_key"
+        };
 
     private static bool IsContractCodeCollision(DbUpdateException ex) =>
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_contracts_code" };

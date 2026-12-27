@@ -39,6 +39,9 @@ public class CustomerRequestConfiguration : IEntityTypeConfiguration<CustomerReq
         builder.Property(cr => cr.Attachments).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(cr => cr.Exchanges).HasColumnType("jsonb").HasDefaultValue("[]");
         builder.Property(cr => cr.ResolutionResult).HasMaxLength(2000);
+        builder.Property(cr => cr.CreateRequestHash).HasMaxLength(64);
+        // Người gửi không đăng nhập nên khóa là duy nhất trên toàn bảng.
+        builder.HasIndex(cr => cr.CreateKey).IsUnique();
 
         builder.HasOne<CustomerAccount>()
             .WithMany()

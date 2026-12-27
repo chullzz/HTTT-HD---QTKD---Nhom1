@@ -398,7 +398,7 @@ public class AddendumEditAndCancelContractTests(RealContractApiFactory api) : IA
         fileBytes.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         form.Add(fileBytes, "files", "hop-dong.pdf");
 
-        var createResponse = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var createResponse = await Client(MinhAnh).PostContractAsync(form);
         createResponse.EnsureSuccessStatusCode();
         var detail = (await createResponse.Content.ReadFromJsonAsync<ContractDetail>())!;
 

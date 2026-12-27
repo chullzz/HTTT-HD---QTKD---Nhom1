@@ -2435,6 +2435,15 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content");
 
+                    b.Property<Guid?>("CreateKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("create_key");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("create_request_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -2521,6 +2530,10 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("AssignedTo")
                         .HasDatabaseName("ix_customer_requests_assigned_to");
+
+                    b.HasIndex("CreateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_requests_create_key");
 
                     b.HasIndex("CustomerAccountId")
                         .HasDatabaseName("ix_customer_requests_customer_account_id");

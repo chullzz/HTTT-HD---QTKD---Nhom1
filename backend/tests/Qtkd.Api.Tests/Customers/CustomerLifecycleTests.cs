@@ -10,6 +10,7 @@ using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
+using Qtkd.Api.Tests.Contracts;
 
 namespace Qtkd.Api.Tests.Customers;
 
@@ -342,11 +343,11 @@ public class CustomerLifecycleTests(ApiFactory api)
         form.Add(new StringContent("VND"), "currency");
         form.Add(new StringContent("Thanh toán"), "paymentTerms");
         form.Add(new StringContent("Vận chuyển"), "serviceTerms");
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/v1/contracts", form)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostContractAsync(form)).StatusCode);
         await Change(client, suspended, "reactivate");
         activeCustomers = await client.GetFromJsonAsync<JsonElement>($"{Endpoint}?status=Active");
         Assert.Single(activeCustomers.EnumerateArray(), c => c.GetProperty("id").GetGuid() == id);
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync("/api/v1/contracts", form)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostContractAsync(form)).StatusCode);
     }
 
     private static string Url(JsonElement customer) => $"{Endpoint}/{customer.GetProperty("id").GetGuid()}";
