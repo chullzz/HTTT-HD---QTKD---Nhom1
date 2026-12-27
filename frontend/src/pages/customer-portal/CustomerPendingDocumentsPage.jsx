@@ -16,7 +16,6 @@ import {
   Search,
   Send,
   Trash2,
-  X,
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import PaymentSheetLinesTable from '../../components/customer-portal/PaymentSheetLinesTable';
@@ -26,6 +25,7 @@ import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import {
   confirmCustomerPendingDocument,
   createIdempotencyKey,
@@ -198,90 +198,42 @@ function validateSelectedFiles(fileList) {
   return errors;
 }
 
-function ConfirmModal({
-  documentDetail,
-  submitting,
-  onNoteChange,
-  onCancel,
-  onConfirm,
-}) {
+function ConfirmDocumentDialog({ documentDetail, submitting, onNoteChange, onCancel, onConfirm }) {
   const [note, setNote] = useState('');
   const copy = getCopy(documentDetail.documentType);
-  const version = documentDetail.documentType === 'ProductionPeriod' ? documentDetail.version : documentDetail.contentVersion;
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    onConfirm(note.trim() || null);
-  };
+  const isProductionPeriod = documentDetail.documentType === 'ProductionPeriod';
+  const version = isProductionPeriod ? documentDetail.version : documentDetail.contentVersion;
+  const name = isProductionPeriod ? `${documentDetail.title} (${documentDetail.documentCode})` : documentDetail.documentCode;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-white shadow-xl border border-[#E2E8F0]">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
-          <div>
-            <h2 className="text-base font-heading font-bold text-[#0F172A]">
-              Xác nhận {copy.subject}
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              {DOC_TYPE_LABELS[documentDetail.documentType] ?? documentDetail.documentType} {documentDetail.documentCode} ·{' '}
-              {copy.versionLabel} v{version}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={onCancel}
-            className="rounded p-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50"
-            aria-label="Đóng hộp thoại"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="rounded-lg bg-[#F0FDFA] border border-[#99F6E4] p-4 text-sm text-[#115E59]">
-            Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của{' '}
-            {copy.subject}{' '}
-            <strong className="font-semibold">
-              {documentDetail.documentType === 'ProductionPeriod'
-                ? `${documentDetail.title} (${documentDetail.documentCode})`
-                : documentDetail.documentCode}
-            </strong>{' '}
-            ({copy.versionLabel.toLowerCase()}{' '}
-            <strong className="font-semibold">v{version}</strong>).
-            Hệ thống sẽ ghi nhận người xác nhận, thời điểm và chuyển sang bước tiếp theo cho bộ phận phụ trách.
-          </div>
-
-          <div>
-            <label htmlFor="confirm-note" className="block text-xs font-medium text-[#475569] mb-1">
-              Ghi chú kèm theo (không bắt buộc)
-            </label>
-            <textarea
-              id="confirm-note"
-              rows={3}
-              maxLength={1000}
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value);
-                onNoteChange?.();
-              }}
-              disabled={submitting}
-              placeholder={copy.notePlaceholder}
-              className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-            <Button type="button" variant="secondary" disabled={submitting} onClick={onCancel}>
-              Hủy
-            </Button>
-            <Button type="submit" variant="primary" icon={CheckCircle2} disabled={submitting}>
-              {submitting ? 'Đang ghi nhận...' : copy.confirmAction}
-            </Button>
-          </div>
-        </form>
+    <ConfirmDialog
+      isOpen
+      title={`Xác nhận ${copy.subject} ${documentDetail.documentCode}?`}
+      message={`Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của ${copy.subject} ${name}, ${copy.versionLabel.toLowerCase()} v${version}. Hệ thống sẽ ghi nhận người xác nhận, thời điểm và chuyển sang bước tiếp theo cho bộ phận phụ trách.`}
+      confirmLabel={submitting ? 'Đang ghi nhận...' : copy.confirmAction}
+      pending={submitting}
+      onConfirm={() => onConfirm(note.trim() || null)}
+      onCancel={onCancel}
+    >
+      <div className="mt-4">
+        <label htmlFor="confirm-note" className="block text-xs font-medium text-[#475569] mb-1">
+          Ghi chú kèm theo (không bắt buộc)
+        </label>
+        <textarea
+          id="confirm-note"
+          rows={3}
+          maxLength={1000}
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+            onNoteChange();
+          }}
+          disabled={submitting}
+          placeholder={copy.notePlaceholder}
+          className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 disabled:bg-[#F8FAFC]"
+        />
       </div>
-    </div>
+    </ConfirmDialog>
   );
 }
 
@@ -1102,7 +1054,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
       )}
 
       {showConfirmModal && detail && (
-        <ConfirmModal
+        <ConfirmDocumentDialog
           documentDetail={detail}
           submitting={confirmSubmitting}
           onNoteChange={() => {

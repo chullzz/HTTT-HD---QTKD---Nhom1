@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CustomerFeedbackSection from '../../src/components/payment-sheets/CustomerFeedbackSection';
@@ -98,6 +98,37 @@ it('shows the lines and confirms the version on screen', async () => {
   expect(await screen.findByText('Đã xác nhận bảng thanh toán TT-2026-0010 thành công')).toBeTruthy();
   expect(confirmCustomerPendingDocument).toHaveBeenCalledWith(
     'PaymentSheet', 's1', expect.objectContaining({ expectedVersion: 3 }), 'idem-key-1');
+});
+
+async function openConfirmDialog() {
+  renderAt('/cong-khach-hang/ho-so-cho-xu-ly/PaymentSheet/s1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận bảng thanh toán' }));
+  return within(screen.getByRole('dialog'));
+}
+
+it('closes the shared confirm dialog on Esc without confirming', async () => {
+  await openConfirmDialog();
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(confirmCustomerPendingDocument).not.toHaveBeenCalled();
+});
+
+it('focuses the confirm button for Enter, sends the note and locks while sending', async () => {
+  confirmCustomerPendingDocument.mockReturnValue(new Promise(() => {}));
+  const dialog = await openConfirmDialog();
+  const confirm = dialog.getByRole('button', { name: 'Xác nhận bảng thanh toán' });
+  expect(document.activeElement).toBe(confirm);
+
+  fireEvent.change(dialog.getByLabelText(/Ghi chú kèm theo/), { target: { value: ' Xuất hóa đơn sớm ' } });
+  fireEvent.click(confirm);
+
+  expect(confirmCustomerPendingDocument).toHaveBeenCalledWith(
+    'PaymentSheet', 's1', expect.objectContaining({ note: 'Xuất hóa đơn sớm' }), 'idem-key-1');
+  expect((await dialog.findByRole('button', { name: 'Đang ghi nhận...' })).disabled).toBe(true);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
 it('labels a cancellation sheet with its original and reason', async () => {

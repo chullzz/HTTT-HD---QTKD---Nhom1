@@ -518,13 +518,13 @@ public sealed partial class CustomerPortalDocumentService
             ErrorMessage: "Khóa chống gửi trùng đã được sử dụng cho một yêu cầu khác.");
 
     /// <summary>
-    /// Mỗi lần gửi đối soát thêm một tệp cho Khách hàng; chỉ tệp của lần gửi hiện tại khớp số liệu trên màn hình.
+    /// Mỗi lần gửi đối soát thêm một tệp vào cuối danh sách; chỉ tệp của lần gửi hiện tại khớp số liệu trên màn hình.
+    /// Lấy theo thứ tự danh sách vì hai lần gửi có thể trùng <c>UploadedAt</c>.
     /// </summary>
     private static IEnumerable<StoredAttachment> CurrentReconciliationFile(PaymentSheet sheet) =>
         StoredAttachments.FromJson(sheet.Attachments)
             .Where(AttachmentVisibilities.IsCustomerVisible)
-            .OrderByDescending(a => a.UploadedAt)
-            .Take(1);
+            .TakeLast(1);
 
     private void AddIdempotencyKey<T>(
         Guid customerAccountId,

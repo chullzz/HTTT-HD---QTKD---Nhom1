@@ -282,7 +282,8 @@ if (!await confirmDialog({
 
 - Trả về `true` khi xác nhận; `false` khi bấm Hủy, `Esc` hoặc chuyển sang trang khác.
 - `title` là câu hỏi, `message` nêu hệ quả, `confirmLabel` là động từ của thao tác. Không dùng "OK" hay "Đồng ý" chung chung.
-- Cần nhập thêm dữ liệu khi xác nhận (lý do hủy, hạn thanh toán) thì dùng `Modal` riêng.
+- Cần nhập thêm dữ liệu bắt buộc khi xác nhận (lý do hủy, hạn thanh toán) thì dùng `Modal` riêng.
+- Chỉ có ô không bắt buộc (ghi chú) thì dựng `<ConfirmDialog>` trực tiếp, đặt ô nhập trong `children`; `pending` khóa hộp thoại trong lúc gửi.
 
 ### 10. Trạng thái danh sách (`ListState`)
 Mọi danh sách và bảng tải từ API dùng `LoadingState`, `EmptyState`, `ErrorState` của `components/ui/ListState.jsx`, theo đúng thứ tự dưới đây:

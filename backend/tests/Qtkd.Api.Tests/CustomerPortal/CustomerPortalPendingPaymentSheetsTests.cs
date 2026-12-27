@@ -210,10 +210,18 @@ public sealed class CustomerPortalPendingPaymentSheetsTests(ApiFactory api)
         using var resend = await api.CreateClientAs(Accountant).PostAsJsonAsync(
             $"/api/v1/payment-sheets/{sheet.Id}/send-reconciliation", new SendReconciliationRequest("pdf", null, sheet.Version + 1));
         Assert.Equal(HttpStatusCode.OK, resend.StatusCode);
+        // Hai lần gửi trùng thời điểm vẫn phải chọn đúng tệp của lần gửi sau.
+        await UpdateSheetAsync(sheet.Id, s => s.Attachments = StoredAttachments.ToJson(
+            [.. StoredAttachments.FromJson(s.Attachments).Select(a => a with { UploadedAt = firstFile.UploadedAt })]));
 
         var resent = (await client.GetFromJsonAsync<PortalPendingDocumentDetailDto>(DocumentUrl(sheet.Id), JsonOptions))!;
 
-        Assert.NotEqual(firstFile.Id, Assert.Single(resent.Attachments).Id);
+        var latestFile = Assert.Single(resent.Attachments);
+        Assert.NotEqual(firstFile.Id, latestFile.Id);
+        using var latest = await client.GetAsync($"{DocumentUrl(sheet.Id)}/attachments/{latestFile.Id}");
+        Assert.Equal(HttpStatusCode.OK, latest.StatusCode);
+        using var outdated = await client.GetAsync($"{DocumentUrl(sheet.Id)}/attachments/{firstFile.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, outdated.StatusCode);
         Assert.Single(resent.FeedbackHistory);
     }
 
