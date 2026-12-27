@@ -347,6 +347,78 @@ public sealed class ProductionReconciliationAndLockTests(ApiFactory api)
         Assert.Equal(ReconciliationStatuses.Agreed, finalPreview!.ReconciliationStatus);
     }
 
+    [Fact]
+    public async Task Sending_and_resending_reconciliation_accepts_a_due_date_in_vietnam_time()
+    {
+        var scenario = await SeedScenarioWithVolumesAsync("Kỳ đối soát có hạn giờ Việt Nam");
+        var (portalEmail, _) = await CreateActivePortalAccountAsync(scenario.Customer.TaxCode);
+        var portalClient = await LoginPortalClientAsync(portalEmail);
+        using var opsStaff = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+
+        // Gửi lần đầu: giao diện gửi cuối ngày đã chọn theo giờ Việt Nam.
+        var firstDue = EndOfDayInVietnam(daysFromNow: 4);
+        using var firstRes = await SendReconciliationAsync(opsStaff, scenario.PeriodId, firstDue);
+        Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
+        await AssertDueDateAsync(firstDue, expectedVersion: 1);
+
+        using (var disputeForm = new MultipartFormDataContent
+        {
+            { new StringContent("Disputed"), "decision" },
+            { new StringContent("Khách hàng báo thiếu 5 container."), "note" },
+        })
+        {
+            using var disputeRes = await opsStaff.PostAsync(
+                $"/api/v1/production-periods/{scenario.PeriodId}/reconcile-manual", disputeForm);
+            Assert.Equal(HttpStatusCode.OK, disputeRes.StatusCode);
+        }
+
+        // Gửi lại sau khi Khách hàng báo sai.
+        var secondDue = EndOfDayInVietnam(daysFromNow: 6);
+        using var secondRes = await SendReconciliationAsync(opsStaff, scenario.PeriodId, secondDue);
+        Assert.Equal(HttpStatusCode.OK, secondRes.StatusCode);
+        await AssertDueDateAsync(secondDue, expectedVersion: 2);
+
+        async Task AssertDueDateAsync(DateTimeOffset expectedDue, int expectedVersion)
+        {
+            var statement = (await opsStaff.GetFromJsonAsync<ProductionStatementDetail>(
+                $"/api/v1/production-periods/{scenario.PeriodId}/statement-preview", WebJson))!;
+            Assert.Equal(ReconciliationStatuses.PendingCustomerReconciliation, statement.ReconciliationStatus);
+            Assert.Equal(expectedVersion, statement.StatementVersion);
+            Assert.Equal(expectedDue, statement.ReconciliationDueAt);
+
+            var pending = (await portalClient.GetFromJsonAsync<PortalPendingDocumentListDto>(
+                "/api/v1/customer-portal/pending-documents?documentType=ProductionPeriod", WebJson))!;
+            Assert.Equal(expectedDue, Assert.Single(pending.Items).DueDate);
+        }
+    }
+
+    [Fact]
+    public async Task Sending_reconciliation_rejects_a_past_due_date_in_vietnam_time()
+    {
+        var scenario = await SeedScenarioWithVolumesAsync("Kỳ đối soát có hạn đã qua");
+        using var opsStaff = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+
+        using var response = await SendReconciliationAsync(opsStaff, scenario.PeriodId, EndOfDayInVietnam(daysFromNow: -2));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(
+            "Thời hạn phản hồi đối soát phải sau thời điểm hiện tại.",
+            problem.GetProperty("errors").GetProperty("dueAt")[0].GetString());
+    }
+
+    private static Task<HttpResponseMessage> SendReconciliationAsync(HttpClient client, Guid periodId, DateTimeOffset dueAt) =>
+        client.PostAsJsonAsync(
+            $"/api/v1/production-periods/{periodId}/reconcile",
+            new SendProductionReconciliationRequest(dueAt, "Mời quý khách đối soát."));
+
+    private static DateTimeOffset EndOfDayInVietnam(int daysFromNow)
+    {
+        var vietnamOffset = TimeSpan.FromHours(7);
+        var day = DateTimeOffset.UtcNow.ToOffset(vietnamOffset).Date.AddDays(daysFromNow);
+        return new DateTimeOffset(day.Year, day.Month, day.Day, 23, 59, 59, vietnamOffset);
+    }
+
     // ---------------------------------------------------------------- Ô nghiệm thu 3: Kỳ chỉ khóa được khi khách hàng đã đồng ý
 
     [Theory]
