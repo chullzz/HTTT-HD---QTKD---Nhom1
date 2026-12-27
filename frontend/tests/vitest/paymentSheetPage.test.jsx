@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import PaymentSheetPage from '../../src/pages/PaymentSheetPage';
+import ToastHost from '../../src/components/ui/ToastHost';
+import { dismissToast } from '../../src/services/feedback';
 import { getPaymentSheet, publishPaymentSheet } from '../../src/services/paymentSheetApi';
 import { PERMISSIONS } from '../../src/services/permissions';
 
@@ -43,7 +45,10 @@ const published = {
 };
 
 beforeEach(() => vi.resetAllMocks());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dismissToast();
+});
 
 async function openAndConfirm() {
   render(
@@ -51,6 +56,7 @@ async function openAndConfirm() {
       <Routes>
         <Route path="/bang-thanh-toan/:paymentSheetId" element={<PaymentSheetPage />} />
       </Routes>
+      <ToastHost />
     </MemoryRouter>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Phát hành' }));

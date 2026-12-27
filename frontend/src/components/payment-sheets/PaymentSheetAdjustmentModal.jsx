@@ -5,6 +5,7 @@ import AlertBanner from '../ui/AlertBanner';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 import TextareaField from '../ui/TextareaField';
+import { showToast } from '../../services/feedback';
 import { ADJUSTMENT_KIND_LABELS } from '../../services/paymentSheetActions';
 import { createPaymentSheetAdjustment, previewPaymentSheetAdjustment } from '../../services/paymentSheetApi';
 
@@ -57,7 +58,9 @@ export default function PaymentSheetAdjustmentModal({ sheet, isOpen, onClose, on
     try {
       onCreated(await createPaymentSheetAdjustment(sheet.id, { adjustmentKind: kind, reason: trimmed }, replay.current.key));
     } catch (err) {
-      setError(err);
+      // Đã có hồ sơ khác đang mở thì giữ link mở hồ sơ đó tại chỗ.
+      if (err.payload?.existingAdjustmentId) setError(err);
+      else showToast({ type: 'error', title: 'Không lập được hồ sơ', message: err.message });
     } finally {
       setSaving(false);
     }

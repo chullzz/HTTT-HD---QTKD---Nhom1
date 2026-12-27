@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Calculator,
-  CheckCircle2,
   ExternalLink,
   FileCheck2,
   FilePenLine,
@@ -21,10 +20,11 @@ import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
 import PaymentSheetPublishingSection from '../components/payment-sheets/PaymentSheetPublishingSection';
 import PublishPaymentSheetModal from '../components/payment-sheets/PublishPaymentSheetModal';
-import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import Modal from '../components/ui/Modal';
 import { getCurrentUser } from '../services/api';
+import { showToast } from '../services/feedback';
 import { hasPermission, PERMISSIONS } from '../services/permissions';
 import { ADJUSTMENT_KIND_LABELS, getPaymentSheetActions } from '../services/paymentSheetActions';
 import {
@@ -194,6 +194,7 @@ export default function PaymentSheetPage() {
   const [items, setItems] = useState([]);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState('');
+  const [listReloadKey, setListReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -201,11 +202,9 @@ export default function PaymentSheetPage() {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage ?? '');
 
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
   const [signOpen, setSignOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
@@ -225,10 +224,6 @@ export default function PaymentSheetPage() {
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
 
   useEffect(() => {
-    setFlashMessage(location.state?.flashMessage ?? '');
-  }, [location.state, paymentSheetId, isCreateMode]);
-
-  useEffect(() => {
     if (isCreateMode || isDetailMode) return;
     let active = true;
     setListLoading(true);
@@ -246,7 +241,7 @@ export default function PaymentSheetPage() {
     return () => {
       active = false;
     };
-  }, [isCreateMode, isDetailMode]);
+  }, [isCreateMode, isDetailMode, listReloadKey]);
 
   useEffect(() => {
     if (!isDetailMode) return;
@@ -280,13 +275,12 @@ export default function PaymentSheetPage() {
 
   const handleSubmitForApproval = async () => {
     setSubmitting(true);
-    setSubmitError('');
     try {
       setDetail(await submitPaymentSheet(paymentSheetId));
       setSubmitOpen(false);
-      setFlashMessage('Đã gửi duyệt. Bảng thanh toán đang chờ Ban Giám đốc phê duyệt.');
+      showToast({ title: 'Đã gửi duyệt', message: 'Bảng thanh toán đang chờ Ban Giám đốc phê duyệt.' });
     } catch (err) {
-      setSubmitError(err.message || 'Không gửi duyệt được bảng thanh toán.');
+      showToast({ type: 'error', title: 'Không gửi duyệt được bảng thanh toán', message: err.message });
       await reloadDetail();
     } finally {
       setSubmitting(false);
@@ -381,6 +375,19 @@ export default function PaymentSheetPage() {
     resetCalculationState();
   }
 
+  // Thiếu giá hoặc trùng bảng thì danh sách và nút mở bảng ở lại trang; lỗi khác báo bằng toast.
+  function reportFormError(err, title) {
+    const missing = err.payload?.missingPrices ?? [];
+    const existingId = err.status === 409 ? err.payload?.existingPaymentSheetId : null;
+    if (!missing.length && !existingId) {
+      showToast({ type: 'error', title, message: err.message });
+      return;
+    }
+    setFormError(err.message || title);
+    setMissingPrices(missing);
+    if (existingId) setConflictSheet({ id: existingId, code: err.payload.existingPaymentSheetCode });
+  }
+
   async function handleCalculatePreview(event) {
     event.preventDefault();
     if (!customerId || !contractId || !periodId) {
@@ -398,16 +405,7 @@ export default function PaymentSheetPage() {
       const result = await previewPaymentSheet({ customerId, contractId, periodId });
       setPreview(result);
     } catch (err) {
-      setFormError(err.message || 'Không thể tính bảng thanh toán.');
-      if (err.payload?.missingPrices?.length) {
-        setMissingPrices(err.payload.missingPrices);
-      }
-      if (err.status === 409 && err.payload?.existingPaymentSheetId) {
-        setConflictSheet({
-          id: err.payload.existingPaymentSheetId,
-          code: err.payload.existingPaymentSheetCode,
-        });
-      }
+      reportFormError(err, 'Không thể tính bảng thanh toán');
     } finally {
       setCalculating(false);
     }
@@ -422,21 +420,10 @@ export default function PaymentSheetPage() {
 
     try {
       const created = await createPaymentSheet({ customerId, contractId, periodId }, idempotencyKey);
-      navigate(`/bang-thanh-toan/${created.id}`, {
-        replace: true,
-        state: { flashMessage: `Đã lập bảng thanh toán nháp ${created.code} thành công.` },
-      });
+      showToast({ title: `Đã lập bảng thanh toán nháp ${created.code}.` });
+      navigate(`/bang-thanh-toan/${created.id}`, { replace: true });
     } catch (err) {
-      setFormError(err.message || 'Lưu bảng thanh toán không thành công.');
-      if (err.payload?.missingPrices?.length) {
-        setMissingPrices(err.payload.missingPrices);
-      }
-      if (err.status === 409 && err.payload?.existingPaymentSheetId) {
-        setConflictSheet({
-          id: err.payload.existingPaymentSheetId,
-          code: err.payload.existingPaymentSheetCode,
-        });
-      }
+      reportFormError(err, 'Lưu bảng thanh toán không thành công');
     } finally {
       setSaving(false);
     }
@@ -685,10 +672,7 @@ export default function PaymentSheetPage() {
               {canSubmit && (
                 <Button
                   icon={Send}
-                  onClick={() => {
-                    setSubmitError('');
-                    setSubmitOpen(true);
-                  }}
+                  onClick={() => setSubmitOpen(true)}
                 >
                   Gửi duyệt
                 </Button>
@@ -712,16 +696,9 @@ export default function PaymentSheetPage() {
           )}
         </div>
 
-        {flashMessage && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{flashMessage}</span>
-          </div>
-        )}
-
         {detailLoading && (
-          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            Đang tải chi tiết bảng thanh toán...
+          <div className="rounded-xl border border-slate-200 bg-white">
+            <LoadingState message="Đang tải chi tiết bảng thanh toán…" />
           </div>
         )}
 
@@ -806,9 +783,8 @@ export default function PaymentSheetPage() {
               onClose={() => setAdjustOpen(false)}
               onCreated={(created) => {
                 setAdjustOpen(false);
-                navigate(`/bang-thanh-toan/${created.id}`, {
-                  state: { flashMessage: `Đã lập hồ sơ nháp ${created.code}. Bảng gốc ${detail.code} giữ nguyên.` },
-                });
+                showToast({ title: `Đã lập hồ sơ nháp ${created.code}`, message: `Bảng gốc ${detail.code} giữ nguyên.` });
+                navigate(`/bang-thanh-toan/${created.id}`);
               }}
               renderPreview={(preview) => (
                 <div className="space-y-2">
@@ -834,12 +810,10 @@ export default function PaymentSheetPage() {
               onPublished={(published) => {
                 setDetail(published);
                 setPublishOpen(false);
-                setFlashMessage(
-                  <>
-                    Đã phát hành bảng thanh toán {published.code} và tạo Công nợ.{' '}
-                    <a className="font-semibold underline" href="#cong-no">Xem khoản Công nợ</a>
-                  </>,
-                );
+                showToast({
+                  title: `Đã phát hành bảng thanh toán ${published.code} và tạo Công nợ.`,
+                  message: <a className="font-semibold underline" href="#cong-no">Xem khoản Công nợ</a>,
+                });
               }}
               formatCurrency={formatMoney}
             />
@@ -862,7 +836,6 @@ export default function PaymentSheetPage() {
               }
             >
               <div className="space-y-3 text-sm text-slate-700">
-                {submitError && <AlertBanner type="error" title="Không thể gửi duyệt" message={submitError} />}
                 <p>
                   Gửi bảng thanh toán của <strong>{detail.customerName}</strong>, {detail.periodName}, tổng cộng{' '}
                   <strong>{formatMoney(detail.grandTotal)}</strong> cho Ban Giám đốc phê duyệt?
@@ -877,7 +850,7 @@ export default function PaymentSheetPage() {
               onClose={() => setSignOpen(false)}
               contract={detail}
               onSent={(result) => {
-                setFlashMessage(result.message);
+                showToast({ title: result.message });
                 reloadDetail();
               }}
             />
@@ -934,20 +907,16 @@ export default function PaymentSheetPage() {
         </select>
       </div>
 
-      {listError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900" role="alert">
-          {listError}
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {listLoading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Đang tải danh sách bảng thanh toán...</div>
+          <LoadingState message="Đang tải danh sách bảng thanh toán…" />
+        ) : listError ? (
+          <ErrorState title="Không tải được danh sách bảng thanh toán" message={listError} onRetry={() => setListReloadKey((key) => key + 1)} />
         ) : filteredItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-            <FileSpreadsheet className="h-10 w-10 text-slate-300" />
-            <div className="text-sm font-medium text-slate-700">Chưa có bảng thanh toán nào phù hợp</div>
-            {canCreate && (
+          <EmptyState
+            icon={FileSpreadsheet}
+            title="Chưa có bảng thanh toán nào phù hợp"
+            action={canCreate && (
               <button
                 type="button"
                 onClick={() => navigate('/bang-thanh-toan/lap-moi')}
@@ -957,7 +926,7 @@ export default function PaymentSheetPage() {
                 Lập bảng thanh toán đầu tiên
               </button>
             )}
-          </div>
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
