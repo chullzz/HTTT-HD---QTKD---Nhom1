@@ -187,6 +187,12 @@ export default function CustomerPaymentSheetsPage() {
       return (
         <Card>
           <ErrorState title="Không tải được bảng thanh toán" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
+          <div className="mt-4 flex justify-center">
+            <Button variant="secondary" onClick={() => navigate(`/cong-khach-hang/bang-thanh-toan${location.search}`)}>
+              <ArrowLeft size={15} className="mr-1.5" />
+              Quay lại danh sách bảng thanh toán
+            </Button>
+          </div>
         </Card>
       );
     }
@@ -194,10 +200,8 @@ export default function CustomerPaymentSheetsPage() {
     if (!detail) {
       return (
         <Card>
-          {!error && (
-            <p className="text-sm text-[#475569]">Không tìm thấy bảng thanh toán phù hợp hoặc bản này không khả dụng.</p>
-          )}
-          <div className={error ? '' : 'mt-4'}>
+          <p className="text-sm text-[#475569]">Không tìm thấy bảng thanh toán phù hợp hoặc bản này không khả dụng.</p>
+          <div className="mt-4">
             <Button variant="secondary" onClick={() => navigate(`/cong-khach-hang/bang-thanh-toan${location.search}`)}>
               <ArrowLeft size={15} className="mr-1.5" />
               Quay lại danh sách bảng thanh toán
@@ -210,6 +214,7 @@ export default function CustomerPaymentSheetsPage() {
     const summary = getPaymentSheetStatusSummary(detail);
     const adjustmentMeta = getPaymentSheetAdjustmentMeta(detail);
     const replacementMeta = getPaymentSheetAdjustmentMeta(detail.adjustmentPaymentSheet);
+    const adjustmentReason = detail.adjustmentReason?.trim() || '';
     const allowedActions = detail.allowedActions ?? [];
     const canSign = allowedActions.includes('Sign') && Boolean(detail.esignSessionSummary?.sessionId);
     const canDeclineSign = allowedActions.includes('DeclineSign');
@@ -289,7 +294,11 @@ export default function CustomerPaymentSheetsPage() {
           <AlertBanner
             type="info"
             title="Chế độ chỉ đọc đối với Bảng thanh toán đã duyệt / đã ký"
-            message="Bảng thanh toán đã được phê duyệt hoặc ký điện tử không thể chỉnh sửa trực tiếp. Nếu Quý khách phát hiện sai lệch, vui lòng liên hệ Bộ phận Kế toán để lập Hồ sơ điều chỉnh theo quy trình."
+            message={
+              detail.isAdjustment
+                ? 'Bảng thanh toán đã được phê duyệt hoặc ký điện tử không thể chỉnh sửa trực tiếp. Nếu Quý khách phát hiện sai lệch, vui lòng liên hệ Bộ phận Kế toán để rà soát và xử lý theo quy trình.'
+                : 'Bảng thanh toán đã được phê duyệt hoặc ký điện tử không thể chỉnh sửa trực tiếp. Nếu Quý khách phát hiện sai lệch, vui lòng liên hệ Bộ phận Kế toán để lập Hồ sơ điều chỉnh / hủy theo quy trình.'
+            }
           />
         )}
 
@@ -373,7 +382,7 @@ export default function CustomerPaymentSheetsPage() {
             </div>
           </div>
 
-          {(detail.originalPaymentSheet || detail.adjustmentReason) && (
+          {(detail.originalPaymentSheet || adjustmentReason) && (
             <div className="mt-4 pt-3 border-t border-[#E2E8F0] space-y-1 text-xs text-[#475569]">
               {detail.originalPaymentSheet && (
                 <div>
@@ -386,12 +395,12 @@ export default function CustomerPaymentSheetsPage() {
                   </Link>
                 </div>
               )}
-              {detail.adjustmentReason && (
+              {adjustmentReason && (
                 <div>
                   <span className="font-semibold text-[#334155]">
                     {adjustmentMeta?.reasonLabel ?? 'Lý do điều chỉnh'}:
                   </span>{' '}
-                  <span>{detail.adjustmentReason}</span>
+                  <span className="whitespace-pre-wrap break-words">{adjustmentReason}</span>
                 </div>
               )}
             </div>

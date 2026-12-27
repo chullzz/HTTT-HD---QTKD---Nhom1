@@ -117,6 +117,16 @@ test('getPaymentSheetStatusSummary maps all three axes and non-effective states'
   assert.equal(disputed.isEffective, false);
   assert.equal(disputed.reconciliation.badge, 'error');
   assert.equal(disputed.esign.label, 'Chưa gửi ký');
+
+  const pendingCustomer = getPaymentSheetStatusSummary({
+    status: 'WaitingCustomer',
+    reconciliationStatus: 'PendingCustomerReconciliation',
+    approvalStatus: 'NotSubmitted',
+    esignStatus: null,
+    isEffective: true,
+  });
+  assert.equal(pendingCustomer.reconciliation.badge, 'warning');
+  assert.equal(pendingCustomer.reconciliation.label, 'Chờ khách hàng đối soát');
 });
 
 test('date, currency, quantity, and tax rate formatters produce readable Vietnamese output', () => {

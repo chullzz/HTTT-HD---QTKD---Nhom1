@@ -39,6 +39,10 @@ export const PAYMENT_RECONCILIATION_META = {
     badge: 'warning',
     label: 'Chờ khách hàng đối soát',
   },
+  PendingCustomerReconciliation: {
+    badge: 'warning',
+    label: 'Chờ khách hàng đối soát',
+  },
   CustomerAgreed: {
     badge: 'active',
     label: 'Khách hàng đã đồng ý',

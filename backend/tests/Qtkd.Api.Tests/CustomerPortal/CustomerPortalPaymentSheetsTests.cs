@@ -666,6 +666,36 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         Assert.Equal("customer_portal.attachment_missing", error?.Code);
     }
 
+    [Fact]
+    public async Task Pending_customer_reconciliation_status_normalizes_to_waiting_customer_in_list_and_detail()
+    {
+        var customer = SeedCustomer(NextTaxCode());
+        var contract = SeedContract(customer.Id);
+        var period = SeedPeriod(contract.Id, "Kỳ Chờ KH Đối Soát TASK-90");
+        var sheet = SeedPaymentSheet(
+            customer.Id,
+            contract.Id,
+            period.Id,
+            status: "WaitingCustomer",
+            reconciliationStatus: ReconciliationStatuses.PendingCustomerReconciliation);
+
+        var (email, _) = await CreateActiveAccountAsync(customer.TaxCode);
+        var login = await LoginPortalAsync(email);
+        var client = PortalClient(login.AccessToken);
+
+        var list = (await client.GetFromJsonAsync<ListResponseDto>(
+            "/api/v1/customer-portal/payment-sheets", JsonOptions))!;
+        var listItem = Assert.Single(list.Items, x => x.Id == sheet.Id);
+        Assert.Equal("WaitingCustomer", listItem.ReconciliationStatus);
+        Assert.Equal("NotSubmitted", listItem.ApprovalStatus);
+
+        var detail = (await client.GetFromJsonAsync<DetailResponseDto>(
+            $"/api/v1/customer-portal/payment-sheets/{sheet.Id}", JsonOptions))!;
+        Assert.Equal("WaitingCustomer", detail.ReconciliationStatus);
+        Assert.Equal("NotSubmitted", detail.ApprovalStatus);
+        Assert.True(detail.IsEffective);
+    }
+
     private static string NextTaxCode()
     {
         var next = Interlocked.Increment(ref _taxCodeSequence);

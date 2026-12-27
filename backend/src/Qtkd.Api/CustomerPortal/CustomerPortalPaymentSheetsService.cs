@@ -311,6 +311,7 @@ public sealed class CustomerPortalPaymentSheetsService(
                 && ps.IsAdjustment
                 && VisibleStatuses.Contains(ps.Status))
             .OrderByDescending(ps => ps.CreatedAt)
+            .ThenByDescending(ps => ps.Id)
             .Select(ps => new PortalPaymentSheetLinkDto(ps.Id, ps.Code, ps.Status, ps.IsAdjustment, ps.AdjustmentKind))
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -543,9 +544,9 @@ public sealed class CustomerPortalPaymentSheetsService(
         {
             return reconciliationStatus.Trim() switch
             {
-                "Agreed" or "CustomerAgreed" => "CustomerAgreed",
-                "Disputed" or "CustomerDisputed" => "CustomerDisputed",
-                "WaitingCustomer" => "WaitingCustomer",
+                ReconciliationStatuses.Agreed or "CustomerAgreed" => "CustomerAgreed",
+                ReconciliationStatuses.Disputed or "CustomerDisputed" => "CustomerDisputed",
+                "WaitingCustomer" or ReconciliationStatuses.PendingCustomerReconciliation => "WaitingCustomer",
                 var other => other,
             };
         }
@@ -596,7 +597,7 @@ public sealed class CustomerPortalPaymentSheetsService(
             .OrderBy(r => r.Order)
             .FirstOrDefault(r => string.Equals(r.Status, EsignSignRoundStatuses.InProgress, StringComparison.OrdinalIgnoreCase));
 
-        var normalizedCustomerEmail = customerEmail.Trim();
+        var normalizedCustomerEmail = customerEmail?.Trim();
         var canCustomerSign = string.Equals(session.Status, EsignSessionStatuses.Signing, StringComparison.Ordinal)
             && currentRound is not null
             && string.Equals(currentRound.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase)

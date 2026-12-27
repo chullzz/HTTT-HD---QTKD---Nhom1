@@ -269,7 +269,94 @@ describe('CustomerPaymentSheetsPage', () => {
     await waitFor(() => expect(screen.getByText('Xem & ký / từ chối ký')).toBeTruthy());
   });
 
-  it('does not show contradictory not-found text when detail API returns 409 error', async () => {
+  it('keeps default sign button label when DeclineSign is absent and renders adjustment reason cleanly', async () => {
+    getCustomerPaymentSheetDetail.mockResolvedValue({
+      id: 'ps-adj-detail',
+      code: 'TT-2026-0022',
+      contractId: 'c-1',
+      contractCode: 'HD-2026-0001',
+      contractName: 'Hợp đồng cảng biển',
+      periodId: 'p-3',
+      periodName: 'Kỳ 12/2026',
+      periodStart: '2026-12-01T00:00:00Z',
+      periodEnd: '2026-12-31T00:00:00Z',
+      isAdjustment: true,
+      adjustmentKind: 'Adjustment',
+      adjustmentReason: 'Điều chỉnh sản lượng bốc xếp thực tế.',
+      originalPaymentSheet: {
+        id: 'ps-orig-3',
+        code: 'TT-2026-0003',
+        status: 'Expired',
+        isAdjustment: false,
+        adjustmentKind: null,
+      },
+      adjustmentPaymentSheet: null,
+      isEffective: true,
+      isReadOnly: true,
+      status: 'Approved',
+      reconciliationStatus: 'CustomerAgreed',
+      approvalStatus: 'Approved',
+      esignSessionSummary: {
+        sessionId: 'es-sign-2',
+        status: 'Signing',
+        currentRoundOrder: 2,
+        currentRoundParty: 'Customer',
+        currentRoundSignerName: 'Nguyễn Khách Hàng',
+        canCustomerSign: true,
+      },
+      subtotal: 1200000,
+      totalTax: 96000,
+      grandTotal: 1296000,
+      lines: [],
+      attachments: [],
+      allowedActions: ['Sign', 'RequestAdjustment'],
+    });
+
+    renderPage('/cong-khach-hang/bang-thanh-toan/ps-adj-detail');
+
+    await waitFor(() => expect(screen.getByText('Ký điện tử bảng thanh toán')).toBeTruthy());
+    expect(screen.getByText('Lý do điều chỉnh:')).toBeTruthy();
+    expect(screen.getByText('Điều chỉnh sản lượng bốc xếp thực tế.')).toBeTruthy();
+    expect(screen.getByText(/rà soát và xử lý theo quy trình/)).toBeTruthy();
+  });
+
+  it('hides blank whitespace adjustment reason and keeps back button on 409 error', async () => {
+    getCustomerPaymentSheetDetail.mockResolvedValue({
+      id: 'ps-adj-blank',
+      code: 'TT-2026-0023',
+      contractId: 'c-1',
+      contractCode: 'HD-2026-0001',
+      contractName: 'Hợp đồng cảng biển',
+      periodId: 'p-3',
+      periodName: 'Kỳ 12/2026',
+      periodStart: '2026-12-01T00:00:00Z',
+      periodEnd: '2026-12-31T00:00:00Z',
+      isAdjustment: true,
+      adjustmentKind: 'Cancellation',
+      adjustmentReason: '   ',
+      originalPaymentSheet: null,
+      adjustmentPaymentSheet: null,
+      isEffective: true,
+      isReadOnly: true,
+      status: 'SigningComplete',
+      reconciliationStatus: 'CustomerAgreed',
+      approvalStatus: 'SigningComplete',
+      esignSessionSummary: null,
+      subtotal: 0,
+      totalTax: 0,
+      grandTotal: 0,
+      lines: [],
+      attachments: [],
+      allowedActions: [],
+    });
+
+    renderPage('/cong-khach-hang/bang-thanh-toan/ps-adj-blank');
+
+    await waitFor(() => expect(screen.getByText('Bảng hủy bảng thanh toán')).toBeTruthy());
+    expect(screen.queryByText('Lý do hủy:')).toBeNull();
+
+    cleanup();
+
     const conflictError = new Error('Bảng thanh toán đang được cập nhật hoặc đã thu hồi.');
     conflictError.status = 409;
     getCustomerPaymentSheetDetail.mockRejectedValue(conflictError);
@@ -279,6 +366,7 @@ describe('CustomerPaymentSheetsPage', () => {
     await waitFor(() =>
       expect(screen.getByText('Bảng thanh toán đang được cập nhật hoặc đã thu hồi.')).toBeTruthy()
     );
+    expect(screen.getByRole('button', { name: /Quay lại danh sách bảng thanh toán/i })).toBeTruthy();
     expect(
       screen.queryByText('Không tìm thấy bảng thanh toán phù hợp hoặc bản này không khả dụng.')
     ).toBeNull();
