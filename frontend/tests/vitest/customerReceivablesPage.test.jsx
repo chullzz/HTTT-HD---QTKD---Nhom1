@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CustomerReceivablesPage from '../../src/pages/customer-portal/CustomerReceivablesPage';
+import ToastHost from '../../src/components/ui/ToastHost';
+import { dismissToast } from '../../src/services/feedback';
 import {
   getCustomerReceivableDetail,
   getCustomerReceivableReconciliationDetail,
@@ -77,11 +79,15 @@ function renderPage(initialEntry = '/cong-khach-hang/cong-no') {
         <Route path="/cong-khach-hang/cong-no" element={<CustomerReceivablesPage />} />
         <Route path="/cong-khach-hang/cong-no/:receivableId" element={<CustomerReceivablesPage />} />
       </Routes>
+      <ToastHost />
     </MemoryRouter>
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dismissToast();
+});
 
 describe('CustomerReceivablesPage', () => {
   beforeEach(() => {
@@ -178,7 +184,7 @@ describe('CustomerReceivablesPage', () => {
 
     // Lần 2 thành công với cùng Idempotency-Key
     fireEvent.click(screen.getByRole('button', { name: 'Gửi đề nghị đối chiếu' }));
-    await waitFor(() => expect(screen.getByText(/YC-2026-0099/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Đã tiếp nhận đề nghị đối chiếu công nợ mã YC-2026-0099/)).toBeTruthy());
 
     expect(submitCustomerReceivableReconciliation).toHaveBeenCalledTimes(2);
     expect(submitCustomerReceivableReconciliation.mock.calls[0][1]).toBe('idem-key-1');

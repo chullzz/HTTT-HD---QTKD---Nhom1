@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
+import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -68,7 +70,7 @@ export default function CustomerPaymentSheetsPage() {
   const [loading, setLoading] = useState(true);
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
-  const [downloadError, setDownloadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [downloadingId, setDownloadingId] = useState('');
 
   const updateFilter = (key, value) => {
@@ -109,7 +111,6 @@ export default function CustomerPaymentSheetsPage() {
     async function load() {
       setLoading(true);
       setError('');
-      setDownloadError('');
       setNotLinked(false);
       setDetail(null);
 
@@ -140,7 +141,7 @@ export default function CustomerPaymentSheetsPage() {
     return () => {
       cancelled = true;
     };
-  }, [paymentSheetId, contractId, status]);
+  }, [paymentSheetId, contractId, status, reloadKey]);
 
   const contractOptions = useMemo(() => {
     const map = new Map();
@@ -161,14 +162,13 @@ export default function CustomerPaymentSheetsPage() {
 
   const handleDownloadAttachment = async (attachment) => {
     setDownloadingId(attachment.id);
-    setDownloadError('');
     try {
       const result = await downloadCustomerPaymentSheetAttachment(paymentSheetId, attachment.id);
       if (result?.blob) {
         triggerBlobDownload(result.blob, attachment.fileName);
       }
     } catch (err) {
-      setDownloadError(err?.message ?? 'Không thể tải tài liệu bảng thanh toán.');
+      showToast({ type: 'error', title: 'Không thể tải tài liệu bảng thanh toán', message: err?.message });
     } finally {
       setDownloadingId('');
     }
@@ -178,7 +178,15 @@ export default function CustomerPaymentSheetsPage() {
     if (loading) {
       return (
         <Card>
-          <p className="text-sm text-[#475569]">Đang tải chi tiết bảng thanh toán...</p>
+          <LoadingState message="Đang tải chi tiết bảng thanh toán…" />
+        </Card>
+      );
+    }
+
+    if (error) {
+      return (
+        <Card>
+          <ErrorState title="Không tải được bảng thanh toán" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </Card>
       );
     }
@@ -223,8 +231,6 @@ export default function CustomerPaymentSheetsPage() {
             </Link>
           )}
         </div>
-
-        {downloadError && <AlertBanner type="error" title={downloadError} />}
 
         {!summary.isEffective && (
           <AlertBanner
@@ -501,12 +507,11 @@ export default function CustomerPaymentSheetsPage() {
         bodyClassName="p-0"
       >
         {loading ? (
-          <p className="p-6 text-sm text-[#475569]">Đang tải danh sách bảng thanh toán...</p>
+          <LoadingState message="Đang tải danh sách bảng thanh toán…" />
+        ) : error ? (
+          <ErrorState title="Không tải được danh sách bảng thanh toán" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         ) : listData.items.length === 0 ? (
-          <div className="p-8 text-center">
-            <Receipt size={32} className="mx-auto text-[#94A3B8] mb-2" />
-            <p className="text-sm font-medium text-[#334155]">Quý khách chưa có bảng thanh toán nào.</p>
-          </div>
+          <EmptyState icon={Receipt} title="Quý khách chưa có bảng thanh toán nào." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -582,7 +587,6 @@ export default function CustomerPaymentSheetsPage() {
       title={paymentSheetId ? 'Chi tiết Bảng thanh toán' : 'Bảng thanh toán'}
       subtitle="Kiểm tra chi tiết dòng dịch vụ, sản lượng tính phí, đơn giá tại thời điểm tính, thuế, tổng tiền và tiến độ đối soát, phê duyệt, ký điện tử."
     >
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
       {notLinked ? (
         <AlertBanner
           type="warning"

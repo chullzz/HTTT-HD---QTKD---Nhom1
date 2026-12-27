@@ -15,6 +15,8 @@ import {
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
+import { showToast } from '../../services/feedback';
 import { ADDENDUM_CHANGE_TYPE_LABELS } from '../../data/contractStatus';
 import {
   downloadCustomerContractAttachment,
@@ -76,7 +78,7 @@ export default function CustomerContractsPage() {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [attachmentError, setAttachmentError] = useState('');
+  const [listReloadKey, setListReloadKey] = useState(0);
   const [downloadingId, setDownloadingId] = useState(null);
 
   const [showChangeForm, setShowChangeForm] = useState(false);
@@ -84,7 +86,6 @@ export default function CustomerContractsPage() {
   const [changeContent, setChangeContent] = useState('');
   const [changeReason, setChangeReason] = useState('');
   const [submittingChange, setSubmittingChange] = useState(false);
-  const [changeError, setChangeError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submittedRequest, setSubmittedRequest] = useState(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -116,25 +117,20 @@ export default function CustomerContractsPage() {
     return () => {
       cancelled = true;
     };
-  }, [appliedSearch, statusFilter]);
+  }, [appliedSearch, statusFilter, listReloadKey]);
 
   useEffect(() => {
     if (!isCustomerAuthenticated() || !contractId) {
       setDetail(null);
       setDetailError('');
-      setAttachmentError('');
       setShowChangeForm(false);
-      setSubmittedRequest(null);
       return;
     }
 
     let cancelled = false;
     setDetailLoading(true);
     setDetailError('');
-    setAttachmentError('');
     setShowChangeForm(false);
-    setSubmittedRequest(null);
-    setChangeError('');
     setFieldErrors({});
     setIdempotencyKey(crypto.randomUUID());
 
@@ -170,7 +166,6 @@ export default function CustomerContractsPage() {
 
   const handleOpenAttachment = async (attachment, preview = false) => {
     if (!detail) return;
-    setAttachmentError('');
     setDownloadingId(attachment.id);
     try {
       const file = await downloadCustomerContractAttachment(detail.id, attachment.id);
@@ -188,7 +183,7 @@ export default function CustomerContractsPage() {
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
-      setAttachmentError(err?.message ?? 'Tài liệu không còn khả dụng hoặc bạn không có quyền truy cập.');
+      showToast({ type: 'error', title: 'Không mở được tài liệu', message: err?.message ?? 'Tài liệu không còn khả dụng hoặc bạn không có quyền truy cập.' });
     } finally {
       setDownloadingId(null);
     }
@@ -199,7 +194,6 @@ export default function CustomerContractsPage() {
     if (!detail || submittingChange) return;
 
     setSubmittingChange(true);
-    setChangeError('');
     setFieldErrors({});
 
     try {
@@ -212,16 +206,26 @@ export default function CustomerContractsPage() {
         },
         idempotencyKey
       );
-      setSubmittedRequest(created);
+      showToast({
+        title: `Đã tiếp nhận đề nghị thay đổi ${created.requestCode}`,
+        message: 'Hợp đồng gốc giữ nguyên. Đề nghị đã chuyển tới Nhân viên Kinh doanh để lập phụ lục.',
+      });
       setShowChangeForm(false);
       setChangeContent('');
       setChangeReason('');
       setIdempotencyKey(crypto.randomUUID());
 
-      const refreshed = await getCustomerContractDetail(detail.id);
-      setDetail(refreshed);
+      try {
+        setDetail(await getCustomerContractDetail(detail.id));
+      } catch {
+        showToast({
+          type: 'warning',
+          title: `Đã tiếp nhận đề nghị thay đổi ${created.requestCode}`,
+          message: 'Chưa tải lại được hồ sơ. Vui lòng tải lại trang để xem đề nghị vừa gửi.',
+        });
+      }
     } catch (err) {
-      setChangeError(err?.message ?? 'Không thể gửi đề nghị thay đổi hợp đồng.');
+      showToast({ type: 'error', title: 'Không thể gửi đề nghị thay đổi hợp đồng', message: err?.message });
       setFieldErrors(err?.payload?.errors ?? {});
     } finally {
       setSubmittingChange(false);
@@ -241,8 +245,6 @@ export default function CustomerContractsPage() {
           className="mb-4"
         />
       )}
-
-      {listError && <AlertBanner type="error" title={listError} className="mb-4" />}
 
       {contractId ? (
         <div className="space-y-4">
@@ -277,7 +279,6 @@ export default function CustomerContractsPage() {
                           type="button"
                           onClick={() => {
                             setShowChangeForm((prev) => !prev);
-                            setChangeError('');
                             setFieldErrors({});
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] transition-colors"
@@ -357,20 +358,11 @@ export default function CustomerContractsPage() {
                   )}
                 </Card>
 
-                {submittedRequest && (
-                  <AlertBanner
-                    type="success"
-                    title={`Đã tiếp nhận đề nghị thay đổi ${submittedRequest.requestCode}`}
-                    message={`Trạng thái: ${REQUEST_STATUS_LABELS[submittedRequest.status] ?? submittedRequest.status}. Hợp đồng gốc giữ nguyên và đề nghị đã chuyển tới Nhân viên Kinh doanh để lập phụ lục.`}
-                  />
-                )}
-
                 {showChangeForm && detail.canRequestChange && (
                   <Card
                     title="Gửi đề nghị thay đổi hợp đồng"
                     subtitle="Đề nghị sẽ được chuyển tới Nhân viên Kinh doanh để lập phụ lục; hợp đồng hiện tại không bị sửa trực tiếp."
                   >
-                    {changeError && <AlertBanner type="error" title={changeError} className="mb-4" />}
                     <form onSubmit={handleSubmitChange} className="space-y-4">
                       <div>
                         <label className="block text-xs font-semibold text-[#334155] mb-1">
@@ -443,7 +435,6 @@ export default function CustomerContractsPage() {
                 )}
 
                 <Card title="Tài liệu được phép xem" subtitle="Chỉ hiển thị tài liệu phát hành cho Khách hàng">
-                  {attachmentError && <AlertBanner type="error" title={attachmentError} className="mb-3" />}
                   {!detail.attachments?.length ? (
                     <p className="text-sm text-[#64748B]">Chưa có tài liệu nào được chia sẻ cho hồ sơ này.</p>
                   ) : (
@@ -576,15 +567,19 @@ export default function CustomerContractsPage() {
 
           {listLoading ? (
             <Card>
-              <p className="text-sm text-[#475569]">Đang tải danh sách hợp đồng...</p>
+              <LoadingState message="Đang tải danh sách hợp đồng…" />
+            </Card>
+          ) : listError ? (
+            <Card>
+              <ErrorState title="Không tải được danh sách hợp đồng" message={listError} onRetry={() => setListReloadKey((key) => key + 1)} />
             </Card>
           ) : contracts.length === 0 ? (
             <Card>
-              <p className="text-sm text-[#64748B]">
-                {appliedSearch || statusFilter
+              <EmptyState
+                title={appliedSearch || statusFilter
                   ? 'Không tìm thấy hợp đồng hoặc phụ lục phù hợp với bộ lọc.'
                   : 'Quý khách chưa có hợp đồng hoặc phụ lục nào.'}
-              </p>
+              />
             </Card>
           ) : (
             <div className="space-y-3">

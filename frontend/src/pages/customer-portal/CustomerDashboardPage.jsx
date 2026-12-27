@@ -5,6 +5,7 @@ import { ArrowRight, BadgeCheck, Building2, FileText, Inbox, PackageCheck, Recei
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
 import {
   customerFetch,
   getCustomerAccount,
@@ -31,12 +32,17 @@ export default function CustomerDashboardPage() {
   const [pendingCount, setPendingCount] = useState(null);
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
+  const [listErrors, setListErrors] = useState({});
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!isCustomerAuthenticated()) return;
 
     let cancelled = false;
+    setLoading(true);
+    setError('');
+    setListErrors({});
 
     async function load() {
       try {
@@ -51,14 +57,14 @@ export default function CustomerDashboardPage() {
         ]);
         if (cancelled) return;
 
-        const loadErrors = [];
+        const loadErrors = {};
 
         if (contractResult.status === 'fulfilled') {
           setContracts(contractResult.value ?? []);
         } else if (contractResult.reason?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
-          loadErrors.push(contractResult.reason?.message ?? 'Không tải được danh sách hợp đồng.');
+          loadErrors.contracts = contractResult.reason?.message;
         }
 
         if (priceListResult.status === 'fulfilled') {
@@ -66,7 +72,7 @@ export default function CustomerDashboardPage() {
         } else if (priceListResult.reason?.payload?.code === 'customer_portal.not_linked') {
           setNotLinked(true);
         } else {
-          loadErrors.push(priceListResult.reason?.message ?? 'Không tải được danh sách bảng giá.');
+          loadErrors.priceLists = priceListResult.reason?.message;
         }
 
         if (pendingResult.status === 'fulfilled') {
@@ -75,9 +81,7 @@ export default function CustomerDashboardPage() {
           setNotLinked(true);
         }
 
-        if (loadErrors.length > 0) {
-          setError(loadErrors.join(' '));
-        }
+        setListErrors(loadErrors);
       } catch (loadError) {
         if (!cancelled) {
           setError(loadError?.message ?? 'Không tải được thông tin tài khoản.');
@@ -91,7 +95,9 @@ export default function CustomerDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const retry = () => setReloadKey((key) => key + 1);
 
   if (!isCustomerAuthenticated()) {
     return <Navigate to="/cong-khach-hang/dang-nhap" replace />;
@@ -116,7 +122,7 @@ export default function CustomerDashboardPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1" title="Tài khoản khách hàng" subtitle="Thông tin đăng ký">
           {loading && !account ? (
-            <p className="text-sm text-[#475569]">Đang tải...</p>
+            <LoadingState />
           ) : (
             <dl className="space-y-3 text-sm">
               <div>
@@ -177,8 +183,10 @@ export default function CustomerDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
                 <div className="flex items-center gap-2.5 text-[#334155]">
                   <Inbox size={18} className="text-[#0F766E]" />
-                  {loading || pendingCount === null ? (
+                  {loading ? (
                     <span>Đang kiểm tra hồ sơ chờ xử lý...</span>
+                  ) : pendingCount === null ? (
+                    <span>Chưa kiểm tra được hồ sơ chờ xử lý.</span>
                   ) : pendingCount > 0 ? (
                     <span>
                       Quý khách có <strong className="text-[#0F766E]">{pendingCount}</strong> hồ sơ đang chờ xử lý.
@@ -212,9 +220,11 @@ export default function CustomerDashboardPage() {
             bodyClassName="p-0"
           >
             {loading ? (
-              <p className="p-6 text-sm text-[#475569]">Đang tải...</p>
-            ) : !contracts || contracts.length === 0 ? (
-              <p className="p-6 text-sm text-[#475569]">Chưa có Hợp đồng nào.</p>
+              <LoadingState />
+            ) : !contracts && !notLinked ? (
+              <ErrorState title="Không tải được danh sách hợp đồng" message={listErrors.contracts} onRetry={retry} />
+            ) : !contracts?.length ? (
+              <EmptyState title="Chưa có Hợp đồng nào." />
             ) : (
               <table className="w-full text-sm">
                 <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#64748B]">
@@ -262,9 +272,11 @@ export default function CustomerDashboardPage() {
             bodyClassName="p-0"
           >
             {loading ? (
-              <p className="p-6 text-sm text-[#475569]">Đang tải...</p>
-            ) : !priceLists || priceLists.length === 0 ? (
-              <p className="p-6 text-sm text-[#475569]">Chưa có Bảng giá nào đang áp dụng.</p>
+              <LoadingState />
+            ) : !priceLists && !notLinked ? (
+              <ErrorState title="Không tải được danh sách bảng giá" message={listErrors.priceLists} onRetry={retry} />
+            ) : !priceLists?.length ? (
+              <EmptyState title="Chưa có Bảng giá nào đang áp dụng." />
             ) : (
               <table className="w-full text-sm">
                 <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#64748B]">
