@@ -131,10 +131,52 @@ public class LockedVolumeAdjustmentTests(ApiFactory factory)
         Assert.All(notifications, n => Assert.Contains(Reason, n.Message));
     }
 
+    [Fact]
+    public async Task Accounting_and_operations_department_members_are_notified_even_with_another_role()
+    {
+        User NewUser(Guid departmentId) => new()
+        {
+            Id = Guid.NewGuid(),
+            FullName = "Nhân viên khác vai trò",
+            Email = $"locked-volume-{Guid.NewGuid():N}@abc.local",
+            DepartmentId = departmentId,
+            RoleId = IdentitySeed.Roles.NhanVienPhapChe.Id,
+        };
+        var accounting = NewUser(IdentitySeed.Departments.KeToan.Id);
+        var operations = NewUser(IdentitySeed.Departments.KhaiThac.Id);
+        Guid[] userIds = [accounting.Id, operations.Id];
+        await factory.QueryAsync(async db =>
+        {
+            db.AddRange(accounting, operations);
+            return await db.SaveChangesAsync();
+        });
+
+        try
+        {
+            var (volume, period) = await SeedLockedVolumeAsync();
+            Assert.Equal(HttpStatusCode.OK, (await AdjustAsync(Manager(), volume.Id, 12m)).StatusCode);
+
+            var messages = await factory.QueryAsync(db => db.Set<Notification>().AsNoTracking()
+                .Where(n => n.RelatedEntityId == period.Id && userIds.Contains(n.RecipientUserId!.Value))
+                .ToDictionaryAsync(n => n.RecipientUserId!.Value, n => n.Message));
+            Assert.Contains("lập Bảng thanh toán", messages[accounting.Id]);
+            Assert.Contains("gửi lại bảng kê", messages[operations.Id]);
+        }
+        finally
+        {
+            await factory.QueryAsync(async db =>
+            {
+                await db.Set<Notification>().Where(n => userIds.Contains(n.RecipientUserId!.Value)).ExecuteDeleteAsync();
+                return await db.Set<User>().Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+            });
+        }
+    }
+
     [Theory]
     [InlineData("Draft", AffectedPaymentSheetActions.Recalculate)]
     [InlineData("PendingApproval", AffectedPaymentSheetActions.Recalculate)]
     [InlineData("Approved", AffectedPaymentSheetActions.CreateAdjustment)]
+    [InlineData("Signing", AffectedPaymentSheetActions.CancelSigning)]
     [InlineData("SigningComplete", AffectedPaymentSheetActions.CreateAdjustment)]
     [InlineData("Published", AffectedPaymentSheetActions.ContactAccounting)]
     public async Task A_period_used_by_a_payment_sheet_warns_first_and_never_changes_the_sheet(string status, string expectedAction)
@@ -164,6 +206,26 @@ public class LockedVolumeAdjustmentTests(ApiFactory factory)
             .Where(n => n.RelatedEntityId == period.Id && n.RecipientUserId == IdentitySeed.Users.ThuHuong.Id)
             .Select(n => n.Message).SingleAsync());
         Assert.Contains(sheet.Code, message);
+    }
+
+    [Theory]
+    [InlineData("PendingApproval", AffectedPaymentSheetActions.ResolveOpenAdjustment, AffectedPaymentSheetActions.Recalculate)]
+    [InlineData("Approved", AffectedPaymentSheetActions.ResolveOpenAdjustment, AffectedPaymentSheetActions.ReviewAdjustmentSheet)]
+    [InlineData("SigningComplete", AffectedPaymentSheetActions.CreateAdjustment, AffectedPaymentSheetActions.ReviewAdjustmentSheet)]
+    public async Task Guidance_follows_what_accounting_can_do_when_an_adjustment_sheet_exists(
+        string adjustmentStatus, string originalAction, string adjustmentAction)
+    {
+        var original = await PaymentSheetScenario.SeedSheetAsync(factory, "Approved");
+        var adjustment = await PaymentSheetScenario.SeedSheetAsync(factory, adjustmentStatus, adjustmentOf: original);
+        var volume = await SeedVolumeAsync(original.PeriodId);
+
+        var context = await JsonAsync(await Manager().GetAsync(ContextUrl(volume.Id)));
+        var actions = context.GetProperty("paymentSheets").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("id").GetGuid(), s => s.GetProperty("requiredAction").GetString());
+
+        Assert.Equal(2, actions.Count);
+        Assert.Equal(originalAction, actions[original.Id]);
+        Assert.Equal(adjustmentAction, actions[adjustment.Id]);
     }
 
     [Theory]

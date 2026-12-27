@@ -983,7 +983,7 @@ export default function ProductionReconciliationPage() {
                       <th className="px-4 py-3">ĐVT</th>
                       <th className="px-4 py-3">Kiểm tra dữ liệu</th>
                       <th className="px-4 py-3">Tệp chứng từ</th>
-                      {canAdjustLocked && <th className="px-4 py-3">Thao tác</th>}
+                      {canAdjustLocked && <th className="px-4 py-3 text-right">Thao tác</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1F5F9]">
@@ -1029,7 +1029,7 @@ export default function ProductionReconciliationPage() {
                           )}
                         </td>
                         {canAdjustLocked && (
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
                             <Button size="sm" variant="secondary" icon={Pencil} onClick={() => setAdjustingVolumeId(row.id)}>
                               Điều chỉnh
                             </Button>

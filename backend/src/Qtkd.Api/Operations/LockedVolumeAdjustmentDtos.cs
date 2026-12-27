@@ -12,6 +12,15 @@ public static class AffectedPaymentSheetActions
     /// <summary>Bảng đã duyệt hoặc đã ký: không sửa trực tiếp, lập Hồ sơ điều chỉnh / hủy (UC-43).</summary>
     public const string CreateAdjustment = "CreateAdjustment";
 
+    /// <summary>Bảng đang ký: hủy phiên ký thì bảng về Yêu cầu sửa (PAY-07), sau đó Kế toán tính lại.</summary>
+    public const string CancelSigning = "CancelSigning";
+
+    /// <summary>Bảng gốc đang có Hồ sơ điều chỉnh / hủy chưa kết thúc: xử lý xong hồ sơ đó trước (UC-43).</summary>
+    public const string ResolveOpenAdjustment = "ResolveOpenAdjustment";
+
+    /// <summary>Bảng điều chỉnh đã duyệt hoặc đã ký: hệ thống chưa hỗ trợ điều chỉnh tiếp.</summary>
+    public const string ReviewAdjustmentSheet = "ReviewAdjustmentSheet";
+
     /// <summary>Bảng đã phát hành: hệ thống chưa hỗ trợ lập Hồ sơ điều chỉnh / hủy.</summary>
     public const string ContactAccounting = "ContactAccounting";
 }

@@ -10,6 +10,9 @@ export const MAX_ADJUSTMENT_REASON_LENGTH = 500;
 const REQUIRED_ACTION_LABELS = Object.freeze({
   Recalculate: 'Kế toán tính lại bảng này sau khi khách hàng đồng ý lại.',
   CreateAdjustment: 'Không sửa trực tiếp bảng này. Kế toán cần lập hồ sơ điều chỉnh.',
+  CancelSigning: 'Bảng đang ký. Kế toán cần hủy phiên ký, rồi tính lại sau khi khách hàng đồng ý lại.',
+  ResolveOpenAdjustment: 'Bảng đang có hồ sơ điều chỉnh / hủy chưa xong. Kế toán cần xử lý hồ sơ đó trước.',
+  ReviewAdjustmentSheet: 'Đây là bảng điều chỉnh đã duyệt hoặc đã ký, hệ thống chưa hỗ trợ điều chỉnh tiếp. Hãy báo Kế toán rà soát.',
   ContactAccounting: 'Bảng đã phát hành cho khách hàng. Hãy báo Kế toán rà soát công nợ.',
 });
 

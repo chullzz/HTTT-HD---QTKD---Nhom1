@@ -28,7 +28,8 @@ public sealed record PaymentSheetAdjustmentResult(
 /// </summary>
 public sealed class PaymentSheetAdjustments(AppDbContext db, PaymentSheetOperations operations)
 {
-    private static readonly string[] ClosedStatuses =
+    /// <summary>Trạng thái mà Hồ sơ điều chỉnh / hủy được coi là đã kết thúc.</summary>
+    public static readonly string[] ClosedStatuses =
     [
         PaymentSheetSigningDocumentHandler.SigningCompleteStatus,
         PaymentSheetSigningDocumentHandler.PublishedStatus,

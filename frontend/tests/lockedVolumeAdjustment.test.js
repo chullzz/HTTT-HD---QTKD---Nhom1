@@ -43,6 +43,9 @@ test('affected payment sheets show a readable status and next step', () => {
   });
   assert.equal(describeAffectedSheet({ status: 'CustomerAgreed', requiredAction: 'Recalculate' }).status, 'Khách hàng đã đồng ý');
   assert.match(describeAffectedSheet({ status: 'Draft', requiredAction: 'Recalculate' }).action, /tính lại/);
+  assert.match(describeAffectedSheet({ status: 'Signing', requiredAction: 'CancelSigning' }).action, /hủy phiên ký/);
+  assert.match(describeAffectedSheet({ status: 'Approved', requiredAction: 'ResolveOpenAdjustment' }).action, /xử lý hồ sơ đó trước/);
+  assert.match(describeAffectedSheet({ status: 'SigningComplete', requiredAction: 'ReviewAdjustmentSheet' }).action, /chưa hỗ trợ điều chỉnh tiếp/);
 });
 
 test('API validation errors map to form fields', () => {

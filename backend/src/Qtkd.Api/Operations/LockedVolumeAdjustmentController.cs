@@ -88,7 +88,7 @@ public sealed class LockedVolumeAdjustmentController(AppDbContext db, ICurrentUs
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Cùng khóa với lập Bảng thanh toán và Hồ sơ điều chỉnh (PaymentSheetsController): bảng lập đồng thời
         // hoặc xuất hiện trong cảnh báo dưới đây, hoặc đọc được kỳ đã chuyển Chờ đối soát lại.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(380038)", ct);
+        await PaymentSheetCreationLock.AcquireAsync(db, ct);
 
         var periodId = await db.Set<ProductionVolume>().Where(v => v.Id == volumeId).Select(v => (Guid?)v.PeriodId).SingleOrDefaultAsync(ct);
         if (periodId is null) return VolumeNotFound();
@@ -241,17 +241,33 @@ public sealed class LockedVolumeAdjustmentController(AppDbContext db, ICurrentUs
                 && !ClosedSheetStatuses.Contains(s.Status)
                 && s.AdjustmentKind != PaymentSheetAdjustmentKinds.Cancellation)
             .OrderBy(s => s.Code)
-            .Select(s => new { s.Id, s.Code, s.Status })
+            .Select(s => new
+            {
+                s.Id,
+                s.Code,
+                s.Status,
+                s.IsAdjustment,
+                HasOpenAdjustment = db.Set<PaymentSheet>().Any(a => a.OriginalPaymentSheetId == s.Id
+                    && a.IsAdjustment
+                    && !PaymentSheetAdjustments.ClosedStatuses.Contains(a.Status)),
+            })
             .ToListAsync(ct);
-        return sheets.Select(s => new AffectedPaymentSheet(s.Id, s.Code, s.Status, s.Status switch
-        {
-            PaymentSheetSigningDocumentHandler.ApprovedStatus
-                or PaymentSheetSigningDocumentHandler.SigningStatus
-                or PaymentSheetSigningDocumentHandler.SigningCompleteStatus => AffectedPaymentSheetActions.CreateAdjustment,
-            PaymentSheetSigningDocumentHandler.PublishedStatus => AffectedPaymentSheetActions.ContactAccounting,
-            _ => AffectedPaymentSheetActions.Recalculate,
-        })).ToList();
+        return sheets
+            .Select(s => new AffectedPaymentSheet(s.Id, s.Code, s.Status, RequiredActionFor(s.Status, s.IsAdjustment, s.HasOpenAdjustment)))
+            .ToList();
     }
+
+    /// <summary>Chỉ hướng dẫn việc Kế toán làm được: khớp điều kiện lập hồ sơ ở <see cref="PaymentSheetAdjustments"/> (UC-43).</summary>
+    private static string RequiredActionFor(string status, bool isAdjustment, bool hasOpenAdjustment) => status switch
+    {
+        PaymentSheetSigningDocumentHandler.SigningStatus => AffectedPaymentSheetActions.CancelSigning,
+        PaymentSheetSigningDocumentHandler.PublishedStatus => AffectedPaymentSheetActions.ContactAccounting,
+        PaymentSheetSigningDocumentHandler.ApprovedStatus or PaymentSheetSigningDocumentHandler.SigningCompleteStatus =>
+            isAdjustment ? AffectedPaymentSheetActions.ReviewAdjustmentSheet
+            : hasOpenAdjustment ? AffectedPaymentSheetActions.ResolveOpenAdjustment
+            : AffectedPaymentSheetActions.CreateAdjustment,
+        _ => AffectedPaymentSheetActions.Recalculate,
+    };
 
     private static string DescribeForAccountant(IReadOnlyList<AffectedPaymentSheet> sheets) =>
         sheets.Count == 0
@@ -259,16 +275,25 @@ public sealed class LockedVolumeAdjustmentController(AppDbContext db, ICurrentUs
             : "Bảng thanh toán bị ảnh hưởng: " + string.Join("; ", sheets.Select(s => $"{s.Code} ({s.RequiredAction switch
             {
                 AffectedPaymentSheetActions.CreateAdjustment => "đã duyệt hoặc đã ký, cần lập hồ sơ điều chỉnh",
+                AffectedPaymentSheetActions.CancelSigning => "đang ký, cần hủy phiên ký rồi tính lại sau khi khách hàng đồng ý lại",
+                AffectedPaymentSheetActions.ResolveOpenAdjustment => "đang có hồ sơ điều chỉnh / hủy chưa xong, cần xử lý hồ sơ đó trước",
+                AffectedPaymentSheetActions.ReviewAdjustmentSheet => "là bảng điều chỉnh đã duyệt hoặc đã ký, hệ thống chưa hỗ trợ điều chỉnh tiếp nên cần rà soát thủ công",
                 AffectedPaymentSheetActions.ContactAccounting => "đã phát hành, cần rà soát công nợ",
                 _ => "tính lại sau khi khách hàng đồng ý lại",
             }})")) + ".";
 
+    /// <summary>Theo vai trò hoặc phòng ban, cùng điều kiện với thông báo đối soát và khóa kỳ (UC-36, UC-37).</summary>
     private async Task<List<Recipient>> RecipientsAsync(CancellationToken ct) =>
         await db.Set<User>().AsNoTracking()
             .Where(u => u.Status == UserStatuses.Active
                 && u.Id != currentUser.Id
-                && (RoleCodes.KhaiThacRoles.Contains(u.Role.Code) || RoleCodes.KeToanRoles.Contains(u.Role.Code)))
-            .Select(u => new Recipient(u.Id, RoleCodes.KeToanRoles.Contains(u.Role.Code)))
+                && (RoleCodes.KhaiThacRoles.Contains(u.Role.Code)
+                    || RoleCodes.KeToanRoles.Contains(u.Role.Code)
+                    || u.DepartmentId == IdentitySeed.Departments.KhaiThac.Id
+                    || u.DepartmentId == IdentitySeed.Departments.KeToan.Id))
+            .Select(u => new Recipient(
+                u.Id,
+                RoleCodes.KeToanRoles.Contains(u.Role.Code) || u.DepartmentId == IdentitySeed.Departments.KeToan.Id))
             .ToListAsync(ct);
 
     private string AppendLog(string? raw, string previousStatus, string reason, DateTimeOffset now)
