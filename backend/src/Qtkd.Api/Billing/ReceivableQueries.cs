@@ -34,22 +34,34 @@ public sealed class ReceivableQueries(AppDbContext db, TimeProvider clock)
             from r in receivables
             join s in db.Set<PaymentSheet>() on r.PaymentSheetId equals s.Id
             join c in db.Set<Customer>() on r.CustomerId equals c.Id
-            select new { Receivable = r, SheetCode = s.Code, CustomerCode = c.Code, CustomerName = c.Name })
+            select new
+            {
+                r.Id,
+                r.CustomerId,
+                CustomerCode = c.Code,
+                CustomerName = c.Name,
+                r.PaymentSheetId,
+                SheetCode = s.Code,
+                r.TotalAmount,
+                r.PaidAmount,
+                r.RemainingAmount,
+                r.DueDate,
+            })
             .ToListAsync(ct);
 
         var items = rows
             .Select(x => new ReceivableListItem(
-                x.Receivable.Id,
-                x.Receivable.CustomerId,
+                x.Id,
+                x.CustomerId,
                 x.CustomerCode,
                 x.CustomerName,
-                x.Receivable.PaymentSheetId,
+                x.PaymentSheetId,
                 x.SheetCode,
-                x.Receivable.TotalAmount,
-                x.Receivable.PaidAmount,
-                x.Receivable.RemainingAmount,
-                ReceivableStatuses.ToDueDay(x.Receivable.DueDate),
-                ReceivableStatuses.Resolve(x.Receivable.RemainingAmount, x.Receivable.PaidAmount, x.Receivable.DueDate, now)))
+                x.TotalAmount,
+                x.PaidAmount,
+                x.RemainingAmount,
+                ReceivableStatuses.ToDueDay(x.DueDate),
+                ReceivableStatuses.Resolve(x.RemainingAmount, x.PaidAmount, x.DueDate, now)))
             .Where(i => filter.Status is null || i.Status == filter.Status)
             .OrderBy(i => i.Status == ReceivableStatuses.Settled)
             .ThenBy(i => i.DueDate)
@@ -130,9 +142,11 @@ public sealed class ReceivableQueries(AppDbContext db, TimeProvider clock)
     {
         var records = ReceivablePaymentRecord.ListFromJson(json);
         var recorderIds = records.Select(r => r.RecordedBy).OfType<Guid>().Distinct().ToList();
-        var recorders = await db.Set<User>().AsNoTracking()
-            .Where(u => recorderIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var recorders = recorderIds.Count == 0
+            ? []
+            : await db.Set<User>().AsNoTracking()
+                .Where(u => recorderIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         // Khoản mới luôn thêm vào cuối mảng, nên trong cùng một ngày thanh toán, phần tử sau là khoản ghi sau.
         return [.. records

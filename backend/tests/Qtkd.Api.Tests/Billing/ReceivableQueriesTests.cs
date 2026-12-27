@@ -254,6 +254,7 @@ public sealed class ReceivableQueriesTests(RealContractApiFactory api)
         {
             (IdentitySeed.Users.ThuHuong, HttpStatusCode.OK),
             (IdentitySeed.Users.BaoNgoc, HttpStatusCode.OK),
+            (IdentitySeed.Users.DucHung, HttpStatusCode.OK),
             (IdentitySeed.Users.MinhHoang, HttpStatusCode.Forbidden),
         })
         {
