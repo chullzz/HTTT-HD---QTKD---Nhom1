@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReceivableDetailPage from '../../src/pages/ReceivableDetailPage';
@@ -121,6 +121,51 @@ describe('ReceivablesPage', () => {
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 
+  it('keeps the retry button while the filter form is edited after a loading error', async () => {
+    listReceivables.mockRejectedValueOnce(new Error('Lỗi.'));
+    open('/cong-no');
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'Overdue' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('link', { name: 'TT-2026-0001' })).toBeTruthy();
+  });
+
+  it('loads again when the same filter is submitted', async () => {
+    listReceivables.mockRejectedValueOnce(new Error('Lỗi.'));
+    open('/cong-no?customerId=c1');
+    await screen.findByRole('alert');
+    fireEvent.click(filterButton());
+    expect(await screen.findByRole('link', { name: 'TT-2026-0001' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listReceivables).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the server field error when the same invalid filter is submitted', async () => {
+    const message = 'Trạng thái Công nợ không hợp lệ.';
+    listReceivables.mockRejectedValue(Object.assign(new Error('Lỗi.'), { errors: { status: message } }));
+    open('/cong-no?status=Paid');
+    await screen.findByText(message);
+    fireEvent.click(filterButton());
+    await waitFor(() => expect(listReceivables).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
+  });
+
+  it('replaces a loading error with the filter error until the dates are fixed', async () => {
+    listReceivables.mockRejectedValueOnce(new Error('Lỗi.'));
+    open('/cong-no');
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Hạn từ ngày'), { target: { value: '31/02/2026' } });
+    fireEvent.click(filterButton());
+    expect(screen.getByRole('alert').textContent).toContain('Bộ lọc chưa hợp lệ');
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Hạn từ ngày'), { target: { value: '' } });
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
+    fireEvent.click(filterButton());
+    expect(await screen.findByRole('link', { name: 'TT-2026-0001' })).toBeTruthy();
+  });
+
   it('keeps the customer options when a later filter fails', async () => {
     open('/cong-no?customerId=c1');
     fireEvent.click(await screen.findByRole('button', { name: 'Xóa bộ lọc' }));
@@ -194,13 +239,32 @@ describe('ReceivableDetailPage', () => {
   });
 
   it.each([
-    [404, 'Không tìm thấy khoản Công nợ.'],
-    [500, 'Không tải được khoản Công nợ. Vui lòng thử lại.'],
-  ])('reports a receivable that cannot be loaded (%i)', async (status, message) => {
-    getReceivable.mockRejectedValue(Object.assign(new Error(`GET /api/v1/receivables/x thất bại (${status})`), { status }));
+    [404, 'Không tìm thấy khoản Công nợ.', false],
+    [500, 'Không tải được khoản Công nợ. Vui lòng thử lại.', true],
+  ])('reports a receivable that cannot be loaded (%i)', async (status, message, canRetry) => {
+    getReceivable.mockRejectedValueOnce(Object.assign(new Error(`GET /api/v1/receivables/x thất bại (${status})`), { status }));
     open('/cong-no/x');
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByText(/api/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Quay lại danh sách công nợ' })).toBeTruthy();
+
+    const retry = screen.queryByRole('button', { name: 'Thử lại' });
+    expect(Boolean(retry)).toBe(canRetry);
+    if (!canRetry) return;
+    fireEvent.click(retry);
+    expect(await screen.findByText('Chưa có lần thanh toán nào')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows two attachments with the same file name', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getReceivable.mockResolvedValue({
+      ...detail,
+      payments: [{ paidOn: '2026-12-10', amount: 1, method: 'Cash', documentNumber: null, note: null, attachmentNames: ['unc.pdf', 'unc.pdf'], recordedByName: null, recordedAt: null }],
+    });
+    open('/cong-no/r1');
+    expect(await screen.findAllByText('unc.pdf')).toHaveLength(2);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

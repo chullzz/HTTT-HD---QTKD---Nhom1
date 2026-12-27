@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ReceivableMetricStrip, ReceivableStatusBadge } from '../components/payment-sheets/ReceivableFigures';
 import AlertBanner from '../components/ui/AlertBanner';
+import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { isoToDmy } from '../components/ui/DateField';
 import { formatCurrencyAmount } from '../services/customerPortalBilling';
@@ -31,7 +32,7 @@ function PaymentRow({ payment }) {
       <td className="whitespace-nowrap px-4 py-3">{payment.method ? PAYMENT_METHOD_LABELS[payment.method] ?? 'Khác' : '—'}</td>
       <td className="px-4 py-3">
         {payment.documentNumber || (payment.attachmentNames.length === 0 && '—')}
-        {payment.attachmentNames.map((name) => <p key={name} className="break-all text-xs text-[#475569]">{name}</p>)}
+        {payment.attachmentNames.map((name, index) => <p key={`${index}-${name}`} className="break-all text-xs text-[#475569]">{name}</p>)}
       </td>
       <td className="min-w-48 whitespace-pre-wrap break-words px-4 py-3">{payment.note || '—'}</td>
       <td className="px-4 py-3">
@@ -47,23 +48,24 @@ export default function ReceivableDetailPage() {
   const { receivableId } = useParams();
   const { search } = useLocation();
   const [receivable, setReceivable] = useState(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState(null); // null | 'missing' | 'load' (thử lại được)
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setReceivable(null);
-    setError('');
+    setFailure(null);
     getReceivable(receivableId)
       .then((response) => {
         if (!cancelled) setReceivable(response);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.status === 404 ? 'Không tìm thấy khoản Công nợ.' : 'Không tải được khoản Công nợ. Vui lòng thử lại.');
+        if (!cancelled) setFailure(err.status === 404 ? 'missing' : 'load');
       });
     return () => {
       cancelled = true;
     };
-  }, [receivableId]);
+  }, [receivableId, attempt]);
 
   return (
     <div className="space-y-6">
@@ -72,12 +74,20 @@ export default function ReceivableDetailPage() {
         Quay lại danh sách công nợ
       </Link>
 
-      {error && (
+      {failure && (
         <div role="alert">
-          <AlertBanner type="error" title="Chưa xem được khoản Công nợ" message={error} />
+          <AlertBanner
+            type="error"
+            title="Chưa xem được khoản Công nợ"
+            message={failure === 'missing' ? 'Không tìm thấy khoản Công nợ.' : 'Không tải được khoản Công nợ. Vui lòng thử lại.'}
+          >
+            {failure === 'load' && (
+              <Button variant="secondary" size="sm" className="mt-3" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+            )}
+          </AlertBanner>
         </div>
       )}
-      {!error && !receivable && <p className="text-sm text-[#475569]">Đang tải khoản Công nợ…</p>}
+      {!failure && !receivable && <p className="text-sm text-[#475569]">Đang tải khoản Công nợ…</p>}
 
       {receivable && (
         <>

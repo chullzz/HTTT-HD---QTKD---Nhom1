@@ -10,6 +10,10 @@ import { listReceivables } from '../services/receivableApi';
 import { RECEIVABLE_STATUS_LABELS } from '../services/receivables';
 
 const FILTER_KEYS = ['customerId', 'status', 'dueFrom', 'dueTo'];
+const FAILURE_MESSAGES = {
+  load: 'Không tải được danh sách công nợ. Vui lòng thử lại.',
+  filter: 'Bộ lọc chưa hợp lệ. Hãy sửa các ô được báo lỗi rồi bấm Lọc.',
+};
 const HEAD_ROW = 'whitespace-nowrap border-b border-[#CBD5E1] bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569]';
 const SELECT = 'h-10 w-full rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#0284C7]';
 
@@ -52,7 +56,7 @@ export default function ReceivablesPage() {
   const [form, setForm] = useState(() => toForm(filters));
   const [fieldErrors, setFieldErrors] = useState({});
   const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState(null); // null | 'load' (thử lại được) | 'filter' (phải sửa bộ lọc)
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
 
@@ -61,7 +65,7 @@ export default function ReceivablesPage() {
     const current = { customerId, status, dueFrom, dueTo };
     setForm(toForm(current));
     setFieldErrors({});
-    setError('');
+    setFailure(null);
     setLoading(true);
 
     listReceivables(current)
@@ -72,9 +76,7 @@ export default function ReceivablesPage() {
         if (cancelled) return;
         const errors = err.errors ?? {};
         setFieldErrors(errors);
-        setError(Object.keys(errors).length > 0
-          ? 'Bộ lọc chưa hợp lệ. Hãy sửa các ô được báo lỗi.'
-          : 'Không tải được danh sách công nợ. Vui lòng thử lại.');
+        setFailure(Object.keys(errors).length > 0 ? 'filter' : 'load');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -85,18 +87,27 @@ export default function ReceivablesPage() {
     };
   }, [customerId, status, dueFrom, dueTo, attempt]);
 
-  const applyFilters = (next) => setSearchParams(new URLSearchParams(FILTER_KEYS.filter((key) => next[key]).map((key) => [key, next[key]])));
+  const reload = () => setAttempt((n) => n + 1);
+
+  const applyFilters = (next) => {
+    // Bộ lọc không đổi thì URL không đổi, effect không tự chạy lại nên phải tải lại ở đây.
+    if (FILTER_KEYS.every((key) => (next[key] || '') === filters[key])) reload();
+    else setSearchParams(new URLSearchParams(FILTER_KEYS.filter((key) => next[key]).map((key) => [key, next[key]])));
+  };
 
   const updateField = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => ({ ...current, [key]: undefined }));
+    setFieldErrors(({ [key]: _, ...rest }) => rest);
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
     const errors = findDateErrors(form);
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      setFailure((current) => current && 'filter');
+      return;
+    }
     applyFilters({ ...form, dueFrom: dmyToIso(form.dueFrom), dueTo: dmyToIso(form.dueTo) });
   };
 
@@ -147,19 +158,17 @@ export default function ReceivablesPage() {
         </div>
       </form>
 
-      {error && (
+      {failure && (
         <div role="alert">
-          <AlertBanner type="error" title="Chưa xem được công nợ" message={error}>
-            {Object.keys(fieldErrors).length === 0 && (
-              <Button variant="secondary" size="sm" className="mt-3" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
-            )}
+          <AlertBanner type="error" title="Chưa xem được công nợ" message={FAILURE_MESSAGES[failure]}>
+            {failure === 'load' && <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Thử lại</Button>}
           </AlertBanner>
         </div>
       )}
 
       {loading && <p className="text-sm text-[#475569]">Đang tải công nợ…</p>}
 
-      {!loading && !error && data && data.items.length === 0 && (
+      {!loading && !failure && data && data.items.length === 0 && (
         <div className="rounded-lg border border-[#E2E8F0] bg-white p-8 text-center">
           <p className="text-sm font-semibold text-[#0F172A]">{hasAnyReceivable ? 'Không có khoản phù hợp' : 'Chưa có công nợ'}</p>
           <p className="mt-1 text-sm text-[#475569]">
@@ -170,7 +179,7 @@ export default function ReceivablesPage() {
         </div>
       )}
 
-      {!loading && !error && data && data.items.length > 0 && (
+      {!loading && !failure && data && data.items.length > 0 && (
         <>
           <ReceivableMetricStrip
             label="Tổng theo bộ lọc"
