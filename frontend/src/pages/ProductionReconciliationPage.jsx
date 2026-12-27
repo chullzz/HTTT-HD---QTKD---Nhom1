@@ -10,11 +10,13 @@ import {
   Lock,
   MessageSquareWarning,
   Paperclip,
+  Pencil,
   RefreshCw,
   Search,
   Send,
   Trash2,
 } from 'lucide-react';
+import LockedVolumeAdjustmentModal from '../components/operations/LockedVolumeAdjustmentModal';
 import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
@@ -26,6 +28,7 @@ import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import Modal from '../components/ui/Modal';
 import useAuthUser from '../hooks/useAuthUser';
 import { apiDownload, apiFetch } from '../services/api';
+import { canAdjustLockedVolume } from '../services/lockedVolumeAdjustment';
 import { PERMISSIONS } from '../services/permissions';
 import { groupWarningsByVolumeId } from '../services/productionValidation';
 import { RECONCILIATION_STATUS_LABELS, formatQuantity } from '../services/productionVolume';
@@ -83,7 +86,7 @@ function StatusBadge({ status }) {
 }
 
 export default function ProductionReconciliationPage() {
-  const { can } = useAuthUser();
+  const { can, user } = useAuthUser();
   const canImport = can(PERMISSIONS.VolumeImport);
   const canReconcile = can(PERMISSIONS.VolumeReconcile);
   const canLock = can(PERMISSIONS.VolumeLock);
@@ -134,6 +137,11 @@ export default function ProductionReconciliationPage() {
 
   // Hộp thoại xác nhận khóa kỳ sản lượng
   const [lockModalOpen, setLockModalOpen] = useState(false);
+
+  // Điều chỉnh sản lượng sau khóa kỳ (UC-46)
+  const [adjustingVolumeId, setAdjustingVolumeId] = useState(null);
+  const closeAdjustment = useCallback(() => setAdjustingVolumeId(null), []);
+  const canAdjustLocked = canAdjustLockedVolume(user, statement?.isLocked);
   const [locking, setLocking] = useState(false);
   const lockKeyRef = useRef(null);
 
@@ -433,6 +441,17 @@ export default function ProductionReconciliationPage() {
     } finally {
       setSavingManual(false);
     }
+  };
+
+  const handleLockedVolumeAdjusted = (saved, adjusted) => {
+    setAdjustingVolumeId(null);
+    showToast({
+      type: 'success',
+      title: 'Đã điều chỉnh sản lượng của kỳ đã khóa',
+      message: `Số lượng đổi từ ${formatQuantity(saved.previousQuantity)} thành ${formatQuantity(saved.quantity)} ${adjusted.unit}. Kỳ chuyển sang Chờ đối soát lại.`,
+    });
+    loadStatementDetail(adjusted.periodId);
+    loadPeriods(filters, adjusted.periodId);
   };
 
   const openLockModal = () => {
@@ -945,6 +964,7 @@ export default function ProductionReconciliationPage() {
                       <th className="px-4 py-3">ĐVT</th>
                       <th className="px-4 py-3">Kiểm tra dữ liệu</th>
                       <th className="px-4 py-3">Tệp chứng từ</th>
+                      {canAdjustLocked && <th className="px-4 py-3 text-right">Thao tác</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1F5F9]">
@@ -989,6 +1009,13 @@ export default function ProductionReconciliationPage() {
                             <span className="text-xs text-[#94A3B8]">—</span>
                           )}
                         </td>
+                        {canAdjustLocked && (
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <Button size="sm" variant="secondary" icon={Pencil} onClick={() => setAdjustingVolumeId(row.id)}>
+                              Điều chỉnh
+                            </Button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1163,6 +1190,8 @@ export default function ProductionReconciliationPage() {
           </div>
         </div>
       )}
+
+      <LockedVolumeAdjustmentModal volumeId={adjustingVolumeId} onClose={closeAdjustment} onSaved={handleLockedVolumeAdjusted} />
 
       {/* Modal Gửi yêu cầu đối soát qua Cổng khách hàng */}
       <Modal

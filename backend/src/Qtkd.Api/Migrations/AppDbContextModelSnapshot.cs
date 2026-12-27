@@ -1376,9 +1376,9 @@ namespace Qtkd.Api.Migrations
                         {
                             Id = new Guid("5d1c2e7b-6a3f-4b8e-a1c2-000000000007"),
                             Code = "TP_KHAI_THAC",
-                            Description = "Quản lý, đối soát và khóa kỳ sản lượng khai thác",
+                            Description = "Quản lý, đối soát, khóa kỳ và điều chỉnh sản lượng khai thác sau khóa kỳ",
                             Name = "Trưởng phòng Khai thác",
-                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Volume.Lock\",\"Contract.View\",\"Contract.ViewAll\"]"
+                            Permissions = "[\"Volume.View\",\"Volume.Import\",\"Volume.Reconcile\",\"Volume.Lock\",\"Volume.AdjustLocked\",\"Contract.View\",\"Contract.ViewAll\"]"
                         },
                         new
                         {

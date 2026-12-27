@@ -32,6 +32,9 @@ Cho phép người có Quyền xem Hợp đồng mở danh sách Hợp đồng t
 **Quyền khóa kỳ sản lượng** (`Volume.Lock`):
 Cho phép Trưởng phòng Khai thác chốt và Khóa kỳ sản lượng sau khi Khách hàng đã đồng ý bảng kê (PB-39, UC-37); tách riêng khỏi Quyền đối soát sản lượng (`Volume.Reconcile`) của Nhân viên Khai thác (PB-38, UC-36).
 
+**Quyền sửa sản lượng sau khóa kỳ** (`Volume.AdjustLocked`):
+Quyền đặc biệt để Điều chỉnh sản lượng sau khóa kỳ (PB-48, UC-46). Chỉ Trưởng phòng Khai thác có sẵn quyền này; Quản trị hệ thống không có.
+
 ## Khách hàng
 
 **Khách hàng** (`Customer`):
@@ -336,6 +339,10 @@ Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, kh�
 
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
+
+**Điều chỉnh sản lượng sau khóa kỳ** (`LockedVolumeAdjustmentController`):
+Sửa số lượng của một dòng Sản lượng khi kỳ đã khóa, bắt buộc có lý do (UC-46, PB-48). Dòng Sản lượng giữ số ngay trước lần sửa (`PreviousQuantity`), lý do, người và thời điểm sửa; mọi lần sửa nằm trong Nhật ký thao tác (`AdjustLockedProductionVolume`). Kỳ vẫn khóa và chuyển Chờ đối soát lại. Bảng thanh toán đã lập từ kỳ không tự thay đổi: bảng chưa duyệt thì Kế toán tính lại, bảng đã duyệt hoặc đã ký thì lập Hồ sơ điều chỉnh / hủy (PAY-05), bảng đang ký thì hủy phiên ký rồi tính lại (PAY-07).
+_Avoid_: Mở khóa kỳ
 
 **Phiên bản bản kê sản lượng** (`ProductionPeriod.StatementVersion`):
 Số thứ tự bản kê sản lượng đã phát hành để gửi đối soát với Khách hàng, bắt đầu từ 1 ở lần gửi đầu và tăng 1 mỗi lần gửi lại (UC-36); Cổng khách hàng kiểm tra khớp phiên bản này khi Khách hàng xác nhận đồng ý hoặc gửi phản hồi báo sai (UC-53, UC-54).

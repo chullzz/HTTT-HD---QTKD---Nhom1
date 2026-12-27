@@ -70,7 +70,7 @@ public sealed class PaymentSheetsController(
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Serialize creation, idempotency check, and code allocation across concurrent requests.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(380038)", ct);
+        await PaymentSheetCreationLock.AcquireAsync(db, ct);
 
         var existingByKey = await db.Set<PaymentSheet>().AsNoTracking()
             .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
@@ -224,7 +224,7 @@ public sealed class PaymentSheetsController(
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Cùng khóa với Create vì dùng chung dãy mã; khóa thêm bảng gốc để không chạy song song với gửi ký.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(380038)", ct);
+        await PaymentSheetCreationLock.AcquireAsync(db, ct);
         await sheets.LockDocumentAsync(id, ct);
 
         var existingByKey = await db.Set<PaymentSheet>().AsNoTracking()
@@ -310,7 +310,7 @@ public sealed class PaymentSheetsController(
             ? File(content, file.ContentType, file.FileName)
             : NotFound(new { title = "Bảng thanh toán chưa phát hành hoặc không còn bản PDF đã ký." });
 
-    /// <summary>Cấp mã TT-YYYY-NNNN kế tiếp; chỉ gọi khi đang giữ advisory lock 380038.</summary>
+    /// <summary>Cấp mã TT-YYYY-NNNN kế tiếp; chỉ gọi khi đang giữ <see cref="PaymentSheetCreationLock"/>.</summary>
     private async Task<string> NextCodeAsync(DateTimeOffset now, CancellationToken ct)
     {
         var docTypePrefix = await db.Set<DocumentType>().AsNoTracking()

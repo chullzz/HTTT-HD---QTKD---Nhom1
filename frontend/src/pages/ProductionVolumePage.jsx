@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Download, Edit3, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
+import LockedVolumeAdjustmentModal from '../components/operations/LockedVolumeAdjustmentModal';
 import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
@@ -12,6 +13,7 @@ import InputField from '../components/ui/InputField';
 import AdjustVolumeModal from '../components/operations/AdjustVolumeModal';
 import { apiDownload, apiFetch } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
+import { canAdjustLockedVolume } from '../services/lockedVolumeAdjustment';
 import { PERMISSIONS } from '../services/permissions';
 import { groupWarningsByVolumeId } from '../services/productionValidation';
 import {
@@ -62,7 +64,7 @@ function RowErrorTable({ groups }) {
 }
 
 export default function ProductionVolumePage() {
-  const { can } = useAuthUser();
+  const { can, user } = useAuthUser();
   const canImport = can(PERMISSIONS.VolumeImport);
   const canReconcile = can(PERMISSIONS.VolumeReconcile);
 
@@ -80,6 +82,7 @@ export default function ProductionVolumePage() {
   const [volumes, setVolumes] = useState([]);
   const [volumesState, setVolumesState] = useState('ready'); // loading | ready | error
   const [serviceFilter, setServiceFilter] = useState('');
+  const [adjustingVolumeId, setAdjustingVolumeId] = useState(null);
 
   const [validationState, setValidationState] = useState(null);
   const [validationRefreshToken, setValidationRefreshToken] = useState(0);
@@ -399,7 +402,6 @@ export default function ProductionVolumePage() {
 
   const services = context?.services ?? [];
   const visibleVolumes = serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes;
-  const volumeColumns = canImport && context && !context.isLocked ? 8 : 7;
   const inList = services.filter((s) => s.inPriceList);
   const others = services.filter((s) => !s.inPriceList);
   const errorGroups = groupErrorsByRow(preview?.errorRows);
@@ -407,6 +409,23 @@ export default function ProductionVolumePage() {
   const activePeriodId = context?.periodId ?? lockedPeriodView?.id ?? null;
   const activePeriodName = context?.periodName ?? lockedPeriodView?.periodName ?? '';
   const activeIsLocked = Boolean(context?.isLocked ?? lockedPeriodView?.isLocked);
+  // Kỳ chưa khóa sửa qua AdjustVolumeModal (UC-34), kỳ đã khóa qua LockedVolumeAdjustmentModal (UC-46).
+  const canAdjustOpen = Boolean(canImport && context && !context.isLocked);
+  const canAdjustLocked = canAdjustLockedVolume(user, activeIsLocked);
+  const volumeColumns = canAdjustOpen || canAdjustLocked ? 8 : 7;
+  const closeAdjustment = useCallback(() => setAdjustingVolumeId(null), []);
+
+  async function handleLockedVolumeAdjusted(saved, adjusted) {
+    setAdjustingVolumeId(null);
+    showToast({
+      type: 'success',
+      title: 'Đã điều chỉnh sản lượng của kỳ đã khóa',
+      message: `Số lượng đổi từ ${formatQuantity(saved.previousQuantity)} thành ${formatQuantity(saved.quantity)} ${adjusted.unit}. Kỳ chuyển sang Chờ đối soát lại.`,
+    });
+    await loadVolumes(period.contractId, periodIso.start, periodIso.end);
+    setValidationRefreshToken((token) => token + 1);
+  }
+
   const warningsByVolume = useMemo(
     () => groupWarningsByVolumeId(validationState?.warnings ?? []),
     [validationState]
@@ -639,7 +658,7 @@ export default function ProductionVolumePage() {
                   {['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Kiểm tra dữ liệu', 'Tệp'].map((h) => (
                     <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>
                   ))}
-                  {canImport && context && !context.isLocked && <th className="px-4 py-3 font-semibold whitespace-nowrap text-right">Thao tác</th>}
+                  {(canAdjustOpen || canAdjustLocked) && <th className="px-4 py-3 font-semibold whitespace-nowrap text-right">Thao tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
@@ -677,13 +696,13 @@ export default function ProductionVolumePage() {
                       />
                     </td>
                     <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>
-                    {canImport && context && !context.isLocked && (
+                    {(canAdjustOpen || canAdjustLocked) && (
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <Button
                           size="sm"
                           variant="secondary"
                           icon={Edit3}
-                          onClick={() => setEditingVolume(v)}
+                          onClick={() => (canAdjustLocked ? setAdjustingVolumeId(v.id) : setEditingVolume(v))}
                         >
                           Điều chỉnh
                         </Button>
@@ -737,6 +756,7 @@ export default function ProductionVolumePage() {
           }
         }}
       />
+      <LockedVolumeAdjustmentModal volumeId={adjustingVolumeId} onClose={closeAdjustment} onSaved={handleLockedVolumeAdjusted} />
     </div>
   );
 }

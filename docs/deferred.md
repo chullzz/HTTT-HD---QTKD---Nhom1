@@ -94,7 +94,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Sản lượng
 
-- **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34, sau khi khóa kỳ thuộc UC-46.
+- **Sửa hoặc xóa dòng sản lượng đã ghi nhận:** TASK-83 (UC-33) chỉ thêm và xem; chỉnh sửa khi kỳ chưa khóa thuộc UC-34 (TASK-84). Sau khi khóa kỳ, TASK-87 (UC-46) chỉ cho sửa số lượng; chưa cho xóa dòng, đổi Dịch vụ, ngày phát sinh hay chứng từ.
 - **Giới hạn import Excel:** chỉ đọc trang tính đầu tiên của tệp `.xlsx`, tối đa 2.000 dòng dữ liệu và 10 MB; chưa hỗ trợ `.xls`, import chạy nền cho tệp lớn hay đính kèm chứng từ theo từng dòng.
 - **Phạm vi xem Hợp đồng khi ghi nhận sản lượng:** Nhân viên Khai thác thấy mọi Hợp đồng gốc đang Hiệu lực, chưa lọc theo Người phụ trách hay Khách hàng. Chốt nếu phòng Khai thác cần phân công theo Khách hàng.
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
@@ -113,6 +113,8 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Tệp đính kèm của hồ sơ điều chỉnh / hủy** (UC-43 bước 5, tùy chọn): chưa hỗ trợ; cột `PaymentSheet.Attachments` đã có.
 - **Lập lại Bảng thanh toán cho kỳ đã hủy:** unique index theo `PeriodId` (`is_adjustment = false`) vẫn tính bảng gốc đã Hết hiệu lực, nên hủy xong chưa lập được bảng mới cho cùng kỳ. Cần chốt nghiệp vụ trước khi nới index.
 - **Điều chỉnh tiếp một Bảng điều chỉnh đã ký:** chưa hỗ trợ (409).
+- **Câu hỏi: Chặn Bảng thanh toán mang số cũ khi kỳ đang Chờ đối soát lại ở bước nào?** Sau khi Điều chỉnh sản lượng sau khóa kỳ (UC-46, TASK-87), bảng Chờ duyệt vẫn duyệt được; bước gửi ký và Phát hành cũng không kiểm tra trạng thái đối soát của kỳ. Thiết kế UC-40 mới giao việc chặn cho bước gửi đối soát và gửi duyệt (TASK-90, #285); nhóm cần chốt có chặn ở duyệt, gửi ký và Phát hành không (phát hiện khi review PR #311).
+- **Điều chỉnh tiếp một bảng điều chỉnh đã duyệt hoặc đã ký:** `PaymentSheetAdjustments` từ chối lập hồ sơ từ bảng điều chỉnh / hủy khác, còn bảng gốc đã Hết hiệu lực khi bảng điều chỉnh ký xong. Nếu sản lượng của kỳ lại sai sau đó, UC-46 chỉ báo Kế toán rà soát thủ công.
 - **Điều kiện Gửi duyệt Bảng thanh toán (PAY-04):** `PaymentSheetApprovalHandler.CanSubmitAsync` mới kiểm tra trạng thái `CustomerAgreed` và người lập. TASK-90 (#285) bổ sung kiểm tra tổng tiền không âm và đủ dòng dịch vụ bắt buộc tại hàm này.
 - **Người phụ trách Bảng thanh toán là `CreatedBy` hay `AssignedTo`:** Gửi duyệt, gửi ký và Phát hành theo thiết kế UC-42 (TASK-92 #287) kiểm theo `CreatedBy`; `PaymentSheetSigningDocumentHandler.CanManageSigning` (hủy, gửi lại phiên ký) chấp nhận cả hai. Khi làm chức năng Phân công, đổi sang `AssignedTo` và sửa `CONTEXT.md` cho khớp (TASK-91).
 - **Xem thông báo kết quả duyệt Bảng thanh toán:** TASK-91 ghi `notifications` cho Nhân viên Kế toán lập bảng trong cùng transaction với quyết định duyệt. Màn hình đọc thông báo và gửi email chưa có, làm cùng mục Outbox, Notification ở phần Phê duyệt.
