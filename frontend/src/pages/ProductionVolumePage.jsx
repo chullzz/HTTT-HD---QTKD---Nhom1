@@ -684,7 +684,7 @@ export default function ProductionVolumePage() {
         isOpen={!!editingVolume}
         onClose={() => setEditingVolume(null)}
         volume={editingVolume}
-        onAdjusted={(result) => {
+        onAdjusted={async (result) => {
           setEditingVolume(null);
           setVolumes((prev) => prev.map((item) => (item.id === result.volume.id ? result.volume : item)));
           setContext((prev) => (prev ? { ...prev, reconciliationStatus: result.reconciliationStatus } : prev));
@@ -693,6 +693,14 @@ export default function ProductionVolumePage() {
             title: result.reconciliationReset ? 'Đã điều chỉnh và hủy bản kê đối soát cũ' : 'Điều chỉnh sản lượng thành công',
             message: result.message,
           });
+          if (context?.periodId) {
+            try {
+              await apiFetch(`/api/v1/production-periods/${context.periodId}/validate`, { method: 'POST' });
+            } catch {
+              // Không chặn luồng chính nếu kiểm tra dữ liệu gặp lỗi tạm thời
+            }
+            setValidationRefreshToken((t) => t + 1);
+          }
         }}
         onConflict={async (freshDetail, conflictReason) => {
           await loadVolumes(period.contractId, periodIso.start, periodIso.end);

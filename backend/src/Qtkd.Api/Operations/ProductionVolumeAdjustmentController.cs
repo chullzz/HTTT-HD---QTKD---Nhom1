@@ -148,6 +148,27 @@ public sealed class ProductionVolumeAdjustmentController(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            var periodId = await db.Set<ProductionVolume>().AsNoTracking()
+                .Where(v => v.Id == volumeId)
+                .Select(v => (Guid?)v.PeriodId)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (periodId is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                DeleteFiles(newlySavedAttachments);
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Không tìm thấy bản ghi sản lượng",
+                    Detail = "Bản ghi sản lượng không còn tồn tại."
+                });
+            }
+
+            // Khóa hàng production_periods trước khi đọc volume để chặn race condition giữa 2 request sửa đồng thời hoặc Khóa kỳ (UC-37).
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM production_periods WHERE id = {periodId.Value} FOR UPDATE",
+                cancellationToken);
+
             var volume = await db.Set<ProductionVolume>()
                 .SingleOrDefaultAsync(v => v.Id == volumeId, cancellationToken);
 
@@ -161,11 +182,6 @@ public sealed class ProductionVolumeAdjustmentController(
                     Detail = "Bản ghi sản lượng không còn tồn tại."
                 });
             }
-
-            // Khóa hàng production_periods để chặn race condition với thao tác Khóa kỳ (UC-37).
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM production_periods WHERE id = {volume.PeriodId} FOR UPDATE",
-                cancellationToken);
 
             var period = await db.Set<ProductionPeriod>()
                 .SingleAsync(p => p.Id == volume.PeriodId, cancellationToken);
@@ -262,6 +278,7 @@ public sealed class ProductionVolumeAdjustmentController(
                 EntityId = volume.Id,
                 EntityCode = volume.DocumentNumber ?? period.PeriodName,
                 Note = validated.Reason,
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
                 ChangesJson = JsonSerializer.Serialize(new
                 {
                     before = new

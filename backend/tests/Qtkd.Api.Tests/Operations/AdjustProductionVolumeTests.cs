@@ -199,6 +199,33 @@ public class AdjustProductionVolumeTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Adjust_concurrent_requests_let_only_one_succeed_and_return_409_for_the_other()
+    {
+        var fixture = await ProductionVolumeFixture.CreateAsync(api);
+        using var ops1 = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+        using var ops2 = api.CreateClientAs(IdentitySeed.Users.MinhHoang.Id);
+        var created = await SeedVolumeAsync(ops1, fixture, quantity: 10m, documentNumber: "CT-84-RACE");
+
+        MultipartFormDataContent BuildConcurrentForm(string qty, string reason)
+        {
+            var form = BuildAdjustForm(qty, "CT-84-RACE", null, reason);
+            form.Add(new StringContent(created.CreatedAt.ToString("O")), "expectedAdjustedAt");
+            return form;
+        }
+
+        using var form1 = BuildConcurrentForm("20", "Sửa đồng thời 1");
+        using var form2 = BuildConcurrentForm("30", "Sửa đồng thời 2");
+
+        var responses = await Task.WhenAll(
+            ops1.PutAsync($"/api/v1/production-volumes/{created.Id}", form1),
+            ops2.PutAsync($"/api/v1/production-volumes/{created.Id}", form2));
+
+        var statuses = responses.Select(r => r.StatusCode).OrderBy(s => s).ToArray();
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], statuses);
+        foreach (var r in responses) r.Dispose();
+    }
+
+    [Fact]
     public async Task Adjust_uploads_new_attachment_and_rejects_invalid_extension()
     {
         var fixture = await ProductionVolumeFixture.CreateAsync(api);
