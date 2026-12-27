@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Banknote, Download } from 'lucide-react';
 import { ReceivableMetricStrip, ReceivableStatusBadge } from '../components/payment-sheets/ReceivableFigures';
+import RecordReceivablePaymentModal from '../components/payment-sheets/RecordReceivablePaymentModal';
+import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { isoToDmy } from '../components/ui/DateField';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
+import useAuthUser from '../hooks/useAuthUser';
 import { formatCurrencyAmount } from '../services/customerPortalBilling';
+import { showToast } from '../services/feedback';
+import { PERMISSIONS } from '../services/permissions';
 import { getReceivable } from '../services/receivableApi';
+import { downloadReceivablePaymentAttachment } from '../services/receivablePaymentApi';
 import { PAYMENT_METHOD_LABELS } from '../services/receivables';
 
 const formatRecordedAt = (value) =>
@@ -23,15 +29,26 @@ function Info({ label, children }) {
   );
 }
 
-function PaymentRow({ payment }) {
+function PaymentRow({ payment, onDownload }) {
   return (
     <tr className="align-top hover:bg-[#F8FAFC]">
       <td className="whitespace-nowrap px-4 py-3 tabular-nums">{isoToDmy(payment.paidOn)}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{formatCurrencyAmount(payment.amount)}</td>
       <td className="whitespace-nowrap px-4 py-3">{payment.method ? PAYMENT_METHOD_LABELS[payment.method] ?? 'Khác' : '—'}</td>
-      <td className="px-4 py-3">
-        {payment.documentNumber || (payment.attachmentNames.length === 0 && '—')}
-        {payment.attachmentNames.map((name, index) => <p key={`${index}-${name}`} className="break-all text-xs text-[#475569]">{name}</p>)}
+      <td className="min-w-44 px-4 py-3">
+        {payment.documentNumber || (payment.attachments.length === 0 && '—')}
+        {payment.attachments.map((file) => (
+          <button
+            key={file.id}
+            type="button"
+            aria-label={`Tải tệp ${file.fileName}`}
+            className="mt-1 flex items-start gap-1 break-all text-left text-xs font-semibold text-[#0F766E] hover:underline"
+            onClick={() => onDownload(file)}
+          >
+            <Download size={13} className="mt-0.5 shrink-0" />
+            {file.fileName}
+          </button>
+        ))}
       </td>
       <td className="min-w-48 whitespace-pre-wrap break-words px-4 py-3">{payment.note || '—'}</td>
       <td className="px-4 py-3">
@@ -42,13 +59,15 @@ function PaymentRow({ payment }) {
   );
 }
 
-/** Chi tiết một khoản Công nợ và lịch sử thanh toán (UC-44 bước 6). */
+/** Chi tiết một khoản Công nợ, lịch sử thanh toán (UC-44 bước 6) và ghi nhận thanh toán (UC-45). */
 export default function ReceivableDetailPage() {
   const { receivableId } = useParams();
   const { search } = useLocation();
   const [receivable, setReceivable] = useState(null);
   const [failure, setFailure] = useState(null); // null | 'missing' | 'load' (thử lại được)
   const [attempt, setAttempt] = useState(0);
+  const [recording, setRecording] = useState(false);
+  const canRecord = useAuthUser().can(PERMISSIONS.SettlementCreate);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +84,24 @@ export default function ReceivableDetailPage() {
       cancelled = true;
     };
   }, [receivableId, attempt]);
+
+  // Tải lại ngầm: giữ số liệu đang hiện để hộp thoại không bị gỡ và mất khóa chống gửi trùng.
+  const refresh = () => getReceivable(receivableId)
+    .then((response) => setReceivable((current) => (current?.id === response.id ? response : current)))
+    .catch(() => showToast({ type: 'warning', title: 'Chưa tải lại được số liệu', message: 'Vui lòng tải lại trang để xem số còn nợ mới nhất.' }));
+
+  const handleRecorded = ({ payment, receivable: figures }) => {
+    setRecording(false);
+    setReceivable((current) => ({ ...current, ...figures }));
+    showToast({
+      title: `Đã ghi nhận ${formatCurrencyAmount(payment.amount)} VND.`,
+      message: figures.remainingAmount > 0 ? `Còn nợ ${formatCurrencyAmount(figures.remainingAmount)} VND.` : 'Khoản Công nợ đã thanh toán đủ.',
+    });
+    refresh();
+  };
+
+  const handleDownload = (file) => downloadReceivablePaymentAttachment(receivableId, file)
+    .catch((err) => showToast({ type: 'error', title: 'Không tải được tệp chứng từ', message: err.message }));
 
   return (
     <div className="space-y-6">
@@ -85,12 +122,17 @@ export default function ReceivableDetailPage() {
 
       {receivable && (
         <>
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-heading font-bold text-[#0F172A]">Công nợ {receivable.paymentSheetCode}</h1>
-              <ReceivableStatusBadge status={receivable.status} />
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl font-heading font-bold text-[#0F172A]">Công nợ {receivable.paymentSheetCode}</h1>
+                <ReceivableStatusBadge status={receivable.status} />
+              </div>
+              <p className="mt-1 text-sm text-[#475569]">{receivable.customerCode} · {receivable.customerName}</p>
             </div>
-            <p className="mt-1 text-sm text-[#475569]">{receivable.customerCode} · {receivable.customerName}</p>
+            {canRecord && receivable.remainingAmount > 0 && (
+              <Button icon={Banknote} onClick={() => setRecording(true)}>Ghi nhận thanh toán</Button>
+            )}
           </div>
 
           <ReceivableMetricStrip
@@ -136,11 +178,22 @@ export default function ReceivableDetailPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
-                  {receivable.payments.map((payment, index) => <PaymentRow key={index} payment={payment} />)}
+                  {receivable.payments.map((payment, index) => <PaymentRow key={index} payment={payment} onDownload={handleDownload} />)}
                 </tbody>
               </table>
             )}
           </Card>
+
+          {canRecord && (
+            <RecordReceivablePaymentModal
+              key={receivable.id}
+              receivable={receivable}
+              isOpen={recording}
+              onClose={() => setRecording(false)}
+              onRecorded={handleRecorded}
+              onFailed={refresh}
+            />
+          )}
         </>
       )}
     </div>

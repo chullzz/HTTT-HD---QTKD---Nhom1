@@ -16,6 +16,7 @@ public static class BillingModule
         services.AddScoped<PaymentSheetPublishingService>();
         services.AddScoped<ReceivableReconciliationsService>();
         services.AddScoped<ReceivableQueries>();
+        services.AddScoped<ReceivablePaymentService>();
         services.AddScoped<IDocumentApprovalHandler, PaymentSheetApprovalHandler>();
         services.AddScoped<IApprovalDocumentReader, PaymentSheetApprovalDocumentReader>();
         services.AddScoped<PaymentSheetSigningDocumentHandler>();

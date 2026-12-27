@@ -158,7 +158,7 @@ public sealed class ReceivableQueries(AppDbContext db, TimeProvider clock)
                 r.Method,
                 r.DocumentNumber,
                 r.Note,
-                [.. (r.Attachments ?? []).Select(a => a.FileName)],
+                ReceivablePaymentFile.ListFrom(r),
                 r.RecordedBy is { } by ? recorders.GetValueOrDefault(by) : null,
                 r.RecordedAt))
             .OrderByDescending(p => p.PaidOn)];

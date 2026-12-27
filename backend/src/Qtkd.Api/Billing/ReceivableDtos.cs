@@ -63,6 +63,6 @@ public sealed record ReceivablePayment(
     string? Method,
     string? DocumentNumber,
     string? Note,
-    IReadOnlyList<string> AttachmentNames,
+    IReadOnlyList<ReceivablePaymentFile> Attachments,
     string? RecordedByName,
     DateTimeOffset? RecordedAt);
