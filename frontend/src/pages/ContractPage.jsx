@@ -28,6 +28,7 @@ import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import CancelContractModal from '../components/contracts/CancelContractModal';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import { apiFetch, ApiError } from '../services/api';
+import { newIdempotencyKey } from '../services/idempotencyKey';
 import { takePickedFiles } from '../services/attachmentPicker';
 import { showToast } from '../services/feedback';
 import useAuthUser from '../hooks/useAuthUser';
@@ -123,6 +124,8 @@ export default function ContractPage({
   const [editing, setEditing] = useState(false);
   const mode = contract && !editing ? 'view' : 'edit';
 
+  // Một khóa cho mỗi lần mở form tạo, giữ nguyên khi thử lưu lại (UC-02 A4.3).
+  const [createKey] = useState(newIdempotencyKey);
   const [form, setForm] = useState(EMPTY_FORM);
   const [files, setFiles] = useState([]);
   const [removedIds, setRemovedIds] = useState([]);
@@ -349,7 +352,9 @@ export default function ContractPage({
         showToast({ title: 'Đã lưu thay đổi', message: 'Trạng thái hợp đồng giữ nguyên. Gửi duyệt lại khi đã sẵn sàng.' });
         return;
       }
-      const created = await apiFetch('/api/v1/contracts', { method: 'POST', body });
+      const created = await apiFetch('/api/v1/contracts', {
+        method: 'POST', body, headers: { 'Idempotency-Key': createKey }
+      });
       setContract(created);
       showToast({ title: 'Đã tạo hợp đồng.' });
       onSaved?.(created);
@@ -360,6 +365,13 @@ export default function ContractPage({
         if (latest) setContract(latest);
         setEditing(false);
         showToast({ type: 'error', title: 'Chưa lưu được thay đổi', message: error.message });
+      } else if (error instanceof ApiError && error.status === 409) {
+        // Lần lưu trước đã thành công nhưng mất phản hồi, sau đó nội dung bị sửa.
+        showToast({
+          type: 'error',
+          title: 'Hợp đồng đã được lưu trước đó',
+          message: 'Lần lưu trước đã thành công với nội dung cũ. Hãy mở hợp đồng đó trong danh sách để sửa tiếp.'
+        });
       } else if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
         showToast({ type: 'error', title: 'Chưa thể lưu hợp đồng', message: 'Vui lòng kiểm tra các ô báo lỗi.' });
