@@ -6,6 +6,7 @@
   - Chỉ Người dùng có quyền `Volume.AdjustLocked` (có sẵn ở Trưởng phòng Khai thác) mới được sửa Sản lượng sau khi khóa kỳ (UC-46 A2).
   - Bắt buộc nhập lý do điều chỉnh (`AdjustmentReason`) và số lượng hợp lệ (`Quantity >= 0` theo `chk_production_volumes_quantity`).
   - Nếu kỳ đã dùng để lập Bảng thanh toán: phải cảnh báo kèm trạng thái Bảng thanh toán; nếu Bảng thanh toán đã duyệt hoặc đã ký thì không sửa trực tiếp mà phải lập Hồ sơ điều chỉnh (`PAY-05`, `UC-43`).
+  - Hướng dẫn trong cảnh báo và thông báo cho Kế toán khớp điều kiện lập hồ sơ của `UC-43`: bảng đang ký thì hủy phiên ký để bảng về Yêu cầu sửa rồi tính lại (`PAY-07`); bảng gốc đang có hồ sơ điều chỉnh / hủy chưa xong thì xử lý hồ sơ đó trước; bảng điều chỉnh đã duyệt hoặc đã ký thì rà soát thủ công vì chưa hỗ trợ điều chỉnh tiếp; bảng đã phát hành thì rà soát công nợ.
   - Backend kiểm tra lại cảnh báo Bảng thanh toán lúc lưu: có bảng bị ảnh hưởng mà người dùng chưa xác nhận tiếp tục thì trả 409 kèm danh sách. Bảng Hết hiệu lực, Từ chối và Bảng thanh toán hủy không tính là bị ảnh hưởng.
   - Lưu dùng chung khóa tuần tự với lập Bảng thanh toán, rồi khóa dòng kỳ, để không có bảng nào được lập từ số cũ mà không được cảnh báo.
   - Sau khi điều chỉnh, kỳ vẫn giữ `IsLocked = true` và chưa đủ điều kiện lập Bảng thanh toán cho tới khi Khách hàng đồng ý lại qua `UC-36` (`PAY-02`).
@@ -37,7 +38,7 @@ sequenceDiagram
         deactivate API
 
         opt Kỳ đã được dùng để lập Bảng thanh toán (UC-46 A3a / A3b)
-            UI-->>Mgr: 3. Cảnh báo trạng thái Bảng thanh toán (chưa duyệt → tính lại, đã duyệt/ký → lập hồ sơ điều chỉnh PAY-05)
+            UI-->>Mgr: 3. Cảnh báo trạng thái Bảng thanh toán (chưa duyệt → tính lại, đang ký → hủy phiên ký,<br/>đã duyệt/đã ký → lập hồ sơ điều chỉnh PAY-05)
             alt Trưởng phòng chọn dừng lại (UC-46 A3b)
                 Mgr->>UI: Chọn "Dừng"
                 UI-->>Mgr: Không thay đổi dữ liệu, kết thúc

@@ -341,7 +341,7 @@ Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, kh�
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 
 **Điều chỉnh sản lượng sau khóa kỳ** (`LockedVolumeAdjustmentController`):
-Sửa số lượng của một dòng Sản lượng khi kỳ đã khóa, bắt buộc có lý do (UC-46, PB-48). Dòng Sản lượng giữ số ngay trước lần sửa (`PreviousQuantity`), lý do, người và thời điểm sửa; mọi lần sửa nằm trong Nhật ký thao tác (`AdjustLockedProductionVolume`). Kỳ vẫn khóa và chuyển Chờ đối soát lại. Bảng thanh toán đã lập từ kỳ không tự thay đổi: bảng chưa duyệt thì Kế toán tính lại, bảng đã duyệt hoặc đã ký thì lập Hồ sơ điều chỉnh / hủy (PAY-05).
+Sửa số lượng của một dòng Sản lượng khi kỳ đã khóa, bắt buộc có lý do (UC-46, PB-48). Dòng Sản lượng giữ số ngay trước lần sửa (`PreviousQuantity`), lý do, người và thời điểm sửa; mọi lần sửa nằm trong Nhật ký thao tác (`AdjustLockedProductionVolume`). Kỳ vẫn khóa và chuyển Chờ đối soát lại. Bảng thanh toán đã lập từ kỳ không tự thay đổi: bảng chưa duyệt thì Kế toán tính lại, bảng đã duyệt hoặc đã ký thì lập Hồ sơ điều chỉnh / hủy (PAY-05), bảng đang ký thì hủy phiên ký rồi tính lại (PAY-07).
 _Avoid_: Mở khóa kỳ
 
 **Phiên bản bản kê sản lượng** (`ProductionPeriod.StatementVersion`):
