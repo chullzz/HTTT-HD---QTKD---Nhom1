@@ -82,7 +82,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 
 ## Đăng nhập và Cổng khách hàng
 
-- **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): TASK-24 chưa làm; phiên chỉ hết hạn theo access token 60 phút và refresh token 7 ngày. Làm khi có task giao diện phiên làm việc.
+- **Tự đăng xuất sau 30 phút không thao tác** (UC-07.3 A1): Theo [ADR 0019](adr/0019-ghi-nho-dang-nhap-va-tu-dang-xuat-30-phut.md), quy tắc này chỉ áp dụng cho phiên không ghi nhớ (`RememberMe = false`). Backend đã hỗ trợ `rememberMe` (TASK-110); phần bộ đếm không thao tác 30 phút và tách nơi lưu token (`sessionStorage` / `localStorage`) thuộc task frontend của PB-68.
 - **Gửi email thật cho Tài khoản khách hàng** (UC-07.1 bước 6, A6): TASK-24.1 ghi log qua `LoggingActivationEmailSender` và trả đường dẫn kích hoạt về giao diện ở môi trường Development; chưa có SMTP/Outbox + worker, làm cùng mục "Outbox, Notification".
 - **Một Khách hàng có nhiều tài khoản**: TASK-24.1 giữ quan hệ 1:1 (`customer_accounts.customer_id` duy nhất); nhiều người liên hệ dùng chung một Tài khoản khách hàng.
 - **Quên mật khẩu và đổi mật khẩu Tài khoản khách hàng** (UC-23, UC-24): chưa làm; Cổng khách hàng hiện chưa có luồng đặt lại mật khẩu.
