@@ -26,6 +26,8 @@ public class CustomerRequest
     public string? ResolutionResult { get; set; }
     public Guid? ResolvedBy { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
+    public Guid? CreateKey { get; set; } // Idempotency-Key khi gửi Yêu cầu đăng ký sử dụng dịch vụ (UC-51 bước 4)
+    public string? CreateRequestHash { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
 }

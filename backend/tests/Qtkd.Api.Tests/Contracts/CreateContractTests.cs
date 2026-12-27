@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -70,7 +71,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         AddFile(form, "hop-dong.pdf", "application/pdf", "noi dung hop dong"u8.ToArray());
         AddFile(form, "phu-luc.docx", "application/octet-stream", "phu luc"u8.ToArray());
 
-        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var response = await Client(MinhAnh).PostContractAsync(form);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.Content.ReadFromJsonAsync<ContractDetail>();
@@ -345,6 +346,122 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         Assert.DoesNotContain(Directory.EnumerateFiles(StorageRoot, "*", SearchOption.AllDirectories), f => f.Contains("passwd"));
     }
 
+    // ---- Chống lưu hai lần (UC-02 A4.3, đề bài mục 5.5) ----
+
+    [Fact]
+    public async Task Same_key_and_content_returns_the_first_contract_without_duplicate()
+    {
+        var customerId = await CreateCustomerAsync();
+        var key = Guid.NewGuid();
+
+        var first = await Client(MinhAnh).PostContractAsync(FormWithFile(customerId), key);
+        var filesAfterFirst = CountStoredFiles();
+        var replay = await Client(MinhAnh).PostContractAsync(FormWithFile(customerId), key);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(await ReadIdAsync(first), await ReadIdAsync(replay));
+        Assert.Equal(1, await CountContractsAsync(customerId));
+        Assert.Equal(filesAfterFirst, CountStoredFiles());
+    }
+
+    [Fact]
+    public async Task Different_keys_create_two_contracts()
+    {
+        var customerId = await CreateCustomerAsync();
+
+        var first = await Client(MinhAnh).PostContractAsync(ValidForm(customerId));
+        var second = await Client(MinhAnh).PostContractAsync(ValidForm(customerId));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        Assert.Equal(2, await CountContractsAsync(customerId));
+    }
+
+    [Fact]
+    public async Task Concurrent_requests_with_the_same_key_create_one_contract_and_leave_no_orphan_file()
+    {
+        var customerId = await CreateCustomerAsync();
+        var key = Guid.NewGuid();
+        var filesBefore = CountStoredFiles();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5)
+            .Select(_ => Client(MinhAnh).PostContractAsync(FormWithFile(customerId), key)));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Single((await Task.WhenAll(responses.Select(ReadIdAsync))).Distinct());
+        Assert.Equal(1, await CountContractsAsync(customerId));
+        Assert.Equal(filesBefore + 1, CountStoredFiles());
+    }
+
+    [Fact]
+    public async Task Same_key_with_other_content_or_file_is_refused()
+    {
+        var customerId = await CreateCustomerAsync();
+        var key = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await Client(MinhAnh).PostContractAsync(FormWithFile(customerId), key)).StatusCode);
+
+        var otherValue = await Client(MinhAnh).PostContractAsync(FormWithFile(customerId, value: "1000"), key);
+        var otherFile = await Client(MinhAnh).PostContractAsync(FormWithFile(customerId, fileText: "noi dung khac"), key);
+
+        Assert.Equal(HttpStatusCode.Conflict, otherValue.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, otherFile.StatusCode);
+        Assert.Equal(1, await CountContractsAsync(customerId));
+    }
+
+    [Fact]
+    public async Task Replay_still_returns_the_contract_after_the_customer_is_suspended()
+    {
+        var customerId = await CreateCustomerAsync();
+        var key = Guid.NewGuid();
+        var first = await Client(MinhAnh).PostContractAsync(ValidForm(customerId), key);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Customer>()
+                .Where(c => c.Id == customerId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Status, CustomerStatus.Suspended));
+        }
+
+        var replay = await Client(MinhAnh).PostContractAsync(ValidForm(customerId), key);
+
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(await ReadIdAsync(first), await ReadIdAsync(replay));
+    }
+
+    [Fact]
+    public async Task Key_is_scoped_to_the_user_who_saves()
+    {
+        var customerId = await CreateCustomerAsync();
+        var key = Guid.NewGuid();
+
+        var mine = await Client(MinhAnh).PostContractAsync(ValidForm(customerId), key);
+        var others = await Client(IdentitySeed.Users.VanBinh.Id).PostContractAsync(ValidForm(customerId), key);
+
+        Assert.Equal(HttpStatusCode.Created, mine.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, others.StatusCode);
+        Assert.Equal(2, await CountContractsAsync(customerId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-guid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task Missing_or_invalid_key_is_refused(string? key)
+    {
+        var customerId = await CreateCustomerAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/contracts") { Content = ValidForm(customerId) };
+        if (key is not null)
+        {
+            request.Headers.Add("Idempotency-Key", key);
+        }
+
+        var response = await Client(MinhAnh).SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, await CountContractsAsync(customerId));
+    }
+
     // ---- Phân quyền ----
 
     [Fact]
@@ -352,7 +469,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
     {
         using var form = ValidForm();
 
-        var response = await Client(IdentitySeed.Users.QuocMinh.Id).PostAsync("/api/v1/contracts", form);
+        var response = await Client(IdentitySeed.Users.QuocMinh.Id).PostContractAsync(form);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -362,7 +479,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
     {
         using var form = ValidForm();
 
-        var response = await Factory.CreateClient().PostAsync("/api/v1/contracts", form);
+        var response = await Factory.CreateClient().PostContractAsync(form);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -372,7 +489,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
     {
         using var form = ValidForm();
 
-        var response = await Client(IdentitySeed.Users.ThuHa.Id).PostAsync("/api/v1/contracts", form);
+        var response = await Client(IdentitySeed.Users.ThuHa.Id).PostContractAsync(form);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -421,7 +538,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
         using var firstForm = ValidForm();
         var first = await CreateAsync(firstForm);
         using var secondForm = ValidForm(value: "1234.56", currency: "USD");
-        var response = await Client(IdentitySeed.Users.VanBinh.Id).PostAsync("/api/v1/contracts", secondForm);
+        var response = await Client(IdentitySeed.Users.VanBinh.Id).PostContractAsync(secondForm);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var second = await response.Content.ReadFromJsonAsync<ContractDetail>();
         Assert.NotNull(second);
@@ -523,7 +640,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
 
     private async Task<ContractDetail> CreateAsync(MultipartFormDataContent form)
     {
-        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var response = await Client(MinhAnh).PostContractAsync(form);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.Content.ReadFromJsonAsync<ContractDetail>();
         Assert.NotNull(created);
@@ -532,7 +649,7 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
 
     private async Task<IDictionary<string, string[]>> PostExpectingValidationErrorAsync(MultipartFormDataContent form)
     {
-        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var response = await Client(MinhAnh).PostContractAsync(form);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
         Assert.NotNull(problem);
@@ -557,6 +674,23 @@ public partial class CreateContractTests(ApiFactory api) : IAsyncLifetime
             { new StringContent("Thanh toán trong 30 ngày kể từ ngày nhận hóa đơn."), "paymentTerms" },
             { new StringContent("Cung cấp dịch vụ vận chuyển container nội địa."), "serviceTerms" },
         };
+    }
+
+    private static MultipartFormDataContent FormWithFile(
+        Guid customerId, string value = "2400000000", string fileText = "noi dung hop dong")
+    {
+        var form = ValidForm(customerId, value: value);
+        AddFile(form, "hop-dong.pdf", "application/pdf", Encoding.UTF8.GetBytes(fileText));
+        return form;
+    }
+
+    private static async Task<Guid> ReadIdAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<ContractDetail>())!.Id;
+
+    private async Task<int> CountContractsAsync(Guid customerId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Contract>().CountAsync(c => c.CustomerId == customerId);
     }
 
     private static void AddFile(MultipartFormDataContent form, string fileName, string contentType, byte[] content)

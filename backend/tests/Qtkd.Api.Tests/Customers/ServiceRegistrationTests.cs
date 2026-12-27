@@ -30,10 +30,93 @@ public class ServiceRegistrationTests(ApiFactory api)
 
     private async Task<JsonElement> Submit(Dictionary<string, string?> input)
     {
-        using var anonymous = api.CreateClient();
-        var response = await anonymous.PostAsJsonAsync(Endpoint, input);
+        var response = await Post(input, Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<HttpResponseMessage> Post(Dictionary<string, string?> input, string? key)
+    {
+        using var anonymous = api.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent.Create(input) };
+        if (key is not null)
+            request.Headers.Add("Idempotency-Key", key);
+        return await anonymous.SendAsync(request);
+    }
+
+    private async Task<List<Guid>> SavedIds(Dictionary<string, string?> input)
+    {
+        using var scope = api.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<CustomerRequest>()
+            .Where(r => r.TaxCode == input["taxCode"]).Select(r => r.Id).ToListAsync();
+    }
+
+    [Fact]
+    public async Task Same_key_and_content_returns_the_first_receipt_without_saving_or_notifying_again()
+    {
+        var input = ValidInput();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await Post(input, key);
+        var replay = await Post(input, key);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        var receipt = await first.Content.ReadFromJsonAsync<JsonElement>();
+        var replayed = await replay.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(receipt.GetProperty("requestCode").GetString(), replayed.GetProperty("requestCode").GetString());
+        var id = Assert.Single(await SavedIds(input));
+        Assert.Equal(id, replayed.GetProperty("id").GetGuid());
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1, await db.Set<SystemAuditLog>().CountAsync(a => a.EntityId == id));
+        Assert.Equal(1, await db.Set<Notification>().CountAsync(n => n.RelatedEntityId == id && n.RecipientUserId == IdentitySeed.Users.MinhAnh.Id));
+    }
+
+    [Fact]
+    public async Task Different_keys_create_two_requests()
+    {
+        var input = ValidInput();
+        await Submit(input);
+        await Submit(input);
+        Assert.Equal(2, (await SavedIds(input)).Count);
+    }
+
+    [Fact]
+    public async Task Concurrent_submissions_with_the_same_key_create_one_request()
+    {
+        var input = ValidInput();
+        var key = Guid.NewGuid().ToString();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Post(input, key)));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Single(await SavedIds(input));
+    }
+
+    [Fact]
+    public async Task Same_key_with_other_content_is_refused()
+    {
+        var input = ValidInput();
+        var key = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.Created, (await Post(input, key)).StatusCode);
+
+        var response = await Post(new(input) { ["serviceNeeds"] = "Nhu cầu khác" }, key);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Single(await SavedIds(input));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-guid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task Missing_or_invalid_key_is_refused(string? key)
+    {
+        var input = ValidInput();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post(input, key)).StatusCode);
+        Assert.Empty(await SavedIds(input));
     }
 
     [Fact]
@@ -161,8 +244,7 @@ public class ServiceRegistrationTests(ApiFactory api)
 
     private async Task AssertRejected(Dictionary<string, string?> input, string field)
     {
-        using var anonymous = api.CreateClient();
-        var response = await anonymous.PostAsJsonAsync(Endpoint, input);
+        var response = await Post(input, Guid.NewGuid().ToString());
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();

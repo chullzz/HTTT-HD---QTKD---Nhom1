@@ -24,16 +24,24 @@ public record ServiceRegistrationDetails(Guid Id, string RequestCode, string? Co
 public class ServiceRegistrationsController(
     AppDbContext db, SubmitServiceRegistration submit, ILogger<ServiceRegistrationsController> logger) : ControllerBase
 {
+    /// <summary>Gửi lại cùng Idempotency-Key và cùng nội dung trả 200 với yêu cầu đã lưu; khác nội dung trả 409 (UC-51 bước 4).</summary>
     [HttpPost]
     [AllowAnonymous]
-    public async Task<ActionResult<ServiceRegistrationReceipt>> Submit(ServiceRegistrationInput input, CancellationToken cancellationToken)
+    public async Task<ActionResult<ServiceRegistrationReceipt>> Submit(
+        ServiceRegistrationInput input, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken cancellationToken)
     {
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return BadRequest(new { status = 400, title = "Idempotency-Key phải là UUID, giữ nguyên khóa khi thử gửi lại.", code = "service_registration.invalid_idempotency_key" });
         try
         {
-            var result = await submit.Execute(input, cancellationToken);
+            var result = await submit.Execute(input, key, cancellationToken);
             if (result.Errors is not null)
                 return BadRequest(new { status = 400, title = "Thông tin đăng ký không hợp lệ", code = "service_registration.validation_failed", errors = result.Errors });
+            if (result.KeyConflict)
+                return Conflict(new { status = 409, title = "Lần gửi trước đã được tiếp nhận với nội dung khác.", code = "service_registration.idempotency_conflict" });
             var receipt = result.Receipt!;
+            if (result.Replayed)
+                return Ok(receipt);
             return CreatedAtAction(nameof(GetById), new { id = receipt.Id }, receipt);
         }
         catch (Exception exception) when (exception is DbUpdateException or NpgsqlException)

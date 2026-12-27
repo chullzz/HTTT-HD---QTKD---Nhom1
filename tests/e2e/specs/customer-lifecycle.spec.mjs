@@ -26,7 +26,7 @@ async function createCustomer(request) {
 }
 
 async function pendingContract(request, customer) {
-  const response = await request.post('/api/v1/contracts', { headers, multipart: {
+  const response = await request.post('/api/v1/contracts', { headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, multipart: {
     customerId: customer.id, name: 'Hợp đồng cần cảnh báo', startDate: '2026-11-01', endDate: '2027-11-01',
     value: '1000', currency: 'VND', paymentTerms: 'Thanh toán trong 30 ngày', serviceTerms: 'Vận chuyển',
     files: { name: 'hop-dong.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nTask-37 contract\n%%EOF') }

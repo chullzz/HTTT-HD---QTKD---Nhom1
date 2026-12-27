@@ -287,7 +287,7 @@ public class UpdateContractTests(RealContractApiFactory api) : IAsyncLifetime
             AddFile(form, "hop-dong-scan.pdf");
         }
 
-        var response = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var response = await Client(MinhAnh).PostContractAsync(form);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ContractDetail>())!;
     }

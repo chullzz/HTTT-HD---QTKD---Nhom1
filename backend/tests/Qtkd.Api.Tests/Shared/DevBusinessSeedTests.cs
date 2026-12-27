@@ -280,6 +280,7 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
         });
         Assert.Equal(HttpStatusCode.Created, createCustomerResp.StatusCode);
 
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         var registerReqResp = await client.PostAsJsonAsync("/api/v1/service-registrations", new
         {
             companyName = "Công ty TNHH Logistics Bình Minh",

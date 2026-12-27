@@ -9,6 +9,7 @@ using Qtkd.Api.Approvals;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Tests.Contracts;
 
 namespace Qtkd.Api.Tests.Approvals;
 
@@ -253,7 +254,7 @@ public class ApprovalDecisionTests(RealContractApiFactory api) : IAsyncLifetime
         file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         form.Add(file, "files", "hop-dong.pdf");
 
-        var created = await Client(MinhAnh).PostAsync("/api/v1/contracts", form);
+        var created = await Client(MinhAnh).PostContractAsync(form);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var contractId = (await created.Content.ReadFromJsonAsync<ContractDetail>())!.Id;
 

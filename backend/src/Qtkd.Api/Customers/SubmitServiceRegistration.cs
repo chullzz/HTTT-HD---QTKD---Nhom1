@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qtkd.Api.Identity;
@@ -9,19 +11,20 @@ namespace Qtkd.Api.Customers;
 public record ServiceRegistrationInput(string? CompanyName, string? TaxCode, string? Address, string? Representative,
     string? ContactName, string? ContactPhone, string? ContactEmail, string? ServiceNeeds);
 public record ServiceRegistrationReceipt(Guid Id, string RequestCode, string Status, DateTimeOffset CreatedAt);
-public record SubmitServiceRegistrationResult(ServiceRegistrationReceipt? Receipt = null, Dictionary<string, string[]>? Errors = null);
+public record SubmitServiceRegistrationResult(ServiceRegistrationReceipt? Receipt = null, Dictionary<string, string[]>? Errors = null,
+    bool Replayed = false, bool KeyConflict = false);
 
 /// <summary>
 /// Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ (UC-51, PB-52), không cần đăng nhập.
 /// Trong cùng transaction: cấp Mã yêu cầu, lưu yêu cầu, báo cho mọi nhân viên Kinh doanh đang hoạt động
-/// và ghi Nhật ký thao tác.
+/// và ghi Nhật ký thao tác. Gửi lại cùng khóa và cùng nội dung trả yêu cầu đã lưu, không ghi thêm gì.
 /// </summary>
 public class SubmitServiceRegistration(AppDbContext db)
 {
     public const string RequestType = "ServiceRegistration";
     public const string SubmittedStatus = "Submitted";
 
-    public async Task<SubmitServiceRegistrationResult> Execute(ServiceRegistrationInput input, CancellationToken cancellationToken)
+    public async Task<SubmitServiceRegistrationResult> Execute(ServiceRegistrationInput input, Guid key, CancellationToken cancellationToken)
     {
         var taxCode = CustomerInputRules.NormalizeTaxCode(input.TaxCode);
         var phone = CustomerInputRules.NormalizePhone(input.ContactPhone);
@@ -58,9 +61,20 @@ public class SubmitServiceRegistration(AppDbContext db)
         if (errors.Count > 0)
             return new(Errors: errors);
 
+        var content = new { companyName, taxCode, address, representative, contactName, contactPhone = phone, contactEmail = email, serviceNeeds };
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(content))));
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Khóa theo giao dịch để hai yêu cầu gửi cùng lúc không nhận trùng Mã yêu cầu.
+        // Khóa theo giao dịch để hai yêu cầu gửi cùng lúc không nhận trùng Mã yêu cầu và không cùng lọt qua bước kiểm tra khóa gửi.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(6006051)", cancellationToken);
+        var existing = await db.Set<CustomerRequest>().AsNoTracking().SingleOrDefaultAsync(r => r.CreateKey == key, cancellationToken);
+        if (existing is not null)
+        {
+            return existing.CreateRequestHash == hash
+                ? new(Receipt: new ServiceRegistrationReceipt(existing.Id, existing.RequestCode, existing.Status, existing.CreatedAt), Replayed: true)
+                : new(KeyConflict: true);
+        }
+
         var now = DateTimeOffset.UtcNow;
         var prefix = $"YC-{now.Year}-";
         var sequence = await db.Set<CustomerRequest>().CountAsync(r => r.RequestCode.StartsWith(prefix), cancellationToken) + 1;
@@ -79,6 +93,8 @@ public class SubmitServiceRegistration(AppDbContext db)
             ContactEmail = email,
             Content = serviceNeeds!,
             Status = SubmittedStatus,
+            CreateKey = key,
+            CreateRequestHash = hash,
             CreatedAt = now
         };
         db.Add(request);
@@ -110,10 +126,7 @@ public class SubmitServiceRegistration(AppDbContext db)
             EntityId = request.Id,
             EntityCode = request.RequestCode,
             StatusAfter = SubmittedStatus,
-            ChangesJson = JsonSerializer.Serialize(new
-            {
-                after = new { companyName, taxCode, address, representative, contactName, contactPhone = phone, contactEmail = email, serviceNeeds }
-            }),
+            ChangesJson = JsonSerializer.Serialize(new { after = content }),
             CreatedAt = now
         });
 

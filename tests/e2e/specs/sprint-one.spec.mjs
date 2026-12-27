@@ -325,7 +325,7 @@ test('PB-02: suspended customers cannot be selected or used for a new Contract',
   await expect(page.getByText('Không có khách hàng phù hợp.', { exact: true })).toBeVisible();
   await screenshot(page, 'suspended-customer-excluded');
   const response = await request.post('/api/v1/contracts', {
-    headers: headers(),
+    headers: { ...headers(), 'Idempotency-Key': crypto.randomUUID() },
     multipart: {
       name: 'Không tạo cho khách hàng Tạm ngưng', customerId: customer.id,
       startDate: '2026-12-01', endDate: '2027-11-30', value: '1000000', currency: 'VND',

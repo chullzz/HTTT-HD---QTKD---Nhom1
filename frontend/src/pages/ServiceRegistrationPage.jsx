@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import Modal from '../components/ui/Modal';
 import { apiFetch } from '../services/api';
+import { newIdempotencyKey } from '../services/idempotencyKey';
 
 // UC-51 / PB-52: Khách hàng gửi Yêu cầu đăng ký sử dụng dịch vụ, không cần đăng nhập.
 const ENDPOINT = '/api/v1/service-registrations';
@@ -45,6 +46,8 @@ export default function ServiceRegistrationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const sending = useRef(false);
+  // Một khóa cho mỗi lần mở form, giữ nguyên khi thử gửi lại (UC-51 bước 4).
+  const [submitKey, setSubmitKey] = useState(newIdempotencyKey);
 
   function changeField(name, value) {
     setFormData((previous) => ({ ...previous, [name]: value }));
@@ -66,12 +69,17 @@ export default function ServiceRegistrationPage() {
     setErrors({});
     setMessage('');
     try {
-      setReceipt(await apiFetch(ENDPOINT, { method: 'POST', body: JSON.stringify(formData) }));
+      setReceipt(await apiFetch(ENDPOINT, {
+        method: 'POST', body: JSON.stringify(formData), headers: { 'Idempotency-Key': submitKey }
+      }));
     } catch (error) {
       if (error.status === 400 && error.payload?.code === 'service_registration.validation_failed') {
         setErrors(Object.fromEntries(Object.entries(error.payload.errors ?? {})
           .map(([name, messages]) => [name, messages.join(' ')])));
         setMessage('Vui lòng kiểm tra các thông tin được đánh dấu bên dưới.');
+      } else if (error.status === 409) {
+        // Lần gửi trước đã thành công nhưng mất phản hồi, sau đó nội dung bị sửa.
+        setMessage('Yêu cầu gửi trước đó đã được tiếp nhận với nội dung cũ, bộ phận Kinh doanh sẽ liên hệ. Để gửi một yêu cầu khác, hãy bấm Hủy, xóa thông tin rồi nhập lại.');
       } else {
         setMessage(error.payload?.title ?? 'Không thể gửi yêu cầu đăng ký. Vui lòng thử lại.');
       }
@@ -82,6 +90,7 @@ export default function ServiceRegistrationPage() {
   }
 
   function reset() {
+    setSubmitKey(newIdempotencyKey());
     setFormData({ ...EMPTY_FORM });
     setErrors({});
     setMessage('');
