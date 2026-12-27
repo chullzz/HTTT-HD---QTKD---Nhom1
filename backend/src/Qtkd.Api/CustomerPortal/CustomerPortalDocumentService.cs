@@ -60,6 +60,18 @@ public static class PortalFeedbackTypes
         [AttachmentIssue] = "Vấn đề về tệp đính kèm",
         [Other] = "Ý kiến khác"
     };
+
+    private const string ReasonSeparator = " — ";
+
+    /// <summary>Gộp loại phản hồi và mục cần sửa để lưu vào <see cref="CustomerRequest.Reason"/>.</summary>
+    public static string FormatReason(string feedbackType, string? targetSection) =>
+        string.IsNullOrWhiteSpace(targetSection) ? feedbackType : $"{feedbackType}{ReasonSeparator}{targetSection}";
+
+    public static (string FeedbackType, string? TargetSection) ParseReason(string? reason)
+    {
+        var parts = (reason ?? string.Empty).Split(ReasonSeparator, 2);
+        return (parts[0], parts.Length > 1 ? parts[1] : null);
+    }
 }
 
 public record PortalPendingAttachmentDto(
@@ -1685,8 +1697,7 @@ public sealed partial class CustomerPortalDocumentService(
 
     private static PortalFeedbackItemDto ToFeedbackDto(CustomerRequest request, string? documentCode, string? documentTitle)
     {
-        var rawReason = request.Reason ?? string.Empty;
-        var feedbackType = rawReason.Split(" — ", 2, StringSplitOptions.None)[0];
+        var (feedbackType, _) = PortalFeedbackTypes.ParseReason(request.Reason);
         var attachments = StoredAttachments.FromJson(request.Attachments)
             .Select(ToAttachmentDto)
             .ToList();

@@ -495,6 +495,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   const activeType = detail?.documentType ?? documentType;
   const isProductionPeriod = activeType === 'ProductionPeriod';
   const isPaymentSheet = activeType === 'PaymentSheet';
+  const isCancellationSheet = detail?.paymentSheet?.adjustmentKind === 'Cancellation';
   const copy = getCopy(activeType);
   const statusMeta = PENDING_STATUS_META[detail?.status] ?? { badge: 'draft', label: detail?.status ?? '—' };
 
@@ -720,9 +721,20 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
               <Card
                 title="Chi tiết Dòng thanh toán"
                 subtitle={`Tiền trước thuế ${formatMoney(detail.paymentSheet.subtotal, detail.currency)} · Thuế ${formatMoney(detail.paymentSheet.totalTax, detail.currency)}`}
-                headerAction={detail.paymentSheet.isAdjustment ? <Badge status="warning" text="Hồ sơ điều chỉnh" /> : null}
+                headerAction={
+                  detail.paymentSheet.isAdjustment ? (
+                    <Badge status="warning" text={isCancellationSheet ? 'Bảng hủy' : 'Hồ sơ điều chỉnh'} />
+                  ) : null
+                }
                 bodyClassName="p-0"
               >
+                {detail.paymentSheet.isAdjustment && (
+                  <p className="border-b border-[#CBD5E1] px-6 py-4 text-sm text-[#475569]">
+                    {isCancellationSheet ? 'Hủy' : 'Điều chỉnh'} bảng thanh toán{' '}
+                    <strong className="font-semibold text-[#0F172A]">{detail.paymentSheet.originalPaymentSheetCode}</strong>
+                    {detail.paymentSheet.adjustmentReason && `. Lý do: ${detail.paymentSheet.adjustmentReason}`}
+                  </p>
+                )}
                 <PaymentSheetLinesTable lines={detail.paymentSheet.lines} />
               </Card>
             )}

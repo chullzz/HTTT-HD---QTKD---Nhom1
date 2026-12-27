@@ -15,6 +15,9 @@ public record PortalPendingPaymentSheetDto(
     decimal TotalTax,
     decimal GrandTotal,
     bool IsAdjustment,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
+    string? OriginalPaymentSheetCode,
     IReadOnlyList<PortalPaymentSheetLineDto> Lines);
 
 /// <summary>
@@ -23,9 +26,6 @@ public record PortalPendingPaymentSheetDto(
 /// </summary>
 public sealed partial class CustomerPortalDocumentService
 {
-    private const string PaymentSheetWaitingStatus = "WaitingCustomer";
-    private const string PaymentSheetDisputedStatus = "CustomerDisputed";
-
     private async Task AppendPendingPaymentSheetsAsync(
         Guid customerId,
         string? actionTypeFilter,
@@ -43,7 +43,7 @@ public sealed partial class CustomerPortalDocumentService
             from ps in db.Set<PaymentSheet>().AsNoTracking()
             join c in db.Set<Contract>().AsNoTracking() on ps.ContractId equals c.Id
             join p in db.Set<ProductionPeriod>().AsNoTracking() on ps.PeriodId equals p.Id
-            where ps.CustomerId == customerId && ps.Status == PaymentSheetWaitingStatus
+            where ps.CustomerId == customerId && ps.Status == PaymentSheetApprovalHandler.WaitingCustomerStatus
             select new { Sheet = ps, ContractCode = c.Code, ContractStatus = c.Status, p.PeriodName })
             .ToListAsync(cancellationToken);
 
@@ -53,7 +53,7 @@ public sealed partial class CustomerPortalDocumentService
             DocumentCode: row.Sheet.Code,
             Title: row.PeriodName,
             ContractStatus: row.ContractStatus.ToString(),
-            Status: PaymentSheetWaitingStatus,
+            Status: PaymentSheetApprovalHandler.WaitingCustomerStatus,
             SentAt: row.Sheet.UpdatedAt ?? row.Sheet.CreatedAt,
             DueDate: null,
             Version: row.Sheet.Version,
@@ -83,12 +83,15 @@ public sealed partial class CustomerPortalDocumentService
         }
 
         var sheet = row.Sheet;
-        if (sheet.Status != PaymentSheetWaitingStatus)
+        if (sheet.Status != PaymentSheetApprovalHandler.WaitingCustomerStatus)
         {
             return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_pending",
                 ErrorMessage: "Bảng thanh toán đã được xử lý hoặc không còn chờ quý khách đối soát.");
         }
 
+        var originalCode = sheet.OriginalPaymentSheetId is { } originalId
+            ? await db.Set<PaymentSheet>().Where(o => o.Id == originalId).Select(o => o.Code).SingleOrDefaultAsync(cancellationToken)
+            : null;
         var lines = await CustomerPortalPaymentSheetsService.LoadLinesAsync(db, sheet.Id, cancellationToken);
         var feedbacks = await LoadFeedbackHistoryForDocumentAsync(
             customerId, PortalDocumentTypes.PaymentSheet, sheet.Id, sheet.Code, row.Period.PeriodName, cancellationToken);
@@ -100,7 +103,7 @@ public sealed partial class CustomerPortalDocumentService
             Title: row.Period.PeriodName,
             ContractStatus: row.Contract.Status.ToString(),
             CustomerConfirmationStatus: sheet.ReconciliationStatus ?? ReconciliationStatuses.PendingCustomerReconciliation,
-            Status: PaymentSheetWaitingStatus,
+            Status: PaymentSheetApprovalHandler.WaitingCustomerStatus,
             Version: sheet.Version,
             ContentVersion: sheet.Version,
             SentAt: sheet.UpdatedAt ?? sheet.CreatedAt,
@@ -116,12 +119,12 @@ public sealed partial class CustomerPortalDocumentService
             ParentContractCode: row.Contract.Code,
             ParentContractName: row.Contract.Name,
             OwnerName: row.OwnerName,
-            // Mỗi lần gửi đối soát thêm một tệp mới, nên tệp của lần gửi hiện tại đứng đầu.
-            Attachments: [.. CustomerVisibleAttachments(sheet).OrderByDescending(a => a.UploadedAt).Select(ToAttachmentDto)],
+            Attachments: [.. CurrentReconciliationFile(sheet).Select(ToAttachmentDto)],
             AllowedActions: [PortalPendingActions.Confirm, PortalPendingActions.Feedback],
             FeedbackHistory: feedbacks,
             PaymentSheet: new PortalPendingPaymentSheetDto(
-                sheet.Subtotal, sheet.TotalTax, sheet.GrandTotal, sheet.IsAdjustment, lines)));
+                sheet.Subtotal, sheet.TotalTax, sheet.GrandTotal, sheet.IsAdjustment,
+                sheet.AdjustmentKind, sheet.AdjustmentReason, originalCode, lines)));
     }
 
     private async Task<PortalOperationResult<PortalAttachmentDownload>> OpenPendingPaymentSheetAttachmentAsync(
@@ -132,12 +135,12 @@ public sealed partial class CustomerPortalDocumentService
     {
         var sheet = await db.Set<PaymentSheet>().AsNoTracking()
             .SingleOrDefaultAsync(
-                ps => ps.Id == sheetId && ps.CustomerId == customerId && ps.Status == PaymentSheetWaitingStatus,
+                ps => ps.Id == sheetId && ps.CustomerId == customerId && ps.Status == PaymentSheetApprovalHandler.WaitingCustomerStatus,
                 cancellationToken);
 
         var attachment = sheet is null
             ? null
-            : CustomerVisibleAttachments(sheet).SingleOrDefault(a => a.Id == attachmentId);
+            : CurrentReconciliationFile(sheet).SingleOrDefault(a => a.Id == attachmentId);
         var stream = attachment is null ? null : storage.OpenRead(attachment.StoragePath);
         if (attachment is null || stream is null)
         {
@@ -178,12 +181,16 @@ public sealed partial class CustomerPortalDocumentService
             return failure;
         }
 
+        // Sản lượng đang chờ đối soát lại (UC-46) thì số liệu trên bảng có thể đã cũ; Khách hàng vẫn báo sai được.
+        if (await PaymentSheetValidation.IsPeriodPendingReReconciliationAsync(db, sheet!.PeriodId, cancellationToken))
+        {
+            return new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.document_not_confirmable",
+                ErrorMessage: "Sản lượng của kỳ này đang được đối soát lại nên chưa thể xác nhận Bảng thanh toán.");
+        }
+
         var now = DateTimeOffset.UtcNow;
-        var statusBefore = sheet!.Status;
-        sheet.Status = PaymentSheetApprovalHandler.CustomerAgreedStatus;
-        sheet.ReconciliationStatus = ReconciliationStatuses.Agreed;
-        sheet.Version++;
-        sheet.UpdatedAt = now;
+        var statusBefore = sheet.Status;
+        sheet.RecordCustomerDecision(agreed: true, now);
 
         var response = new ConfirmDocumentResponse(
             DocumentType: PortalDocumentTypes.PaymentSheet,
@@ -201,7 +208,8 @@ public sealed partial class CustomerPortalDocumentService
             Id = Guid.NewGuid(),
             RecipientUserId = sheet.CreatedBy,
             Title = $"Khách hàng đã đồng ý Bảng thanh toán {sheet.Code}",
-            Message = $"Khách hàng đã xác nhận đối soát Bảng thanh toán {sheet.Code}. Bảng đủ điều kiện gửi duyệt.",
+            Message = $"Khách hàng đã xác nhận đối soát Bảng thanh toán {sheet.Code}. Bảng đủ điều kiện gửi duyệt."
+                + (string.IsNullOrWhiteSpace(note) ? string.Empty : $" Ghi chú của Khách hàng: {note.Trim()}"),
             NotificationType = "DocumentConfirmed",
             RelatedEntityType = nameof(PaymentSheet),
             RelatedEntityId = sheet.Id,
@@ -282,7 +290,11 @@ public sealed partial class CustomerPortalDocumentService
             precheck, expectedVersion, "customer_portal.document_not_feedbackable");
         if (precheckFailure is not null)
         {
-            return precheckFailure;
+            // Yêu cầu trùng khóa có thể vừa hoàn tất ngay trước bước kiểm tra này.
+            var completedKey = await FindIdempotencyKeyAsync(customerAccountId, idempotencyKey, cancellationToken);
+            return completedKey is null
+                ? precheckFailure
+                : ResolveExistingIdempotency<SubmitFeedbackResponse>(completedKey, requestHash);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -336,19 +348,17 @@ public sealed partial class CustomerPortalDocumentService
                 CustomerId = customerId,
                 RelatedEntityType = PortalDocumentTypes.PaymentSheet,
                 RelatedEntityId = sheet!.Id,
-                Reason = string.IsNullOrWhiteSpace(targetSection) ? feedbackType : $"{feedbackType} — {targetSection}",
+                Reason = PortalFeedbackTypes.FormatReason(feedbackType, targetSection),
                 Content = content,
                 Attachments = StoredAttachments.ToJson(savedAttachments),
                 Status = SubmittedStatus,
+                AssignedTo = sheet.CreatedBy,
                 CreatedAt = now,
             };
             db.Add(request);
 
             var statusBefore = sheet.Status;
-            sheet.Status = PaymentSheetDisputedStatus;
-            sheet.ReconciliationStatus = ReconciliationStatuses.Disputed;
-            sheet.Version++;
-            sheet.UpdatedAt = now;
+            sheet.RecordCustomerDecision(agreed: false, now);
 
             var response = new SubmitFeedbackResponse(
                 Id: request.Id,
@@ -473,7 +483,7 @@ public sealed partial class CustomerPortalDocumentService
             return PaymentSheetNotFound<T>();
         }
 
-        if (sheet.Status != PaymentSheetWaitingStatus)
+        if (sheet.Status != PaymentSheetApprovalHandler.WaitingCustomerStatus)
         {
             return new(StatusCodes.Status409Conflict, ErrorCode: notPendingErrorCode,
                 ErrorMessage: "Bảng thanh toán đã được xử lý hoặc không còn chờ quý khách đối soát.");
@@ -507,8 +517,14 @@ public sealed partial class CustomerPortalDocumentService
         new(StatusCodes.Status409Conflict, ErrorCode: "customer_portal.idempotency_conflict",
             ErrorMessage: "Khóa chống gửi trùng đã được sử dụng cho một yêu cầu khác.");
 
-    private static IEnumerable<StoredAttachment> CustomerVisibleAttachments(PaymentSheet sheet) =>
-        StoredAttachments.FromJson(sheet.Attachments).Where(AttachmentVisibilities.IsCustomerVisible);
+    /// <summary>
+    /// Mỗi lần gửi đối soát thêm một tệp cho Khách hàng; chỉ tệp của lần gửi hiện tại khớp số liệu trên màn hình.
+    /// </summary>
+    private static IEnumerable<StoredAttachment> CurrentReconciliationFile(PaymentSheet sheet) =>
+        StoredAttachments.FromJson(sheet.Attachments)
+            .Where(AttachmentVisibilities.IsCustomerVisible)
+            .OrderByDescending(a => a.UploadedAt)
+            .Take(1);
 
     private void AddIdempotencyKey<T>(
         Guid customerAccountId,

@@ -594,10 +594,7 @@ public sealed class PaymentSheetEditAndReconcileController(
                 sheet.Attachments = StoredAttachments.ToJson(attachments);
             }
 
-            sheet.Status = isAgreed ? PaymentSheetApprovalHandler.CustomerAgreedStatus : "CustomerDisputed";
-            sheet.ReconciliationStatus = isAgreed ? ReconciliationStatuses.Agreed : ReconciliationStatuses.Disputed;
-            sheet.Version++;
-            sheet.UpdatedAt = now;
+            sheet.RecordCustomerDecision(isAgreed, now);
 
             db.Add(new SystemAuditLog
             {

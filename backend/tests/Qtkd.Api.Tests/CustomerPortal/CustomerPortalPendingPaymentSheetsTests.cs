@@ -156,6 +156,95 @@ public sealed class CustomerPortalPendingPaymentSheetsTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Confirmation_note_reaches_the_accountant()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+
+        using var response = await ConfirmAsync(client, sheet.Id, sheet.Version, note: "Xuất hóa đơn trước ngày 05.");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var notification = await api.QueryAsync(db => db.Set<Notification>().AsNoTracking()
+            .SingleAsync(n => n.RelatedEntityId == sheet.Id && n.NotificationType == "DocumentConfirmed"));
+        Assert.Contains("Xuất hóa đơn trước ngày 05.", notification.Message);
+    }
+
+    [Fact]
+    public async Task Sheet_of_a_period_being_reconciled_again_can_be_disputed_but_not_confirmed()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+        await api.QueryAsync(db => db.Set<ProductionPeriod>().Where(p => p.Id == sheet.PeriodId)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.ReconciliationStatus, ReconciliationStatuses.PendingReReconciliation)));
+
+        using var confirm = await ConfirmAsync(client, sheet.Id, sheet.Version);
+        await AssertConflictAsync(confirm, "customer_portal.document_not_confirmable");
+        using var feedback = await FeedbackAsync(client, sheet.Id, sheet.Version, "Sản lượng đã đổi.");
+        Assert.Equal(HttpStatusCode.Created, feedback.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancellation_sheet_shows_its_kind_reason_and_original()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+        var original = await PaymentSheetScenario.SeedSheetAsync(api, "Approved");
+        await UpdateSheetAsync(sheet.Id, s =>
+        {
+            s.IsAdjustment = true;
+            s.AdjustmentKind = PaymentSheetAdjustmentKinds.Cancellation;
+            s.AdjustmentReason = "Lập nhầm kỳ";
+            s.OriginalPaymentSheetId = original.Id;
+        });
+
+        var detail = (await client.GetFromJsonAsync<PortalPendingDocumentDetailDto>(DocumentUrl(sheet.Id), JsonOptions))!;
+
+        Assert.Equal(
+            (PaymentSheetAdjustmentKinds.Cancellation, "Lập nhầm kỳ", original.Code),
+            (detail.PaymentSheet!.AdjustmentKind, detail.PaymentSheet.AdjustmentReason, detail.PaymentSheet.OriginalPaymentSheetCode));
+    }
+
+    [Fact]
+    public async Task Resent_sheet_only_offers_the_latest_reconciliation_file()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+        var firstFile = (await client.GetFromJsonAsync<PortalPendingDocumentDetailDto>(DocumentUrl(sheet.Id), JsonOptions))!.Attachments.Single();
+        using var feedback = await FeedbackAsync(client, sheet.Id, sheet.Version, "Sai đơn giá.");
+        using var resend = await api.CreateClientAs(Accountant).PostAsJsonAsync(
+            $"/api/v1/payment-sheets/{sheet.Id}/send-reconciliation", new SendReconciliationRequest("pdf", null, sheet.Version + 1));
+        Assert.Equal(HttpStatusCode.OK, resend.StatusCode);
+
+        var resent = (await client.GetFromJsonAsync<PortalPendingDocumentDetailDto>(DocumentUrl(sheet.Id), JsonOptions))!;
+
+        Assert.NotEqual(firstFile.Id, Assert.Single(resent.Attachments).Id);
+        Assert.Single(resent.FeedbackHistory);
+    }
+
+    [Fact]
+    public async Task Concurrent_feedback_with_the_same_key_is_recorded_once()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+        var key = Guid.NewGuid().ToString();
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(_ => FeedbackAsync(client, sheet.Id, sheet.Version, "Sai số lượng.", key: key)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        var request = await api.QueryAsync(db => db.Set<CustomerRequest>().AsNoTracking()
+            .SingleAsync(r => r.RelatedEntityId == sheet.Id));
+        Assert.Equal(Accountant, request.AssignedTo);
+    }
+
+    [Fact]
+    public async Task Reusing_a_key_with_different_content_is_rejected()
+    {
+        var (sheet, client, _) = await SendSheetToCustomerAsync();
+        var key = Guid.NewGuid().ToString();
+        using var first = await FeedbackAsync(client, sheet.Id, sheet.Version, "Sai số lượng.", key: key);
+
+        using var second = await FeedbackAsync(client, sheet.Id, sheet.Version, "Nội dung khác.", key: key);
+
+        await AssertConflictAsync(second, "customer_portal.idempotency_conflict");
+    }
+
+    [Fact]
     public async Task Feedback_without_content_is_rejected_and_keeps_the_sheet_waiting()
     {
         var (sheet, client, _) = await SendSheetToCustomerAsync();
@@ -268,18 +357,18 @@ public sealed class CustomerPortalPendingPaymentSheetsTests(ApiFactory api)
     private static async Task<PortalPendingDocumentListDto> ListAsync(HttpClient client, string query = "") =>
         (await client.GetFromJsonAsync<PortalPendingDocumentListDto>(PendingUrl + query, JsonOptions))!;
 
-    private static async Task<HttpResponseMessage> ConfirmAsync(HttpClient client, Guid sheetId, int version, string? key = null)
+    private static async Task<HttpResponseMessage> ConfirmAsync(HttpClient client, Guid sheetId, int version, string? key = null, string? note = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{DocumentUrl(sheetId)}/confirm")
         {
-            Content = JsonContent.Create(new { expectedVersion = version }),
+            Content = JsonContent.Create(new { expectedVersion = version, note }),
         };
         request.Headers.Add("Idempotency-Key", key ?? Guid.NewGuid().ToString());
         return await client.SendAsync(request);
     }
 
     private static async Task<HttpResponseMessage> FeedbackAsync(
-        HttpClient client, Guid sheetId, int version, string content, string targetSection = "")
+        HttpClient client, Guid sheetId, int version, string content, string targetSection = "", string? key = null)
     {
         var evidence = new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 minh-chung"));
         evidence.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
@@ -294,7 +383,7 @@ public sealed class CustomerPortalPendingPaymentSheetsTests(ApiFactory api)
                 { evidence, "files", "minh-chung.pdf" },
             },
         };
-        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        request.Headers.Add("Idempotency-Key", key ?? Guid.NewGuid().ToString());
         return await client.SendAsync(request);
     }
 

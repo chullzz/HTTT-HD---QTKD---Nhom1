@@ -10,7 +10,7 @@ export default function PaymentSheetLinesTable({ lines }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569] border-b border-[#CBD5E1]">
+        <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569] border-b-2 border-[#CBD5E1]">
           <tr>
             <th className="px-3 py-3">Dịch vụ</th>
             <th className="px-3 py-3">Bảng giá áp dụng</th>
@@ -24,7 +24,7 @@ export default function PaymentSheetLinesTable({ lines }) {
         </thead>
         <tbody className="divide-y divide-[#F1F5F9]">
           {lines.map((line) => (
-            <tr key={line.id} className="hover:bg-[#F8FAFC]">
+            <tr key={line.id} className="hover:bg-[#F1F5F9]">
               <td className="px-3 py-3">
                 <p className="font-medium text-[#0F172A]">{line.serviceName}</p>
                 <p className="text-xs text-[#64748B]">{line.serviceCode}</p>

@@ -241,13 +241,12 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
 
     private static PaymentSheetCustomerFeedback ToCustomerFeedback(CustomerRequest request)
     {
-        // Cổng khách hàng lưu "<mã loại phản hồi> — <mục cần sửa>" vào Reason.
-        var reason = (request.Reason ?? string.Empty).Split(" — ", 2);
+        var (feedbackType, targetSection) = PortalFeedbackTypes.ParseReason(request.Reason);
         return new PaymentSheetCustomerFeedback(
             request.Id,
             request.RequestCode,
-            PortalFeedbackTypes.Labels.GetValueOrDefault(reason[0], reason[0]),
-            reason.Length > 1 ? reason[1] : null,
+            PortalFeedbackTypes.Labels.GetValueOrDefault(feedbackType, feedbackType),
+            targetSection,
             request.Content,
             request.CreatedAt,
             [.. StoredAttachments.FromJson(request.Attachments).Select(a => new PaymentSheetAttachmentItem(a.Id, a.FileName, a.SizeBytes))]);

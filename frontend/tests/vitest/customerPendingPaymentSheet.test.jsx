@@ -100,6 +100,21 @@ it('shows the lines and confirms the version on screen', async () => {
     'PaymentSheet', 's1', expect.objectContaining({ expectedVersion: 3 }), 'idem-key-1');
 });
 
+it('labels a cancellation sheet with its original and reason', async () => {
+  getCustomerPendingDocumentDetail.mockResolvedValue({
+    ...detail,
+    paymentSheet: {
+      ...detail.paymentSheet, isAdjustment: true, adjustmentKind: 'Cancellation', adjustmentReason: 'Lập nhầm kỳ',
+      originalPaymentSheetCode: 'TT-2026-0001', lines: [],
+    },
+  });
+  renderAt('/cong-khach-hang/ho-so-cho-xu-ly/PaymentSheet/s1');
+
+  expect(await screen.findByText('Bảng hủy')).toBeTruthy();
+  expect(screen.getByText('TT-2026-0001')).toBeTruthy();
+  expect(screen.getByText(/Lý do: Lập nhầm kỳ/)).toBeTruthy();
+});
+
 it('sends feedback to the accounting department', async () => {
   submitCustomerDocumentFeedback.mockResolvedValue({ requestCode: 'YC-2026-0009' });
   renderAt('/cong-khach-hang/ho-so-cho-xu-ly/PaymentSheet/s1');
