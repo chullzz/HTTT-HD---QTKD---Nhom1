@@ -178,7 +178,7 @@ public sealed class ApprovalService(
         var trimmedComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
         if (action != ApprovalAction.Approve && trimmedComment is null)
         {
-            throw new ApprovalValidationException("Yêu cầu sửa và Từ chối bắt buộc phải nhập lý do (APR-03).");
+            throw new ApprovalValidationException("Yêu cầu sửa và Từ chối bắt buộc phải nhập lý do."); // APR-03
         }
 
         if (trimmedComment is { Length: > 1000 })
@@ -221,7 +221,7 @@ public sealed class ApprovalService(
                 throw new ApprovalConflictException("Bước duyệt này đã được xử lý.");
             }
 
-            throw new ApprovalForbiddenException("Người dùng không phải Người duyệt của Bước duyệt hiện tại (APR-01).");
+            throw new ApprovalForbiddenException("Người dùng không phải Người duyệt của Bước duyệt hiện tại."); // APR-01
         }
 
         var now = DateTimeOffset.UtcNow;

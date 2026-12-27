@@ -62,7 +62,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **[Nợ kỹ thuật] Quyền động cho API Bảng giá:** sửa kiểm `PriceList.Update`, tạo phiên bản/gia hạn kiểm `PriceList.Create` và cảnh báo hết hạn kiểm `PriceList.View`. Tạo mới và gửi duyệt vẫn chỉ kiểm vai trò Kinh doanh qua `PriceListAccess`, chưa theo ma trận phân quyền (TASK-27).
 - **Mã `BG-{năm}`** lấy năm theo UTC; chốt năm theo múi giờ nghiệp vụ khi có quy ước mã chung.
 - **[Nợ kỹ thuật] `Down` của migration `AddPriceListSubmission`** xóa seed Loại hồ sơ/Quy trình đang được `price_lists` và `approval_instances` tham chiếu, nên rollback lỗi khi đã có dữ liệu.
-- **[Nợ kỹ thuật] Giao diện:** định dạng ngày `dd/MM/yyyy` ở banner trùng kỳ và reader Ban Giám đốc (API đang trả `yyyy-MM-dd`); cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ; ô đơn giá nhận `.` làm dấu thập phân trong khi hiển thị dùng `.` làm dấu nghìn.
+- **[Nợ kỹ thuật] Giao diện:** cảnh báo dòng khác nhóm khi đổi Nhóm dịch vụ.
 
 ## Người dùng, vai trò và phân quyền
 
@@ -125,10 +125,6 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 ## Ký điện tử
 
 - **Sửa lại Bảng thanh toán sau khi ký thất bại hoặc bị hủy:** TASK-91 đã đưa bảng về Yêu cầu sửa trong mọi trường hợp Phiên ký thất bại, hết hạn, hết lượt thử, bị hủy hoặc một bên từ chối (PAY-07, `OnSigningStoppedAsync`) và chặn gửi lại. [ADR 0015](adr/0015-shared-electronic-signing-session.md) cùng các sơ đồ UC-16, UC-17, UC-18, UC-60, UC-61 được cập nhật ở TASK-49.2 (PR #305). Bảng ở Yêu cầu sửa chưa đi tiếp được cho tới khi có chức năng chỉnh sửa (UC-39, TASK-90).
-
-## Giao diện
-
-- **[Nợ kỹ thuật] Mã quy tắc nghiệp vụ trong thông báo cho người dùng:** TASK-32 bỏ mã `PRC-xx`, `UC-xx` khỏi thông báo và chữ trên màn hình Bảng giá (người dùng không hiểu các mã này; mã vẫn giữ trong comment code). Các module khác còn hiện mã `CTR-xx`, `APR-xx`, `PB-xx`, `UC-xx`: `ContractsController`, `ContractSubmissionValidator`, `ApprovalService`, `SubmitApprovalModal`, `SystemAuditLogPage`; người phụ trách bỏ khi sửa các file đó.
 
 ## Tài liệu thiết kế cần xem lại
 

@@ -1,3 +1,5 @@
+import useInvalidField from '../hooks/useInvalidField';
+import { formatMoney, parseMoney } from '../services/priceFormatting';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
@@ -53,16 +55,6 @@ const EMPTY_FORM = {
 };
 
 const CURRENCY_LABELS = { VND: 'VND — Việt Nam Đồng', USD: 'USD — Đô la Mỹ' };
-
-// Giữ nguyên dữ liệu nhập; chỉ chuẩn hóa dấu thập phân khi định dạng hợp lệ.
-function parseContractValue(text) {
-  const value = text.trim().replace(',', '.');
-  return /^\d+(?:\.\d{1,2})?$/.test(value) ? value : null;
-}
-
-function formatMoney(value) {
-  return new Intl.NumberFormat('vi-VN').format(Number(value));
-}
 
 function formatDateTime(iso) {
   const date = new Date(iso);
@@ -285,9 +277,9 @@ export default function ContractPage({
       found.startDate = 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.';
     }
 
-    const value = parseContractValue(form.value);
+    const value = parseMoney(form.value);
     if (!form.value.trim()) found.value = 'Vui lòng nhập giá trị hợp đồng.';
-    else if (!value) found.value = 'Nhập số tiền dương, tối đa 2 chữ số thập phân; không dùng dấu phân cách hàng nghìn.';
+    else if (!value) found.value = 'Nhập số tiền dương, tối đa 2 chữ số thập phân; ví dụ 1.234.567,89.';
     else if (Number(value) <= 0) found.value = 'Giá trị hợp đồng phải lớn hơn 0.';
 
     if (!form.paymentTerms.trim()) found.paymentTerms = 'Vui lòng nhập điều khoản thanh toán.';
@@ -326,6 +318,8 @@ export default function ContractPage({
     setEditing(false);
   };
 
+  const trackSubmit = useInvalidField(errors, submitting);
+
   const handleSubmit = async (event) => {
     event?.preventDefault();
     if (submitting) return; // chặn bấm "Lưu nháp" nhiều lần khi đang gửi (double submit)
@@ -340,7 +334,7 @@ export default function ContractPage({
     body.append('name', form.name.trim());
     body.append('startDate', dmyToIso(form.startDate));
     body.append('endDate', dmyToIso(form.endDate));
-    body.append('value', parseContractValue(form.value));
+    body.append('value', parseMoney(form.value));
     body.append('currency', form.currency);
     body.append('paymentTerms', form.paymentTerms.trim());
     body.append('serviceTerms', form.serviceTerms.trim());
@@ -561,7 +555,7 @@ export default function ContractPage({
         <div className="flex-1 w-full space-y-6">
           {mode === 'edit' ? (
             /* --- EDIT MODE FORM --- */
-            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+            <form onSubmitCapture={trackSubmit} onSubmit={handleSubmit} className="space-y-6" noValidate>
               {/* Card 1: Thông tin chung */}
               <Card
                 title="Thông tin chung"
@@ -605,6 +599,15 @@ export default function ContractPage({
 
                     {/* Trigger Box */}
                     <div
+                      tabIndex={0}
+                      role="button"
+                      aria-invalid={!!errors.customerId}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setIsDropdownOpen(!isDropdownOpen);
+                        }
+                      }}
                       onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                       className={`h-10 px-3 bg-white rounded border flex items-center justify-between cursor-pointer transition-all ${
                         isDropdownOpen
@@ -729,8 +732,8 @@ export default function ContractPage({
                     required
                     value={form.value}
                     onChange={(e) => setField('value', e.target.value)}
-                    placeholder="2400000000 hoặc 1234,56"
-                    helperText="Tối đa 2 chữ số thập phân, dùng dấu chấm hoặc dấu phẩy; không dùng dấu phân cách hàng nghìn."
+                    placeholder="1.234.567,89"
+                    helperText="Tối đa 2 chữ số thập phân, dùng dấu chấm hoặc dấu phẩy; ví dụ 1.234.567,89."
                     error={errors.value}
                     tabular
                   />
@@ -740,7 +743,7 @@ export default function ContractPage({
                       Đơn vị tiền tệ
                     </label>
                     <select
-                      value={form.currency}
+                      aria-invalid={!!errors.currency} value={form.currency}
                       onChange={(e) => setField('currency', e.target.value)}
                       className="w-full h-10 px-3 rounded border border-[#CBD5E1] text-sm text-[#0F172A] outline-none bg-white transition-all focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                     >
@@ -960,7 +963,7 @@ export default function ContractPage({
                   <div className="pt-2 border-t border-[#F1F5F9]">
                     <p className="text-xs text-[#64748B] mb-1">Giá trị hợp đồng</p>
                     <p className="text-2xl font-heading font-bold text-[#0F172A] tabular-nums tracking-tight">
-                      {formatMoney(contract.value)} <span className="text-lg font-semibold text-[#475569]">{contract.currency}</span>
+                      {formatMoney(contract.value, contract.currency)}
                     </p>
                   </div>
                 </div>

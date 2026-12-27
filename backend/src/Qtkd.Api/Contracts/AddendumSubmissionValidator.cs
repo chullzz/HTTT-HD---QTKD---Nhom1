@@ -47,7 +47,7 @@ public static class AddendumSubmissionValidator
 
         if (StoredAttachments.FromJson(addendum.Attachments).Count == 0)
         {
-            errors["files"] = ["Phụ lục phải có ít nhất một tệp đính kèm để gửi duyệt (CTR-02)."];
+            errors["files"] = ["Phụ lục phải có ít nhất một tệp đính kèm để gửi duyệt."]; // CTR-02
         }
 
         var customerStatus = await db.Set<Customer>()
@@ -61,7 +61,7 @@ public static class AddendumSubmissionValidator
         }
         else if (customerStatus != CustomerStatus.Active)
         {
-            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt phụ lục (CTR-02)."];
+            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt phụ lục."]; // CTR-02
         }
 
         return errors;

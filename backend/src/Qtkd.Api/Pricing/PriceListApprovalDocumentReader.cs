@@ -28,11 +28,11 @@ public sealed class PriceListApprovalDocumentReader(AppDbContext db, PriceListOp
         {
             new("Khách hàng", p.CustomerName ?? "—"), new("Hợp đồng", p.ContractCode ?? "Áp dụng theo Khách hàng"),
             new("Nhóm dịch vụ", p.ServiceGroupName ?? "Tất cả nhóm"),
-            new("Thời gian hiệu lực", $"{p.StartDate} - {p.EndDate ?? "Không xác định"}"),
+            new("Thời gian hiệu lực", $"{PriceListOperations.VnDate(p.StartDate)} – {(p.EndDate is null ? "Không giới hạn" : PriceListOperations.VnDate(p.EndDate))}"),
             new("Phiên bản bảng giá", p.VersionNumber.ToString(CultureInfo.InvariantCulture)),
         };
         fields.AddRange(p.Lines.Select(l => new ApprovalDocumentField($"{l.ServiceCode} - {l.ServiceName}",
-            $"{decimal.Parse(l.UnitPrice, CultureInfo.InvariantCulture).ToString("N2", CultureInfo.GetCultureInfo("vi-VN"))} / {l.Unit}" + (string.IsNullOrWhiteSpace(l.Note) ? "" : $" · {l.Note}"))));
+            $"{decimal.Parse(l.UnitPrice, CultureInfo.InvariantCulture).ToString("N2", CultureInfo.GetCultureInfo("vi-VN"))} ₫ / {l.Unit}" + (string.IsNullOrWhiteSpace(l.Note) ? "" : $" · {l.Note}"))));
         fields.Add(new("Ghi chú", p.Note ?? "—"));
         var json = await db.Set<PriceList>().Where(x => x.Id == documentId).Select(x => x.Attachments).SingleAsync(cancellationToken);
         return new(p.Id, p.Code, "Bảng giá " + p.Code, p.OwnerId, fields, StoredAttachments.FromJson(json));

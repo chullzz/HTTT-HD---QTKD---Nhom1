@@ -12,11 +12,8 @@ public static class PriceListPdf
 
     public static string VersionText(PriceListDetail p) => $"Phiên bản {p.VersionNumber}";
     public static string PeriodText(PriceListDetail p) =>
-        $"Thời gian áp dụng: {VnDate(p.StartDate)} – {(p.EndDate is null ? "không giới hạn" : VnDate(p.EndDate))}";
+        $"Thời gian áp dụng: {PriceListOperations.VnDate(p.StartDate)} – {(p.EndDate is null ? "không giới hạn" : PriceListOperations.VnDate(p.EndDate))}";
     public static string FileName(PriceListDetail p) => $"BangGia_{p.Code}_v{p.VersionNumber}.pdf";
-
-    private static string VnDate(string isoDate) =>
-        DateOnly.ParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
     private static string Price(string value) =>
         decimal.Parse(value, CultureInfo.InvariantCulture).ToString("#,##0.##", Vi);

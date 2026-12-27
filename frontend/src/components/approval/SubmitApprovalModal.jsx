@@ -1,3 +1,5 @@
+import { formatMoney } from '../../services/priceFormatting';
+import { isoToDmy } from '../ui/DateField';
 import React, { useState } from 'react';
 import { SendHorizontal, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
 import Modal from '../ui/Modal';
@@ -82,7 +84,7 @@ export default function SubmitApprovalModal({
         {!isValid && (
           <AlertBanner
             type="error"
-            title="Hồ sơ thiếu thông tin bắt buộc (PB-03)"
+            title="Hồ sơ thiếu thông tin bắt buộc"
             message={isAddendum
               ? Object.values(errors).join(' ')
               : 'Không thể gửi duyệt hợp đồng khi còn thiếu hoặc chưa hợp lệ: Tên hợp đồng, Khách hàng, Giá trị, Thời hạn hiệu lực, Điều khoản hợp đồng hoặc Tệp đính kèm.'}
@@ -115,14 +117,14 @@ export default function SubmitApprovalModal({
             <div className="flex items-center justify-between">
               <span className="text-[#64748B]">Ngày hiệu lực:</span>
               <span className={`font-medium tabular-nums ${errors.effectiveDate ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
-                {errors.effectiveDate || contract.startDate}
+                {errors.effectiveDate || isoToDmy(contract.startDate)}
               </span>
             </div>
             {contract.changeTypes?.includes('Term') && (
               <div className="flex items-center justify-between">
                 <span className="text-[#64748B]">Ngày kết thúc mới:</span>
                 <span className={`font-medium tabular-nums ${errors.newEndDate ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
-                  {errors.newEndDate || contract.endDate}
+                  {errors.newEndDate || isoToDmy(contract.endDate)}
                 </span>
               </div>
             )}
@@ -165,13 +167,13 @@ export default function SubmitApprovalModal({
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Giá trị hợp đồng:</span>
             <span className={`font-bold tabular-nums text-sm ${!isValueValid ? 'text-[#BE123C]' : 'text-[#0F766E]'}`}>
-              {contract.value ? `${contract.value} ${contract.currency || 'VND'}` : '(Chưa nhập giá trị)'}
+              {contract.value ? formatMoney(contract.value, contract.currency || 'VND') : '(Chưa nhập giá trị)'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#64748B]">Thời hạn hiệu lực:</span>
             <span className={`font-medium tabular-nums ${!isDatesValid ? 'text-[#BE123C]' : 'text-[#0F172A]'}`}>
-              {contract.startDate && contract.endDate ? `${contract.startDate} → ${contract.endDate}` : '(Chưa nhập đủ thời hạn)'}
+              {contract.startDate && contract.endDate ? `${isoToDmy(contract.startDate)} → ${isoToDmy(contract.endDate)}` : '(Chưa nhập đủ thời hạn)'}
             </span>
           </div>
           <div className="flex items-center justify-between">

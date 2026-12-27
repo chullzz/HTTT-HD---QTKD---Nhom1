@@ -1,3 +1,4 @@
+import { formatDate } from '../../services/dateFormatting';
 import React, { useRef } from 'react';
 import { Calendar } from 'lucide-react';
 import InputField from './InputField';
@@ -13,9 +14,7 @@ export function dmyToIso(text) {
 }
 
 export function isoToDmy(iso) {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
+  return formatDate(iso, '');
 }
 
 /**

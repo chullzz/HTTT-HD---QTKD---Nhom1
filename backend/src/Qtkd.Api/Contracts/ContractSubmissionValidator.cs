@@ -32,7 +32,7 @@ public static class ContractSubmissionValidator
         }
         else if (customer.Status != CustomerStatus.Active)
         {
-            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt hợp đồng (CTR-02)."];
+            errors["customerId"] = ["Khách hàng đang tạm ngưng, không đủ điều kiện gửi duyệt hợp đồng."]; // CTR-02
         }
 
         if (contract.EffectiveDate is null)
@@ -71,7 +71,7 @@ public static class ContractSubmissionValidator
 
         if (StoredAttachments.FromJson(contract.Attachments).Count == 0)
         {
-            errors["files"] = ["Hợp đồng phải có ít nhất một tệp đính kèm để gửi duyệt (CTR-02)."];
+            errors["files"] = ["Hợp đồng phải có ít nhất một tệp đính kèm để gửi duyệt."]; // CTR-02
         }
 
         return errors;
