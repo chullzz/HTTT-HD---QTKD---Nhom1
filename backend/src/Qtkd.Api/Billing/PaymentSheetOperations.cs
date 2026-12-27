@@ -35,11 +35,6 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
 
     public async Task<IReadOnlyList<PaymentSheetListItem>> ListAsync(CancellationToken ct)
     {
-        var lineCounts = await db.Set<PaymentSheetLine>().AsNoTracking()
-            .GroupBy(l => l.PaymentSheetId)
-            .Select(g => new { PaymentSheetId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.PaymentSheetId, x => x.Count, ct);
-
         var rows = await (
             from ps in db.Set<PaymentSheet>().AsNoTracking()
             join c in db.Set<Customer>().AsNoTracking() on ps.CustomerId equals c.Id
@@ -68,6 +63,18 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 CreatedByName = u != null ? u.FullName : null,
                 ps.CreatedAt,
             }).ToListAsync(ct);
+
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var sheetIds = rows.Select(r => r.Id).ToList();
+        var lineCounts = await db.Set<PaymentSheetLine>().AsNoTracking()
+            .Where(l => sheetIds.Contains(l.PaymentSheetId))
+            .GroupBy(l => l.PaymentSheetId)
+            .Select(g => new { PaymentSheetId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PaymentSheetId, x => x.Count, ct);
 
         return rows.Select(r => new PaymentSheetListItem(
             r.Id,
@@ -287,6 +294,16 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
         var rawPeriods = await db.Set<ProductionPeriod>().AsNoTracking()
             .OrderByDescending(p => p.PeriodStart)
             .ThenBy(p => p.PeriodName)
+            .Select(p => new
+            {
+                p.Id,
+                p.ContractId,
+                p.PeriodName,
+                p.PeriodStart,
+                p.PeriodEnd,
+                p.IsLocked,
+                p.ReconciliationStatus,
+            })
             .ToListAsync(ct);
 
         var periods = rawPeriods.Select(p =>

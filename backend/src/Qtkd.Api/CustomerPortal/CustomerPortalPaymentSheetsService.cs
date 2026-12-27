@@ -147,21 +147,32 @@ public sealed class CustomerPortalPaymentSheetsService(
                 && VisibleStatuses.Contains(ps.Status)
             select new
             {
-                Sheet = ps,
+                ps.Id,
+                ps.Code,
+                ps.ContractId,
                 ContractCode = c.Code,
+                ps.PeriodId,
                 pp.PeriodName,
                 pp.PeriodStart,
                 pp.PeriodEnd,
+                ps.IsAdjustment,
+                ps.OriginalPaymentSheetId,
+                ps.Subtotal,
+                ps.TotalTax,
+                ps.GrandTotal,
+                ps.Status,
+                ps.ReconciliationStatus,
+                ps.CreatedAt,
             };
 
         if (contractId.HasValue)
         {
-            query = query.Where(x => x.Sheet.ContractId == contractId.Value);
+            query = query.Where(x => x.ContractId == contractId.Value);
         }
 
         if (periodId.HasValue)
         {
-            query = query.Where(x => x.Sheet.PeriodId == periodId.Value);
+            query = query.Where(x => x.PeriodId == periodId.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -174,15 +185,15 @@ public sealed class CustomerPortalPaymentSheetsService(
 
             if (trimmed is "CustomerAgreed" or "Reconciled")
             {
-                query = query.Where(x => x.Sheet.Status == "CustomerAgreed" || x.Sheet.Status == "Reconciled");
+                query = query.Where(x => x.Status == "CustomerAgreed" || x.Status == "Reconciled");
             }
             else if (trimmed == "Signing")
             {
                 query = query.Where(x =>
-                    x.Sheet.Status == "Signing"
-                    || (x.Sheet.Status == "Approved"
+                    x.Status == "Signing"
+                    || (x.Status == "Approved"
                         && db.Set<EsignSession>()
-                            .Where(s => s.DocumentType == PaymentSheetDocumentType && s.DocumentId == x.Sheet.Id)
+                            .Where(s => s.DocumentType == PaymentSheetDocumentType && s.DocumentId == x.Id)
                             .OrderByDescending(s => s.CreatedAt)
                             .ThenByDescending(s => s.Id)
                             .Select(s => s.Status)
@@ -190,15 +201,15 @@ public sealed class CustomerPortalPaymentSheetsService(
             }
             else
             {
-                query = query.Where(x => x.Sheet.Status == trimmed);
+                query = query.Where(x => x.Status == trimmed);
             }
         }
 
         var rows = await query
-            .OrderByDescending(x => x.Sheet.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        var sheetIds = rows.Select(x => x.Sheet.Id).ToList();
+        var sheetIds = rows.Select(x => x.Id).ToList();
         var latestEsignBySheet = new Dictionary<Guid, string>();
 
         if (sheetIds.Count > 0)
@@ -217,24 +228,24 @@ public sealed class CustomerPortalPaymentSheetsService(
         }
 
         var items = rows.Select(x => new PortalPaymentSheetListItemDto(
-            Id: x.Sheet.Id,
-            Code: x.Sheet.Code,
-            ContractId: x.Sheet.ContractId,
+            Id: x.Id,
+            Code: x.Code,
+            ContractId: x.ContractId,
             ContractCode: x.ContractCode,
-            PeriodId: x.Sheet.PeriodId,
+            PeriodId: x.PeriodId,
             PeriodName: x.PeriodName,
             PeriodStart: x.PeriodStart,
             PeriodEnd: x.PeriodEnd,
-            IsAdjustment: x.Sheet.IsAdjustment,
-            OriginalPaymentSheetId: x.Sheet.OriginalPaymentSheetId,
-            Subtotal: x.Sheet.Subtotal,
-            TotalTax: x.Sheet.TotalTax,
-            GrandTotal: x.Sheet.GrandTotal,
-            Status: x.Sheet.Status,
-            ReconciliationStatus: NormalizeReconciliationStatus(x.Sheet.ReconciliationStatus, x.Sheet.Status),
-            ApprovalStatus: MapApprovalStatus(x.Sheet.Status),
-            EsignStatus: latestEsignBySheet.TryGetValue(x.Sheet.Id, out var esignStatus) ? esignStatus : null,
-            IsEffective: IsEffectiveStatus(x.Sheet.Status))).ToList();
+            IsAdjustment: x.IsAdjustment,
+            OriginalPaymentSheetId: x.OriginalPaymentSheetId,
+            Subtotal: x.Subtotal,
+            TotalTax: x.TotalTax,
+            GrandTotal: x.GrandTotal,
+            Status: x.Status,
+            ReconciliationStatus: NormalizeReconciliationStatus(x.ReconciliationStatus, x.Status),
+            ApprovalStatus: MapApprovalStatus(x.Status),
+            EsignStatus: latestEsignBySheet.TryGetValue(x.Id, out var esignStatus) ? esignStatus : null,
+            IsEffective: IsEffectiveStatus(x.Status))).ToList();
 
         return new PortalPaymentSheetListResponse(items, items.Count);
     }

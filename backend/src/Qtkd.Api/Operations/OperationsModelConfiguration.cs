@@ -31,6 +31,8 @@ public class ProductionPeriodConfiguration : IEntityTypeConfiguration<Production
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(pp => new { pp.ContractId, pp.PeriodStart, pp.PeriodEnd }).IsUnique();
+        builder.HasIndex(pp => new { pp.ReconciliationStatus, pp.IsLocked });
+        builder.HasIndex(pp => new { pp.ContractId, pp.IsLocked, pp.ReconciliationStatus });
     }
 }
 
@@ -88,5 +90,9 @@ public class ProductionVolumeConfiguration : IEntityTypeConfiguration<Production
             .WithMany()
             .HasForeignKey(pv => pv.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(pv => new { pv.PeriodId, pv.OccurrenceDate, pv.CreatedAt });
+        builder.HasIndex(pv => new { pv.PeriodId, pv.ServiceId });
+        builder.HasIndex(pv => pv.DocumentNumber).HasFilter("document_number IS NOT NULL");
     }
 }
