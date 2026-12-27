@@ -220,6 +220,38 @@ export function getPaymentSheetStatusSummary(sheet) {
   };
 }
 
+export function getPaymentSheetAdjustmentMeta(sheet) {
+  if (!sheet?.isAdjustment) return null;
+
+  if (sheet.adjustmentKind === 'Cancellation') {
+    return {
+      kind: 'Cancellation',
+      shortLabel: 'Bảng hủy',
+      fullLabel: 'Bảng hủy bảng thanh toán',
+      badge: 'error',
+      originalPrefix: 'Hủy cho Bảng thanh toán gốc:',
+      reasonLabel: 'Lý do hủy',
+      replacedOriginalMessage:
+        'Bản thanh toán gốc đã bị hủy bởi Bảng hủy mới và không còn dùng để đối chiếu hay tải bản hiệu lực.',
+      linkLabelPrefix: 'Mở Bảng hủy',
+      emptyLinesMessage: 'Bảng hủy không có dòng dịch vụ (tổng tiền bằng 0).',
+    };
+  }
+
+  return {
+    kind: 'Adjustment',
+    shortLabel: 'Điều chỉnh',
+    fullLabel: 'Hồ sơ điều chỉnh',
+    badge: 'warning',
+    originalPrefix: 'Điều chỉnh cho Bảng thanh toán gốc:',
+    reasonLabel: 'Lý do điều chỉnh',
+    replacedOriginalMessage:
+      'Bản thanh toán gốc đã được thay thế bởi Hồ sơ điều chỉnh mới và không còn dùng để đối chiếu hay tải bản hiệu lực.',
+    linkLabelPrefix: 'Mở Hồ sơ điều chỉnh',
+    emptyLinesMessage: 'Bảng thanh toán này không có dòng dịch vụ nào.',
+  };
+}
+
 export function formatUtcDate(value) {
   if (!value) return '—';
   const date = new Date(value);

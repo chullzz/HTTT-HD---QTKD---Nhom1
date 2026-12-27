@@ -27,6 +27,7 @@ import {
 import {
   formatCurrencyAmount,
   formatUtcDateRange,
+  getPaymentSheetAdjustmentMeta,
   getPaymentSheetStatusSummary,
 } from '../../services/customerPortalBilling';
 
@@ -193,8 +194,10 @@ export default function CustomerPaymentSheetsPage() {
     if (!detail) {
       return (
         <Card>
-          <p className="text-sm text-[#475569]">Không tìm thấy bảng thanh toán phù hợp hoặc bản này không khả dụng.</p>
-          <div className="mt-4">
+          {!error && (
+            <p className="text-sm text-[#475569]">Không tìm thấy bảng thanh toán phù hợp hoặc bản này không khả dụng.</p>
+          )}
+          <div className={error ? '' : 'mt-4'}>
             <Button variant="secondary" onClick={() => navigate(`/cong-khach-hang/bang-thanh-toan${location.search}`)}>
               <ArrowLeft size={15} className="mr-1.5" />
               Quay lại danh sách bảng thanh toán
@@ -205,9 +208,13 @@ export default function CustomerPaymentSheetsPage() {
     }
 
     const summary = getPaymentSheetStatusSummary(detail);
+    const adjustmentMeta = getPaymentSheetAdjustmentMeta(detail);
+    const replacementMeta = getPaymentSheetAdjustmentMeta(detail.adjustmentPaymentSheet);
     const allowedActions = detail.allowedActions ?? [];
     const canSign = allowedActions.includes('Sign') && Boolean(detail.esignSessionSummary?.sessionId);
+    const canDeclineSign = allowedActions.includes('DeclineSign');
     const showAdjustmentGuidance = allowedActions.includes('RequestAdjustment');
+    const showWaitingGuidance = detail.status === 'WaitingCustomer';
 
     return (
       <div className="space-y-4">
@@ -236,7 +243,7 @@ export default function CustomerPaymentSheetsPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#115E59] transition-colors"
             >
               <FileSignature size={15} />
-              Ký điện tử bảng thanh toán
+              {canDeclineSign ? 'Xem & ký / từ chối ký' : 'Ký điện tử bảng thanh toán'}
             </Link>
           )}
         </div>
@@ -251,7 +258,8 @@ export default function CustomerPaymentSheetsPage() {
             }
             message={
               detail.status === 'Expired'
-                ? 'Bản thanh toán gốc đã được thay thế bởi Hồ sơ điều chỉnh mới và không còn dùng để đối chiếu hay tải bản hiệu lực.'
+                ? (replacementMeta?.replacedOriginalMessage
+                    ?? 'Bản thanh toán gốc đã được thay thế bởi Hồ sơ điều chỉnh mới và không còn dùng để đối chiếu hay tải bản hiệu lực.')
                 : 'Quý khách đã báo sai lệch cho bảng thanh toán này. Bản cũ tạm không cung cấp để tải xuống trong thời gian Kế toán xử lý.'
             }
           >
@@ -261,12 +269,20 @@ export default function CustomerPaymentSheetsPage() {
                   to={`/cong-khach-hang/bang-thanh-toan/${detail.adjustmentPaymentSheet.id}`}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline"
                 >
-                  Mở Hồ sơ điều chỉnh {detail.adjustmentPaymentSheet.code}
+                  {(replacementMeta?.linkLabelPrefix ?? 'Mở Hồ sơ điều chỉnh')} {detail.adjustmentPaymentSheet.code}
                   <ArrowRight size={13} />
                 </Link>
               </div>
             )}
           </AlertBanner>
+        )}
+
+        {showWaitingGuidance && (
+          <AlertBanner
+            type="info"
+            title="Bảng thanh toán đang chờ Quý khách đối soát"
+            message="Vui lòng kiểm tra chi tiết dịch vụ, sản lượng tính phí, đơn giá và số tiền. Nếu phát hiện sai lệch, vui lòng liên hệ Bộ phận Kế toán để rà soát và cập nhật lại trước khi trình duyệt."
+          />
         )}
 
         {showAdjustmentGuidance && (
@@ -306,7 +322,7 @@ export default function CustomerPaymentSheetsPage() {
           title={
             <span className="inline-flex items-center gap-2">
               <span>{detail.code}</span>
-              {detail.isAdjustment && <Badge status="warning" text="Hồ sơ điều chỉnh" />}
+              {adjustmentMeta && <Badge status={adjustmentMeta.badge} text={adjustmentMeta.fullLabel} />}
             </span>
           }
           subtitle={`Hợp đồng ${detail.contractCode} — ${detail.contractName}`}
@@ -357,15 +373,27 @@ export default function CustomerPaymentSheetsPage() {
             </div>
           </div>
 
-          {detail.originalPaymentSheet && (
-            <div className="mt-4 pt-3 border-t border-[#E2E8F0] text-xs text-[#475569]">
-              Điều chỉnh cho Bảng thanh toán gốc:{' '}
-              <Link
-                to={`/cong-khach-hang/bang-thanh-toan/${detail.originalPaymentSheet.id}`}
-                className="font-semibold text-[#0F766E] hover:underline"
-              >
-                {detail.originalPaymentSheet.code}
-              </Link>
+          {(detail.originalPaymentSheet || detail.adjustmentReason) && (
+            <div className="mt-4 pt-3 border-t border-[#E2E8F0] space-y-1 text-xs text-[#475569]">
+              {detail.originalPaymentSheet && (
+                <div>
+                  {adjustmentMeta?.originalPrefix ?? 'Điều chỉnh cho Bảng thanh toán gốc:'}{' '}
+                  <Link
+                    to={`/cong-khach-hang/bang-thanh-toan/${detail.originalPaymentSheet.id}`}
+                    className="font-semibold text-[#0F766E] hover:underline"
+                  >
+                    {detail.originalPaymentSheet.code}
+                  </Link>
+                </div>
+              )}
+              {detail.adjustmentReason && (
+                <div>
+                  <span className="font-semibold text-[#334155]">
+                    {adjustmentMeta?.reasonLabel ?? 'Lý do điều chỉnh'}:
+                  </span>{' '}
+                  <span>{detail.adjustmentReason}</span>
+                </div>
+              )}
             </div>
           )}
         </Card>
@@ -375,7 +403,7 @@ export default function CustomerPaymentSheetsPage() {
           subtitle="Đơn giá và thuế suất được lưu cố định tại thời điểm lập bảng thanh toán."
           bodyClassName="p-0"
         >
-          <PaymentSheetLinesTable lines={detail.lines} />
+          <PaymentSheetLinesTable lines={detail.lines} emptyMessage={adjustmentMeta?.emptyLinesMessage} />
         </Card>
 
         {summary.isEffective && (
@@ -483,6 +511,7 @@ export default function CustomerPaymentSheetsPage() {
               <tbody className="divide-y divide-[#F1F5F9]">
                 {listData.items.map((item) => {
                   const summary = getPaymentSheetStatusSummary(item);
+                  const itemAdjustmentMeta = getPaymentSheetAdjustmentMeta(item);
                   return (
                     <tr key={item.id} className="hover:bg-[#F8FAFC]">
                       <td className="px-5 py-3.5 whitespace-nowrap">
@@ -492,9 +521,9 @@ export default function CustomerPaymentSheetsPage() {
                         >
                           {item.code}
                         </Link>
-                        {item.isAdjustment && (
+                        {itemAdjustmentMeta && (
                           <div className="mt-1">
-                            <Badge status="warning" text="Điều chỉnh" />
+                            <Badge status={itemAdjustmentMeta.badge} text={itemAdjustmentMeta.shortLabel} />
                           </div>
                         )}
                       </td>
