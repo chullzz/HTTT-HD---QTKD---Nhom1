@@ -8,12 +8,15 @@
 ## 1. Xem danh sách và thêm dịch vụ (luồng chính)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: 1. Chọn "Danh mục dịch vụ"
     UI->>API: GET /api/v1/services?group=&status=&q=
@@ -59,12 +62,15 @@ sequenceDiagram
 ## 2. Sửa dịch vụ (A3.1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Chọn dịch vụ → "Sửa"
     UI->>API: GET /api/v1/services/{id}
@@ -101,12 +107,15 @@ sequenceDiagram
 ## 3. Ngừng sử dụng dịch vụ (A3.2)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Chọn dịch vụ → "Ngừng sử dụng" → xác nhận
     UI->>API: POST /api/v1/services/{id}/deactivate
@@ -133,12 +142,15 @@ sequenceDiagram
 ## 4. Xóa dịch vụ (A3.3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Chọn dịch vụ → "Xóa" → xác nhận
     UI->>API: DELETE /api/v1/services/{id}

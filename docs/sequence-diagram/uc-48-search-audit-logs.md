@@ -15,12 +15,15 @@
 ## 1. Sơ đồ trình tự xem danh sách và lọc nhật ký (Luồng chính và Ngoại lệ)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     %% Bước 1: Mở màn hình nhật ký
     QTHT->>UI: Chọn menu Nhật ký hệ thống
@@ -76,12 +79,15 @@ sequenceDiagram
 Quản trị hệ thống chọn một dòng để kiểm tra chi tiết các trường thay đổi (visual diff) ở chế độ chỉ đọc:
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QTHT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QTHT->>UI: Nhấp chọn một dòng bản ghi nhật ký trên bảng (hoặc nhấn Xem chi tiết)
     

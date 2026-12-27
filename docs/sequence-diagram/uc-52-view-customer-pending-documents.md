@@ -30,13 +30,16 @@
 ## 1. Mở danh sách Hồ sơ chờ khách hàng xử lý (Luồng chính bước 1–3 & Ngoại lệ A1, A2)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở mục "Hồ sơ chờ xử lý" trên Cổng khách hàng
     UI->>API: GET /api/v1/customer-portal/pending-documents?documentType=&actionType=<br/>(kèm Bearer Access Token)
@@ -71,13 +74,16 @@ sequenceDiagram
 ## 2. Mở chi tiết Hồ sơ chờ xử lý và xem/tải Tệp đính kèm (Luồng chính bước 4–6 & Ngoại lệ A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: 4. Chọn một Hồ sơ trong danh sách chờ xử lý
     UI->>API: GET /api/v1/customer-portal/pending-documents/{documentType}/{id}<br/>(kèm Bearer Access Token, documentType = Contract | Addendum | ProductionPeriod | PaymentSheet)

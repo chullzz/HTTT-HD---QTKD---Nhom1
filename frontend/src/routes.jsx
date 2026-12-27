@@ -1,12 +1,13 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck } from 'lucide-react';
+import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck, MessageSquareMore } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
 import WorkflowPage from './pages/WorkflowPage';
 import PriceListPage from './pages/PriceListPage';
 import PaymentSheetPage from './pages/PaymentSheetPage';
+import ReceivableReconciliationRequestsPage from './pages/ReceivableReconciliationRequestsPage';
 import ContractPage from './pages/ContractPage';
 import AddendumCreatePage from './pages/AddendumCreatePage';
 import ContractListPage from './pages/ContractListPage';
@@ -30,6 +31,9 @@ import CustomerDashboardPage from './pages/customer-portal/CustomerDashboardPage
 import CustomerContractsPage from './pages/customer-portal/CustomerContractsPage';
 import CustomerPendingDocumentsPage from './pages/customer-portal/CustomerPendingDocumentsPage';
 import CustomerPriceListsPage from './pages/customer-portal/CustomerPriceListsPage';
+import CustomerProductionVolumesPage from './pages/customer-portal/CustomerProductionVolumesPage';
+import CustomerPaymentSheetsPage from './pages/customer-portal/CustomerPaymentSheetsPage';
+import CustomerReceivablesPage from './pages/customer-portal/CustomerReceivablesPage';
 import CustomerSigningPage from './pages/customer-portal/CustomerSigningPage';
 
 // DANH SÁCH TRANG DUY NHẤT của ứng dụng. Thêm một trang = thêm một mục vào mảng `routes`
@@ -117,14 +121,15 @@ export const routes = [
   { path: '/san-luong', label: 'Ghi nhận sản lượng', section: 'Khai thác', icon: PackageCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionVolumePage /> },
   { path: '/doi-soat-san-luong', label: 'Đối soát và khóa kỳ', section: 'Khai thác', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionReconciliationPage /> },
 
-  // Khối Kế toán (PB-40, UC-38)
+  // Khối Kế toán (PB-40, UC-38; PB-64, UC-63)
   { path: '/bang-thanh-toan', label: 'Bảng thanh toán', section: 'Kế toán', icon: Receipt, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
   { path: '/bang-thanh-toan/lap-moi', label: 'Lập bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementCreate], element: <PaymentSheetPage /> },
   { path: '/bang-thanh-toan/:paymentSheetId', label: 'Chi tiết bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
+  { path: '/doi-chieu-cong-no', label: 'Đối chiếu công nợ KH', section: 'Kế toán', icon: MessageSquareMore, requiredPermissions: [PERMISSIONS.SettlementView], element: <ReceivableReconciliationRequestsPage /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
-  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView], element: <ApprovalDetailPage /> },
+  { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView, PERMISSIONS.SettlementView], element: <ApprovalDetailPage /> },
 
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
@@ -190,6 +195,12 @@ export const publicRoutes = [
   { path: '/cong-khach-hang/ho-so-cho-xu-ly/:documentType/:documentId', element: <CustomerPendingDocumentsPage /> },
   { path: '/cong-khach-hang/bang-gia', element: <CustomerPriceListsPage /> },
   { path: '/cong-khach-hang/bang-gia/:priceListId', element: <CustomerPriceListsPage /> },
+  { path: '/cong-khach-hang/san-luong', element: <CustomerProductionVolumesPage /> },
+  { path: '/cong-khach-hang/san-luong/:periodId', element: <CustomerProductionVolumesPage /> },
+  { path: '/cong-khach-hang/bang-thanh-toan', element: <CustomerPaymentSheetsPage /> },
+  { path: '/cong-khach-hang/bang-thanh-toan/:paymentSheetId', element: <CustomerPaymentSheetsPage /> },
+  { path: '/cong-khach-hang/cong-no', element: <CustomerReceivablesPage /> },
+  { path: '/cong-khach-hang/cong-no/:receivableId', element: <CustomerReceivablesPage /> },
   { path: '/cong-khach-hang/ky-dien-tu/xem-truoc', element: <CustomerSigningPage previewMode /> },
   { path: '/cong-khach-hang/ky-dien-tu/:sessionId', element: <CustomerSigningPage /> },
   { path: '/cong-khach-hang/dang-nhap', element: <CustomerLoginPage /> },

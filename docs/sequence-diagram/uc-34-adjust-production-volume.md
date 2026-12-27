@@ -5,7 +5,7 @@
 - **Ràng buộc chính**:
   - **Chỉ sửa được khi kỳ chưa khóa** (PB-36, UC-34 bước 4 & A4): `ProductionPeriod.IsLocked = false`. Nếu kỳ đã khóa, từ chối chỉnh sửa và hướng dẫn dùng chức năng điều chỉnh sản lượng sau khóa kỳ ([UC-46](uc-46-adjust-locked-production-volume.md), dành cho Trưởng phòng Khai thác). Kiểm tra lại trong transaction bằng khóa hàng `production_periods` (`SELECT ... FOR UPDATE`) để chặn race condition khi Trưởng phòng vừa bấm Khóa kỳ (`UC-37`).
   - **Bắt buộc nhập lý do điều chỉnh** (PB-36, UC-34 A7a): `AdjustmentReason` không được rỗng hoặc chỉ chứa khoảng trắng.
-  - **Kiểm tra dữ liệu hợp lệ** (UC-34 A7b): `Quantity > 0` (chặn `<= 0` ở API dù DB constraint `chk_production_volumes_quantity` chỉ chặn `< 0`), thông tin chứng từ (`DocumentNumber`, `DocumentDate`, tệp đính kèm `Attachments`) hợp lệ và phải có ít nhất một giá trị thay đổi. Không cho đổi Hợp đồng, Kỳ sản lượng hay Dịch vụ sang đối tượng khác (nếu nhập nhầm Dịch vụ/Kỳ thì điều chỉnh hoặc lập lại theo quy trình kiểm soát của nhóm).
+  - **Kiểm tra dữ liệu hợp lệ** (UC-34 A7b): `Quantity >= 0`, chặn số âm. Cho phép sửa về 0 để bỏ dòng nhập nhầm mà vẫn giữ số cũ, lý do và nhật ký, vì hệ thống không có chức năng xóa dòng Sản lượng; cùng quy tắc với [UC-46](uc-46-adjust-locked-production-volume.md). Ghi nhận mới ([UC-33](uc-33-record-production-volume.md)) vẫn yêu cầu `> 0`, thông tin chứng từ (`DocumentNumber`, `DocumentDate`, tệp đính kèm `Attachments`) hợp lệ và phải có ít nhất một giá trị thay đổi. Không cho đổi Hợp đồng, Kỳ sản lượng hay Dịch vụ sang đối tượng khác (nếu nhập nhầm Dịch vụ/Kỳ thì điều chỉnh hoặc lập lại theo quy trình kiểm soát của nhóm).
   - **Lưu lại số cũ và số mới ở hai lớp** (PB-36, PB-13):
     1. Trên bản ghi `production_volumes`: ghi số lượng trước khi sửa vào `PreviousQuantity`, cập nhật `Quantity` bằng số mới, ghi `AdjustmentReason`, `AdjustedBy`, `AdjustedAt`.
     2. Trong bảng bất biến `system_audit_logs` cùng transaction: ghi `Action = 'AdjustProductionVolume'`, `ChangesJson` chứa cặp `before` / `after` (số cũ, số mới, chứng từ cũ/mới) và `Note = AdjustmentReason` để giữ trọn lịch sử khi một bản ghi bị điều chỉnh nhiều lần.
@@ -14,13 +14,16 @@
 - **Triển khai**: TASK-84 (#193). Luồng gọi liên kết từ xử lý cảnh báo: [UC-35 A6a](uc-35-validate-production-volume.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKT as Nhân viên Khai thác
     participant UI as Giao diện Web (Frontend)
     participant API as Operations API
     participant Storage as Lưu trữ tệp (AttachmentStorage)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKT->>UI: 1. Tìm bản ghi sản lượng theo Hợp đồng, Kỳ sản lượng, Dịch vụ
     UI->>API: GET /api/v1/production-volumes?contractId=...&periodId=...&serviceId=...
@@ -47,7 +50,7 @@ sequenceDiagram
         alt Kỳ sản lượng đã bị khóa IsLocked = true (UC-34 A4)
             UI-->>NVKT: 4a. Từ chối chỉnh sửa, thông báo kỳ đã khóa & hướng dẫn dùng UC-46 (Điều chỉnh sau khóa kỳ), kết thúc
         else Kỳ sản lượng chưa khóa IsLocked = false
-            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc; cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
+            UI-->>NVKT: 4b. Mở biểu mẫu điều chỉnh (Hợp đồng, Kỳ, Dịch vụ, Đơn vị tính chỉ đọc, cho sửa số lượng, chứng từ & ô bắt buộc Lý do điều chỉnh)
 
             NVKT->>UI: 5. Sửa số lượng và/hoặc thông tin chứng từ, nhập Lý do điều chỉnh
             alt Chọn "Hủy" (UC-34 A6)
@@ -55,17 +58,17 @@ sequenceDiagram
                 UI-->>NVKT: Không lưu thay đổi, quay về chi tiết bản ghi, kết thúc
             else Chọn "Lưu"
                 NVKT->>UI: 6b. Chọn "Lưu"
-                UI->>UI: Kiểm tra sơ bộ tại client (Lý do không rỗng, số lượng > 0) & khóa nút Lưu
+                UI->>UI: Kiểm tra sơ bộ tại client (Lý do không rỗng, số lượng >= 0) & khóa nút Lưu
                 UI->>API: PUT /api/v1/production-volumes/{volumeId} (multipart/json: Quantity, DocumentNumber, DocumentDate, Attachments, AdjustmentReason, expectedUpdatedAt/version)
                 activate API
                 API->>API: Xác thực JWT & kiểm tra quyền điều chỉnh sản lượng (Volume.Import)
-                API->>API: 7. Kiểm tra lý do điều chỉnh không rỗng (A7a) & tính hợp lệ của Quantity > 0, chứng từ, tệp đính kèm (A7b)
+                API->>API: 7. Kiểm tra lý do điều chỉnh không rỗng (A7a) & tính hợp lệ của Quantity >= 0, chứng từ, tệp đính kèm (A7b)
 
                 alt Chưa nhập lý do điều chỉnh (UC-34 A7a)
                     API-->>UI: 400 Bad Request (Bắt buộc nhập lý do điều chỉnh)
                     UI-->>NVKT: Báo lỗi tại trường Lý do điều chỉnh, giữ dữ liệu form, quay lại bước 5
                 else Số lượng hoặc chứng từ không hợp lệ (UC-34 A7b)
-                    API-->>UI: 400 Bad Request (Chi tiết lỗi số lượng <= 0 hoặc chứng từ không hợp lệ)
+                    API-->>UI: 400 Bad Request (Chi tiết lỗi số lượng < 0 hoặc chứng từ không hợp lệ)
                     UI-->>NVKT: Báo lỗi chi tiết theo trường, giữ dữ liệu form, quay lại bước 5
                 else Dữ liệu đầu vào hợp lệ
                     opt Có tệp đính kèm chứng từ mới

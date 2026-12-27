@@ -6,6 +6,25 @@ PlantUML, Mermaid Markdown Syntax Highlighting, Markdown Preview Mermaid Support
 
 Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho các Use Case của hệ thống Công ty ABC (bao gồm phân hệ Khách hàng, Cổng khách hàng, Hợp đồng, Phụ lục, Bảng giá, Sản lượng, Bảng thanh toán, Danh mục dịch vụ, Xác thực / Phiên làm việc và Quy trình phê duyệt nội bộ).
 
+## Quy ước viết sơ đồ
+
+Mở đầu mỗi khối `mermaid` theo mẫu này để sơ đồ đọc được trên cả nền sáng và nền tối:
+
+```text
+%%{init: {"theme":"default"}}%%
+sequenceDiagram
+    autonumber
+    box rgb(255,255,255)
+    actor User as Người dùng
+    participant API as Backend API
+    end
+```
+
+- Mọi `actor` và `participant` nằm trong `box`: khung này tạo nền trắng cho toàn sơ đồ. Khung `rect rgb(240, 248, 255)` vẫn dùng để đánh dấu transaction.
+- Không dùng dấu `;` trong nội dung: Mermaid hiểu là hết câu lệnh và sơ đồ không vẽ được. Dùng dấu phẩy, dấu chấm hoặc `<br/>`; khi bắt buộc phải có thì viết `#59;`.
+- Mỗi `activate` chỉ có một `deactivate`, kể cả khi các nhánh `alt` cùng kết thúc.
+- Ghi chú dài thì ngắt bằng `<br/>` để không tràn ra ngoài khung: khung trắng rộng theo các cột, không giãn theo ghi chú. Ghi chú ở cột cuối (thường là `DB`) nên đặt trên hai cột, ví dụ `Note over API,DB:`.
+
 ## Danh mục tài liệu
 
 | Mã UC | Tên Use Case | File Sequence Diagram | Actor chính | Ghi chú |
@@ -51,8 +70,13 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-36** | Đối soát sản lượng với khách hàng | [uc-36-reconcile-production-volume.md](uc-36-reconcile-production-volume.md) | Nhân viên Khai thác, Khách hàng | Sinh bản kê PDF/Excel, gửi đối soát qua Cổng khách hàng (ADR 0010), ghi nhận Đồng ý/Báo sai (PB-38, PAY-02) |
 | **UC-37** | Khóa kỳ sản lượng | [uc-37-lock-production-period.md](uc-37-lock-production-period.md) | Trưởng phòng Khai thác | Chỉ khóa khi Khách hàng đã Đồng ý; chặn sửa luồng thường và báo Kế toán lập Bảng thanh toán (PB-38, PB-39, PAY-02) |
 | **UC-38** | Lập bảng thanh toán | [uc-38-create-payment-sheet.md](uc-38-create-payment-sheet.md) | Nhân viên Kế toán | Động cơ tính tiền từ HĐ Hiệu lực, nhiều Bảng giá theo `OccurrenceDate` và Sản lượng đã khóa/đồng ý; lưu cứng đơn giá/thuế trên từng dòng (PB-40, PAY-01, PAY-02, PAY-03, ADR 0018 đề xuất; UC-50 đóng ngoài hệ thống) |
+| **UC-39** | Chỉnh sửa bảng thanh toán | [uc-39-edit-payment-sheet.md](uc-39-edit-payment-sheet.md) | Nhân viên Kế toán | Chỉ sửa khi chưa gửi duyệt / bị yêu cầu sửa, bắt buộc lý do, lưu số cũ/số mới và nhật ký; chặn sửa trực tiếp bản đã duyệt/ký (PB-41, PAY-04, PAY-05) |
+| **UC-40** | Đối soát bảng thanh toán với khách hàng | [uc-40-reconcile-payment-sheet.md](uc-40-reconcile-payment-sheet.md) | Nhân viên Kế toán | Xuất PDF/Excel, gửi đối soát và ghi nhận Đồng ý/Báo sai; chặn gửi duyệt nếu tổng tiền âm hoặc thiếu dòng dịch vụ bắt buộc; đối chiếu `PaymentSheet.Status` với mục 5.3 (PB-42, PAY-04) |
 | **UC-41** | Phê duyệt bảng thanh toán | [uc-41-approve-payment-sheet.md](uc-41-approve-payment-sheet.md) | Ban Giám đốc | Duyệt qua module dùng chung, đúng người duyệt (APR-01), duyệt đồng thời 409 (APR-02), lý do bắt buộc (APR-03); Đã duyệt đủ điều kiện gửi ký (PB-43, PAY-06, APR-05, ADR 0016) |
+| **UC-42** | Phát hành bảng thanh toán | [uc-42-publish-payment-sheet.md](uc-42-publish-payment-sheet.md) | Nhân viên Kế toán | Chỉ phát hành bảng Ký hoàn tất, lưu PDF đã ký và tạo một khoản Công nợ trong cùng transaction, chặn phát hành trùng và bảng có hồ sơ điều chỉnh / hủy đang xử lý (PB-44, PAY-05, PAY-06) |
 | **UC-43** | Lập hồ sơ điều chỉnh / hủy bảng thanh toán | [uc-43-create-payment-sheet-adjustment.md](uc-43-create-payment-sheet-adjustment.md) | Nhân viên Kế toán | Chỉ từ bảng Đã duyệt / Ký hoàn tất, một hồ sơ đang xử lý, giữ bảng gốc, giá chép từ bảng gốc, Idempotency-Key; bảng gốc Hết hiệu lực khi hồ sơ Ký hoàn tất (PB-45, PAY-05) |
+| **UC-44** | Theo dõi công nợ khách hàng | [uc-44-track-receivables.md](uc-44-track-receivables.md) | Nhân viên Kế toán | Số phải thu, đã thu, còn nợ, hạn thanh toán theo Khách hàng và Bảng thanh toán; khoản Quá hạn tính lúc đọc (PB-46) |
+| **UC-45** | Ghi nhận thanh toán của khách hàng | [uc-45-record-customer-payment.md](uc-45-record-customer-payment.md) | Nhân viên Kế toán | Trả một phần nhiều lần, không vượt số còn nợ, khóa dòng Công nợ, Idempotency-Key, cập nhật số còn nợ ngay (PB-47) |
 | **UC-46** | Điều chỉnh sản lượng sau khóa kỳ | [uc-46-adjust-locked-production-volume.md](uc-46-adjust-locked-production-volume.md) | Trưởng phòng Khai thác | Quyền đặc biệt sửa kỳ đã khóa, lưu số cũ/lý do, chuyển Chờ đối soát lại và cảnh báo Bảng thanh toán (PB-48, PAY-02, PAY-05) |
 | **UC-49** | Gửi khách hàng bảng giá / Xuất file bảng giá | [uc-49-send-pricelist.md](uc-49-send-pricelist.md) | Nhân viên Kinh doanh | Xuất bảng giá hiệu lực ra PDF ghi rõ phiên bản và thời gian áp dụng (PB-50); gửi qua Portal/Email lưu vết |
 | **UC-51** | Gửi yêu cầu đăng ký sử dụng dịch vụ | [uc-51-submit-service-registration.md](uc-51-submit-service-registration.md) | Khách hàng / Nhân viên Kinh doanh | Khách hàng gửi yêu cầu trực tuyến, kiểm tra trường bắt buộc, cấp mã tiếp nhận và chuyển NVKD xử lý (PB-52) |
@@ -65,9 +89,11 @@ Thư mục này chứa các sơ đồ trình tự (Mermaid Sequence Diagram) cho
 | **UC-58** | Xem sản lượng dịch vụ theo kỳ | [uc-58-view-customer-production-volumes.md](uc-58-view-customer-production-volumes.md) | Khách hàng | Lọc theo Hợp đồng, Kỳ, Dịch vụ; xem số lượng, ĐVT, trạng thái đối soát/khóa kỳ và chứng từ phạm vi `Customer` theo `ICurrentCustomer` (PB-59, ADR 0010) |
 | **UC-59** | Xem bảng thanh toán | [uc-59-view-customer-payment-sheets.md](uc-59-view-customer-payment-sheets.md) | Khách hàng | Xem dòng dịch vụ, đơn giá snapshot (`PAY-03`, ADR 0018), thuế, tổng tiền, trạng thái đối soát/phê duyệt/ký điện tử và tài liệu phạm vi `Customer`; không sửa trực tiếp bảng đã duyệt/ký (PB-60, PAY-05) |
 | **UC-60** | Khách hàng ký điện tử hồ sơ | [uc-60-customer-electronic-signing.md](uc-60-customer-electronic-signing.md) | Người ký phía Khách hàng | Xem PDF, xác thực OTP/token và ghi nhận kết quả ký theo đúng phiên bản (PB-61) |
-| **UC-61** | Khách hàng từ chối ký / đề nghị gửi lại phiên ký | [uc-61-customer-decline-request-resend.md](uc-61-customer-decline-request-resend.md) | Người ký phía Khách hàng | Lưu lý do, báo người phụ trách và giữ kết quả duyệt (PB-62, PAY-07) |
+| **UC-61** | Khách hàng từ chối ký / đề nghị gửi lại phiên ký | [uc-61-customer-decline-request-resend.md](uc-61-customer-decline-request-resend.md) | Người ký phía Khách hàng | Lưu lý do, báo người phụ trách và chuyển Bảng thanh toán sang Yêu cầu sửa khi từ chối (PB-62, PAY-07) |
 | **PB-13** | Tự động ghi nhật ký hệ thống | [audit-log-interceptor.md](audit-log-interceptor.md) | Hệ thống / Mọi Actor | Bắt vết tự động qua DbContext Interceptor, cùng transaction, bất biến không sửa/xóa (PB-13) |
 | **UC-48** | Tra cứu nhật ký hệ thống | [uc-48-search-audit-logs.md](uc-48-search-audit-logs.md) | Quản trị hệ thống | Lọc đa tiêu chí, phân trang, xem chi tiết trước/sau ở chế độ chỉ đọc (PB-49) |
+| **UC-62** | Xem công nợ và lịch sử thanh toán | [uc-62-view-receivables.md](uc-62-view-receivables.md) | Khách hàng | Lọc theo thời gian hoặc Bảng thanh toán, kiểm tra quyền xem chứng từ (PB-63) |
+| **UC-63** | Đề nghị đối chiếu công nợ / bổ sung chứng từ | [uc-63-reconcile-receivables.md](uc-63-reconcile-receivables.md) | Khách hàng | Chuyển đề nghị đến Kế toán, chống gửi trùng và theo dõi kết quả (PB-64) |
 | **Outbox** | Tác vụ nền cho ký điện tử | [signing-outbox-worker.md](signing-outbox-worker.md) | Hệ thống | Gửi sự kiện sau commit, retry có giãn cách, chống xử lý trùng (APR-07) |
 
 ## Ràng buộc kỹ thuật chung áp dụng

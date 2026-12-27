@@ -17,8 +17,10 @@
   - **Thông báo bất đồng bộ (`APR-07`)**: Sử dụng Transactional Outbox Pattern để gửi thông báo kết quả phê duyệt cho Nhân viên Kinh doanh phụ trách.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Ban Giám đốc
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
@@ -26,6 +28,7 @@ sequenceDiagram
     participant Cron as Cron Daily Job
     participant Worker as Background Outbox Worker
     participant NS as Notification Service
+    end
 
     BOD->>UI: 1. Mở chi tiết Bảng giá từ danh sách chờ xử lý (UC-04)
     UI->>API: GET /api/v1/approvals/pricelists/{instanceId}

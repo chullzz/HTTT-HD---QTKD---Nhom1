@@ -15,8 +15,10 @@
 - **Triển khai**: Đã triển khai ở TASK-52, TASK-56, TASK-58.1, TASK-60 và TASK-61: `ApprovalsController`, `ApprovalService`, `AddendumApprovalHandler` (kiểm tra Hợp đồng gốc còn Đã duyệt/Hiệu lực và phát `OutboxEvent`), `AddendumApprovalDocumentReader`, `ContractLifecycle` (áp Thời hạn và Điều khoản thanh toán vào Hợp đồng gốc khi Phụ lục Hiệu lực, ghi nhật ký `ApplyAddendum`), `ApprovalDetailPage` và `ReasonModal`. Kiểm thử tự động: `ApproveAddendumTests`, `ContractLifecycleTests`.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Thành viên Ban Giám đốc<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
@@ -24,6 +26,7 @@ sequenceDiagram
     participant Handler as IDocumentApprovalHandler<br/>(Loại hồ sơ Phụ lục hợp đồng)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     BOD->>UI: 1. Mở Phụ lục từ danh sách chờ duyệt (UC-04)
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}
@@ -85,17 +88,17 @@ sequenceDiagram
                             Svc-->>Ctrl: 409 Conflict ("Ngày kết thúc mới của phụ lục không còn sau ngày kết thúc hiện tại của hợp đồng gốc...")
                             UI-->>BOD: Thông báo xung đột, hướng dẫn chọn Yêu cầu sửa hoặc Từ chối
                         else Hợp lệ
-                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30; Hợp đồng gốc chưa đổi - ADR 0014)
+                            Handler->>DB: UPDATE Contract (Phụ lục) SET Status = 'Approved', Version = Version + 1<br/>(PB-30, Hợp đồng gốc chưa đổi - ADR 0014)
                             Handler->>DB: 6. INSERT outbox_events (AddendumApproved cho NVKD)
                             opt Phụ lục có ChangeTypes gồm Đơn giá hoặc Bổ sung dịch vụ (UC-28 hậu điều kiện)
-                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1;<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
+                                Handler->>DB: INSERT outbox_events (AddendumPriceListUpdateRequired nhắc NVKD tạo phiên bản Bảng giá mới theo UC-31 A1.<br/>Bảng giá hiện hành vẫn áp dụng đến khi bản mới có hiệu lực)
                             end
                         end
                         Note over Handler,Outbox: Bước duyệt cuối tạo điều kiện gửi ký (APR-05, ADR 0015):<br/>Người phụ trách chủ động gửi ký điện tử qua UC-16 (không tự động tạo Phiên ký)
                     else Còn bước tiếp theo theo cấu hình quy trình (A4.1)
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: LockForApprovalAsync & chốt ApprovalStepApprover cho nextStep (ADR 0006)
-                        Svc->>DB: INSERT outbox_events (thông báo Người duyệt bước tiếp theo; Phụ lục vẫn Chờ duyệt)
+                        Svc->>DB: INSERT outbox_events (thông báo Người duyệt bước tiếp theo, Phụ lục vẫn Chờ duyệt)
                         Svc->>DB: SaveChanges
                     end
                 else Decision = RequestRevision (A3.1, ADR 0004)

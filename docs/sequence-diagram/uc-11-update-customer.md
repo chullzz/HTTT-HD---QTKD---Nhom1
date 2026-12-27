@@ -7,12 +7,15 @@
 - **Trạng thái tài liệu**: đã triển khai ở TASK-37; endpoint `PUT` dùng chung quy tắc nhập liệu với tạo mới.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên / Trưởng phòng Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Tìm và mở chi tiết hồ sơ Khách hàng
     UI->>API: GET /api/v1/customers/{id}

@@ -54,12 +54,13 @@ public interface ISigningDocumentHandler
     Task LockDocumentAsync(Guid documentId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Xử lý khi thành viên Ban Giám đốc từ chối ký điện tử vì nội dung chưa đúng (UC-17 A3, ADR 0015):
+    /// Xử lý khi Phiên ký kết thúc ở Ký thất bại hoặc Hủy ký (gửi lỗi hết lượt, hết hạn, hủy, một bên từ chối; PAY-07):
     /// Hợp đồng và Phụ lục giữ nguyên kết quả phê duyệt; riêng Bảng thanh toán chuyển về <c>RevisionRequested</c> (Yêu cầu sửa).
+    /// <paramref name="actorUserId"/> là <c>null</c> khi do hệ thống hoặc Khách hàng.
     /// </summary>
-    Task OnDirectorDeclinedSigningAsync(
+    Task OnSigningStoppedAsync(
         Guid documentId,
-        Guid directorUserId,
+        Guid? actorUserId,
         string reason,
         DateTimeOffset now,
         CancellationToken cancellationToken);

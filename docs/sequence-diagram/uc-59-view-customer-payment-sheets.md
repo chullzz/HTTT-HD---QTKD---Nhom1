@@ -29,20 +29,23 @@
   - **Chỉ đọc & Ghi nhận lượt truy cập (UC-59 bước 6)**:
     - Truy vấn dữ liệu dùng `AsNoTracking`, tuyệt đối không làm thay đổi nội dung hay trạng thái `payment_sheets`. Nếu hệ thống bật ghi nhật ký truy cập (bước 6), ghi bản ghi chỉ-thêm vào `system_audit_logs` (`Action = 'ViewPaymentSheet'` / `'DownloadPaymentSheetAttachment'`, `CustomerAccountId = @customerAccountId`).
 - **Đặc tả & Schema**: [UC-59 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-38](uc-38-create-payment-sheet.md), [UC-52](uc-52-view-customer-pending-documents.md), [UC-53](uc-53-confirm-document.md), [UC-54](uc-54-submit-document-feedback.md), [UC-60](uc-60-customer-electronic-signing.md), [UC-61](uc-61-customer-decline-request-resend.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), PB-60 (#248), PAY-03, PAY-05, [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [PaymentSheetLine.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetLine.cs), [EsignSession.cs](../../backend/src/Qtkd.Api/System/EsignSession.cs), [StoredAttachment.cs](../../backend/src/Qtkd.Api/Attachments/StoredAttachment.cs).
-- **Triển khai**: Các endpoint `/api/v1/customer-portal/payment-sheets...` là thiết kế dự kiến cho Sprint 4, thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
+- **Triển khai**: Các endpoint `/api/v1/customer-portal/payment-sheets...` đã triển khai ở TASK-96 (#291), thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
 
 ---
 
 ## 1. Mở mục Bảng thanh toán và tra cứu danh sách (Luồng chính bước 1–2 & Ngoại lệ Auth, A1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở mục "Bảng thanh toán" trên Cổng khách hàng<br/>(có thể lọc theo Hợp đồng, Kỳ thanh toán hoặc Trạng thái)
     UI->>API: GET /api/v1/customer-portal/payment-sheets?contractId=&periodId=&status=<br/>(kèm Bearer Access Token)
@@ -77,13 +80,16 @@ sequenceDiagram
 ## 2. Xem chi tiết Bảng thanh toán, tải tài liệu được phép, ghi nhận lượt truy cập và xử lý ngoại lệ (Luồng chính bước 3–6 & Ngoại lệ A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: 3. Chọn một Bảng thanh toán cần xem chi tiết (@id)
     UI->>API: GET /api/v1/customer-portal/payment-sheets/{id}<br/>(kèm Bearer Access Token)
@@ -114,7 +120,7 @@ sequenceDiagram
         alt Bảng đang bị báo sai (CustomerDisputed) hoặc đã hết hiệu lực do điều chỉnh (Expired) (Luồng phụ A2)
             UI-->>KH: 4. Hiển thị trạng thái hiện tại ở chế độ chỉ đọc kèm cảnh báo bản cũ không còn hiệu lực<br/>(và liên kết mở Hồ sơ điều chỉnh mới nếu đã lập), không cung cấp nút tải bản cũ làm bản hiệu lực
         else Bảng thanh toán còn hiệu lực (WaitingCustomer / CustomerAgreed / Reconciled / PendingApproval / Approved / Signing / SigningComplete / Published)
-            UI-->>KH: 4. Hiển thị chi tiết ở chế độ chỉ đọc (không cho sửa trực tiếp — PB-60, PAY-05):<br/>- Kỳ thanh toán, Hợp đồng, cờ Hồ sơ điều chỉnh (nếu có)<br/>- Bảng Dòng thanh toán: Dịch vụ, Mã/Phiên bản Bảng giá (ADR 0018), ĐVT, Sản lượng tính phí,<br/>Đơn giá tại thời điểm tính (PAY-03), Thành tiền, Thuế suất, Tiền thuế<br/>- Tổng hợp: Tiền trước thuế (Subtotal), Tổng thuế (TotalTax), Tổng tiền (GrandTotal)<br/>- 3 trục trạng thái: Đối soát / Phê duyệt nội bộ / Ký điện tử (PendingSend | Signing | Signed | Failed | Cancelled)<br/>- Lối tắt phù hợp trạng thái: Xác nhận (UC-53) khi WaitingCustomer; Ký (UC-60) / Từ chối ký (UC-61) khi Approved + Signing lượt KH khớp người ký được chỉ định (ADR 0015)
+            UI-->>KH: 4. Hiển thị chi tiết ở chế độ chỉ đọc (không cho sửa trực tiếp — PB-60, PAY-05):<br/>- Kỳ thanh toán, Hợp đồng, cờ Hồ sơ điều chỉnh (nếu có)<br/>- Bảng Dòng thanh toán: Dịch vụ, Mã/Phiên bản Bảng giá (ADR 0018), ĐVT, Sản lượng tính phí,<br/>Đơn giá tại thời điểm tính (PAY-03), Thành tiền, Thuế suất, Tiền thuế<br/>- Tổng hợp: Tiền trước thuế (Subtotal), Tổng thuế (TotalTax), Tổng tiền (GrandTotal)<br/>- 3 trục trạng thái: Đối soát / Phê duyệt nội bộ / Ký điện tử (PendingSend | Signing | Signed | Failed | Cancelled)<br/>- Lối tắt phù hợp trạng thái: Xác nhận (UC-53) khi WaitingCustomer, Ký (UC-60) / Từ chối ký (UC-61) khi Approved + Signing lượt KH khớp người ký được chỉ định (ADR 0015)
 
             opt 5. Khách hàng chọn xem hoặc tải tài liệu được phép (tệp đối soát, tệp Customer hoặc bản PDF đã ký)
                 KH->>UI: Chọn xem / tải tài liệu (@attachmentId)
@@ -150,7 +156,7 @@ sequenceDiagram
                     KH->>UI: Chọn "Phản hồi / Đề nghị chỉnh sửa"
                     UI-->>KH: Chuyển sang [UC-54] Phản hồi / đề nghị chỉnh sửa hồ sơ<br/>(lưu bản ghi riêng customer_requests, không sửa trực tiếp bảng đã duyệt/ký — PAY-05), kết thúc UC-59
                 else Đã duyệt / Đã ký / Đã phát hành và không nằm trong whitelist chờ xử lý của UC-54
-                    UI-->>KH: Hiển thị thông báo "Bảng thanh toán đã duyệt/ký không thể sửa trực tiếp (PAY-05)";<br/>hướng dẫn liên hệ Bộ phận Kế toán lập Hồ sơ điều chỉnh (UC-43) hoặc gửi đề nghị đối chiếu công nợ (UC-63)
+                    UI-->>KH: Hiển thị thông báo "Bảng thanh toán đã duyệt/ký không thể sửa trực tiếp (PAY-05)",<br/>hướng dẫn liên hệ Bộ phận Kế toán lập Hồ sơ điều chỉnh (UC-43) hoặc gửi đề nghị đối chiếu công nợ (UC-63)
                 end
             end
         end

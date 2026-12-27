@@ -245,6 +245,10 @@ Giá trị ngẫu nhiên cấp một lần khi Quản trị hệ thống Đặt 
 **Bắt buộc đổi mật khẩu** (`MustChangePassword`):
 Cờ trạng thái bật khi cấp Mật khẩu tạm (và với tài khoản mới tạo). Khi cờ bật, backend chỉ cho đổi mật khẩu, đăng xuất và xem thông tin phiên (`/api/me`); cờ được bỏ khi đổi mật khẩu xong (UC-24).
 
+**Bản nháp form** (`useFormDraft`):
+Nội dung đang nhập trên một form, tự lưu trong trình duyệt theo người dùng, form và Hồ sơ, giữ tối đa 7 ngày (PB-69). Chỉ nằm trên máy của người nhập, chưa phải Hồ sơ.
+_Avoid_: Nháp (đó là trạng thái `Draft` của Hồ sơ đã lưu trong hệ thống)
+
 ## Bảng giá
 
 **Bảng giá** (`PriceList`):
@@ -327,6 +331,9 @@ _Avoid_: Nhập hàng loạt, upload sản lượng
 **Lần ghi nhận sản lượng** (`ProductionEntryRequest`):
 Bản ghi một lần ghi nhận hoặc import Sản lượng đã xử lý, khóa theo `(Người dùng, Idempotency-Key)`; gửi lại cùng khóa và cùng nội dung thì trả kết quả cũ, không ghi trùng (đề bài mục 5.5).
 
+**Kiểm tra dữ liệu sản lượng** (`ProductionPeriod.Warnings`, `ProductionVolumeDataValidator`):
+Đối chiếu các dòng Sản lượng trong một Kỳ sản lượng theo bốn quy tắc trước khi chốt đối soát (UC-35, PB-37): trùng số chứng từ trong cùng Hợp đồng / Kỳ (`DuplicateDocumentNumber`), ngày phát sinh ngoài thời hạn hiệu lực Hợp đồng (tính cả Phụ lục Hiệu lực theo [ADR 0014](docs/adr/0014-phu-luc-la-hop-dong-con-ap-thay-doi-khi-hieu-luc.md)) hoặc ngoài khoảng ngày của kỳ (`OutOfContractTerm`), Dịch vụ không thuộc phạm vi Hợp đồng / Bảng giá hiệu lực áp dụng tại ngày phát sinh (`ServiceOutOfScope`, [ADR 0012](docs/adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md), [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)), và khối lượng theo Dịch vụ biến động vượt ngưỡng `%` cấu hình (`Operations:AbnormalVolumeThresholdPercent`, mặc định `50%`) so với kỳ trước liền kề (`AbnormalQuantity`). Nhân viên Khai thác có thể xác nhận đã xem xét cảnh báo (`Acknowledged`) kèm ghi chú bắt buộc khi kỳ chưa khóa; kỳ đã khóa chỉ cho xem cảnh báo.
+
 **Khóa kỳ** (`ProductionPeriod.IsLocked`):
 Chốt Sản lượng của kỳ. Chỉ Kỳ sản lượng đã khóa và được Khách hàng đồng ý mới dùng để lập Bảng thanh toán (UC-37, PAY-02).
 
@@ -353,7 +360,7 @@ _Avoid_: Hóa đơn, quyết toán
 Tiền của một Dịch vụ theo từng nguồn Bảng giá (`PriceListId`) trong Bảng thanh toán, gom theo `(ServiceId, PriceListId)` căn cứ ngày phát sinh sản lượng (`OccurrenceDate`); giữ cứng đơn vị tính, đơn giá và thuế suất tại thời điểm tính (PAY-03, [ADR 0018](docs/adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md)).
 
 **Hồ sơ điều chỉnh / hủy bảng thanh toán** (`PaymentSheet.IsAdjustment = true`):
-Bảng thanh toán lập để điều chỉnh hoặc hủy một Bảng thanh toán gốc đã duyệt hoặc đã ký, thay vì sửa trực tiếp (PAY-05, UC-43). Liên kết với bảng gốc qua `OriginalPaymentSheetId`; loại hồ sơ ghi ở `AdjustmentKind`: **Điều chỉnh** (`Adjustment`) hoặc **Hủy** (`Cancellation`). Dùng chung Loại hồ sơ, mã `TT-YYYY-NNNN` và các trạng thái của Bảng thanh toán, đi qua đối soát, phê duyệt và ký riêng. Chỉ lập từ bảng gốc ở Đã duyệt hoặc Ký hoàn tất, Hợp đồng còn Hiệu lực; mỗi bảng gốc có tối đa một hồ sơ đang xử lý. Bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại (PAY-02), chép đơn giá và thuế từ bảng gốc (PAY-03), chứa đủ mọi dòng với số cũ và số mới. Bảng hủy không có dòng, tổng tiền bằng 0 ([sequence UC-43](docs/sequence-diagram/uc-43-create-payment-sheet-adjustment.md)).
+Bảng thanh toán lập để điều chỉnh hoặc hủy một Bảng thanh toán gốc đã duyệt hoặc đã ký, thay vì sửa trực tiếp (PAY-05, UC-43). Liên kết với bảng gốc qua `OriginalPaymentSheetId`; loại hồ sơ ghi ở `AdjustmentKind`: **Điều chỉnh** (`Adjustment`) hoặc **Hủy** (`Cancellation`); lý do ghi ở `AdjustmentReason`, khác `EditReason` (lý do sửa hoặc ký thất bại). Dùng chung Loại hồ sơ, mã `TT-YYYY-NNNN` và các trạng thái của Bảng thanh toán, đi qua đối soát, phê duyệt và ký riêng. Chỉ lập từ bảng gốc ở Đã duyệt hoặc Ký hoàn tất, Hợp đồng còn Hiệu lực; bảng **Đã phát hành** chưa hỗ trợ ([deferred.md](docs/deferred.md), mục Bảng thanh toán). Mỗi bảng gốc có tối đa một hồ sơ đang xử lý, trong lúc đó bảng gốc không gửi ký được. Bảng điều chỉnh tính lại Số lượng từ Sản lượng đã đối soát lại (PAY-02), chép đơn giá và thuế từ bảng gốc (PAY-03), chứa đủ mọi dòng với số cũ và số mới. Bảng hủy không có dòng, tổng tiền bằng 0 ([sequence UC-43](docs/sequence-diagram/uc-43-create-payment-sheet-adjustment.md)).
 _Avoid_: Hồ sơ điều chỉnh (khi nói chung cả hủy), hóa đơn điều chỉnh
 
 **Bảng thanh toán gốc** (`PaymentSheet.OriginalPaymentSheetId` trỏ tới):
@@ -366,5 +373,22 @@ _Avoid_: Hết hạn (dành cho Hợp đồng, Bảng giá)
 **Trạng thái đối soát bảng thanh toán** (`PaymentSheet.ReconciliationStatus`):
 Ghi nhận kết quả đối soát giữa Kế toán và Khách hàng trước khi trình duyệt (`Agreed`, `Disputed`), tương ứng các trạng thái Bảng thanh toán `WaitingCustomer`, `CustomerAgreed`, `CustomerDisputed` (UC-40, UC-53, UC-54).
 
+**Phát hành** (`PaymentSheet.Status`: `SigningComplete` → `Published`):
+Nhân viên Kế toán lập bảng đưa Bảng thanh toán đã Ký hoàn tất vào theo dõi thu tiền: lưu bản PDF đã ký và tạo đúng một khoản Công nợ trong cùng transaction (PB-44, [sequence UC-42](docs/sequence-diagram/uc-42-publish-payment-sheet.md)). Kế toán xác nhận hạn thanh toán lúc phát hành, đối chiếu điều khoản thanh toán của Hợp đồng. Không phát hành Bảng hủy hoặc bảng gốc đang có Hồ sơ điều chỉnh / hủy chưa kết thúc. Trạng thái sau phát hành: **Đã phát hành**.
+_Avoid_: Xuất bản, xuất hóa đơn
+
 **Công nợ** (`Receivable`):
 Khoản phải thu phát sinh từ một Bảng thanh toán đã phát hành, gồm số phải thu, đã thu, còn lại và hạn thanh toán.
+Trạng thái: **Chưa thanh toán** (`Outstanding`), **Thanh toán một phần** (`PartiallyPaid`), **Đã thanh toán** (`Settled`, còn nợ bằng 0) và **Quá hạn** (`Overdue`) *(tính lúc đọc, không ghi mới vào DB)*.
+_Avoid_: Đã tất toán
+
+**Quá hạn** (`Overdue`):
+Khoản Công nợ còn nợ và đã qua ngày hạn thanh toán theo giờ Việt Nam; đúng ngày hạn thì chưa quá hạn. Tính lúc đọc từ `RemainingAmount` và `DueDate`, được ưu tiên hiển thị trước Chưa thanh toán và Thanh toán một phần (PB-46, [sequence UC-44](docs/sequence-diagram/uc-44-track-receivables.md)).
+_Avoid_: Hết hạn
+
+**Khoản thanh toán của khách hàng** (phần tử của `Receivable.PaymentRecords`):
+Một lần Nhân viên Kế toán ghi nhận tiền Khách hàng đã trả cho một khoản Công nợ: số tiền, ngày thanh toán, chứng từ và người ghi. Được trả một phần nhiều lần, không vượt số còn nợ (PB-47, [sequence UC-45](docs/sequence-diagram/uc-45-record-customer-payment.md)).
+_Avoid_: Phiếu thu, Bảng thanh toán
+
+**Đề nghị đối chiếu công nợ** (`CustomerRequest` với `RequestType = ReceivableReconciliation`):
+Yêu cầu Khách hàng gửi Nhân viên Kế toán để làm rõ chênh lệch hoặc bổ sung chứng từ thanh toán (UC-63). Lưu tại `customer_requests`, liên kết Công nợ (`RelatedEntityType = Receivable`, `RelatedEntityId` là mã định danh Công nợ), kèm tham chiếu giao dịch nếu có. Mã yêu cầu `YC-YYYY-NNNN` dùng chung chuỗi với UC-51. Đề nghị và kết quả xử lý không tự thay đổi số đã thu.

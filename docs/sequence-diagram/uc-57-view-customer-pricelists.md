@@ -20,13 +20,16 @@
 ## 1. Khách hàng xem Bảng giá đang áp dụng trên Cổng khách hàng (Luồng chính bước 1–3 & Ngoại lệ A1)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Portal Pricing API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Đăng nhập Cổng khách hàng và mở mục "Bảng giá" (/portal/bang-gia)
     UI->>API: GET /api/v1/portal/pricelists?contractId=&serviceGroupId=<br/>(kèm Bearer Access Token)
@@ -63,12 +66,15 @@ sequenceDiagram
 ## 2. Xem lịch sử phiên bản và chi tiết một phiên bản Bảng giá theo thời kỳ (Luồng chính bước 4–6 & Ngoại lệ A2, A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Portal Pricing API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 4. Chọn chức năng "Xem lịch sử phiên bản" của Bảng giá
     UI->>API: GET /api/v1/portal/pricelists/{rootOrCurrentId}/versions<br/>(kèm Bearer Access Token)

@@ -13,12 +13,15 @@
 - **Triển khai**: TASK-55 (#176): `WorkflowStepsController`, màn hình `/quy-trinh-phe-duyet`, test `WorkflowStepApiTests`. Phiên bản Quy trình ở TASK-54 (#175), TASK-56 (#177).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QT->>UI: Mở phiên bản Quy trình đang soạn (UC-13)
     UI->>API: GET /api/v1/workflows/{workflowId}

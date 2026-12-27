@@ -49,4 +49,13 @@ sequenceDiagram
     end
 ```
 
-Nếu thiếu thông tin người ký phía Khách hàng, Nhân viên Kinh doanh cập nhật thông tin liên hệ qua UC-11. Phiên giữ `Chờ gửi ký` khi còn lịch thử lại. Khi hết lượt thử, [Outbox Background Worker](signing-outbox-worker.md) ghi `Ký thất bại` và thông báo để người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Kết quả phê duyệt đã lưu được giữ trong cả hai trường hợp.
+Nếu thiếu thông tin người ký phía Khách hàng, Nhân viên Kinh doanh cập nhật thông tin liên hệ qua UC-11. Phiên giữ `Chờ gửi ký` khi còn lịch thử lại. Khi hết lượt thử, [Outbox Background Worker](signing-outbox-worker.md) ghi `Ký thất bại` và thông báo để người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Hợp đồng và Phụ lục giữ kết quả duyệt. Khi hết lượt thử, Bảng thanh toán chuyển Yêu cầu sửa trong cùng giao dịch, không được gửi lại trực tiếp.
+
+
+## Nhánh Bảng thanh toán
+
+Triển khai ở TASK-91 (#286): `GET /api/v1/signing/payment-sheets/{id}/preview` và `POST /api/v1/signing/payment-sheets/{id}/send`. Khác Hợp đồng và Phụ lục ở ba điểm:
+
+- **Trạng thái:** transaction lưu Phiên ký đồng thời chuyển Bảng thanh toán từ `Đã duyệt` sang `Đang ký` (sơ đồ 5.3 của đề bài). Trạng thái và phiên bản được kiểm tra lại sau khi khóa dòng.
+- **Tệp ký:** PDF luôn được tạo từ các dòng và tổng tiền đã duyệt, không lấy tệp đính kèm.
+- **Gửi trùng:** yêu cầu lặp lại cùng `Idempotency-Key` nhận về Phiên ký cũ, dù Bảng thanh toán đã ở `Đang ký`.

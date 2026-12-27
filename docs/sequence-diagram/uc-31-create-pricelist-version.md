@@ -3,11 +3,14 @@
 Gia hạn theo [ADR 0012](../adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md) dùng cùng API tạo phiên bản với `IsRenewal = true`, giữ nguyên Dịch vụ và đơn giá, bắt đầu ngày sau khi bản cũ hết hạn. Một phiên bản kế tiếp đã tồn tại sẽ được mở để tiếp tục xử lý.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
+    box rgb(255,255,255)
     actor Sales as Nhân viên Kinh doanh
     participant UI as Trang Bảng giá
     participant API as API Bảng giá
     participant DB as PostgreSQL
+    end
     UI->>API: GET /pricelists/expiry-alerts khi mở trang và mỗi phút
     API->>DB: Tìm bảng hết hạn trong 14 ngày hoặc đã quá hạn, Hợp đồng còn hạn dài hơn
     API->>DB: Kiểm tra giá tiếp nối cho toàn bộ Dịch vụ và phiên bản đang xử lý
@@ -34,12 +37,15 @@ sequenceDiagram
   - **Idempotency-Key & Audit Logging**: Áp dụng `Idempotency-Key` chống double submit và ghi nhận lịch sử thay đổi kèm lý do vào `AuditLogs`.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở chi tiết Bảng giá đang áp dụng và chọn "Tạo phiên bản mới"
     UI->>API: GET /api/v1/pricelists/{id}/new-version-context

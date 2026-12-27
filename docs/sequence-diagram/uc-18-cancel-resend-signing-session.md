@@ -1,6 +1,6 @@
 # [UC-18] Hủy / gửi lại phiên ký (Sequence Diagram)
 
-Nhân viên Kinh doanh hoặc Nhân viên Kế toán phụ trách Hồ sơ xem trạng thái, các Lượt ký, lý do và lịch sử các Phiên ký trước khi xử lý. Hủy cần lý do. Người phụ trách có thể gửi lại sau khi phiên bị hủy, hết hạn hoặc thất bại, kể cả khi nhận đề nghị hợp lệ từ Khách hàng.
+Nhân viên Kinh doanh hoặc Nhân viên Kế toán phụ trách Hồ sơ xem trạng thái, các Lượt ký, lý do và lịch sử các Phiên ký trước khi xử lý. Hủy cần lý do. Với Hợp đồng và Phụ lục, người phụ trách có thể gửi lại sau khi phiên bị hủy, hết hạn hoặc thất bại, kể cả khi nhận đề nghị hợp lệ từ Khách hàng.
 
 Nguồn: [UC-18](../suc/suc17-32.md), [PB-20](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/144), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md). Quy tắc: APR-07, PAY-05, PAY-07, CTR-07.
 
@@ -12,6 +12,7 @@ sequenceDiagram
     participant Sign as Module Ký điện tử
     participant Doc as Module sở hữu Hồ sơ
     participant DB as PostgreSQL
+    participant Worker as Outbox Worker
     participant ES as Dịch vụ ký điện tử
 
     Staff->>UI: Mở mục Phiên ký
@@ -24,9 +25,19 @@ sequenceDiagram
         UI->>Sign: Yêu cầu hủy Phiên ký
         Sign->>Sign: Kiểm quyền, lý do và trạng thái hiện tại
         alt Đủ điều kiện hủy
+            opt Hồ sơ là Bảng thanh toán
+                Sign->>Doc: Chuyển Yêu cầu sửa trong cùng giao dịch với Phiên ký (PAY-07)
+            end
             Sign->>DB: Lưu Hủy ký, lý do, nhật ký, outbox thông báo và outbox hủy giao dịch cùng transaction
             Sign-->>UI: Hiển thị Hủy ký, vô hiệu các lượt còn lại
-            Note over Sign,ES: Outbox Background Worker gọi hủy giao dịch sang Dịch vụ ký bất đồng bộ và tự thử lại khi lỗi
+            Worker->>DB: Sau commit, nhận OutboxEvent hủy của phiên đã Hủy ký
+            Note over Worker,DB: Nếu tạo giao dịch chưa rõ kết quả, giữ yêu cầu hủy chờ đối chiếu theo khóa tạo phiên
+            opt Có giao dịch ngoài
+                Worker->>ES: Hủy theo khóa cố định của Phiên ký
+                ES-->>Worker: Đã hủy, đã xử lý trước đó hoặc lỗi
+            end
+            Worker->>DB: Đánh dấu xong hoặc lên lịch retry theo APR-07
+            Note over Worker,DB: Lỗi dịch vụ không mở lại phiên hoặc cho phép ký tiếp
         else Thiếu lý do hoặc phiên không còn Chờ gửi ký / Đang ký
             Sign-->>UI: Yêu cầu bổ sung hoặc tải lại trạng thái
         end
@@ -54,4 +65,4 @@ sequenceDiagram
 
 Nếu người chịu trách nhiệm phía Khách hàng thay đổi, cập nhật thông tin liên hệ theo UC-11 trước khi xác nhận người ký mới. Nếu dịch vụ báo phiên đã hết hạn, ghi nhận `Ký thất bại` qua luồng xử lý kết quả trước khi cho gửi lại. Đề nghị gửi lại chỉ chuyển việc đến người phụ trách, kể cả khi Khách hàng đề nghị trong lúc phiên còn `Đang ký`. Trong trường hợp đó, người phụ trách phải hủy phiên cũ trước khi gửi lại.
 
-Hủy thủ công và gửi lại giữ kết quả phê duyệt. Phiên `Ký thành công` kết thúc, điều chỉnh qua UC-25 hoặc UC-43 nếu áp dụng. Bảng thanh toán ở `Yêu cầu sửa` do Ban Giám đốc từ chối theo [UC-17](uc-17-director-electronic-signing.md) phải đi qua UC-39 và UC-03. Xem [UC-16](uc-16-send-for-electronic-signing.md) để biết cách gửi phiên mới.
+Hủy thủ công giữ kết quả duyệt của Hợp đồng và Phụ lục. Phiên `Ký thành công` kết thúc, điều chỉnh qua UC-25 hoặc UC-43 nếu áp dụng. Bảng thanh toán ở `Yêu cầu sửa` do Ký thất bại hoặc Hủy ký phải đi qua UC-39 và UC-03. Xem [UC-16](uc-16-send-for-electronic-signing.md) để biết cách gửi phiên mới.

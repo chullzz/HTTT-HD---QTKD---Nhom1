@@ -394,6 +394,15 @@ namespace Qtkd.Api.Migrations
                             Status = "Active",
                             Version = 1,
                             VersionNumber = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000004"),
+                            DocumentType = "PaymentSheet",
+                            Name = "Quy trình phê duyệt Bảng thanh toán",
+                            Status = "Active",
+                            Version = 1,
+                            VersionNumber = 1
                         });
                 });
 
@@ -479,6 +488,14 @@ namespace Qtkd.Api.Migrations
                             Name = "Ban Giám đốc",
                             OrderNo = 2,
                             WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000003")
+                        },
+                        new
+                        {
+                            Id = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000041"),
+                            ApproverRoleCode = "GIAM_DOC",
+                            Name = "Ban Giám đốc",
+                            OrderNo = 1,
+                            WorkflowDefinitionId = new Guid("c0a7f3d1-5b2e-4e8a-9f61-000000000004")
                         });
                 });
 
@@ -488,6 +505,16 @@ namespace Qtkd.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("AdjustmentKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("adjustment_kind");
+
+                    b.Property<string>("AdjustmentReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("adjustment_reason");
 
                     b.Property<Guid?>("AssignedTo")
                         .HasColumnType("uuid")
@@ -2420,6 +2447,18 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
+                    b.Property<string>("Exchanges")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("exchanges");
+
+                    b.Property<string>("PaymentRecordReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("payment_record_reference");
+
                     b.Property<string>("Reason")
                         .HasColumnType("text")
                         .HasColumnName("reason");
@@ -2447,6 +2486,19 @@ namespace Qtkd.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("request_type");
+
+                    b.Property<string>("ResolutionResult")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("resolution_result");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolved_by");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2479,6 +2531,9 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("RequestCode")
                         .IsUnique()
                         .HasDatabaseName("ix_customer_requests_request_code");
+
+                    b.HasIndex("ResolvedBy")
+                        .HasDatabaseName("ix_customer_requests_resolved_by");
 
                     b.ToTable("customer_requests", (string)null);
                 });
@@ -3282,6 +3337,12 @@ namespace Qtkd.Api.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_customer_requests_customers_customer_id");
+
+                    b.HasOne("Qtkd.Api.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_customer_requests_users_resolved_by");
                 });
 
             modelBuilder.Entity("Qtkd.Api.System.EsignSession", b =>

@@ -16,7 +16,11 @@ public sealed class PaymentSheetsController(
     AppDbContext db,
     ICurrentUser user,
     TimeProvider clock,
-    PaymentSheetOperations operations) : ControllerBase
+    PaymentSheetOperations operations,
+    PaymentSheetAdjustments adjustments,
+    PaymentSheetSigningDocumentHandler sheets,
+    PaymentSheetPublishingService publishing,
+    IApprovalService approvals) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(Permissions.SettlementView)]
@@ -84,25 +88,10 @@ public sealed class PaymentSheetsController(
         if (!calculation.Succeeded) return ToErrorResponse(calculation);
 
         var preview = calculation.Preview!;
-        var docTypePrefix = await db.Set<DocumentType>().AsNoTracking()
-            .Where(d => d.Id == DocumentTypeSeed.PaymentSheet.Id)
-            .Select(d => d.NumberPrefix)
-            .SingleOrDefaultAsync(ct) ?? DocumentTypeSeed.PaymentSheet.NumberPrefix;
-
-        var prefix = $"{docTypePrefix}-{now.Year}-";
-        var existingCodes = await db.Set<PaymentSheet>().AsNoTracking()
-            .Where(ps => ps.Code.StartsWith(prefix))
-            .Select(ps => ps.Code)
-            .ToListAsync(ct);
-        var nextNumber = existingCodes
-            .Select(c => int.TryParse(c[prefix.Length..], out var number) ? number : 0)
-            .DefaultIfEmpty()
-            .Max() + 1;
-
         var sheet = new PaymentSheet
         {
             Id = Guid.NewGuid(),
-            Code = prefix + nextNumber.ToString("D4"),
+            Code = await NextCodeAsync(now, ct),
             CustomerId = preview.CustomerId,
             ContractId = preview.ContractId,
             PeriodId = preview.PeriodId,
@@ -120,23 +109,7 @@ public sealed class PaymentSheetsController(
         };
 
         db.Add(sheet);
-
-        foreach (var line in preview.Lines)
-        {
-            db.Add(new PaymentSheetLine
-            {
-                Id = Guid.NewGuid(),
-                PaymentSheetId = sheet.Id,
-                ServiceId = line.ServiceId,
-                PriceListId = line.PriceListId,
-                Unit = line.Unit,
-                Quantity = line.Quantity,
-                UnitPrice = line.UnitPrice,
-                LineTotal = line.LineTotal,
-                TaxRate = line.TaxRate,
-                TaxAmount = line.TaxAmount,
-            });
-        }
+        AddLines(sheet.Id, preview.Lines);
 
         db.Add(new SystemAuditLog
         {
@@ -158,6 +131,212 @@ public sealed class PaymentSheetsController(
         return CreatedAtAction(nameof(Get), new { id = sheet.Id }, detail);
     }
 
+    /// <summary>Gửi duyệt Bảng thanh toán (UC-03, UC-41): chỉ người lập và chỉ khi Khách hàng đồng ý.</summary>
+    [HttpPost("{id:guid}/submit")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> Submit(Guid id, CancellationToken ct)
+    {
+        var sheet = await db.Set<PaymentSheet>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sheet is null) return NotFound();
+        if (sheet.CreatedBy != user.Id) return Forbid();
+
+        if (!await HasOwnRunningApprovalAsync(id, ct) && sheet.Status != PaymentSheetApprovalHandler.CustomerAgreedStatus)
+        {
+            return Conflict(new { title = "Chỉ gửi duyệt được Bảng thanh toán đã được khách hàng đồng ý." });
+        }
+
+        try
+        {
+            await approvals.SubmitAsync(ApprovalSeed.PaymentSheetDocumentType, id, user.Id, ct);
+        }
+        catch (ApprovalForbiddenException)
+        {
+            return Forbid();
+        }
+        catch (Exception ex) when (ex is ApprovalValidationException or ApprovalConflictException or DbUpdateConcurrencyException)
+        {
+            // Lần gửi đồng thời có thể đã commit sau lần đọc đầu tiên của request này.
+            db.ChangeTracker.Clear();
+            if (!await HasOwnRunningApprovalAsync(id, ct))
+            {
+                return ex switch
+                {
+                    ApprovalValidationException => BadRequest(new { title = ex.Message }),
+                    ApprovalConflictException => Conflict(new { title = ex.Message }),
+                    _ => Conflict(new { title = "Bảng thanh toán vừa được cập nhật. Vui lòng tải lại." }),
+                };
+            }
+        }
+
+        return Ok(await operations.DetailAsync(id, ct));
+    }
+
+    [HttpPost("{id:guid}/adjustments/preview")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> PreviewAdjustment(
+        Guid id, [FromBody] PaymentSheetAdjustmentPreviewRequest request, CancellationToken ct)
+    {
+        var result = await adjustments.ComputeAsync(id, request.AdjustmentKind, ct);
+        return result.Preview is null ? ToErrorResponse(result) : Ok(result.Preview);
+    }
+
+    /// <summary>Lập Hồ sơ điều chỉnh / hủy từ bảng Đã duyệt hoặc Ký hoàn tất (UC-43, PAY-05); bảng gốc giữ nguyên.</summary>
+    [HttpPost("{id:guid}/adjustments")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> CreateAdjustment(
+        Guid id,
+        [FromBody] PaymentSheetAdjustmentRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+        {
+            return BadRequest(new { title = "Idempotency-Key phải là UUID, giữ nguyên khóa khi thử lưu lại." });
+        }
+
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 1000)
+        {
+            return BadRequest(new { title = "Vui lòng nhập lý do điều chỉnh / hủy, tối đa 1000 ký tự." });
+        }
+
+        var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { OriginalPaymentSheetId = id, request.AdjustmentKind, Reason = reason }))));
+        var now = clock.GetUtcNow();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Cùng khóa với Create vì dùng chung dãy mã; khóa thêm bảng gốc để không chạy song song với gửi ký.
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(380038)", ct);
+        await sheets.LockDocumentAsync(id, ct);
+
+        var existingByKey = await db.Set<PaymentSheet>().AsNoTracking()
+            .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
+        if (existingByKey is not null)
+        {
+            return existingByKey.CreateRequestHash == requestHash
+                ? Ok(await operations.DetailAsync(existingByKey.Id, ct))
+                : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
+        }
+
+        var result = await adjustments.ComputeAsync(id, request.AdjustmentKind, ct);
+        if (result.Preview is not { } preview) return ToErrorResponse(result);
+
+        var original = result.Original!;
+        var sheet = new PaymentSheet
+        {
+            Id = Guid.NewGuid(),
+            Code = await NextCodeAsync(now, ct),
+            CustomerId = original.CustomerId,
+            ContractId = original.ContractId,
+            PeriodId = original.PeriodId,
+            DocumentTypeId = original.DocumentTypeId,
+            IsAdjustment = true,
+            OriginalPaymentSheetId = original.Id,
+            AdjustmentKind = preview.AdjustmentKind,
+            AdjustmentReason = reason,
+            Subtotal = preview.Subtotal,
+            TotalTax = preview.TotalTax,
+            GrandTotal = preview.GrandTotal,
+            AssignedTo = user.Id,
+            CreateKey = key,
+            CreateRequestHash = requestHash,
+            CreatedBy = user.Id,
+            CreatedAt = now,
+        };
+        db.Add(sheet);
+        AddLines(sheet.Id, preview.Lines);
+        db.Add(new SystemAuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            EntityType = "PaymentSheet",
+            EntityId = sheet.Id,
+            EntityCode = sheet.Code,
+            Action = "CreatePaymentSheetAdjustment",
+            StatusAfter = sheet.Status,
+            Note = $"{(preview.AdjustmentKind == PaymentSheetAdjustmentKinds.Cancellation ? "Hủy" : "Điều chỉnh")} bảng gốc {original.Code}: {reason}",
+            ChangesJson = JsonSerializer.Serialize(new { originalPaymentSheetId = original.Id }),
+            CreatedAt = now,
+        });
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return CreatedAtAction(nameof(Get), new { id = sheet.Id }, await operations.DetailAsync(sheet.Id, ct));
+    }
+
+    /// <summary>Phát hành bảng đã Ký hoàn tất: lưu bản PDF đã ký và tạo đúng một Công nợ (UC-42, PB-44).</summary>
+    [HttpPost("{id:guid}/publish")]
+    [RequirePermission(Permissions.SettlementCreate)]
+    public async Task<IActionResult> Publish(Guid id, [FromBody] PublishPaymentSheetRequest request, CancellationToken ct)
+    {
+        var result = await publishing.PublishAsync(id, request.DueDate, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        if (result.StatusCode == StatusCodes.Status200OK) return Ok(await operations.DetailAsync(id, ct));
+
+        return StatusCode(result.StatusCode, new
+        {
+            title = result.ErrorTitle,
+            errors = result.DueDateError is null ? null : new { dueDate = new[] { result.DueDateError } },
+            currentStatus = result.CurrentStatus,
+            openAdjustmentId = result.OpenAdjustment?.Id,
+            openAdjustmentCode = result.OpenAdjustment?.Code,
+            receivable = result.Receivable,
+        });
+    }
+
+    /// <summary>Tải bản PDF đã ký đã lưu khi phát hành (UC-42).</summary>
+    [HttpGet("{id:guid}/signed-pdf")]
+    [RequirePermission(Permissions.SettlementView)]
+    public async Task<IActionResult> SignedPdf(Guid id, CancellationToken ct) =>
+        await publishing.OpenSignedPdfAsync(id, ct) is var (content, file)
+            ? File(content, file.ContentType, file.FileName)
+            : NotFound(new { title = "Bảng thanh toán chưa phát hành hoặc không còn bản PDF đã ký." });
+
+    /// <summary>Cấp mã TT-YYYY-NNNN kế tiếp; chỉ gọi khi đang giữ advisory lock 380038.</summary>
+    private async Task<string> NextCodeAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var docTypePrefix = await db.Set<DocumentType>().AsNoTracking()
+            .Where(d => d.Id == DocumentTypeSeed.PaymentSheet.Id)
+            .Select(d => d.NumberPrefix)
+            .SingleOrDefaultAsync(ct) ?? DocumentTypeSeed.PaymentSheet.NumberPrefix;
+
+        var prefix = $"{docTypePrefix}-{now.Year}-";
+        var existingCodes = await db.Set<PaymentSheet>().AsNoTracking()
+            .Where(ps => ps.Code.StartsWith(prefix))
+            .Select(ps => ps.Code)
+            .ToListAsync(ct);
+        var nextNumber = existingCodes
+            .Select(c => int.TryParse(c[prefix.Length..], out var number) ? number : 0)
+            .DefaultIfEmpty()
+            .Max() + 1;
+        return prefix + nextNumber.ToString("D4");
+    }
+
+    private void AddLines(Guid sheetId, IReadOnlyList<PaymentSheetLineItem> lines) =>
+        db.AddRange(lines.Select(line => new PaymentSheetLine
+        {
+            Id = Guid.NewGuid(),
+            PaymentSheetId = sheetId,
+            ServiceId = line.ServiceId,
+            PriceListId = line.PriceListId,
+            Unit = line.Unit,
+            Quantity = line.Quantity,
+            UnitPrice = line.UnitPrice,
+            LineTotal = line.LineTotal,
+            TaxRate = line.TaxRate,
+            TaxAmount = line.TaxAmount,
+            PreviousQuantity = line.PreviousQuantity,
+            PreviousUnitPrice = line.PreviousUnitPrice,
+        }));
+
+    private Task<bool> HasOwnRunningApprovalAsync(Guid id, CancellationToken ct) =>
+        db.Set<ApprovalInstance>().AnyAsync(
+            i => i.DocumentType == ApprovalSeed.PaymentSheetDocumentType
+                && i.DocumentId == id
+                && i.Status == ApprovalInstanceStatus.Running
+                && i.SubmittedByUserId == user.Id,
+            ct);
+
     private IActionResult ToErrorResponse(PaymentSheetCalculationResult result)
     {
         if (result.StatusCode == StatusCodes.Status409Conflict)
@@ -176,4 +355,12 @@ public sealed class PaymentSheetsController(
             missingPrices = result.MissingPrices,
         });
     }
+
+    private ObjectResult ToErrorResponse(PaymentSheetAdjustmentResult result) =>
+        StatusCode(result.StatusCode, new
+        {
+            title = result.ErrorTitle,
+            existingAdjustmentId = result.Existing?.Id,
+            existingAdjustmentCode = result.Existing?.Code,
+        });
 }

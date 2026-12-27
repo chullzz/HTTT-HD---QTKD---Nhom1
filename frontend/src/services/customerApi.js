@@ -1,6 +1,15 @@
 // Cổng khách hàng (TASK-24.1, PB-07): phiên đăng nhập của Tài khoản khách hàng tách khỏi phiên
 // nhân viên nội bộ (services/api.js). Email có thể trùng giữa hai bảng nên hai phiên không dùng chung.
 import { createAuthClient, toApiError } from './authClient.js';
+import {
+  buildPaymentSheetQuery,
+  buildProductionPeriodQuery,
+} from './customerPortalBilling.js';
+import {
+  buildCustomerReceivablesQuery,
+  buildReceivableDetailQuery,
+  buildReconciliationRequestsQuery,
+} from './customerPortalReceivables.js';
 
 const customerClient = createAuthClient({
   accessTokenKey: 'qtkd.customerAccessToken',
@@ -163,6 +172,111 @@ export function getCustomerContractChangeRequests(contractId = '', options) {
   if (contractId) params.set('contractId', contractId);
   const query = params.toString();
   return customerFetch(`/api/v1/customer-portal/change-requests${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerProductionPeriods(filters = {}, options) {
+  const query = buildProductionPeriodQuery(filters);
+  return customerFetch(`/api/v1/customer-portal/production-periods${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerProductionPeriodDetail(periodId, { serviceId = '' } = {}, options) {
+  const params = new URLSearchParams();
+  if (serviceId) params.set('serviceId', serviceId);
+  const query = params.toString();
+  return customerFetch(
+    `/api/v1/customer-portal/production-periods/${encodeURIComponent(periodId)}${query ? `?${query}` : ''}`,
+    options
+  );
+}
+
+export function downloadCustomerProductionVolumeAttachment(periodId, volumeId, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/production-periods/${encodeURIComponent(periodId)}/volumes/${encodeURIComponent(volumeId)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
+export function downloadCustomerProductionStatement(periodId, { attachmentId = '', format = '' } = {}) {
+  const params = new URLSearchParams();
+  if (attachmentId) params.set('attachmentId', attachmentId);
+  if (format) params.set('format', format);
+  const query = params.toString();
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/production-periods/${encodeURIComponent(periodId)}/statement${query ? `?${query}` : ''}`
+  );
+}
+
+export function getCustomerPaymentSheets(filters = {}, options) {
+  const query = buildPaymentSheetQuery(filters);
+  return customerFetch(`/api/v1/customer-portal/payment-sheets${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerPaymentSheetDetail(id, options) {
+  return customerFetch(`/api/v1/customer-portal/payment-sheets/${encodeURIComponent(id)}`, options);
+}
+
+export function downloadCustomerPaymentSheetAttachment(id, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/payment-sheets/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
+export function getCustomerReceivables(filters = {}, options) {
+  const query = buildCustomerReceivablesQuery(filters);
+  return customerFetch(`/api/v1/customer-portal/receivables${query ? `?${query}` : ''}`, options);
+}
+
+export function getCustomerReceivableDetail(id, filters = {}, options) {
+  const query = buildReceivableDetailQuery(filters);
+  return customerFetch(
+    `/api/v1/customer-portal/receivables/${encodeURIComponent(id)}${query ? `?${query}` : ''}`,
+    options
+  );
+}
+
+export function downloadCustomerReceivablePaymentAttachment(receivableId, paymentKey, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/receivables/${encodeURIComponent(receivableId)}/payments/${encodeURIComponent(paymentKey)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
+export function submitCustomerReceivableReconciliation(formData, idempotencyKey) {
+  return customerFetch('/api/v1/customer-portal/receivables/reconciliation-requests', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: formData,
+  });
+}
+
+export function getCustomerReceivableReconciliations(filters = {}, options) {
+  const query = buildReconciliationRequestsQuery(filters);
+  return customerFetch(
+    `/api/v1/customer-portal/receivables/reconciliation-requests${query ? `?${query}` : ''}`,
+    options
+  );
+}
+
+export function getCustomerReceivableReconciliationDetail(requestId, options) {
+  return customerFetch(
+    `/api/v1/customer-portal/receivables/reconciliation-requests/${encodeURIComponent(requestId)}`,
+    options
+  );
+}
+
+export function addCustomerReceivableReconciliationMessage(requestId, formData, idempotencyKey) {
+  return customerFetch(
+    `/api/v1/customer-portal/receivables/reconciliation-requests/${encodeURIComponent(requestId)}/messages`,
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: formData,
+    }
+  );
+}
+
+export function downloadCustomerReconciliationAttachment(requestId, attachmentId) {
+  return fetchCustomerBlob(
+    `/api/v1/customer-portal/receivables/reconciliation-requests/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
 }
 
 async function postJson(path, body) {

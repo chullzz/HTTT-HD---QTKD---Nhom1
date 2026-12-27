@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import {
+  Navigate,
+  Route,
+  RouterProvider,
+  createBrowserRouter,
+  createRoutesFromElements,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
 import AppLayout from './components/layout/AppLayout';
+import UnsavedChangesGuard from './components/layout/UnsavedChangesGuard';
 import Button from './components/ui/Button';
 import Card from './components/ui/Card';
 import LoginPage from './pages/LoginPage';
@@ -127,36 +136,36 @@ function DefaultRedirect() {
   return <Navigate to={getDefaultPathForUser(routes, user)} replace />;
 }
 
-// Thêm trang mới: sửa src/routes.jsx, không sửa file này.
-export default function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        {publicRoutes.map((route) => (
-          <Route key={route.path} path={route.path} element={route.element} />
-        ))}
+// Data router để UnsavedChangesGuard dùng được useBlocker. Thêm trang mới: sửa src/routes.jsx, không sửa file này.
+const router = createBrowserRouter(createRoutesFromElements(
+  <Route element={<UnsavedChangesGuard />}>
+    <Route path="/login" element={<LoginPage />} />
+    {publicRoutes.map((route) => (
+      <Route key={route.path} path={route.path} element={route.element} />
+    ))}
+    <Route
+      element={
+        <ProtectedRoute>
+          <AppLayout />
+        </ProtectedRoute>
+      }
+    >
+      {routes.map((route) => (
         <Route
+          key={route.path}
+          path={route.path}
           element={
-            <ProtectedRoute>
-              <AppLayout />
-            </ProtectedRoute>
+            <PermissionRoute route={route}>
+              {route.element}
+            </PermissionRoute>
           }
-        >
-          {routes.map((route) => (
-            <Route
-              key={route.path}
-              path={route.path}
-              element={
-                <PermissionRoute route={route}>
-                  {route.element}
-                </PermissionRoute>
-              }
-            />
-          ))}
-          <Route path="*" element={<DefaultRedirect />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  );
+        />
+      ))}
+      <Route path="*" element={<DefaultRedirect />} />
+    </Route>
+  </Route>
+));
+
+export default function App() {
+  return <RouterProvider router={router} />;
 }

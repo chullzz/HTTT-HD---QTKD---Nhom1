@@ -5,12 +5,15 @@
 - **Ràng buộc chính**: Khách hàng phải ở trạng thái `Active`, ngày bắt đầu <= ngày kết thúc, giá trị > 0, tệp đính kèm hợp lệ (PDF/DOCX), Idempotency-Key.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Chọn "Quản lý hợp đồng" → "Tạo hợp đồng mới"
     UI->>API: GET /api/v1/customers?status=Active & GET /api/v1/services

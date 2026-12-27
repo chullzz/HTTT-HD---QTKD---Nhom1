@@ -14,11 +14,13 @@
   - **Hồ sơ điều chỉnh / hủy (PAY-05)**: Khi duyệt bảng có `IsAdjustment = true`, Bảng thanh toán gốc **chưa đổi**; bảng gốc chỉ chuyển Hết hiệu lực (`Expired`) khi bảng điều chỉnh / hủy tới Ký hoàn tất (xem [UC-43](uc-43-create-payment-sheet-adjustment.md)).
   - **APR-07**: Lỗi Notification Service không làm hỏng kết quả phê duyệt đã lưu; sự kiện nằm trong `outbox_events` để gửi lại.
 - **Đặc tả & Thiết kế**: [UC-41 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-43, APR-01 đến APR-05, PAY-06, [ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), [ADR 0005](../adr/0005-phe-duyet-dung-chung-cung-transaction.md), [ADR 0006](../adr/0006-nguoi-duyet-chot-khi-vao-buoc-tu-nhan-xu-ly.md), [ADR 0016](../adr/0016-cau-hinh-tu-choi-theo-loai-ho-so.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), [ApprovalsController.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalsController.cs), [ApprovalService.cs](../../backend/src/Qtkd.Api/Approvals/ApprovalService.cs), [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs).
-- **Triển khai**: Engine Phê duyệt đã có (`ApprovalsController`, `ApprovalService`); Reader/Handler cho Loại hồ sơ "Bảng thanh toán" chưa có, triển khai ở task Sprint 4 của PB-43.
+- **Triển khai**: TASK-91 (#286). Gửi duyệt qua `POST /api/v1/payment-sheets/{id}/submit` (chỉ người lập, chỉ từ `CustomerAgreed`); [PaymentSheetApprovalHandler.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalHandler.cs) đổi trạng thái, [PaymentSheetApprovalDocumentReader.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetApprovalDocumentReader.cs) đọc nội dung. Kết quả duyệt được ghi thẳng vào `notifications` của người lập bảng trong cùng transaction, thay cho sự kiện Outbox trong sơ đồ vì chưa có worker thông báo phê duyệt (`docs/deferred.md`, mục Bảng thanh toán). Chưa có `AdjustmentKind` (UC-43). Quy trình một bước Ban Giám đốc có sẵn từ migration ở mọi môi trường; Quản trị hệ thống đổi được qua UC-13.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor BOD as Thành viên Ban Giám đốc<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
@@ -26,13 +28,14 @@ sequenceDiagram
     participant Handler as IDocumentApprovalHandler<br/>(Loại hồ sơ Bảng thanh toán)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     BOD->>UI: 1. Mở danh sách hồ sơ chờ xử lý (UC-04) và chọn Bảng thanh toán
     alt Không có hồ sơ chờ xử lý (A1)
         UI-->>BOD: Hiển thị "Không có hồ sơ chờ xử lý"
     else Có Bảng thanh toán chờ duyệt
         UI->>Ctrl: GET /api/v1/approvals/{instanceId}
-        Ctrl->>DB: Đọc Lượt duyệt + Reader Bảng thanh toán: Hợp đồng, Kỳ sản lượng, Dòng thanh toán,<br/>tổng tiền, tệp đính kèm, kết quả đối soát, lịch sử các bước
+        Ctrl->>DB: Đọc Lượt duyệt + Reader Bảng thanh toán: Hợp đồng, Kỳ sản lượng, Dòng thanh toán,<br/>tổng tiền, tệp đính kèm, kết quả và lịch sử đối soát Kỳ sản lượng, lịch sử các bước
         opt Bảng có IsAdjustment = true (Hồ sơ điều chỉnh / hủy - UC-43)
             Ctrl->>DB: Đọc Bảng thanh toán gốc (OriginalPaymentSheetId), AdjustmentKind, lý do
         end
@@ -89,7 +92,7 @@ sequenceDiagram
                     else Còn bước tiếp theo theo cấu hình quy trình
                         Svc->>Svc: nextStep.Status = InProgress
                         Svc->>DB: Chốt ApprovalStepApprover cho nextStep, trừ người gửi (ADR 0006)
-                        Svc->>DB: INSERT outbox_events (báo Người duyệt bước tiếp theo; bảng vẫn Chờ duyệt)
+                        Svc->>DB: INSERT outbox_events (báo Người duyệt bước tiếp theo, bảng vẫn Chờ duyệt)
                         Svc->>DB: SaveChanges
                     end
                 else Decision = RequestRevision (A5a, ADR 0004)
@@ -102,7 +105,7 @@ sequenceDiagram
                     Svc->>Svc: instance.Status = Rejected, CompletedAtUtc = now
                     Svc->>DB: SaveChanges
                     Svc->>Handler: OnRejectedAsync(documentId)
-                    Handler->>DB: UPDATE payment_sheets SET Status = 'Rejected', Version = Version + 1<br/>(kết thúc; bảng gốc của bảng điều chỉnh / hủy giữ nguyên)
+                    Handler->>DB: UPDATE payment_sheets SET Status = 'Rejected', Version = Version + 1<br/>(kết thúc, bảng gốc của bảng điều chỉnh / hủy giữ nguyên)
                     Svc->>DB: INSERT outbox_events (báo Kế toán kèm lý do)
                 end
 
@@ -126,7 +129,7 @@ sequenceDiagram
         end
     end
 
-    Note over BOD,Outbox: Sau Đã duyệt: Kế toán gửi ký UC-16 → Đang ký (Signing) → Ký hoàn tất (SigningComplete) qua UC-17.<br/>Ký thất bại hoặc bị hủy thì bảng về Yêu cầu sửa (sơ đồ 5.3, PAY-07), xem docs/deferred.md mục Ký điện tử.
+    Note over BOD,Outbox: Sau Đã duyệt: Kế toán gửi ký UC-16 → Đang ký (Signing) → Ký hoàn tất (SigningComplete) qua UC-17.<br/>Ký thất bại hoặc bị hủy thì bảng về Yêu cầu sửa (sơ đồ 5.3, PAY-07).
 ```
 
 ## Ghi chú đối chiếu đặc tả

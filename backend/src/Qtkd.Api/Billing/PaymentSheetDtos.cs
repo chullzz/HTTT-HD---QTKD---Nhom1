@@ -21,7 +21,33 @@ public sealed record PaymentSheetLineItem(
     decimal UnitPrice,
     decimal LineTotal,
     decimal TaxRate,
-    decimal TaxAmount);
+    decimal TaxAmount,
+    decimal? PreviousQuantity = null,
+    decimal? PreviousUnitPrice = null);
+
+public sealed record PaymentSheetAdjustmentPreviewRequest(string? AdjustmentKind);
+
+public sealed record PaymentSheetAdjustmentRequest(string? AdjustmentKind, string? Reason);
+
+public sealed record PaymentSheetAdjustmentPreview(
+    Guid OriginalPaymentSheetId,
+    string OriginalPaymentSheetCode,
+    string AdjustmentKind,
+    decimal PreviousSubtotal,
+    decimal PreviousTotalTax,
+    decimal PreviousGrandTotal,
+    decimal Subtotal,
+    decimal TotalTax,
+    decimal GrandTotal,
+    IReadOnlyList<PaymentSheetLineItem> Lines);
+
+public sealed record PaymentSheetRelatedAdjustment(
+    Guid Id,
+    string Code,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
+    string Status,
+    DateTimeOffset CreatedAt);
 
 public sealed record PaymentSheetPreviewResponse(
     Guid CustomerId,
@@ -83,7 +109,42 @@ public sealed record PaymentSheetDetail(
     string? CreatedByName,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    IReadOnlyList<PaymentSheetLineItem> Lines);
+    IReadOnlyList<PaymentSheetLineItem> Lines,
+    Guid? ApprovalInstanceId,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
+    Guid? OriginalPaymentSheetId,
+    string? OriginalPaymentSheetCode,
+    IReadOnlyList<PaymentSheetRelatedAdjustment> Adjustments,
+    string? PaymentTerms,
+    PaymentSheetSigningOutcome? Signing,
+    PaymentSheetReceivable? Receivable);
+
+/// <summary>Kết quả Phiên ký gần nhất của Bảng thanh toán (UC-42 bước 2).</summary>
+public sealed record PaymentSheetSigningOutcome(Guid SessionId, string Status, IReadOnlyList<PaymentSheetSigningRound> Rounds);
+
+public sealed record PaymentSheetSigningRound(int Order, string Party, string SignerName, string Status, DateTimeOffset? SignedAt);
+
+/// <summary>Khoản Công nợ của Bảng thanh toán đã phát hành; <see cref="Status"/> đã tính Quá hạn tại thời điểm đọc.</summary>
+public sealed record PaymentSheetReceivable(
+    Guid Id,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    decimal RemainingAmount,
+    DateOnly DueDate,
+    string Status)
+{
+    public static PaymentSheetReceivable From(Receivable receivable, DateTimeOffset now) => new(
+        receivable.Id,
+        receivable.TotalAmount,
+        receivable.PaidAmount,
+        receivable.RemainingAmount,
+        ReceivableStatuses.ToDueDay(receivable.DueDate),
+        ReceivableStatuses.Resolve(receivable.RemainingAmount, receivable.PaidAmount, receivable.DueDate, now));
+}
+
+/// <param name="DueDate">Hạn thanh toán, dạng yyyy-MM-dd.</param>
+public sealed record PublishPaymentSheetRequest(string? DueDate);
 
 public sealed record PaymentSheetLookupCustomer(Guid Id, string Code, string Name);
 

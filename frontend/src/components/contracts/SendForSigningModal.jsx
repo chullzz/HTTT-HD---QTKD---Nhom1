@@ -4,6 +4,7 @@ import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import AlertBanner from '../ui/AlertBanner';
 import { apiFetch } from '../../services/api';
+import { DOCUMENT_APPROVAL_STATUS_LABELS } from '../../data/signingStatus';
 
 const SESSION_STATUS_LABELS = {
   PendingSend: 'Chờ gửi ký (trong hàng đợi)',
@@ -27,7 +28,8 @@ const PARTY_LABELS = {
   Customer: 'Khách hàng',
 };
 
-export default function SendForSigningModal({ isOpen, onClose, contract, onSent }) {
+// resource: đoạn đường dẫn API theo Loại hồ sơ ('contracts' cho Hợp đồng/Phụ lục, 'payment-sheets' cho Bảng thanh toán).
+export default function SendForSigningModal({ isOpen, onClose, contract, onSent, resource = 'contracts' }) {
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -56,7 +58,7 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent 
     setSentResult(null);
     setIdempotencyKey(crypto.randomUUID());
 
-    apiFetch(`/api/v1/signing/contracts/${contract.id}/preview`)
+    apiFetch(`/api/v1/signing/${resource}/${contract.id}/preview`)
       .then((data) => {
         if (cancelled) return;
         setPreview(data);
@@ -87,7 +89,7 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, contract?.id]);
+  }, [isOpen, contract?.id, resource]);
 
   const handleCustomerCandidateChange = (email) => {
     setSelectedCustomerCandidate(email);
@@ -110,7 +112,7 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent 
     setFieldErrors({});
 
     try {
-      const result = await apiFetch(`/api/v1/signing/contracts/${contract.id}/send`, {
+      const result = await apiFetch(`/api/v1/signing/${resource}/${contract.id}/send`, {
         method: 'POST',
         headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({
@@ -122,7 +124,13 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent 
         }),
       });
       setSentResult(result);
-      setPreview((prev) => (prev ? { ...prev, canSend: false, activeSession: result.session } : prev));
+      setPreview((prev) => (prev ? {
+        ...prev,
+        // Gửi ký đổi trạng thái Bảng thanh toán, còn Hợp đồng và Phụ lục giữ Đã duyệt.
+        status: resource === 'payment-sheets' ? 'Signing' : prev.status,
+        canSend: false,
+        activeSession: result.session,
+      } : prev));
       if (onSent) onSent(result);
     } catch (err) {
       setSubmitError(err?.message ?? 'Không thể gửi hồ sơ đi ký điện tử.');
@@ -186,7 +194,7 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent 
               </p>
             </div>
             <span className="px-2 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-xs font-semibold shrink-0">
-              {preview.status === 'Approved' ? 'Đã duyệt' : preview.status}
+              {DOCUMENT_APPROVAL_STATUS_LABELS[preview.status] ?? preview.status}
             </span>
           </div>
 

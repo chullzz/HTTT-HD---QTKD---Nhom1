@@ -1,11 +1,14 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Qtkd.Api.Approvals;
 using Qtkd.Api.Contracts;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Operations;
 using Qtkd.Api.Pricing;
 using Qtkd.Api.Shared;
+using Qtkd.Api.Signing;
+using Qtkd.Api.System;
 
 namespace Qtkd.Api.Billing;
 
@@ -105,6 +108,7 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 ps.ContractId,
                 ContractCode = ctItem.Code,
                 ContractName = ctItem.Name,
+                ctItem.PaymentTerms,
                 ps.PeriodId,
                 p.PeriodName,
                 p.PeriodStart,
@@ -112,6 +116,9 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 ps.Status,
                 ps.ReconciliationStatus,
                 ps.IsAdjustment,
+                ps.AdjustmentKind,
+                ps.AdjustmentReason,
+                ps.OriginalPaymentSheetId,
                 ps.Subtotal,
                 ps.TotalTax,
                 ps.GrandTotal,
@@ -143,7 +150,32 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
                 l.UnitPrice,
                 l.LineTotal,
                 l.TaxRate,
-                l.TaxAmount)).ToListAsync(ct);
+                l.TaxAmount,
+                l.PreviousQuantity,
+                l.PreviousUnitPrice)).ToListAsync(ct);
+
+        var approvalInstanceId = await db.Set<ApprovalInstance>().AsNoTracking()
+            .Where(i => i.DocumentType == ApprovalSeed.PaymentSheetDocumentType && i.DocumentId == id)
+            .OrderByDescending(i => i.SubmittedAtUtc)
+            .Select(i => (Guid?)i.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var originalCode = header.OriginalPaymentSheetId is null
+            ? null
+            : await db.Set<PaymentSheet>().Where(s => s.Id == header.OriginalPaymentSheetId).Select(s => s.Code).SingleAsync(ct);
+        var adjustments = await db.Set<PaymentSheet>().AsNoTracking()
+            .Where(s => s.OriginalPaymentSheetId == id)
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new PaymentSheetRelatedAdjustment(
+                s.Id, s.Code, s.AdjustmentKind, s.AdjustmentReason, s.Status, s.CreatedAt))
+            .ToListAsync(ct);
+
+        var session = await db.Set<EsignSession>().AsNoTracking()
+            .Where(s => s.DocumentType == PaymentSheetSigningDocumentHandler.DocumentTypeCode && s.DocumentId == id)
+            .OrderByDescending(s => s.CreatedAt)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        var receivable = await db.Set<Receivable>().AsNoTracking().SingleOrDefaultAsync(r => r.PaymentSheetId == id, ct);
 
         return new PaymentSheetDetail(
             header.Id,
@@ -169,8 +201,24 @@ public sealed class PaymentSheetOperations(AppDbContext db, TimeProvider clock)
             header.CreatedByName,
             header.CreatedAt,
             header.UpdatedAt,
-            lines);
+            lines,
+            approvalInstanceId,
+            header.AdjustmentKind,
+            header.AdjustmentReason,
+            header.OriginalPaymentSheetId,
+            originalCode,
+            adjustments,
+            header.PaymentTerms,
+            session is null ? null : ToSigningOutcome(session),
+            receivable is null ? null : PaymentSheetReceivable.From(receivable, clock.GetUtcNow()));
     }
+
+    private static PaymentSheetSigningOutcome ToSigningOutcome(EsignSession session) => new(
+        session.Id,
+        session.Status,
+        ContractSigningService.ToSummary(session).Rounds
+            .Select(r => new PaymentSheetSigningRound(r.Order, r.Party, r.SignerName, r.Status, r.SignedAt))
+            .ToList());
 
     public async Task<PaymentSheetLookupsResponse> LookupsAsync(CancellationToken ct)
     {

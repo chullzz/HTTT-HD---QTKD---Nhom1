@@ -69,7 +69,9 @@ public record ProductionPeriodListItem(
     int ServiceCount,
     decimal TotalQuantity,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    int OpenWarningCount = 0,
+    int TotalWarningCount = 0);
 
 public record ProductionStatementSummaryLine(
     Guid ServiceId,

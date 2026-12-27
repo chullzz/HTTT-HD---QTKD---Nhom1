@@ -15,8 +15,10 @@
 - **Triển khai**: Loại hồ sơ và Quy trình phê duyệt Phụ lục seed ở TASK-52. TASK-58.1 thêm `AddendumApprovalHandler` (đổi trạng thái Phụ lục theo quyết định, Hợp đồng gốc giữ nguyên) và `AddendumApprovalDocumentReader` (Phụ lục hiện trong Hồ sơ chờ xử lý). TASK-60 bật quyết định trên giao diện cho Loại hồ sơ Phụ lục (áp cho mọi bước, kể cả Ban Giám đốc) và thêm trường `comparison` vào chi tiết duyệt (`GET /api/v1/approvals/{id}`): 4 dòng Thời hạn, Điều khoản thanh toán, Đơn giá / Dịch vụ, Ngày hiệu lực, cờ `isChanged` theo `ChangeTypes`, kèm các Phụ lục đã Hiệu lực của Hợp đồng gốc. Đơn giá và Bổ sung dịch vụ so điều khoản dịch vụ (`ServiceTerms`) của hai bên, không đọc dòng giá Bảng giá (ADR 0014). Hợp đồng và Bảng giá trả `comparison = null`. Test: `SubmitAddendumTests`.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Legal as Nhân viên Pháp chế<br/>(Người duyệt bước hiện tại)
     participant UI as Giao diện Web (Frontend)
     participant Ctrl as ApprovalsController
@@ -24,6 +26,7 @@ sequenceDiagram
     participant Handler as IDocumentApprovalHandler<br/>(Loại hồ sơ Phụ lục hợp đồng)
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Outbox as Outbox / Notification Service
+    end
 
     Legal->>UI: 1. Mở Phụ lục từ danh sách chờ duyệt (UC-04)
     UI->>Ctrl: GET /api/v1/approvals/{instanceId}
@@ -32,7 +35,7 @@ sequenceDiagram
     Ctrl-->>UI: 200 OK (fields + comparison: dòng so sánh song song có isChanged theo ChangeTypes,<br/>Phụ lục đã Hiệu lực, tệp đính kèm, người đang xử lý, bước đã xong / còn lại)
     UI-->>Legal: 2. Hiển thị song song Hợp đồng gốc và Phụ lục<br/>(đánh dấu Đơn giá, Thời hạn, Thanh toán, Bổ sung dịch vụ)
 
-    Legal->>UI: 3-4. Đối chiếu nội dung; chọn Đồng ý / Yêu cầu sửa / Từ chối<br/>& nhập nhận xét/lý do → Xác nhận
+    Legal->>UI: 3-4. Đối chiếu nội dung, chọn Đồng ý / Yêu cầu sửa / Từ chối<br/>& nhập nhận xét/lý do → Xác nhận
     UI->>Ctrl: POST /api/v1/approvals/{instanceId}/decision<br/>{Decision, Reason}
     activate Ctrl
 

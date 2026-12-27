@@ -25,6 +25,14 @@ test('PriceList reject copy allows editing and resubmitting', () => {
   assert.match(copy.policyBody, /sửa và gửi duyệt lại/i);
 });
 
+test('PaymentSheet copy returns to the accountant and does not reuse contract templates', () => {
+  const revision = getReasonModalCopy('PaymentSheet', 'revision');
+  const reject = getReasonModalCopy('PaymentSheet', 'reject');
+  assert.match(revision.policyBody, /Nhân viên Kế toán/);
+  assert.match(reject.policyBody, /không thể gửi duyệt lại/i);
+  assert.doesNotMatch([...revision.quickTemplates, ...reject.quickTemplates].join(' '), /điều khoản|Giấy phép/i);
+});
+
 test('Contract reject copy terminates permanently without internal rule codes', () => {
   const copy = getReasonModalCopy('Contract', 'reject');
   assert.match(copy.title, /hợp đồng/i);

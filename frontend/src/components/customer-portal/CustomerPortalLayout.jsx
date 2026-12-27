@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, Tags, UserRound } from 'lucide-react';
+import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, PackageCheck, Receipt, Tags, UserRound, Wallet } from 'lucide-react';
 import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
 
 /**
@@ -23,8 +23,8 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans">
       <header className="bg-white border-b border-[#E2E8F0]">
-        <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between gap-4">
-          <Link to="/cong-khach-hang" className="flex items-center gap-2.5">
+        <div className="mx-auto max-w-7xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <Link to="/cong-khach-hang" className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 bg-[#0F766E] rounded-lg flex items-center justify-center text-white">
               <Anchor size={20} className="stroke-[2.2]" />
             </div>
@@ -34,12 +34,12 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
             </div>
           </Link>
 
-          <nav className="flex items-center gap-2 text-sm">
+          <nav className="flex flex-wrap items-center gap-1.5 text-sm">
             {authenticated ? (
               <>
                 <Link
                   to="/cong-khach-hang"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
                     location.pathname === '/cong-khach-hang'
                       ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
                       : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
@@ -50,7 +50,7 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 </Link>
                 <Link
                   to="/cong-khach-hang/ho-so-cho-xu-ly"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
                     location.pathname.startsWith('/cong-khach-hang/ho-so-cho-xu-ly')
                       ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
                       : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
@@ -61,7 +61,7 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 </Link>
                 <Link
                   to="/cong-khach-hang/hop-dong"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
                     location.pathname.startsWith('/cong-khach-hang/hop-dong')
                       ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
                       : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
@@ -72,7 +72,7 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                 </Link>
                 <Link
                   to="/cong-khach-hang/bang-gia"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
                     location.pathname.startsWith('/cong-khach-hang/bang-gia')
                       ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
                       : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
@@ -81,7 +81,40 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                   <Tags size={15} />
                   Bảng giá
                 </Link>
-                <span className="hidden md:inline-flex items-center gap-1.5 pl-2 border-l border-[#E2E8F0] text-[#475569]">
+                <Link
+                  to="/cong-khach-hang/san-luong"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/san-luong')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <PackageCheck size={15} />
+                  Sản lượng
+                </Link>
+                <Link
+                  to="/cong-khach-hang/bang-thanh-toan"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/bang-thanh-toan')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Receipt size={15} />
+                  Bảng thanh toán
+                </Link>
+                <Link
+                  to="/cong-khach-hang/cong-no"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap transition-colors ${
+                    location.pathname.startsWith('/cong-khach-hang/cong-no')
+                      ? 'bg-[#F0FDFA] text-[#0F766E] font-semibold'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Wallet size={15} />
+                  Công nợ
+                </Link>
+                <span className="hidden lg:inline-flex items-center gap-1.5 pl-2 border-l border-[#E2E8F0] text-[#475569] whitespace-nowrap">
                   <UserRound size={15} />
                   {account?.contactName ?? account?.email}
                 </span>
@@ -89,7 +122,7 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
                   type="button"
                   disabled={loggingOut}
                   onClick={logout}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded whitespace-nowrap text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:opacity-50 transition-colors"
                 >
                   <LogOut size={15} />
                   Đăng xuất

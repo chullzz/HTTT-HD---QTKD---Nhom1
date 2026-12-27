@@ -7,13 +7,16 @@
 - **Ghi chú chung**: Endpoint đổi mật khẩu chỉ yêu cầu đăng nhập, không yêu cầu Quyền quản trị. Người dùng đang dùng mật khẩu tạm (`must_change_password = true`) chỉ được gọi endpoint này và endpoint đăng xuất cho tới khi đổi xong (UC-24 A1).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NV as Người dùng nội bộ
     participant UI as Giao diện Web (Frontend)
     participant Auth as Middleware xác thực (JWT)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Note over NV,UI: Đăng nhập bằng mật khẩu tạm: API trả mustChangePassword = true,<br/>giao diện tự chuyển tới form đổi mật khẩu và không cho bỏ qua (A1)
     NV->>UI: 1. Chọn "Đổi mật khẩu"<br/>(hoặc được tự chuyển tới khi đang dùng mật khẩu tạm)
@@ -58,7 +61,7 @@ sequenceDiagram
         deactivate API
     end
 
-    Note over UI,DB: Không trả mật khẩu trong response và không ghi mật khẩu (kể cả dạng băm mới) vào Nhật ký thao tác.<br/>Khi must_change_password = true, mọi API khác bị chặn cho tới khi đổi mật khẩu xong (A1).<br/>Trong lúc dùng mật khẩu tạm, giao diện lấy thông tin phiên qua GET /api/me và vẫn làm mới token qua<br/>POST /api/v1/auth/refresh-token; lượt làm mới này cũng khoá hàng users nên không tạo được phiên sống sót sau khi đổi mật khẩu.
+    Note over UI,DB: Không trả mật khẩu trong response và không ghi mật khẩu (kể cả dạng băm mới) vào Nhật ký thao tác.<br/>Khi must_change_password = true, mọi API khác bị chặn cho tới khi đổi mật khẩu xong (A1).<br/>Trong lúc dùng mật khẩu tạm, giao diện lấy thông tin phiên qua GET /api/me và vẫn làm mới token qua<br/>POST /api/v1/auth/refresh-token. Lượt làm mới này cũng khoá hàng users nên không tạo được phiên sống sót sau khi đổi mật khẩu.
 ```
 
 ## Ghi chú đối chiếu đặc tả

@@ -604,7 +604,8 @@ public sealed class ProductionReconciliationAndLockTests(ApiFactory api)
         var service1 = new Service
         {
             Id = Guid.NewGuid(),
-            Code = "DV1-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
+            // Chỉ dùng chữ số: mã hex nhiều chữ rộng (A, D) bị xuống dòng trong cột "Mã DV" của PDF, test đọc PDF sẽ trượt ngẫu nhiên.
+            Code = "DV1-" + taxCode[^8..],
             Name = "Bốc xếp container 20ft",
             ServiceGroupId = CatalogSeed.Groups[0].Id,
             UnitOfMeasureId = unit.Id,

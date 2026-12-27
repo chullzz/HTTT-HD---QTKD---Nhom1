@@ -11,6 +11,7 @@ public static class OperationsModule
         QuestPDF.Settings.License = LicenseType.Community;
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ProductionReconciliationOperations>();
+        services.AddScoped<ProductionValidationOperations>();
         services.AddScoped<IDevBusinessSeeder, OperationsDevSeed>();
         return services;
     }

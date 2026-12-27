@@ -6,12 +6,15 @@
 - **Đặc tả**: [UC-15 trong docs/suc/suc01-16.md](../suc/suc01-16.md), PB-17, [ADR 0004](../adr/0004-tu-choi-ket-thuc-yeu-cau-sua-chay-lai-tu-dau.md), trạng thái Hợp đồng trong [CONTEXT.md](../../CONTEXT.md).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor NVKD as Nhân viên Kinh doanh
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     NVKD->>UI: 1. Mở chi tiết Hợp đồng, chọn "Chỉnh sửa"
     UI->>API: GET /api/v1/contracts/{id}

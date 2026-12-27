@@ -12,12 +12,15 @@
 - **Triển khai**: TASK-54 (#175).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor QT as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     QT->>UI: 1. Chọn "Cấu hình quy trình phê duyệt" & chọn Loại hồ sơ
     UI->>API: GET /api/v1/workflows?documentType={documentType}
@@ -52,7 +55,7 @@ sequenceDiagram
         else Chọn phiên bản đã có để sửa (A3.1)
             QT->>UI: Chọn một phiên bản quy trình
             alt Phiên bản đang Active hoặc Inactive (đã từng dùng)
-                UI-->>QT: Chỉ cho xem, không cho sửa trực tiếp; gợi ý "Tạo phiên bản mới" (bước 3)
+                UI-->>QT: Chỉ cho xem, không cho sửa trực tiếp, gợi ý "Tạo phiên bản mới" (bước 3)
             else Phiên bản ở trạng thái Nháp (Draft)
                 UI-->>QT: Mở màn hình soạn thảo phiên bản Nháp
             end
@@ -99,7 +102,7 @@ sequenceDiagram
         end
         deactivate API
     else Kích hoạt phiên bản (A3.3)
-        Note over QT,DB: Chuyển sang UC-20 Kích hoạt phiên bản quy trình (uc-20-activate-workflow-version.md).<br/>Hồ sơ đang duyệt giữ nguyên WorkflowDefinitionId cũ; hồ sơ gửi mới áp dụng phiên bản vừa kích hoạt.
+        Note over QT,DB: Chuyển sang UC-20 Kích hoạt phiên bản quy trình (uc-20-activate-workflow-version.md).<br/>Hồ sơ đang duyệt giữ nguyên WorkflowDefinitionId cũ, hồ sơ gửi mới áp dụng phiên bản vừa kích hoạt.
     end
 ```
 

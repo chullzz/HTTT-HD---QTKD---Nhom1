@@ -22,6 +22,13 @@ public record ApprovalDocumentComparison(
     IReadOnlyList<ApprovalComparisonRow> Rows,
     IReadOnlyList<ApprovalDocumentField> RelatedItems);
 
+/// <summary>Một bảng nội dung của Hồ sơ (ví dụ các dòng dịch vụ); <see cref="NumericColumns"/> là chỉ số các cột số, hiển thị căn phải.</summary>
+public record ApprovalDocumentTable(
+    string Title,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<int> NumericColumns,
+    IReadOnlyList<IReadOnlyList<string>> Rows);
+
 /// <summary>
 /// Nội dung Hồ sơ để người duyệt xem; module Phê duyệt không cần biết các trường riêng của từng Loại hồ sơ.
 /// Tệp đính kèm lưu trong chính Hồ sơ (cột JSONB <c>attachments</c>), nên Loại hồ sơ trả kèm danh sách tệp.
@@ -33,7 +40,8 @@ public record ApprovalDocumentContent(
     Guid OwnerId,
     IReadOnlyList<ApprovalDocumentField> Fields,
     IReadOnlyList<StoredAttachment> Attachments,
-    ApprovalDocumentComparison? Comparison = null);
+    ApprovalDocumentComparison? Comparison = null,
+    IReadOnlyList<ApprovalDocumentTable>? Tables = null);
 
 /// <summary>
 /// Mỗi Loại hồ sơ cài interface này để module Phê duyệt đọc được Hồ sơ mà không truy cập bảng của module khác

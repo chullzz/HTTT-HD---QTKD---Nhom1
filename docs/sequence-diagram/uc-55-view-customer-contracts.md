@@ -21,13 +21,16 @@
 ## 1. Tra cứu, tìm kiếm và lọc danh sách Hợp đồng cùng Phụ lục gắn theo (Luồng chính bước 1–4 & Ngoại lệ A1, A2)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant Guard as Auth & Portal Guard
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     KH->>UI: 1. Mở mục "Hợp đồng và phụ lục của tôi" trên Cổng khách hàng
     UI->>API: GET /api/v1/customer-portal/contracts?q=&status=<br/>(kèm Bearer Access Token)
@@ -71,13 +74,16 @@ sequenceDiagram
 ## 2. Xem chi tiết Hợp đồng hoặc Phụ lục và xem/tải Tệp đính kèm (Luồng chính bước 5–6 & Ngoại lệ A3)
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Storage as Lưu trữ tệp (IAttachmentStorage)
+    end
 
     KH->>UI: 5. Chọn một Hợp đồng hoặc một Phụ lục trong danh sách
     UI->>API: GET /api/v1/customer-portal/contracts/{id}<br/>(kèm Bearer Access Token, dùng chung cho cả Hợp đồng gốc và Phụ lục theo ADR 0014)

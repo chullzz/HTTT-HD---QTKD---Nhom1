@@ -10,13 +10,16 @@
 - **Triển khai**: TASK-70 (Cổng khách hàng), TASK-58 (lập Phụ lục từ đề nghị).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor KH as Khách hàng
     participant UI as Cổng khách hàng (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     actor NVKD as Nhân viên Kinh doanh
+    end
 
     KH->>UI: 1. Mở Hợp đồng của mình, chọn "Đề nghị thay đổi"
     UI->>API: GET /api/v1/customer-portal/contracts/{id}
@@ -56,7 +59,7 @@ sequenceDiagram
     end
 
     NVKD->>API: Mở đề nghị từ thông báo, chọn "Tạo phụ lục" (UC-25 A1)
-    Note over NVKD,DB: Hợp đồng không đổi khi gửi đề nghị. Thay đổi chỉ có hiệu lực qua Phụ lục được duyệt (CTR-07, ADR 0014)
+    Note over NVKD,DB: Hợp đồng không đổi khi gửi đề nghị.<br/>Thay đổi chỉ có hiệu lực qua Phụ lục được duyệt<br/>(CTR-07, ADR 0014)
 ```
 
 ## Ghi chú đối chiếu đặc tả

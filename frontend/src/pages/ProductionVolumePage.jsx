@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Download, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
+import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -9,6 +10,7 @@ import InputField from '../components/ui/InputField';
 import { apiDownload, apiFetch } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS } from '../services/permissions';
+import { groupWarningsByVolumeId } from '../services/productionValidation';
 import {
   RECONCILIATION_STATUS_LABELS,
   buildPeriodQuery,
@@ -59,16 +61,23 @@ function RowErrorTable({ groups }) {
 export default function ProductionVolumePage() {
   const { can } = useAuthUser();
   const canImport = can(PERMISSIONS.VolumeImport);
+  const canReconcile = can(PERMISSIONS.VolumeReconcile);
 
   const [contracts, setContracts] = useState([]);
+  const [contractPeriods, setContractPeriods] = useState([]);
+  const [selectedExistingPeriodId, setSelectedExistingPeriodId] = useState('');
   const [loadError, setLoadError] = useState(null);
 
   const [period, setPeriod] = useState({ contractId: '', start: '', end: '', name: '' });
   const [periodErrors, setPeriodErrors] = useState({});
   const [context, setContext] = useState(null);
+  const [lockedPeriodView, setLockedPeriodView] = useState(null);
   const [periodProblem, setPeriodProblem] = useState(null);
   const [checking, setChecking] = useState(false);
   const [volumes, setVolumes] = useState([]);
+
+  const [validationState, setValidationState] = useState(null);
+  const [validationRefreshToken, setValidationRefreshToken] = useState(0);
 
   const [tab, setTab] = useState('manual');
   const [notice, setNotice] = useState(null);
@@ -103,6 +112,26 @@ export default function ProductionVolumePage() {
         : 'Không tải được danh sách hợp đồng. Vui lòng thử lại.'));
   }, []);
 
+  const loadContractPeriods = useCallback(async (contractId) => {
+    if (!contractId) {
+      setContractPeriods([]);
+      return [];
+    }
+    try {
+      const list = await apiFetch(`/api/v1/production-periods?contractId=${encodeURIComponent(contractId)}`);
+      const safe = Array.isArray(list) ? list : [];
+      setContractPeriods(safe);
+      return safe;
+    } catch {
+      setContractPeriods([]);
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    loadContractPeriods(period.contractId);
+  }, [period.contractId, loadContractPeriods]);
+
   const loadVolumes = useCallback(async (contractId, start, end) => {
     try {
       setVolumes(await apiFetch(`/api/v1/production-volumes?${buildPeriodQuery(contractId, start, end)}`));
@@ -113,8 +142,10 @@ export default function ProductionVolumePage() {
 
   function resetWork() {
     setContext(null);
+    setLockedPeriodView(null);
     setPeriodProblem(null);
     setVolumes([]);
+    setValidationState(null);
     setPreview(null);
     setExcel(null);
     setExcelInputKey((k) => k + 1);
@@ -125,8 +156,34 @@ export default function ProductionVolumePage() {
 
   function changePeriod(patch) {
     setPeriod((current) => ({ ...current, ...patch }));
+    if ('contractId' in patch || 'start' in patch || 'end' in patch) {
+      setSelectedExistingPeriodId('');
+    }
     setPeriodErrors({});
     resetWork();
+  }
+
+  async function runCheckPeriod(contractId, startIso, endIso) {
+    setChecking(true);
+    resetWork();
+    try {
+      const data = await apiFetch(`/api/v1/production-periods/context?${buildPeriodQuery(contractId, startIso, endIso)}`);
+      setContext(data);
+      await loadVolumes(contractId, startIso, endIso);
+    } catch (err) {
+      const problem = describePeriodProblem(err) ?? { title: 'Không kiểm tra được kỳ sản lượng', message: err.message };
+      setPeriodProblem(problem);
+      if (err?.payload?.reason === 'PeriodLocked') {
+        const knownPeriods = contractPeriods.length > 0 ? contractPeriods : await loadContractPeriods(contractId);
+        const exactLocked = knownPeriods.find((p) => p.periodStart === startIso && p.periodEnd === endIso && p.isLocked);
+        if (exactLocked) {
+          setLockedPeriodView(exactLocked);
+          await loadVolumes(contractId, startIso, endIso);
+        }
+      }
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function checkPeriod() {
@@ -136,17 +193,24 @@ export default function ProductionVolumePage() {
     setPeriodErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    setChecking(true);
-    resetWork();
-    try {
-      const data = await apiFetch(`/api/v1/production-periods/context?${buildPeriodQuery(period.contractId, periodIso.start, periodIso.end)}`);
-      setContext(data);
-      await loadVolumes(period.contractId, periodIso.start, periodIso.end);
-    } catch (err) {
-      setPeriodProblem(describePeriodProblem(err) ?? { title: 'Không kiểm tra được kỳ sản lượng', message: err.message });
-    } finally {
-      setChecking(false);
-    }
+    await runCheckPeriod(period.contractId, periodIso.start, periodIso.end);
+  }
+
+  async function handleSelectExistingPeriod(existingPeriodId) {
+    setSelectedExistingPeriodId(existingPeriodId);
+    if (!existingPeriodId) return;
+    const found = contractPeriods.find((p) => p.id === existingPeriodId);
+    if (!found) return;
+
+    setPeriod((current) => ({
+      ...current,
+      contractId: found.contractId,
+      start: isoToDmy(found.periodStart),
+      end: isoToDmy(found.periodEnd),
+      name: found.periodName,
+    }));
+    setPeriodErrors({});
+    await runCheckPeriod(found.contractId, found.periodStart, found.periodEnd);
   }
 
   function showResult(result) {
@@ -207,7 +271,13 @@ export default function ProductionVolumePage() {
       setFileInputKey((k) => k + 1);
       saveKey.current = null;
       await loadVolumes(period.contractId, periodIso.start, periodIso.end);
-      if (result.reconciliationReset) setContext((c) => c && { ...c, reconciliationStatus: result.reconciliationStatus });
+      await loadContractPeriods(period.contractId);
+      setContext((c) => c && {
+        ...c,
+        periodId: result.volume?.periodId ?? c.periodId,
+        reconciliationStatus: result.reconciliationReset ? result.reconciliationStatus : c.reconciliationStatus,
+      });
+      setValidationRefreshToken((t) => t + 1);
     } catch (err) {
       const problem = describePeriodProblem(err);
       if (problem) {
@@ -295,7 +365,13 @@ export default function ProductionVolumePage() {
       });
       cancelPreview();
       await loadVolumes(period.contractId, periodIso.start, periodIso.end);
-      if (result.reconciliationReset) setContext((c) => c && { ...c, reconciliationStatus: result.reconciliationStatus });
+      await loadContractPeriods(period.contractId);
+      setContext((c) => c && {
+        ...c,
+        periodId: result.periodId ?? c.periodId,
+        reconciliationStatus: result.reconciliationReset ? result.reconciliationStatus : c.reconciliationStatus,
+      });
+      setValidationRefreshToken((t) => t + 1);
     } catch (err) {
       const problem = describePeriodProblem(err);
       if (problem) {
@@ -316,6 +392,13 @@ export default function ProductionVolumePage() {
   const others = services.filter((s) => !s.inPriceList);
   const errorGroups = groupErrorsByRow(preview?.errorRows);
   const selectedService = services.find((s) => s.id === form.serviceId);
+  const activePeriodId = context?.periodId ?? lockedPeriodView?.id ?? null;
+  const activePeriodName = context?.periodName ?? lockedPeriodView?.periodName ?? '';
+  const activeIsLocked = Boolean(context?.isLocked ?? lockedPeriodView?.isLocked);
+  const warningsByVolume = useMemo(
+    () => groupWarningsByVolumeId(validationState?.warnings ?? []),
+    [validationState]
+  );
 
   return (
     <div className="space-y-6">
@@ -342,6 +425,24 @@ export default function ProductionVolumePage() {
           </div>
           <DateField label="Từ ngày" required value={period.start} onChange={(value) => changePeriod({ start: value })} error={periodErrors.periodStart} />
           <DateField label="Đến ngày" required value={period.end} onChange={(value) => changePeriod({ end: value })} error={periodErrors.periodEnd} />
+          {period.contractId && contractPeriods.length > 0 && (
+            <div className="md:col-span-4">
+              <FieldLabel label="Chọn nhanh kỳ sản lượng đã có của hợp đồng">
+                <select
+                  value={selectedExistingPeriodId}
+                  onChange={(e) => handleSelectExistingPeriod(e.target.value)}
+                  className={selectClass}
+                >
+                  <option value="">— Hoặc tự nhập khoảng ngày cho kỳ mới —</option>
+                  {contractPeriods.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.periodName} ({isoToDmy(p.periodStart)} - {isoToDmy(p.periodEnd)}) · {p.volumeCount} dòng · {p.isLocked ? 'Đã khóa kỳ' : 'Đang mở'}
+                    </option>
+                  ))}
+                </select>
+              </FieldLabel>
+            </div>
+          )}
           <InputField label="Tên kỳ" className="md:col-span-2" value={period.name} maxLength={100} placeholder={context?.periodName}
             onChange={(e) => setPeriod((current) => ({ ...current, name: e.target.value }))} helperText="Không bắt buộc. Để trống thì hệ thống tự đặt theo ngày." />
           <div className="md:col-span-2 md:pt-7">
@@ -482,18 +583,31 @@ export default function ProductionVolumePage() {
         <AlertBanner type="info" title="Chỉ xem" message="Bạn có quyền xem sản lượng nhưng không có quyền nhập." />
       )}
 
-      {context && (
-        <Card title="Sản lượng đã ghi nhận trong kỳ" subtitle={context.periodName}
+      {(context || lockedPeriodView) && (
+        <ProductionValidationPanel
+          periodId={activePeriodId}
+          periodName={activePeriodName}
+          isLocked={activeIsLocked}
+          volumeCount={volumes.length}
+          canImport={canImport}
+          canReconcile={canReconcile}
+          refreshToken={validationRefreshToken}
+          onValidationChange={setValidationState}
+        />
+      )}
+
+      {(context || lockedPeriodView) && (
+        <Card title="Sản lượng đã ghi nhận trong kỳ" subtitle={activePeriodName}
           headerAction={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => loadVolumes(period.contractId, periodIso.start, periodIso.end)}>Làm mới</Button>}
           bodyClassName="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]">
-                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Tệp'].map((h) => <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>)}</tr>
+                <tr>{['Dịch vụ', 'Ngày phát sinh', 'Số lượng', 'Số chứng từ', 'Ngày chứng từ', 'Kiểm tra dữ liệu', 'Tệp'].map((h) => <th key={h} className={`px-4 py-3 font-semibold whitespace-nowrap ${h === 'Số lượng' ? 'text-right' : ''}`}>{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {volumes.length === 0 ? (
-                  <tr><td colSpan={6} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
+                  <tr><td colSpan={7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />Chưa có sản lượng nào trong kỳ này.</td></tr>
                 ) : volumes.map((v) => (
                   <tr key={v.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3">{v.serviceCode} — {v.serviceName}</td>
@@ -501,6 +615,12 @@ export default function ProductionVolumePage() {
                     <td className="px-4 py-3 tabular-nums text-right">{formatQuantity(v.quantity)} {v.unit}</td>
                     <td className="px-4 py-3">{v.documentNumber}</td>
                     <td className="px-4 py-3 tabular-nums">{isoToDmy(v.documentDate)}</td>
+                    <td className="px-4 py-3">
+                      <VolumeRowWarningBadges
+                        warnings={warningsByVolume.get(v.id)}
+                        hasValidated={Boolean(validationState?.hasValidated)}
+                      />
+                    </td>
                     <td className="px-4 py-3 text-[#475569]">{v.attachments.length > 0 ? v.attachments.map((a) => a.fileName).join(', ') : '—'}</td>
                   </tr>
                 ))}

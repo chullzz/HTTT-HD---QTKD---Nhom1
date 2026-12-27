@@ -7,12 +7,15 @@
 - **Trạng thái tài liệu**: thiết kế để triển khai; các endpoint dưới đây chưa phải xác nhận đã tồn tại trong code.
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Staff as Nhân viên / Trưởng phòng Kinh doanh
     participant UI as Giao diện Web
     participant API as Backend API
     participant DB as PostgreSQL
+    end
 
     Staff->>UI: Mở chức năng tạo Khách hàng
     UI-->>Staff: Form nhập liệu, mã Khách hàng hiển thị Tự động sinh
@@ -44,7 +47,7 @@ sequenceDiagram
                 alt Mã số thuế đã tồn tại
                     API-->>UI: 409 Conflict, id, mã, tên và trạng thái Khách hàng
                     UI-->>Staff: Khách hàng đã tồn tại, nút Mở hồ sơ cũ
-                    Note over Staff,UI: Giữ nguyên form; nếu Tạm ngưng thì gợi ý UC-21, không tự kích hoạt
+                    Note over Staff,UI: Giữ nguyên form. Nếu Tạm ngưng thì gợi ý UC-21, không tự kích hoạt
                     opt Bấm Mở hồ sơ cũ
                         UI->>API: GET /api/v1/customers/{id}
                         API->>API: Kiểm tra quyền xem dữ liệu Khách hàng dùng chung

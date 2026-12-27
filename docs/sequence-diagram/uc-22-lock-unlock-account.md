@@ -15,12 +15,15 @@
 ## Biểu đồ trình tự Khóa / Mở khóa tài khoản
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Admin as Quản trị hệ thống
     participant UI as Giao diện Web (Frontend)
     participant API as Backend API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
+    end
 
     Admin->>UI: 1. Mở danh sách Người dùng, chọn một tài khoản
 
@@ -65,7 +68,7 @@ sequenceDiagram
             API->>DB: UPDATE users SET status = 'Active', failed_login_count = 0, locked_until = NULL
             API->>DB: INSERT INTO system_audit_logs (action='UnlockUser', note=@reason)
             API-->>UI: 200 OK (UserDetails, status = Active)
-            UI-->>Admin: Người dùng đăng nhập lại được; phiên cũ không dùng lại
+            UI-->>Admin: Người dùng đăng nhập lại được, phiên cũ không dùng lại
         end
     end
 ```

@@ -324,6 +324,7 @@ public sealed class EsignService(
         session.SignRounds = JsonSerializer.Serialize(rounds, JsonOptions);
         session.UpdatedAt = now;
 
+        await NotifySigningStoppedAsync(session, actorUserId, trimmedReason, now, cancellationToken);
         AddAudit(session, previousStatus, "CancelElectronicSigning", now, userId: actorUserId);
         AddNotificationEvent(session, "SigningStopped", roundOrder: null, now, reason: trimmedReason, recipientUserId: session.CreatedBy);
 
@@ -585,6 +586,7 @@ public sealed class EsignService(
         session.FailureReason = finalReason;
         session.RetryCount = outbox.RetryCount;
         session.UpdatedAt = now;
+        await NotifySigningStoppedAsync(session, actorUserId: null, finalReason, now, cancellationToken);
         AddAudit(session, EsignSessionStatuses.PendingSend, "FailElectronicSigningDispatch", now);
         AddNotificationEvent(session, "SigningDispatchFailed", roundOrder: null, now, reason: finalReason, recipientUserId: session.CreatedBy);
 
@@ -690,8 +692,6 @@ public sealed class EsignService(
         }
 
         var previousStatus = session.Status;
-        var documentHandler = documentHandlers?.FirstOrDefault(item =>
-            string.Equals(item.DocumentType, session.DocumentType, StringComparison.OrdinalIgnoreCase));
 
         if (callback.Outcome == EsignSignRoundStatuses.Signed)
         {
@@ -706,7 +706,7 @@ public sealed class EsignService(
             if (next is null)
             {
                 session.Status = EsignSessionStatuses.Signed;
-                if (documentHandler is not null)
+                if (FindDocumentHandler(session) is { } documentHandler)
                 {
                     await documentHandler.OnSigningCompletedAsync(session.DocumentId, now, cancellationToken);
                 }
@@ -748,19 +748,13 @@ public sealed class EsignService(
                         rounds[i] = rounds[i] with { Status = EsignSignRoundStatuses.Cancelled };
                     }
                 }
-
-                if (string.Equals(round.Party, EsignSignerParties.Director, StringComparison.OrdinalIgnoreCase)
-                    && documentHandler is not null)
-                {
-                    await documentHandler.OnDirectorDeclinedSigningAsync(
-                        session.DocumentId,
-                        round.SignerUserId ?? Guid.Empty,
-                        message,
-                        now,
-                        cancellationToken);
-                }
             }
 
+            var declinedByUserId = declined
+                && string.Equals(round.Party, EsignSignerParties.Director, StringComparison.OrdinalIgnoreCase)
+                    ? round.SignerUserId
+                    : null;
+            await NotifySigningStoppedAsync(session, declinedByUserId, message, now, cancellationToken);
             session.Status = declined ? EsignSessionStatuses.Cancelled : EsignSessionStatuses.Failed;
             session.FailureReason = message;
             AddNotificationEvent(session, "SigningStopped", round.Order, now, reason: message);
@@ -774,6 +768,15 @@ public sealed class EsignService(
         await transaction.CommitAsync(cancellationToken);
         return new EsignCallbackResult(session.Status, Duplicate: false, now);
     }
+
+    private ISigningDocumentHandler? FindDocumentHandler(EsignSession session) =>
+        documentHandlers?.FirstOrDefault(item =>
+            string.Equals(item.DocumentType, session.DocumentType, StringComparison.OrdinalIgnoreCase));
+
+    private Task NotifySigningStoppedAsync(
+        EsignSession session, Guid? actorUserId, string reason, DateTimeOffset now, CancellationToken cancellationToken) =>
+        FindDocumentHandler(session)?.OnSigningStoppedAsync(session.DocumentId, actorUserId, reason, now, cancellationToken)
+        ?? Task.CompletedTask;
 
     private async Task<string> ComputeValidatedPdfHashAsync(string pdfFilePath, CancellationToken cancellationToken)
     {

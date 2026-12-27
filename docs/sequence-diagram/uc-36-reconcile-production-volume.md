@@ -10,14 +10,17 @@
 - **Đặc tả & Schema**: [UC-36 trong docs/suc/suc33-48.md](../suc/suc33-48.md), [UC-53](uc-53-confirm-document.md), [UC-54](uc-54-submit-document-feedback.md), PB-38, PAY-02, [ProductionPeriod.cs](../../backend/src/Qtkd.Api/Operations/ProductionPeriod.cs).
 
 ```mermaid
+%%{init: {"theme":"default"}}%%
 sequenceDiagram
     autonumber
+    box rgb(255,255,255)
     actor Ops as Nhân viên Khai thác
     actor Cust as Khách hàng (Portal)
     participant UI as Giao diện Web / Cổng khách hàng
     participant API as Operations & Customer Portal API
     participant DB as Cơ sở dữ liệu (PostgreSQL)
     participant Notify as Outbox / Notification & Email
+    end
 
     Ops->>UI: 1. Chọn Hợp đồng & Kỳ sản lượng cần đối soát
     UI->>API: GET /api/v1/production-periods/{periodId}/statement-preview

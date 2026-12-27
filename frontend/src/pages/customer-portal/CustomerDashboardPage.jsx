@@ -1,7 +1,7 @@
 import { formatDate } from '../../services/dateFormatting';
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ArrowRight, BadgeCheck, Building2, FileText, Inbox } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, FileText, Inbox, PackageCheck, Receipt, Wallet } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
@@ -294,6 +294,50 @@ export default function CustomerDashboardPage() {
               </table>
             )}
           </Card>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card
+              title="Sản lượng dịch vụ theo kỳ"
+              subtitle="Tra cứu số lượng dịch vụ, trạng thái đối soát và chứng từ liên quan."
+            >
+              <Link
+                to="/cong-khach-hang/san-luong"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                <PackageCheck size={16} />
+                Mở màn hình Sản lượng
+                <ArrowRight size={14} />
+              </Link>
+            </Card>
+
+            <Card
+              title="Bảng thanh toán chi tiết"
+              subtitle="Kiểm tra dòng dịch vụ, đơn giá tại thời điểm tính, thuế và tổng tiền."
+            >
+              <Link
+                to="/cong-khach-hang/bang-thanh-toan"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                <Receipt size={16} />
+                Mở Bảng thanh toán
+                <ArrowRight size={14} />
+              </Link>
+            </Card>
+
+            <Card
+              title="Công nợ & thanh toán"
+              subtitle="Theo dõi số phải thu, đã thanh toán, còn nợ, hạn trả và đối chiếu công nợ."
+            >
+              <Link
+                to="/cong-khach-hang/cong-no"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                <Wallet size={16} />
+                Mở Công nợ
+                <ArrowRight size={14} />
+              </Link>
+            </Card>
+          </div>
 
           <p className="flex items-center gap-1.5 text-xs text-[#64748B]">
             <Building2 size={14} />
