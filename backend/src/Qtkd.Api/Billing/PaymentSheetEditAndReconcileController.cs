@@ -63,6 +63,10 @@ public sealed class PaymentSheetEditAndReconcileController(
         {
             inputErrors["lines"] = ["Danh sách dòng dịch vụ không được rỗng."];
         }
+        else if (request.Lines.Select(l => l.LineId).Distinct().Count() != request.Lines.Count)
+        {
+            inputErrors["lines"] = ["Danh sách dòng dịch vụ không được chứa dòng trùng lặp."];
+        }
         else
         {
             foreach (var line in request.Lines)

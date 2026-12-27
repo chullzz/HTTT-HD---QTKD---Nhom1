@@ -37,6 +37,16 @@ public sealed class PaymentSheetEditAndReconcileTests(RealContractApiFactory api
             ]));
         Assert.Equal(HttpStatusCode.BadRequest, missingReason.StatusCode);
 
+        using var duplicateLine = await PutEditAsync(sheet.Id, Accountant, new EditPaymentSheetRequest(
+            ExpectedVersion: detail.Version,
+            EditReason: "Thử gửi trùng LineId",
+            Lines:
+            [
+                new EditPaymentSheetLineInput(line1.Id, line1.Quantity + 1m, line1.UnitPrice),
+                new EditPaymentSheetLineInput(line1.Id, line1.Quantity + 2m, line1.UnitPrice),
+            ]));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateLine.StatusCode);
+
         var newQty1 = 20m;
         var newPrice1 = 1_200_000m;
         using var ok = await PutEditAsync(sheet.Id, Accountant, new EditPaymentSheetRequest(
