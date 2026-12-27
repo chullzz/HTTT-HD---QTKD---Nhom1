@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Ban, X } from 'lucide-react';
 import Button from '../ui/Button';
 import TextareaField from '../ui/TextareaField';
-import AlertBanner from '../ui/AlertBanner';
 
 // Hộp thoại xác nhận hủy Hợp đồng hoặc Phụ lục (PB-21, PB-28, UC-19, UC-26 A1).
 // Bắt buộc nhập lý do trước khi xác nhận; hiển thị cảnh báo hồ sơ liên quan với Hợp đồng.
@@ -11,8 +10,7 @@ export default function CancelContractModal({
   onClose,
   onConfirm,
   contract,
-  submitting,
-  serverError
+  submitting
 }) {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState(null);
@@ -99,10 +97,6 @@ export default function CancelContractModal({
                 </p>
               </div>
             </div>
-          )}
-
-          {serverError && (
-            <AlertBanner type="error" title="Chưa thể hủy hồ sơ" message={serverError} />
           )}
 
           <TextareaField

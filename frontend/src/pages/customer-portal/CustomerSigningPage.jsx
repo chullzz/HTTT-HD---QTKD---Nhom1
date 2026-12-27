@@ -7,6 +7,7 @@ import AlertBanner from '../../components/ui/AlertBanner';
 import Button from '../../components/ui/Button';
 import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../../data/signingStatus';
 import { getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
+import { showToast } from '../../services/feedback';
 import {
   DEMO_SIGNING_SCENARIOS,
   PREVIEW_CUSTOMER_EMAIL,
@@ -101,7 +102,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
   const [refreshing, setRefreshing] = useState(false);
   const [awaitingCallback, setAwaitingCallback] = useState(false);
   const [pendingSigningUrl, setPendingSigningUrl] = useState(null);
-  const [actionFeedback, setActionFeedback] = useState(null);
 
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
@@ -260,7 +260,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
     setLinkTokenValid(true);
     setAwaitingCallback(false);
     setPendingSigningUrl(null);
-    setActionFeedback(null);
     setOtpSent(false);
     setOtpCooldownSeconds(0);
 
@@ -279,7 +278,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
     setLinkTokenValid(true);
     setAwaitingCallback(false);
     setPendingSigningUrl(null);
-    setActionFeedback(null);
     setOtpSent(false);
     setOtpCooldownSeconds(0);
     loadLiveSession({ silent: false });
@@ -296,14 +294,13 @@ export default function CustomerSigningPage({ previewMode = false }) {
     if (otpInFlightRef.current) return;
     otpInFlightRef.current = true;
     setOtpSending(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       otpInFlightRef.current = false;
       setOtpSending(false);
       setOtpSent(true);
       setOtpCooldownSeconds(60);
-      setActionFeedback({
+      showToast({
         type: 'info',
         title: 'Đã gửi mã xác thực OTP (xem trước)',
         message: 'Nhập bất kỳ 6 chữ số nào (ví dụ: 123456) để kiểm tra luồng xác nhận ký phía Khách hàng.',
@@ -315,7 +312,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       const otpRes = await requestCustomerSigningOtp(sessionId, { linkToken });
       setOtpSent(true);
       setOtpCooldownSeconds(Number(otpRes?.cooldownSeconds) > 0 ? Number(otpRes.cooldownSeconds) : 60);
-      setActionFeedback({
+      showToast({
         type: 'info',
         title: 'Đã gửi mã xác thực OTP',
         message: otpRes?.devOtpCode
@@ -324,7 +321,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       });
     } catch (err) {
       handleLinkTokenRejection(err);
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Không thể gửi mã OTP',
         message: err?.message || 'Vui lòng thử lại sau ít phút.',
@@ -339,7 +336,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setSubmitting(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       actionInFlightRef.current = false;
@@ -370,7 +366,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
           };
         });
         setAwaitingCallback(false);
-        setActionFeedback({
+        showToast({
           type: 'success',
           title: 'Ký điện tử thành công',
           message: 'Chữ ký của quý khách đã được ghi nhận cùng thời điểm ký. Hồ sơ đã hoàn tất ký điện tử.',
@@ -400,14 +396,14 @@ export default function CustomerSigningPage({ previewMode = false }) {
 
       if (completedImmediately) {
         setAwaitingCallback(false);
-        setActionFeedback({
+        showToast({
           type: 'success',
           title: 'Ký điện tử thành công',
           message: 'Chữ ký điện tử của quý khách đã được xác thực và ghi nhận cùng thời điểm ký.',
         });
       } else {
         setAwaitingCallback(true);
-        setActionFeedback({
+        showToast({
           type: 'info',
           title: 'Đã gửi xác nhận ký điện tử',
           message: 'Hệ thống đang chờ Dịch vụ ký điện tử xác nhận kết quả ký cuối cùng.',
@@ -416,7 +412,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       await loadLiveSession({ silent: true });
     } catch (err) {
       const rejected = handleLinkTokenRejection(err);
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Xác thực hoặc ký điện tử chưa thành công',
         message: rejected
@@ -433,7 +429,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setSubmitting(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       setSession((prev) =>
@@ -454,7 +449,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
             }
           : prev,
       );
-      setActionFeedback({
+      showToast({
         type: 'warning',
         title: 'Đã ghi nhận từ chối ký',
         message: 'Lý do từ chối đã được chuyển tới bộ phận phụ trách.',
@@ -468,7 +463,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       await declineCustomerSign(sessionId, { reason }, { linkToken });
       setAwaitingCallback(false);
       setPendingSigningUrl(null);
-      setActionFeedback({
+      showToast({
         type: 'warning',
         title: 'Đã ghi nhận từ chối ký',
         message: 'Phiên ký đã chuyển Hủy ký và gửi thông báo tới bộ phận phụ trách.',
@@ -476,7 +471,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       await loadLiveSession({ silent: true });
     } catch (err) {
       handleLinkTokenRejection(err);
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Không thể gửi yêu cầu từ chối ký',
         message: err?.message || 'Đã xảy ra lỗi, vui lòng thử lại.',
@@ -492,7 +487,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setSubmitting(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       setSession((prev) =>
@@ -503,7 +497,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
             }
           : prev,
       );
-      setActionFeedback({
+      showToast({
         type: 'success',
         title: 'Đã tiếp nhận đề nghị gửi lại phiên ký',
         message: 'Bộ phận phụ trách đã nhận được yêu cầu và sẽ thông báo khi phiên ký mới sẵn sàng.',
@@ -515,7 +509,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
 
     try {
       await requestCustomerResend(sessionId, { reason }, { linkToken });
-      setActionFeedback({
+      showToast({
         type: 'success',
         title: 'Đã tiếp nhận đề nghị gửi lại phiên ký',
         message: 'Bộ phận phụ trách sẽ kiểm tra và gửi lại phiên ký mới cho quý khách.',
@@ -523,7 +517,7 @@ export default function CustomerSigningPage({ previewMode = false }) {
       await loadLiveSession({ silent: true });
     } catch (err) {
       handleLinkTokenRejection(err);
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Không thể gửi đề nghị gửi lại',
         message: err?.message || 'Đã xảy ra lỗi khi gửi đề nghị.',
@@ -625,7 +619,6 @@ export default function CustomerSigningPage({ previewMode = false }) {
             refreshing={refreshing}
             awaitingCallback={awaitingCallback}
             pendingSigningUrl={pendingSigningUrl}
-            actionFeedback={actionFeedback}
             otpSent={otpSent}
             otpCooldownSeconds={otpCooldownSeconds}
             otpSending={otpSending}

@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
 import { apiFetch, ApiError } from '../services/api';
 import { ADDENDUM_CHANGE_TYPE_LABELS } from '../data/contractStatus';
+import { showToast } from '../services/feedback';
 import { takePickedFiles } from '../services/attachmentPicker';
 
 // Giữ khớp với AttachmentRules ở backend (backend vẫn kiểm tra lại).
@@ -24,7 +25,6 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
   const [files, setFiles] = useState([]);
   const [removedIds, setRemovedIds] = useState([]);
   const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   // Lưu lại cùng nội dung (mạng chập chờn) dùng lại khóa cũ để backend không tạo Phụ lục thứ hai (UC-25 A4.2).
   const replay = useRef(null);
@@ -105,7 +105,6 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
     if (submitting) return;
     const found = validate();
     setErrors(found);
-    setFormError(null);
     if (Object.keys(found).length > 0) return;
 
     const body = new FormData();
@@ -124,6 +123,7 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
         const updated = await apiFetch(`/api/v1/contracts/${addendumId}/addendum`, {
           method: 'PUT', body,
         });
+        showToast({ title: 'Đã lưu phụ lục.' });
         onSaved(updated);
         return;
       }
@@ -134,10 +134,11 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
       const created = await apiFetch(`/api/v1/contracts/${contractId}/addenda`, {
         method: 'POST', body, headers: { 'Idempotency-Key': replay.current.key },
       });
+      showToast({ title: 'Đã tạo phụ lục.' });
       onSaved(created);
     } catch (error) {
       if (isEdit && error instanceof ApiError && error.status === 409) {
-        setFormError(error.message);
+        showToast({ type: 'error', title: 'Chưa thể lưu phụ lục', message: error.message });
         const latest = await apiFetch(`/api/v1/contracts/${addendumId}`).catch(() => null);
         if (latest) {
           setAddendum(latest);
@@ -153,9 +154,9 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
         }
       } else if (error instanceof ApiError && error.status === 400 && Object.keys(error.errors).length > 0) {
         setErrors(error.errors);
-        setFormError('Vui lòng kiểm tra các ô báo lỗi.');
+        showToast({ type: 'error', title: 'Chưa thể lưu phụ lục', message: 'Vui lòng kiểm tra các ô báo lỗi.' });
       } else {
-        setFormError(error instanceof ApiError ? error.message : 'Không lưu được phụ lục. Vui lòng thử lại.');
+        showToast({ type: 'error', title: 'Chưa thể lưu phụ lục', message: error instanceof ApiError ? error.message : 'Vui lòng thử lại.' });
       }
     } finally {
       setSubmitting(false);
@@ -185,8 +186,6 @@ export default function AddendumCreatePage({ contractId, addendumId, onBack, onS
       {isEdit && addendum.status === 'RevisionRequested' && addendum.revisionReason && (
         <AlertBanner type="warning" title="Góp ý của người duyệt" message={addendum.revisionReason} />
       )}
-
-      {formError && <AlertBanner type="error" title="Chưa thể lưu phụ lục" message={formError} />}
 
       <Card title="Nội dung thay đổi">
         <div className="space-y-5">

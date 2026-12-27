@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowRight, FileText, Plus, RefreshCw } from 'lucide-react';
-import AlertBanner from '../components/ui/AlertBanner';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { CONTRACT_STATUS_LABELS, CONTRACT_STATUS_BADGES } from '../data/contractStatus';
 import { apiFetch } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
@@ -58,8 +58,6 @@ export default function ContractListPage() {
         </div>
       </div>
 
-      {error && <AlertBanner type="error" title="Chưa thể xem danh sách hợp đồng" message={error} />}
-
       <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
         <label className="text-sm font-medium text-[#475569] md:col-span-2">
           Tìm hợp đồng
@@ -86,12 +84,10 @@ export default function ContractListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {loading ? <tr><td colSpan={6} className="p-10 text-center text-[#64748B]">Đang tải danh sách hợp đồng...</td></tr>
-                : !error && filtered.length === 0 ? (
-                  <tr><td colSpan={6} className="p-10 text-center text-[#64748B]">
-                    <FileText className="w-8 h-8 mx-auto mb-2" />
-                    {contracts.length === 0 ? 'Chưa có hợp đồng nào.' : 'Không có hợp đồng khớp bộ lọc.'}
-                  </td></tr>
+              {loading ? <LoadingState colSpan={6} message="Đang tải danh sách hợp đồng…" />
+                : error ? <ErrorState colSpan={6} title="Chưa thể xem danh sách hợp đồng" message={error} onRetry={load} />
+                : filtered.length === 0 ? (
+                  <EmptyState colSpan={6} icon={FileText} title={contracts.length === 0 ? 'Chưa có hợp đồng nào.' : 'Không có hợp đồng khớp bộ lọc.'} />
                 ) : filtered.map(contract => (
                   <tr key={contract.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3 min-w-[220px]">

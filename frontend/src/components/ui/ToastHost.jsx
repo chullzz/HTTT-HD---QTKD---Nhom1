@@ -11,10 +11,10 @@ export default function ToastHost() {
   const needsAttention = toast?.type === 'error' || toast?.type === 'warning';
 
   useEffect(() => {
-    if (!toast || needsAttention) return undefined;
+    if (toast?.type !== 'success') return undefined;
     const timer = setTimeout(dismissToast, AUTO_HIDE_MS);
     return () => clearTimeout(timer);
-  }, [toast, needsAttention]);
+  }, [toast]);
 
   if (!toast) return null;
 

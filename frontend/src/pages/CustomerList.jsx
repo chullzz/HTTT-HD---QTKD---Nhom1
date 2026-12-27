@@ -3,6 +3,7 @@ import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { apiFetch } from '../services/api';
 
 export default function CustomerList({ userId, revision, disabled, onOpen }) {
@@ -41,8 +42,8 @@ export default function CustomerList({ userId, revision, disabled, onOpen }) {
         </select>
       </label>
     </div>
-    {loading ? <p role="status" className="text-sm text-[#475569]">Đang tải danh sách…</p>
-      : error ? <div role="alert" className="text-sm text-[#BE123C]">{error} <Button variant="ghost" onClick={() => setAttempt(n => n + 1)}>Thử lại</Button></div>
+    {loading ? <LoadingState message="Đang tải danh sách…" />
+      : error ? <ErrorState title={error} onRetry={() => setAttempt(n => n + 1)} />
         : <div className="max-h-72 overflow-auto border border-[#E2E8F0] rounded">
           <table className="w-full text-sm text-left">
             <thead className="bg-[#F8FAFC] text-[#475569] sticky top-0"><tr>
@@ -54,7 +55,7 @@ export default function CustomerList({ userId, revision, disabled, onOpen }) {
               <td className="px-4 py-3 text-right"><Button variant="secondary" size="sm" disabled={disabled} onClick={() => onOpen(c.id)} aria-label={`Mở ${c.name}`}>Mở hồ sơ</Button></td>
             </tr>)}</tbody>
           </table>
-          {!rows.length && <p className="text-sm text-[#64748B] p-4">Không có khách hàng phù hợp.</p>}
+          {!rows.length && <EmptyState title="Không có khách hàng phù hợp." />}
         </div>}
   </Card>;
 }

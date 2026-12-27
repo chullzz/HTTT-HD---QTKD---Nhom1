@@ -26,12 +26,12 @@ it('shows a success toast and hides it after 5 seconds', async () => {
   expect(screen.queryByRole('status')).toBeNull();
 });
 
-it.each(['error', 'warning'])('keeps the %s toast until the user closes it', async (type) => {
+it.each([['error', 'alert'], ['warning', 'alert'], ['info', 'status']])('keeps the %s toast until the user closes it', async (type, role) => {
   act(() => showToast({ type, title: 'Chưa lưu được', message: 'Mất kết nối.' }));
   await wait(60000);
-  expect(screen.getByRole('alert').textContent).toBe('Chưa lưu đượcMất kết nối.');
+  expect(screen.getByRole(role).textContent).toBe('Chưa lưu đượcMất kết nối.');
   fireEvent.click(screen.getByRole('button', { name: 'Đóng thông báo' }));
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole(role)).toBeNull();
 });
 
 it('replaces the current toast and restarts the timer', async () => {

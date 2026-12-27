@@ -8,6 +8,7 @@ import Modal from '../components/ui/Modal';
 import ComparisonPanel from '../components/approval/ComparisonPanel';
 import ReasonModal from '../components/approval/ReasonModal';
 import { apiDownload, apiFetch } from '../services/api';
+import { showToast } from '../services/feedback';
 import { normalizeApproveNote } from '../services/approvalCopy';
 
 const ROUND_STATUS_LABELS = {
@@ -126,12 +127,10 @@ export default function ApprovalDetailPage() {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [downloadError, setDownloadError] = useState(null);
   const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
   const [approveNote, setApproveNote] = useState('');
   const [reasonAction, setReasonAction] = useState(null); // 'revision' | 'reject' | null
   const [submitting, setSubmitting] = useState(false);
-  const [decisionResult, setDecisionResult] = useState(null); // { type, title, message }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -153,16 +152,15 @@ export default function ApprovalDetailPage() {
   // Đồng ý / Yêu cầu sửa / Từ chối ở bước hiện tại (PB-05, PB-06). Sau đó tải lại để hồ sơ chuyển sang chỉ xem.
   const decide = async (decision, reason = null) => {
     setSubmitting(true);
-    setDecisionResult(null);
     try {
       await apiFetch(`/api/v1/approvals/${instanceId}/decision`, {
         method: 'POST',
         body: JSON.stringify({ decision, reason }),
       });
-      setDecisionResult({ type: 'success', title: 'Đã ghi nhận quyết định', message: DECISION_SUCCESS[decision] });
+      showToast({ title: 'Đã ghi nhận quyết định', message: DECISION_SUCCESS[decision] });
     } catch (err) {
       // 403/409: hồ sơ không còn chờ người này (APR-01, APR-02); tải lại để hiện trạng thái hiện tại.
-      setDecisionResult({ type: 'error', title: 'Không thực hiện được', message: err.message });
+      showToast({ type: 'error', title: 'Không thực hiện được', message: err.message });
     }
     // Giữ khóa nút đến khi tải lại xong; nếu mở khóa sớm, nút từ dữ liệu cũ vẫn bấm được và gửi trùng.
     await load();
@@ -173,11 +171,10 @@ export default function ApprovalDetailPage() {
   const busy = submitting || loading;
 
   const download = async (attachment) => {
-    setDownloadError(null);
     try {
       await apiDownload(`/api/v1/approvals/${instanceId}/attachments/${attachment.id}`, attachment.fileName);
     } catch (err) {
-      setDownloadError(`Không tải được tệp ${attachment.fileName}: ${err.message}`);
+      showToast({ type: 'error', title: `Không tải được tệp ${attachment.fileName}`, message: err.message });
     }
   };
 
@@ -214,11 +211,6 @@ export default function ApprovalDetailPage() {
         />
       )}
 
-      {/* Ngoài khối detail: tải lại sau quyết định có lỗi thì vẫn biết quyết định đã được ghi nhận hay chưa. */}
-      {decisionResult && (
-        <AlertBanner type={decisionResult.type} title={decisionResult.title} message={decisionResult.message} />
-      )}
-
       {detail && (
         <>
 
@@ -246,8 +238,6 @@ export default function ApprovalDetailPage() {
           ) : (
             <AlertBanner type="warning" title="Chỉ xem" message={detail.statusMessage} />
           )}
-
-          {downloadError && <AlertBanner type="error" title="Lỗi tải tệp" message={downloadError} />}
 
           <div className="flex flex-col lg:flex-row gap-6 items-start">
             <div className="flex-1 w-full space-y-6 min-w-0">

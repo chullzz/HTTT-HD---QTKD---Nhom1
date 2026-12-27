@@ -19,7 +19,7 @@ export function getFeedback() {
   return state;
 }
 
-/** `type`: success, info (tự ẩn) hoặc error, warning (ở lại tới khi đóng). `message` nhận chuỗi hoặc node React. */
+/** `type`: success tự ẩn; info, warning, error ở lại tới khi đóng. `message` nhận chuỗi hoặc node React. */
 export function showToast({ type = 'success', title, message }) {
   update({ toast: { id: nextId++, type, title, message } });
 }
