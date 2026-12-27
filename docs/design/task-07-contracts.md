@@ -84,7 +84,7 @@ Lỗi 400 có dạng `{"errors": {"startDate": ["Ngày bắt đầu phải trư�
 | 2 | ERD đề xuất bảng `ATTACHMENTS`, còn TASK-04 đã dùng cột JSONB `attachments` ở mọi Hồ sơ | Theo TASK-04, không tạo bảng riêng; `Attachments/` chỉ giữ phần ghi tệp, cắt tên tệp và định dạng JSON | `main` là nguồn chuẩn hiện tại và các Hồ sơ khác cũng dùng cột này. Đổi lại tìm tệp theo id kém hơn và không có khóa ngoại tới người tải |
 | 3 | Trang cũ có thanh "Kịch bản kiểm thử" nạp dữ liệu giả | Bỏ thanh này và toàn bộ dữ liệu giả khỏi trang hợp đồng | Nó chỉ phục vụ xem thiết kế; giữ lại sẽ hiện dữ liệu không có trong DB |
 | 4 | Nút "Gửi duyệt" cũ chỉ đổi nhãn "Chờ duyệt" ở trình duyệt trong khi DB vẫn là Nháp | Vô hiệu hóa 2 nút "Gửi duyệt" và "Chỉnh sửa" ở chế độ xem, kèm chú thích | Hiển thị trạng thái trái với DB là sai dữ liệu. Gửi duyệt thuộc TASK-08 (cần TASK-14), chỉnh sửa thuộc PB-17 (Sprint 2) |
-| 5 | Hai người tạo hợp đồng cùng lúc có thể nhận cùng số thứ tự mã | Chỉ mục duy nhất trên `code` + sinh lại mã khi trùng | An toàn mà không cần bảng đếm riêng; `Idempotency-Key` đã được `docs/deferred.md` hoãn |
+| 5 | Hai người tạo hợp đồng cùng lúc có thể nhận cùng số thứ tự mã | Chỉ mục duy nhất trên `code` + sinh lại mã khi trùng | An toàn mà không cần bảng đếm riêng. TASK-120 bổ sung `Idempotency-Key` bắt buộc, dùng chung `CreateKey` và `CreateRequestHash` với Phụ lục |
 | 6 | Form gửi số và ngày dạng chuỗi nên phụ thuộc ngôn ngữ máy chủ (Windows tiếng Việt dùng dấu phẩy thập phân) | API nhận mọi trường dạng chuỗi và tự phân tích theo InvariantCulture, ngày dạng `yyyy-MM-dd` | Không lệ thuộc cấu hình máy; đồng thời cho phép trả thông báo tiếng Việt theo từng ô thay vì lỗi binding chung |
 | 7 | `Path.GetFileName` phụ thuộc hệ điều hành — trên Linux không coi `\` là dấu phân cách | Dùng `AttachmentRules.SafeFileName`, tự cắt theo `/`, `\`, `:` | Máy thành viên chạy Windows còn CI chạy Ubuntu; hành vi phải giống nhau trên cả hai |
 
@@ -130,4 +130,4 @@ npm run build
 - Gửi hợp đồng đi duyệt (TASK-08), khung phê duyệt (TASK-14), danh sách hồ sơ chờ xử lý (TASK-09).
 - Sửa hợp đồng (PB-17, Sprint 2); cột version chống sửa đè sẽ thêm cùng lúc đó.
 - Danh sách và mở lại Hợp đồng đã được bổ sung local trên nhánh TASK-13 theo yêu cầu ngày 16/11/2026. Tải/xóa tệp từ trang Hợp đồng vẫn chưa triển khai; tải tệp từ Chi tiết Hồ sơ phê duyệt đã có ở TASK-09.
-- Header `Idempotency-Key` (hoãn sang Sprint 2).
+- Header `Idempotency-Key` (đã làm ở TASK-120).

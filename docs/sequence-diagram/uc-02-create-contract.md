@@ -2,7 +2,7 @@
 
 - **Actor**: Nhân viên Kinh doanh
 - **Mục tiêu**: Tạo hợp đồng mới ở trạng thái Nháp (`Draft`) gắn với khách hàng đang hoạt động, có số hợp đồng duy nhất (`HD-YYYY-NNNN`).
-- **Ràng buộc chính**: Khách hàng phải ở trạng thái `Active`, ngày bắt đầu <= ngày kết thúc, giá trị > 0, tệp đính kèm hợp lệ (PDF/DOCX), Idempotency-Key.
+- **Ràng buộc chính**: Khách hàng phải ở trạng thái `Active`, ngày bắt đầu <= ngày kết thúc, giá trị > 0, tệp đính kèm hợp lệ (PDF/DOCX), Idempotency-Key bắt buộc dạng UUID. Giao diện sinh khóa mỗi lần mở form và giữ nguyên khi thử lưu lại; hai request song song cùng khóa bị chặn bởi ràng buộc duy nhất `(created_by, create_key)`.
 
 ```mermaid
 %%{init: {"theme":"default"}}%%
@@ -30,6 +30,13 @@ sequenceDiagram
     else Tệp hợp lệ
         UI->>API: POST /api/v1/contracts (Payload + File đính kèm + Idempotency-Key)
         activate API
+
+        API->>DB: Tìm hợp đồng theo (người tạo, Idempotency-Key)
+        DB-->>API: Hợp đồng đã tạo (nếu có) kèm hash nội dung
+        opt Khóa đã dùng: bấm "Lưu nháp" nhiều lần (A4.3)
+            API-->>UI: 200 OK (hợp đồng đã tạo) nếu cùng nội dung, 409 Conflict nếu khác nội dung
+            Note over UI,API: Kết thúc, không tạo hợp đồng thứ hai
+        end
 
         API->>DB: SELECT Id, Status FROM Customers WHERE Id = @CustomerId
         DB-->>API: Thông tin trạng thái Khách hàng

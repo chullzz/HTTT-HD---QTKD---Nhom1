@@ -7,6 +7,7 @@
   - **Không bắt buộc đăng nhập**: Khách hàng có thể gửi yêu cầu từ trang đăng ký công khai trước khi có tài khoản (PB-52, UC-51 tiền điều kiện 1); nếu Khách hàng đang đăng nhập trên Cổng khách hàng thì hệ thống tự động điền sẵn thông tin doanh nghiệp và gắn `customer_account_id` / `customer_id` (nếu có).
   - **Thông tin bắt buộc (PB-52, UC-51)**: Tên doanh nghiệp (`CompanyName`), Mã số thuế (`TaxCode` — định dạng 10 chữ số cho doanh nghiệp hoặc `10 số-3 số` cho Đơn vị phụ thuộc), Người đại diện (`Representative`), Thông tin liên hệ (`ContactName`, `ContactPhone`, `ContactEmail` hợp lệ) và Nhu cầu dịch vụ (`Content` / nhóm dịch vụ đăng ký).
   - **Sinh mã yêu cầu & Lưu trữ**: Yêu cầu hợp lệ được lưu vào bảng `customer_requests` với `RequestType = 'ServiceRegistration'`, mã tiếp nhận duy nhất `RequestCode` (mẫu `YC-YYYY-NNNN`), trạng thái ban đầu `Submitted` ("Chờ tiếp nhận").
+  - **Chống gửi trùng (đề bài mục 5.5)**: `Idempotency-Key` bắt buộc dạng UUID, giao diện sinh mỗi lần mở form và giữ nguyên khi thử gửi lại. Vì người gửi không đăng nhập, khóa là duy nhất trên toàn bảng `customer_requests`.
   - **Chuyển yêu cầu cho Nhân viên Kinh doanh**: Ghi bản ghi `customer_requests` kèm thông báo (`notifications` / `outbox_events`) gửi tới bộ phận Kinh doanh trong cùng transaction. Nhân viên Kinh doanh tra cứu danh sách yêu cầu đăng ký để liên hệ làm việc và chuyển sang lập Hồ sơ Khách hàng chính thức theo [UC-01](uc-01-create-customer.md).
 - **Đặc tả**: [UC-51 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-01 trong docs/suc/suc01-16.md](../suc/suc01-16.md), PB-52 (#75), TASK-38 (#100).
 
@@ -51,8 +52,13 @@ sequenceDiagram
             else Dữ liệu hợp lệ
                 rect rgb(240, 248, 255)
                     Note over API,DB: Transaction: Sinh mã tiếp nhận + Lưu yêu cầu đăng ký + Phát thông báo cho Kinh doanh
+                    API->>DB: Khóa giao dịch, tìm yêu cầu theo Idempotency-Key
+                    opt Khóa đã dùng (gửi lại hoặc bấm gửi nhiều lần)
+                        API-->>UI: 200 OK (biên nhận cũ) nếu cùng nội dung, 409 Conflict nếu khác nội dung
+                        Note over UI,API: Kết thúc, không tạo yêu cầu hay thông báo thứ hai
+                    end
                     API->>DB: 6a. Sinh mã yêu cầu duy nhất RequestCode (YC-YYYY-NNNN)
-                    API->>DB: 6b. INSERT INTO customer_requests<br/>(RequestCode, RequestType='ServiceRegistration', CompanyName, TaxCode,<br/>ContactName, ContactPhone, ContactEmail, Content, Status='Submitted')
+                    API->>DB: 6b. INSERT INTO customer_requests<br/>(RequestCode, RequestType='ServiceRegistration', CompanyName, TaxCode,<br/>ContactName, ContactPhone, ContactEmail, Content, Status='Submitted',<br/>CreateKey, CreateRequestHash)
                     API->>DB: 6c. INSERT INTO notifications / outbox_events<br/>(EventType='ServiceRegistrationSubmitted', RecipientRole='NV_KINH_DOANH', RequestCode)
                     API->>DB: 6d. INSERT INTO system_audit_logs<br/>(Action='SubmitServiceRegistration', EntityType='CustomerRequest', ChangesJson={After})
                     DB-->>API: Commit
