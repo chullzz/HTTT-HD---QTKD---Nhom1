@@ -69,8 +69,7 @@ it('publishes from the page and links to the new receivable', async () => {
   await openAndConfirm();
 
   const link = await screen.findByRole('link', { name: 'Xem khoản Công nợ' });
-  expect(link.getAttribute('href')).toBe('#cong-no');
-  expect(document.getElementById('cong-no')).toBeTruthy();
+  expect(link.getAttribute('href')).toBe('/cong-no/r1');
   expect(screen.getByText('Đã phát hành')).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Phát hành' })).toBeNull();

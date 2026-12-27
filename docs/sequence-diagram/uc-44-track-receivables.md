@@ -10,8 +10,9 @@
   - **Quy ước `DueDate`**: hạn thanh toán là một ngày, không có giờ. Cột kiểu `DateTimeOffset` lưu 00:00 UTC của đúng ngày đó (hạn 15/07 lưu `2026-07-15T00:00:00Z`), giống `ToUtcMidnight` ở Sản lượng, không lùi 7 giờ khi lưu. Đọc lại lấy phần ngày UTC. **Ngày hiện tại** lấy theo UTC+7 (`Asia/Ho_Chi_Minh`) rồi mới so với ngày hạn. Không so `DueDate` với `UtcNow`: từ 00:00 đến 07:00 giờ Việt Nam, ngày UTC còn chậm một ngày. UC-42 và UC-45 (`paidAt`) dùng cùng quy ước.
   - **Khoảng thời gian** lọc theo hạn thanh toán, gồm cả hai đầu.
   - **Tổng hợp theo Khách hàng** tính trên các khoản khớp bộ lọc: tổng phải thu, đã thu, còn nợ, số tiền quá hạn và hạn gần nhất còn nợ.
+  - **Danh sách Khách hàng cho ô lọc** trả kèm trong cùng response: mọi Khách hàng có Công nợ, không phụ thuộc bộ lọc, vì Kế toán không có quyền gọi API Khách hàng. Danh sách này rỗng nghĩa là chưa có Công nợ nào, khác với bộ lọc không có kết quả.
 - **Đặc tả & Schema**: [UC-44 trong docs/suc/suc33-48.md](../suc/suc33-48.md), PB-46, [Receivable.cs](../../backend/src/Qtkd.Api/Billing/Receivable.cs).
-- **Triển khai**: TASK-94 (#289).
+- **Triển khai**: TASK-94 (#289), `ReceivablesController.cs`, `ReceivableQueries.cs`, `ReceivablesPage.jsx`, `ReceivableDetailPage.jsx`.
 
 ```mermaid
 %%{init: {"theme":"default"}}%%
@@ -33,7 +34,7 @@ sequenceDiagram
     API->>DB: SELECT receivables, payment_sheets, customers
     DB-->>API: Các khoản Công nợ
     API->>API: Xác định trạng thái và khoản Quá hạn theo ngày hiện tại (UTC+7),<br/>tổng hợp theo Khách hàng
-    API-->>UI: 200 OK (tổng, tổng hợp theo Khách hàng, danh sách khoản)
+    API-->>UI: 200 OK (tổng, tổng hợp theo Khách hàng, danh sách khoản,<br/>Khách hàng cho ô lọc)
     deactivate API
     alt Chưa có dữ liệu công nợ (UC-44 A2)
         UI-->>KT: Hiển thị "Chưa có công nợ"

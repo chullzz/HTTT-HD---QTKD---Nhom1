@@ -812,7 +812,7 @@ export default function PaymentSheetPage() {
                 setPublishOpen(false);
                 showToast({
                   title: `Đã phát hành bảng thanh toán ${published.code} và tạo Công nợ.`,
-                  message: <a className="font-semibold underline" href="#cong-no">Xem khoản Công nợ</a>,
+                  message: <Link className="font-semibold underline" to={`/cong-no/${published.receivable.id}`}>Xem khoản Công nợ</Link>,
                 });
               }}
               formatCurrency={formatMoney}

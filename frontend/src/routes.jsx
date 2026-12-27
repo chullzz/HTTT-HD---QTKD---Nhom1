@@ -1,12 +1,14 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck, MessageSquareMore } from 'lucide-react';
+import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck, MessageSquareMore, Wallet } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
 import WorkflowPage from './pages/WorkflowPage';
 import PriceListPage from './pages/PriceListPage';
 import PaymentSheetPage from './pages/PaymentSheetPage';
+import ReceivableDetailPage from './pages/ReceivableDetailPage';
+import ReceivablesPage from './pages/ReceivablesPage';
 import ReceivableReconciliationRequestsPage from './pages/ReceivableReconciliationRequestsPage';
 import ContractPage from './pages/ContractPage';
 import AddendumCreatePage from './pages/AddendumCreatePage';
@@ -121,10 +123,12 @@ export const routes = [
   { path: '/san-luong', label: 'Ghi nhận sản lượng', section: 'Khai thác', icon: PackageCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionVolumePage /> },
   { path: '/doi-soat-san-luong', label: 'Đối soát và khóa kỳ', section: 'Khai thác', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.VolumeView], element: <ProductionReconciliationPage /> },
 
-  // Khối Kế toán (PB-40, UC-38; PB-64, UC-63)
+  // Khối Kế toán (PB-40, UC-38; PB-46, UC-44; PB-64, UC-63)
   { path: '/bang-thanh-toan', label: 'Bảng thanh toán', section: 'Kế toán', icon: Receipt, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
   { path: '/bang-thanh-toan/lap-moi', label: 'Lập bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementCreate], element: <PaymentSheetPage /> },
   { path: '/bang-thanh-toan/:paymentSheetId', label: 'Chi tiết bảng thanh toán', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementView], element: <PaymentSheetPage /> },
+  { path: '/cong-no', label: 'Theo dõi công nợ', section: 'Kế toán', icon: Wallet, requiredPermissions: [PERMISSIONS.SettlementView], element: <ReceivablesPage /> },
+  { path: '/cong-no/:receivableId', label: 'Chi tiết công nợ', section: 'Kế toán', hidden: true, requiredPermissions: [PERMISSIONS.SettlementView], element: <ReceivableDetailPage /> },
   { path: '/doi-chieu-cong-no', label: 'Đối chiếu công nợ KH', section: 'Kế toán', icon: MessageSquareMore, requiredPermissions: [PERMISSIONS.SettlementView], element: <ReceivableReconciliationRequestsPage /> },
 
   // Khối Phê duyệt (PB-04, PB-05, PB-06)
