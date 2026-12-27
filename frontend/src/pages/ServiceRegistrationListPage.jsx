@@ -5,8 +5,10 @@ import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
 import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { apiFetch, getDevUserId } from '../services/api';
 import useAuthUser from '../hooks/useAuthUser';
+import { showToast } from '../services/feedback';
 import { PERMISSIONS } from '../services/permissions';
 
 // UC-51 / PB-52: nhân viên Kinh doanh xem Yêu cầu đăng ký sử dụng dịch vụ, liên hệ khách hàng
@@ -34,7 +36,8 @@ export default function ServiceRegistrationListPage() {
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState(null);
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [devUserId, setDevUserId] = useState(getDevUserId);
 
@@ -47,25 +50,24 @@ export default function ServiceRegistrationListPage() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    setMessage('');
+    setError('');
     apiFetch(`${ENDPOINT}?q=${encodeURIComponent(search)}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setRows(data); })
-      .catch((error) => {
+      .catch((err) => {
         if (!controller.signal.aborted) {
           setRows([]);
-          setMessage(errorMessage(error));
+          setError(errorMessage(err));
         }
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [search, devUserId]);
+  }, [search, devUserId, attempt]);
 
   async function open(id) {
-    setMessage('');
     try {
       setSelected(await apiFetch(`${ENDPOINT}/${encodeURIComponent(id)}`));
-    } catch (error) {
-      setMessage(errorMessage(error));
+    } catch (err) {
+      showToast({ type: 'error', title: 'Chưa mở được yêu cầu', message: errorMessage(err) });
     }
   }
 
@@ -88,8 +90,6 @@ export default function ServiceRegistrationListPage() {
         <p className="text-sm text-[#475569] mt-1">Yêu cầu khách hàng gửi trực tuyến, mới nhất ở trên.</p>
       </div>
 
-      {message && <div role="alert"><AlertBanner type="error" title="Chưa thể hoàn tất thao tác" message={message} /></div>}
-
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         <Card className="flex-1 w-full" title="Danh sách yêu cầu" bodyClassName="p-0">
           <form className="p-4 border-b border-[#E2E8F0] flex gap-3" onSubmit={(event) => { event.preventDefault(); setSearch(query.trim()); }}>
@@ -98,9 +98,11 @@ export default function ServiceRegistrationListPage() {
             <Button type="submit" variant="secondary" icon={Search}>Tìm</Button>
           </form>
           {loading ? (
-            <p className="p-6 text-sm text-[#475569]" role="status">Đang tải yêu cầu…</p>
+            <LoadingState message="Đang tải yêu cầu…" />
+          ) : error ? (
+            <ErrorState title="Không tải được danh sách yêu cầu" message={error} onRetry={() => setAttempt((n) => n + 1)} />
           ) : rows.length === 0 ? (
-            <p className="p-6 text-sm text-[#475569]">Chưa có yêu cầu đăng ký nào.</p>
+            <EmptyState title="Chưa có yêu cầu đăng ký nào." />
           ) : (
             <table className="w-full text-sm">
               <thead className="bg-[#F8FAFC] text-left text-xs text-[#64748B]">

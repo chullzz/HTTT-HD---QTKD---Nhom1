@@ -1,13 +1,14 @@
 // PB-13, PB-49, UC-48: tra cứu nhật ký thao tác.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Eye, History, RefreshCw, Search, RotateCcw, AlertCircle, FileCode, CheckCircle2, User, Globe, Calendar, Tag } from 'lucide-react';
-import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
 import { apiFetch, getDevUserId } from '../services/api';
 import { parseChanges } from '../services/auditChanges';
+import { showToast } from '../services/feedback';
 
 const ENDPOINT = '/api/v1/audit-logs';
 
@@ -310,7 +311,7 @@ export default function SystemAuditLogPage() {
       const detail = await apiFetch(`${ENDPOINT}/${id}`);
       setSelectedLog(detail);
     } catch (err) {
-      alert('Không thể tải chi tiết bản ghi: ' + (err.message || 'Lỗi không xác định'));
+      showToast({ type: 'error', title: 'Không thể tải chi tiết bản ghi', message: err.message });
     } finally {
       setDetailLoading(false);
     }
@@ -344,8 +345,6 @@ export default function SystemAuditLogPage() {
           </Button>
         </div>
       </div>
-
-      {error && <AlertBanner type="error" title="Không thể truy cập nhật ký" message={error} />}
 
       {/* Bộ lọc đa tiêu chí */}
       <Card className="p-4 bg-white border border-[#E2E8F0]">
@@ -490,28 +489,12 @@ export default function SystemAuditLogPage() {
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-[#64748B]">
-                    <div className="flex items-center justify-center gap-2">
-                      <RefreshCw size={18} className="animate-spin text-[#0F766E]" />
-                      <span>Đang tải dữ liệu nhật ký...</span>
-                    </div>
-                  </td>
-                </tr>
+                <LoadingState colSpan={7} message="Đang tải dữ liệu nhật ký…" />
+              ) : error ? (
+                <ErrorState colSpan={7} title="Không thể truy cập nhật ký" message={error} onRetry={() => loadLogs(activeFilter, page)} />
               ) : logs.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-[#64748B]">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <History size={36} className="text-[#94A3B8]" />
-                      <p className="font-medium text-base text-[#334155]">
-                        Không tìm thấy bản ghi nhật ký phù hợp với bộ lọc
-                      </p>
-                      <p className="text-xs text-[#64748B]">
-                        Thử điều chỉnh lại khoảng thời gian hoặc bỏ bớt tiêu chí lọc.
-                      </p>
-                    </div>
-                  </td>
-                </tr>
+                <EmptyState colSpan={7} icon={History} title="Không tìm thấy bản ghi nhật ký phù hợp với bộ lọc"
+                  hint="Thử điều chỉnh lại khoảng thời gian hoặc bỏ bớt tiêu chí lọc." />
               ) : (
                 logs.map((log) => (
                   <tr key={log.id} className="hover:bg-[#F8FAFC] transition-colors">

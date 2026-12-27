@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -111,6 +112,7 @@ function CustomerPriceListDetailView({ priceListId }) {
   const [notLinked, setNotLinked] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -146,7 +148,7 @@ function CustomerPriceListDetailView({ priceListId }) {
 
     load();
     return () => controller.abort();
-  }, [priceListId]);
+  }, [priceListId, reloadKey]);
 
   const showPreviousColumn = useMemo(
     () => Boolean(detail?.previousVersionId && detail?.lines?.some((line) => line.previousUnitPrice)),
@@ -193,15 +195,19 @@ function CustomerPriceListDetailView({ priceListId }) {
         </Card>
       )}
 
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
-
-      {loading && (
+      {error && (
         <Card>
-          <p className="text-sm text-[#475569]">Đang tải chi tiết phiên bản bảng giá...</p>
+          <ErrorState title="Không tải được bảng giá" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </Card>
       )}
 
-      {!loading && !notFound && !notLinked && detail && (
+      {loading && (
+        <Card>
+          <LoadingState message="Đang tải chi tiết phiên bản bảng giá…" />
+        </Card>
+      )}
+
+      {!loading && !error && !notFound && !notLinked && detail && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-4">
             {!detail.isCurrent && (
@@ -333,6 +339,7 @@ function CustomerPriceListOverview() {
   const [searchText, setSearchText] = useState('');
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -371,7 +378,7 @@ function CustomerPriceListOverview() {
 
     load();
     return () => controller.abort();
-  }, [contractFilter, groupFilter]);
+  }, [contractFilter, groupFilter, reloadKey]);
 
   const contractOptions = useMemo(() => {
     const map = new Map();
@@ -439,8 +446,6 @@ function CustomerPriceListOverview() {
       title="Bảng giá dịch vụ"
       subtitle="Tra cứu bảng giá đang áp dụng và lịch sử phiên bản giá theo từng thời kỳ."
     >
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
-
       {notLinked && (
         <AlertBanner
           type="warning"
@@ -556,23 +561,23 @@ function CustomerPriceListOverview() {
 
           {loading ? (
             <Card>
-              <p className="text-sm text-[#475569]">Đang tải danh sách bảng giá...</p>
+              <LoadingState message="Đang tải danh sách bảng giá…" />
             </Card>
-          ) : error ? null : filteredItems.length === 0 ? (
+          ) : error ? (
             <Card>
-              <div className="py-6 text-center">
-                <Tags size={28} className="mx-auto text-[#94A3B8]" />
-                <p className="mt-2 text-sm font-semibold text-[#0F172A]">
-                  {hasActiveFilters
-                    ? 'Không tìm thấy bảng giá phù hợp với bộ lọc'
-                    : 'Chưa có bảng giá áp dụng cho quý khách'}
-                </p>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  {hasActiveFilters
-                    ? 'Hãy thử đổi điều kiện lọc hoặc xóa từ khóa tìm kiếm.'
-                    : 'Khi bảng giá dịch vụ của quý khách được phê duyệt và đến ngày hiệu lực, thông tin sẽ hiển thị tại đây.'}
-                </p>
-              </div>
+              <ErrorState title="Không tải được danh sách bảng giá" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
+            </Card>
+          ) : filteredItems.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={Tags}
+                title={hasActiveFilters
+                  ? 'Không tìm thấy bảng giá phù hợp với bộ lọc'
+                  : 'Chưa có bảng giá áp dụng cho quý khách'}
+                hint={hasActiveFilters
+                  ? 'Hãy thử đổi điều kiện lọc hoặc xóa từ khóa tìm kiếm.'
+                  : 'Khi bảng giá dịch vụ của quý khách được phê duyệt và đến ngày hiệu lực, thông tin sẽ hiển thị tại đây.'}
+              />
             </Card>
           ) : (
             <div className="space-y-8">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Anchor, FileText, Inbox, LayoutDashboard, LogOut, PackageCheck, Receipt, Tags, UserRound, Wallet } from 'lucide-react';
 import { customerLogout, getCustomerAccount, isCustomerAuthenticated } from '../../services/customerApi';
+import { confirmDialog } from '../../services/feedback';
 
 /**
  * Khung chung của Cổng khách hàng: tách khỏi khung ứng dụng nội bộ (sidebar nhân viên).
@@ -15,6 +16,12 @@ export default function CustomerPortalLayout({ title, subtitle, children }) {
 
   const logout = async () => {
     if (loggingOut) return;
+    const confirmed = await confirmDialog({
+      title: 'Đăng xuất?',
+      message: 'Quý khách có chắc chắn muốn đăng xuất khỏi Cổng khách hàng?',
+      confirmLabel: 'Đăng xuất',
+    });
+    if (!confirmed) return;
     setLoggingOut(true);
     await customerLogout();
     window.location.href = '/cong-khach-hang/dang-nhap';

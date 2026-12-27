@@ -4,6 +4,7 @@ import { EsignWorkspace, cloneSigningSession, useSigningPdfBlob } from '../compo
 import { ESIGN_SESSION_STATUSES, SIGN_ROUND_STATUSES } from '../data/signingStatus';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS, hasPermission } from '../services/permissions';
+import { showToast } from '../services/feedback';
 import {
   DEMO_SIGNING_SCENARIOS,
   PREVIEW_DIRECTOR_USER_ID,
@@ -43,7 +44,6 @@ export default function SigningSessionPage({ previewMode = false }) {
   const [refreshing, setRefreshing] = useState(false);
   const [awaitingCallback, setAwaitingCallback] = useState(false);
   const [pendingSigningUrl, setPendingSigningUrl] = useState(null);
-  const [actionFeedback, setActionFeedback] = useState(null);
 
   const actionInFlightRef = useRef(false);
 
@@ -135,7 +135,6 @@ export default function SigningSessionPage({ previewMode = false }) {
     setPdfError(null);
     setAwaitingCallback(false);
     setPendingSigningUrl(null);
-    setActionFeedback(null);
 
     const sampleUrl = createSamplePdfBlobUrl(cloned);
     replacePdfBlobUrl(sampleUrl);
@@ -152,7 +151,6 @@ export default function SigningSessionPage({ previewMode = false }) {
     setPdfError(null);
     setAwaitingCallback(false);
     setPendingSigningUrl(null);
-    setActionFeedback(null);
     loadLiveSession({ silent: false });
     return () => abortInFlightRequests();
   }, [abortInFlightRequests, isPreview, loadLiveSession, replacePdfBlobUrl, sessionId, setPdfError]);
@@ -167,7 +165,6 @@ export default function SigningSessionPage({ previewMode = false }) {
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setSubmitting(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       actionInFlightRef.current = false;
@@ -210,7 +207,7 @@ export default function SigningSessionPage({ previewMode = false }) {
           };
         });
         setAwaitingCallback(false);
-        setActionFeedback({
+        showToast({
           type: 'success',
           title: 'Đã ghi nhận chữ ký điện tử của Ban Giám đốc',
           message: completedAllRounds
@@ -236,7 +233,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       }
 
       setAwaitingCallback(true);
-      setActionFeedback({
+      showToast({
         type: popupBlocked ? 'warning' : 'info',
         title: 'Đã gửi yêu cầu ký điện tử',
         message: popupBlocked
@@ -245,7 +242,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       });
       await loadLiveSession({ silent: true });
     } catch (err) {
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Không thể khởi tạo thao tác ký',
         message: err?.message || 'Phiên ký có thể đã thay đổi trạng thái. Vui lòng tải lại để kiểm tra.',
@@ -261,7 +258,6 @@ export default function SigningSessionPage({ previewMode = false }) {
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setSubmitting(true);
-    setActionFeedback(null);
 
     if (isPreview) {
       setSession((prev) => {
@@ -281,7 +277,7 @@ export default function SigningSessionPage({ previewMode = false }) {
           ),
         };
       });
-      setActionFeedback({
+      showToast({
         type: 'warning',
         title: 'Đã từ chối ký điện tử',
         message:
@@ -298,14 +294,14 @@ export default function SigningSessionPage({ previewMode = false }) {
       await declineDirectorSign(sessionId, { reason });
       setAwaitingCallback(false);
       setPendingSigningUrl(null);
-      setActionFeedback({
+      showToast({
         type: 'warning',
         title: 'Đã ghi nhận từ chối ký',
         message: 'Phiên ký đã chuyển sang trạng thái Hủy ký và thông báo tới người phụ trách hồ sơ.',
       });
       await loadLiveSession({ silent: true });
     } catch (err) {
-      setActionFeedback({
+      showToast({
         type: 'error',
         title: 'Không thể từ chối ký',
         message: err?.message || 'Đã xảy ra lỗi khi gửi yêu cầu từ chối ký.',
@@ -322,7 +318,7 @@ export default function SigningSessionPage({ previewMode = false }) {
       clearCallbackTimer();
       setAwaitingCallback(false);
       setPendingSigningUrl(null);
-      setActionFeedback({
+      showToast({
         type: 'info',
         title: 'Đã cập nhật trạng thái xem trước',
         message: 'Bạn có thể chuyển đổi các kịch bản phía trên để kiểm tra đầy đủ các trạng thái Phiên ký.',
@@ -386,7 +382,6 @@ export default function SigningSessionPage({ previewMode = false }) {
         refreshing={refreshing}
         awaitingCallback={awaitingCallback}
         pendingSigningUrl={pendingSigningUrl}
-        actionFeedback={actionFeedback}
         onConfirmSign={handleConfirmSign}
         onDecline={handleDecline}
         onRefresh={handleRefresh}

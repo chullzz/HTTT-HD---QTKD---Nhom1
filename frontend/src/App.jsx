@@ -13,6 +13,8 @@ import AppLayout from './components/layout/AppLayout';
 import UnsavedChangesGuard from './components/layout/UnsavedChangesGuard';
 import Button from './components/ui/Button';
 import Card from './components/ui/Card';
+import { ConfirmHost } from './components/ui/ConfirmDialog';
+import ToastHost from './components/ui/ToastHost';
 import LoginPage from './pages/LoginPage';
 import useAuthUser from './hooks/useAuthUser';
 import { publicRoutes, routes } from './routes';
@@ -138,7 +140,7 @@ function DefaultRedirect() {
 
 // Data router để UnsavedChangesGuard dùng được useBlocker. Thêm trang mới: sửa src/routes.jsx, không sửa file này.
 const router = createBrowserRouter(createRoutesFromElements(
-  <Route element={<UnsavedChangesGuard />}>
+  <Route element={<><UnsavedChangesGuard /><ConfirmHost /><ToastHost /></>}>
     <Route path="/login" element={<LoginPage />} />
     {publicRoutes.map((route) => (
       <Route key={route.path} path={route.path} element={route.element} />

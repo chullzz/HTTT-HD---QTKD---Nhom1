@@ -29,6 +29,7 @@ import CancelContractModal from '../components/contracts/CancelContractModal';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import { apiFetch, ApiError } from '../services/api';
 import { takePickedFiles } from '../services/attachmentPicker';
+import { showToast } from '../services/feedback';
 import useAuthUser from '../hooks/useAuthUser';
 import useDevUserId from '../hooks/useDevUserId';
 import { PERMISSIONS } from '../services/permissions';
@@ -121,21 +122,17 @@ export default function ContractPage({
   // Đang sửa một Hợp đồng đã lưu (PB-17): dùng lại form tạo, khóa ô Khách hàng.
   const [editing, setEditing] = useState(false);
   const mode = contract && !editing ? 'view' : 'edit';
-  const [notice, setNotice] = useState(null);
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [files, setFiles] = useState([]);
   const [removedIds, setRemovedIds] = useState([]);
   const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(null);
+  const [customersError, setCustomersError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [cancelError, setCancelError] = useState(null);
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
-  const [signSuccessMessage, setSignSuccessMessage] = useState('');
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -181,7 +178,7 @@ export default function ContractPage({
     if (contractId) return undefined;
     let cancelled = false;
     setCustomersState('loading');
-    setFormError(null);
+    setCustomersError(null);
     apiFetch('/api/v1/customers?status=Active')
       .then((list) => {
         if (cancelled) return;
@@ -192,11 +189,11 @@ export default function ContractPage({
         if (cancelled) return;
         setCustomersState('error');
         if (error instanceof ApiError && error.status === 401) {
-          setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+          setCustomersError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         } else if (error instanceof ApiError && error.status === 403) {
-          setFormError('Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.');
+          setCustomersError('Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.');
         } else {
-          setFormError('Không tải được danh sách khách hàng. Vui lòng thử lại.');
+          setCustomersError('Không tải được danh sách khách hàng. Vui lòng thử lại.');
         }
       });
     return () => {
@@ -307,14 +304,11 @@ export default function ContractPage({
     setFiles([]);
     setRemovedIds([]);
     setErrors({});
-    setFormError(null);
-    setNotice(null);
     setEditing(true);
   };
 
   const cancelEdit = () => {
     setErrors({});
-    setFormError(null);
     setEditing(false);
   };
 
@@ -326,7 +320,6 @@ export default function ContractPage({
 
     const found = validate();
     setErrors(found);
-    setFormError(null);
     setIsDropdownOpen(false);
     if (Object.keys(found).length > 0) return;
 
@@ -353,11 +346,12 @@ export default function ContractPage({
         const updated = await apiFetch(`/api/v1/contracts/${contract.id}`, { method: 'PUT', body });
         setContract(updated);
         setEditing(false);
-        setNotice({ type: 'success', title: 'Đã lưu thay đổi', message: 'Trạng thái hợp đồng giữ nguyên. Gửi duyệt lại khi đã sẵn sàng.' });
+        showToast({ title: 'Đã lưu thay đổi', message: 'Trạng thái hợp đồng giữ nguyên. Gửi duyệt lại khi đã sẵn sàng.' });
         return;
       }
       const created = await apiFetch('/api/v1/contracts', { method: 'POST', body });
       setContract(created);
+      showToast({ title: 'Đã tạo hợp đồng.' });
       onSaved?.(created);
     } catch (error) {
       if (contract && error instanceof ApiError && error.status === 409) {
@@ -365,16 +359,20 @@ export default function ContractPage({
         const latest = await apiFetch(`/api/v1/contracts/${contract.id}`).catch(() => null);
         if (latest) setContract(latest);
         setEditing(false);
-        setNotice({ type: 'error', title: 'Chưa lưu được thay đổi', message: error.message });
+        showToast({ type: 'error', title: 'Chưa lưu được thay đổi', message: error.message });
       } else if (error instanceof ApiError && error.status === 400) {
         setErrors(error.errors);
-        setFormError('Backend từ chối dữ liệu. Vui lòng kiểm tra các ô báo lỗi.');
+        showToast({ type: 'error', title: 'Chưa thể lưu hợp đồng', message: 'Vui lòng kiểm tra các ô báo lỗi.' });
       } else if (error instanceof ApiError && error.status === 401) {
-        setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+        showToast({ type: 'error', title: 'Chưa thể lưu hợp đồng', message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
       } else if (error instanceof ApiError && error.status === 403) {
-        setFormError(contract ? error.message : 'Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.');
+        showToast({
+          type: 'error',
+          title: 'Chưa thể lưu hợp đồng',
+          message: contract ? error.message : 'Vai trò hiện tại không được lập hợp đồng. Hãy đăng nhập bằng tài khoản nhân viên hoặc Trưởng phòng Kinh doanh.'
+        });
       } else {
-        setFormError('Không lưu được hợp đồng. Vui lòng thử lại.');
+        showToast({ type: 'error', title: 'Chưa thể lưu hợp đồng', message: 'Không lưu được hợp đồng. Vui lòng thử lại.' });
       }
     } finally {
       setSubmitting(false);
@@ -390,39 +388,28 @@ export default function ContractPage({
       });
       setContract(updated);
       setIsSubmitModalOpen(false);
-      setSubmitError(null);
-      setFormError(null);
       if (updated.isAddendum) {
         // TASK-58.1: Phụ lục vào Quy trình phê duyệt Phụ lục; Hợp đồng gốc không đổi (ADR 0014).
-        setNotice({
-          type: 'success',
+        showToast({
           title: 'Đã gửi duyệt phụ lục',
           message: 'Phụ lục đã chuyển sang Chờ duyệt và được gửi tới người duyệt bước đầu. Hợp đồng gốc giữ nguyên.'
         });
+      } else {
+        showToast({ title: 'Đã gửi duyệt hợp đồng', message: 'Hợp đồng đã được gửi tới người duyệt bước đầu.' });
       }
     } catch (error) {
-      const fieldErrors = error instanceof ApiError ? error.errors : {};
-      setSubmitError({
-        message: error instanceof ApiError ? error.message : `Không thể gửi duyệt ${subject}. Vui lòng thử lại.`,
-        errors: fieldErrors
+      const details = error instanceof ApiError ? Object.values(error.errors ?? {}).join(' ') : '';
+      showToast({
+        type: 'error',
+        title: `Không thể gửi duyệt ${subject}`,
+        message: details || (error instanceof ApiError ? error.message : 'Vui lòng thử lại.')
       });
-      if (error instanceof ApiError && error.status === 400) {
-        setErrors(error.errors);
-        setFormError('Backend từ chối gửi duyệt. Vui lòng kiểm tra các lỗi trong cửa sổ xác nhận.');
-      } else if (error instanceof ApiError && error.status === 403) {
-        setFormError(`Bạn không có quyền gửi duyệt ${subject} này.`);
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
-        setFormError(error.message);
-      } else {
-        setFormError(`Không thể gửi duyệt ${subject}. Vui lòng thử lại.`);
-      }
     }
   };
 
   const handleCancelContract = async (reason) => {
     if (cancelling || !contract) return;
     setCancelling(true);
-    setCancelError(null);
     try {
       const updated = await apiFetch(`/api/v1/contracts/${contract.id}/cancel`, {
         method: 'POST',
@@ -430,8 +417,7 @@ export default function ContractPage({
       });
       setContract(updated);
       setIsCancelModalOpen(false);
-      setNotice({
-        type: 'success',
+      showToast({
         title: contract.isAddendum ? 'Đã hủy phụ lục' : 'Đã hủy hợp đồng',
         message: contract.isAddendum
           ? 'Phụ lục đã chuyển sang trạng thái Đã hủy. Hợp đồng gốc giữ nguyên trạng thái và hiệu lực.'
@@ -442,10 +428,12 @@ export default function ContractPage({
         const latest = await apiFetch(`/api/v1/contracts/${contract.id}`).catch(() => null);
         if (latest) setContract(latest);
         setIsCancelModalOpen(false);
-        setNotice({ type: 'error', title: 'Chưa thể hủy hồ sơ', message: error.message });
-      } else {
-        setCancelError(error instanceof ApiError ? error.message : 'Không thể hủy hồ sơ. Vui lòng thử lại.');
       }
+      showToast({
+        type: 'error',
+        title: 'Chưa thể hủy hồ sơ',
+        message: error instanceof ApiError ? error.message : 'Vui lòng thử lại.'
+      });
     } finally {
       setCancelling(false);
     }
@@ -460,7 +448,7 @@ export default function ContractPage({
 
   const statusLabel = contract ? STATUS_LABELS[contract.status] ?? contract.status : STATUS_LABELS.Draft;
   const statusBadge = contract ? STATUS_BADGES[contract.status] ?? 'draft' : 'draft';
-  const hasErrors = Object.keys(errors).length > 0 || formError;
+  const hasErrors = Object.keys(errors).length > 0 || customersError;
 
   if (detailLoading) return <p className="text-sm text-[#64748B]">Đang tải hợp đồng...</p>;
   if (detailError) return (
@@ -514,7 +502,7 @@ export default function ContractPage({
         <AlertBanner
           type="error"
           title="Chưa thể lưu hợp đồng"
-          message={formError ?? 'Vui lòng kiểm tra các ô báo lỗi bên dưới.'}
+          message={customersError ?? 'Vui lòng kiểm tra các ô báo lỗi bên dưới.'}
         />
       )}
 
@@ -523,7 +511,6 @@ export default function ContractPage({
         <AlertBanner type="warning" title="Góp ý của người duyệt" message={contract.revisionReason} />
       )}
 
-      {mode === 'view' && notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message} />}
       {mode === 'view' && !contract.isAddendum && NOT_EDITABLE_MESSAGES[contract.status] && (
         <AlertBanner {...NOT_EDITABLE_MESSAGES[contract.status]} />
       )}
@@ -531,21 +518,14 @@ export default function ContractPage({
         <AlertBanner {...ADDENDUM_NOT_EDITABLE_MESSAGES[contract.status]} />
       )}
 
-      {/* Lưu nháp thành công */}
-      {mode === 'view' && !notice && contract.status === 'Draft' && (
+      {/* Trạng thái của bản Nháp, luôn hiện khi hồ sơ chưa gửi duyệt */}
+      {mode === 'view' && contract.status === 'Draft' && (
         <AlertBanner
           type="success"
           title={contract.isAddendum ? 'Đã lưu phụ lục nháp' : 'Đã lưu hợp đồng nháp'}
           message={contract.isAddendum
             ? 'Hợp đồng gốc giữ nguyên cho tới khi phụ lục có hiệu lực.'
             : 'Rà soát khách hàng, thời gian hiệu lực và các điều khoản trước khi gửi duyệt.'}
-        />
-      )}
-      {mode === 'view' && formError && (
-        <AlertBanner
-          type="error"
-          title="Chưa thể gửi duyệt hợp đồng"
-          message={formError}
         />
       )}
 
@@ -1008,7 +988,7 @@ export default function ContractPage({
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                 <div className="flex items-center text-sm text-[#15803D]">
                   <CheckCircle2 size={16} className="mr-2 text-[#16A34A] shrink-0" />
-                  <span className="font-medium">{signSuccessMessage || 'Thông tin đã được lưu'}</span>
+                  <span className="font-medium">Thông tin đã được lưu</span>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
@@ -1170,34 +1150,25 @@ export default function ContractPage({
 
       <SubmitApprovalModal
         isOpen={isSubmitModalOpen}
-        onClose={() => {
-          setSubmitError(null);
-          setIsSubmitModalOpen(false);
-        }}
+        onClose={() => setIsSubmitModalOpen(false)}
         onConfirm={handleSubmitForApproval}
         contract={contract}
-        submitError={submitError}
       />
 
       <CancelContractModal
         isOpen={isCancelModalOpen}
         onClose={() => {
-          if (!cancelling) {
-            setCancelError(null);
-            setIsCancelModalOpen(false);
-          }
+          if (!cancelling) setIsCancelModalOpen(false);
         }}
         onConfirm={handleCancelContract}
         contract={contract}
         submitting={cancelling}
-        serverError={cancelError}
       />
 
       <SendForSigningModal
         isOpen={isSignModalOpen}
         onClose={() => setIsSignModalOpen(false)}
         contract={contract}
-        onSent={(result) => setSignSuccessMessage(result.message)}
       />
     </div>
   );

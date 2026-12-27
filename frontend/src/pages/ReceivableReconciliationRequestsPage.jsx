@@ -6,6 +6,7 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import TextareaField from '../components/ui/TextareaField';
 import useAuthUser from '../hooks/useAuthUser';
 import { takePickedFiles } from '../services/attachmentPicker';
@@ -18,6 +19,7 @@ import {
   getReconciliationStatusMeta,
   validateProofFiles,
 } from '../services/customerPortalReceivables';
+import { showToast } from '../services/feedback';
 import { hasPermission, PERMISSIONS } from '../services/permissions';
 import {
   downloadReceivableReconciliationAttachment,
@@ -70,7 +72,7 @@ export default function ReceivableReconciliationRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [detailError, setDetailError] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
 
   const [nextStatus, setNextStatus] = useState('InProgress');
@@ -108,9 +110,11 @@ export default function ReceivableReconciliationRequestsPage() {
   const loadDetail = useCallback(async (id) => {
     if (!id) {
       setDetail(null);
+      setDetailError('');
       return;
     }
     setLoadingDetail(true);
+    setDetailError('');
     setFormError('');
     try {
       const response = await getReceivableReconciliationDetail(id);
@@ -121,7 +125,7 @@ export default function ReceivableReconciliationRequestsPage() {
       }
     } catch (err) {
       setDetail(null);
-      setError(err?.message ?? 'Không tải được chi tiết đề nghị đối chiếu.');
+      setDetailError(err?.message ?? 'Không tải được chi tiết đề nghị đối chiếu.');
     } finally {
       setLoadingDetail(false);
     }
@@ -142,7 +146,7 @@ export default function ReceivableReconciliationRequestsPage() {
       const res = await downloadReceivableReconciliationAttachment(detail.id, attachment.id);
       if (res?.blob) triggerBlobDownload(res.blob, attachment.fileName);
     } catch (err) {
-      setError(err?.message ?? 'Không thể tải tệp chứng từ.');
+      showToast({ type: 'error', title: 'Không thể tải tệp chứng từ', message: err?.message });
     } finally {
       setDownloadingId('');
     }
@@ -165,7 +169,6 @@ export default function ReceivableReconciliationRequestsPage() {
 
     setSaving(true);
     setFormError('');
-    setNotice('');
     try {
       const formData = new FormData();
       if (nextStatus) formData.append('Status', nextStatus);
@@ -181,10 +184,10 @@ export default function ReceivableReconciliationRequestsPage() {
       setDetail(updated);
       setMessage('');
       setFiles([]);
-      setNotice(`Đã cập nhật xử lý cho đề nghị đối chiếu ${updated.requestCode}.`);
+      showToast({ title: `Đã cập nhật xử lý cho đề nghị đối chiếu ${updated.requestCode}.` });
       await loadList();
     } catch (err) {
-      setFormError(err?.message ?? 'Không thể lưu phản hồi xử lý.');
+      showToast({ type: 'error', title: 'Không thể lưu phản hồi xử lý', message: err?.message });
     } finally {
       setSaving(false);
     }
@@ -192,9 +195,6 @@ export default function ReceivableReconciliationRequestsPage() {
 
   return (
     <div className="space-y-4">
-      {notice && <AlertBanner type="success" title={notice} />}
-      {error && <AlertBanner type="error" title={error} />}
-
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-64">
@@ -234,9 +234,11 @@ export default function ReceivableReconciliationRequestsPage() {
         <div className="lg:col-span-5">
           <Card title="Đề nghị đối chiếu công nợ từ Khách hàng" subtitle={`${listData.totalCount} yêu cầu`} bodyClassName="p-0">
             {loading ? (
-              <p className="p-6 text-sm text-[#475569]">Đang tải...</p>
+              <LoadingState />
+            ) : error ? (
+              <ErrorState title="Không tải được danh sách đề nghị" message={error} onRetry={loadList} />
             ) : listData.items.length === 0 ? (
-              <p className="p-6 text-sm text-[#475569]">Chưa có đề nghị đối chiếu công nợ nào.</p>
+              <EmptyState title="Chưa có đề nghị đối chiếu công nợ nào." />
             ) : (
               <div className="divide-y divide-[#E2E8F0]">
                 {listData.items.map((item) => {
@@ -277,7 +279,11 @@ export default function ReceivableReconciliationRequestsPage() {
         <div className="lg:col-span-7">
           {loadingDetail ? (
             <Card>
-              <p className="text-sm text-[#475569]">Đang tải chi tiết...</p>
+              <LoadingState message="Đang tải chi tiết…" />
+            </Card>
+          ) : detailError ? (
+            <Card>
+              <ErrorState title="Không tải được chi tiết đề nghị" message={detailError} onRetry={() => loadDetail(selectedId)} />
             </Card>
           ) : !detail ? (
             <Card>

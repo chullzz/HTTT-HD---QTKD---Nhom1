@@ -2,6 +2,7 @@ import React from 'react';
 import { matchPath, useLocation } from 'react-router';
 import { Bell, ChevronRight } from 'lucide-react';
 import { routes } from '../../routes';
+import { showToast } from '../../services/feedback';
 
 export default function Header() {
   const { pathname } = useLocation();
@@ -26,7 +27,7 @@ export default function Header() {
         <button
           type="button"
           className="text-[#475569] hover:text-[#0F172A] font-medium transition-colors"
-          onClick={() => alert('Đang hiển thị ngôn ngữ: Tiếng Việt')}
+          onClick={() => showToast({ type: 'info', title: 'Đang hiển thị ngôn ngữ: Tiếng Việt' })}
         >
           Tiếng Việt
         </button>
@@ -35,10 +36,9 @@ export default function Header() {
           type="button"
           title="Thông báo"
           className="text-[#475569] hover:text-[#0F172A] relative p-1 transition-colors"
-          onClick={() => alert('Bạn có 1 thông báo công nợ và phê duyệt mới.')}
+          onClick={() => showToast({ type: 'info', title: 'Chưa có màn hình thông báo' })}
         >
           <Bell size={19} />
-          <span className="absolute top-1 right-1 w-2 h-2 bg-[#EF4444] rounded-full border border-white" />
         </button>
       </div>
     </header>

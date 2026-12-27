@@ -4,6 +4,7 @@ import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import AlertBanner from '../ui/AlertBanner';
 import { apiFetch } from '../../services/api';
+import { showToast } from '../../services/feedback';
 import { DOCUMENT_APPROVAL_STATUS_LABELS } from '../../data/signingStatus';
 
 const SESSION_STATUS_LABELS = {
@@ -41,7 +42,6 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
   const [customerAccountId, setCustomerAccountId] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [sentResult, setSentResult] = useState(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -53,7 +53,6 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
     setLoading(true);
     setPreview(null);
     setLoadError('');
-    setSubmitError('');
     setFieldErrors({});
     setSentResult(null);
     setIdempotencyKey(crypto.randomUUID());
@@ -108,7 +107,6 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
     if (!contract?.id || !preview?.canSend || submitting) return;
 
     setSubmitting(true);
-    setSubmitError('');
     setFieldErrors({});
 
     try {
@@ -124,6 +122,11 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
         }),
       });
       setSentResult(result);
+      showToast({
+        type: result.dispatchPending ? 'warning' : 'success',
+        title: result.dispatchPending ? 'Đã đưa vào hàng đợi gửi lại tự động' : 'Đã gửi ký điện tử',
+        message: result.message,
+      });
       setPreview((prev) => (prev ? {
         ...prev,
         // Gửi ký đổi trạng thái Bảng thanh toán, còn Hợp đồng và Phụ lục giữ Đã duyệt.
@@ -133,7 +136,7 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
       } : prev));
       if (onSent) onSent(result);
     } catch (err) {
-      setSubmitError(err?.message ?? 'Không thể gửi hồ sơ đi ký điện tử.');
+      showToast({ type: 'error', title: 'Gửi ký thất bại', message: err?.message ?? 'Không thể gửi hồ sơ đi ký điện tử.' });
       setFieldErrors(err?.payload?.errors ?? err?.errors ?? {});
     } finally {
       setSubmitting(false);
@@ -170,15 +173,6 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
       {loading && <p className="text-sm text-[#475569]">Đang tải danh sách người ký và bản xem trước…</p>}
 
       {loadError && <AlertBanner type="error" title="Không tải được thông tin ký" message={loadError} />}
-
-      {sentResult && (
-        <AlertBanner
-          type={sentResult.dispatchPending ? 'warning' : 'success'}
-          title={sentResult.dispatchPending ? 'Đã đưa vào hàng đợi gửi lại tự động' : 'Đã gửi ký điện tử'}
-          message={sentResult.message}
-          className="mb-4"
-        />
-      )}
 
       {preview && (
         <div className="space-y-4 text-sm">
@@ -234,8 +228,6 @@ export default function SendForSigningModal({ isOpen, onClose, contract, onSent,
 
           {preview.canSend && !sentResult && (
             <form id="send-esign-form" onSubmit={handleSubmit} className="space-y-4">
-              {submitError && <AlertBanner type="error" title="Gửi ký thất bại" message={submitError} />}
-
               <div>
                 <label className="block text-xs font-semibold text-[#334155] mb-1">
                   Lượt 1 · Người ký phía Ban Giám đốc (theo vai trò) *

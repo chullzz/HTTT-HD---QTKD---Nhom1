@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowRight, Building2, ClipboardCheck, RefreshCw, Search } from 'lucide-react';
-import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { apiFetch } from '../services/api';
 
 function formatDateTime(iso) {
@@ -83,8 +83,6 @@ export default function ApprovalInboxPage() {
         </Button>
       </div>
 
-      {error && <AlertBanner type="error" title="Không tải được danh sách" message={error} />}
-
       <div className="bg-white border border-[#E2E8F0] rounded-md p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <label className="text-xs font-semibold text-[#475569]">
           Loại hồ sơ
@@ -144,20 +142,12 @@ export default function ApprovalInboxPage() {
             </thead>
             <tbody className="divide-y divide-[#E2E8F0] text-xs">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-[#64748B]">
-                    Đang tải danh sách...
-                  </td>
-                </tr>
+                <LoadingState colSpan={8} message="Đang tải danh sách…" />
+              ) : error ? (
+                <ErrorState colSpan={8} title="Không tải được danh sách" message={error} onRetry={load} />
               ) : filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-[#64748B]">
-                    <ClipboardCheck className="w-8 h-8 text-[#CBD5E1] mx-auto mb-2" />
-                    <p className="font-medium text-xs">
-                      {items.length === 0 ? 'Không có hồ sơ cần xử lý' : 'Không có hồ sơ khớp bộ lọc'}
-                    </p>
-                  </td>
-                </tr>
+                <EmptyState colSpan={8} icon={ClipboardCheck}
+                  title={items.length === 0 ? 'Không có hồ sơ cần xử lý' : 'Không có hồ sơ khớp bộ lọc'} />
               ) : (
                 filteredItems.map((item) => (
                   <tr key={item.instanceId} className="hover:bg-[#F1F5F9] transition-colors">

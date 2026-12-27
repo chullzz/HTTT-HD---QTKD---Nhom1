@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
+import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -129,8 +131,7 @@ export default function CustomerReceivablesPage() {
   const [loadingRequestDetail, setLoadingRequestDetail] = useState(false);
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [downloadError, setDownloadError] = useState('');
+  const [requestDetailError, setRequestDetailError] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
 
   // Modal gửi đề nghị đối chiếu công nợ / bổ sung chứng từ (UC-63)
@@ -143,7 +144,6 @@ export default function CustomerReceivablesPage() {
     files: [],
   });
   const [modalFieldErrors, setModalFieldErrors] = useState({});
-  const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submitIdempotencyKeyRef = useRef('');
 
@@ -275,16 +275,18 @@ export default function CustomerReceivablesPage() {
   const loadRequestDetail = useCallback(async (requestId) => {
     if (!requestId) {
       setRequestDetail(null);
+      setRequestDetailError('');
       return;
     }
     setLoadingRequestDetail(true);
+    setRequestDetailError('');
     setReplyError('');
     try {
       const response = await getCustomerReceivableReconciliationDetail(requestId);
       if (response) setRequestDetail(response);
     } catch (err) {
       setRequestDetail(null);
-      setError(err?.message ?? 'Không tải được tiến độ đề nghị đối chiếu.');
+      setRequestDetailError(err?.message ?? 'Vui lòng thử lại.');
     } finally {
       setLoadingRequestDetail(false);
     }
@@ -381,7 +383,6 @@ export default function CustomerReceivablesPage() {
     setModalInitialValues(initial);
     setModalForm(initial);
     setModalFieldErrors({});
-    setModalError('');
     submitIdempotencyKeyRef.current = createIdempotencyKey();
     setIsModalOpen(true);
   };
@@ -435,7 +436,6 @@ export default function CustomerReceivablesPage() {
 
     setSubmitting(true);
     setModalFieldErrors({});
-    setModalError('');
 
     try {
       const formData = new FormData();
@@ -461,9 +461,10 @@ export default function CustomerReceivablesPage() {
       formDraft.clearDraft();
       submitIdempotencyKeyRef.current = '';
       setIsModalOpen(false);
-      setNotice(
-        `Đã tiếp nhận đề nghị đối chiếu công nợ mã ${created.requestCode} (trạng thái: Chờ tiếp nhận) và chuyển tới Phòng Kế toán xử lý.`
-      );
+      showToast({
+        title: `Đã tiếp nhận đề nghị đối chiếu công nợ mã ${created.requestCode}`,
+        message: 'Đề nghị đã chuyển tới Phòng Kế toán xử lý.',
+      });
 
       if (receivableId) {
         await loadReceivableDetail();
@@ -476,7 +477,11 @@ export default function CustomerReceivablesPage() {
       if (err?.payload?.errors) {
         setModalFieldErrors(err.payload.errors);
       }
-      setModalError(err?.message ?? 'Không thể gửi đề nghị đối chiếu công nợ. Quý khách có thể thử gửi lại.');
+      showToast({
+        type: 'error',
+        title: 'Không thể gửi đề nghị đối chiếu công nợ',
+        message: err?.message ?? 'Quý khách có thể thử gửi lại.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -521,10 +526,10 @@ export default function CustomerReceivablesPage() {
       setReplyMessage('');
       setReplyFiles([]);
       setRequestDetail(updated);
-      setNotice(`Đã gửi nội dung trao đổi bổ sung cho đề nghị ${updated.requestCode}.`);
+      showToast({ title: `Đã gửi nội dung trao đổi bổ sung cho đề nghị ${updated.requestCode}.` });
       await loadReconciliationRequests();
     } catch (err) {
-      setReplyError(err?.message ?? 'Không thể gửi nội dung trao đổi.');
+      showToast({ type: 'error', title: 'Không thể gửi nội dung trao đổi', message: err?.message });
     } finally {
       setSendingReply(false);
     }
@@ -533,12 +538,11 @@ export default function CustomerReceivablesPage() {
   const handleDownloadPaymentAttachment = async (paymentKey, attachment) => {
     if (!detail) return;
     setDownloadingId(attachment.id);
-    setDownloadError('');
     try {
       const res = await downloadCustomerReceivablePaymentAttachment(detail.id, paymentKey, attachment.id);
       if (res?.blob) triggerBlobDownload(res.blob, attachment.fileName);
     } catch (err) {
-      setDownloadError(err?.message ?? 'Chứng từ không khả dụng hoặc quý khách không có quyền xem.');
+      showToast({ type: 'error', title: 'Không thể tải chứng từ', message: err?.message ?? 'Chứng từ không khả dụng hoặc quý khách không có quyền xem.' });
     } finally {
       setDownloadingId('');
     }
@@ -546,12 +550,11 @@ export default function CustomerReceivablesPage() {
 
   const handleDownloadReconciliationAttachment = async (requestId, attachment) => {
     setDownloadingId(attachment.id);
-    setDownloadError('');
     try {
       const res = await downloadCustomerReconciliationAttachment(requestId, attachment.id);
       if (res?.blob) triggerBlobDownload(res.blob, attachment.fileName);
     } catch (err) {
-      setDownloadError(err?.message ?? 'Không thể tải tệp chứng từ.');
+      showToast({ type: 'error', title: 'Không thể tải tệp chứng từ', message: err?.message });
     } finally {
       setDownloadingId('');
     }
@@ -578,7 +581,15 @@ export default function CustomerReceivablesPage() {
     if (loading) {
       return (
         <Card>
-          <p className="text-sm text-[#475569]">Đang tải chi tiết công nợ và lịch sử thanh toán...</p>
+          <LoadingState message="Đang tải chi tiết công nợ và lịch sử thanh toán…" />
+        </Card>
+      );
+    }
+
+    if (error) {
+      return (
+        <Card>
+          <ErrorState title="Không tải được chi tiết công nợ" message={error} onRetry={loadReceivableDetail} />
         </Card>
       );
     }
@@ -632,8 +643,6 @@ export default function CustomerReceivablesPage() {
             </Button>
           </div>
         </div>
-
-        {downloadError && <AlertBanner type="error" title={downloadError} />}
 
         {renderMetricStrip([
           { label: 'Tổng phải thu', value: formatCurrencyAmount(detail.totalAmount), unit: 'VND' },
@@ -907,14 +916,14 @@ export default function CustomerReceivablesPage() {
 
         <Card bodyClassName="p-0">
           {loading ? (
-            <p className="p-6 text-sm text-[#475569]">Đang tải danh sách công nợ...</p>
+            <LoadingState message="Đang tải danh sách công nợ…" />
+          ) : error ? (
+            <ErrorState title="Không tải được danh sách công nợ" message={error} onRetry={loadReceivables} />
           ) : items.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-sm font-medium text-[#334155]">Chưa có công nợ trong phạm vi đã chọn.</p>
-              <p className="text-xs text-[#64748B] mt-1">
-                Công nợ phát sinh ngay khi Phòng Kế toán phát hành Bảng thanh toán đã ký hoàn tất.
-              </p>
-            </div>
+            <EmptyState
+              title="Chưa có công nợ trong phạm vi đã chọn."
+              hint="Công nợ phát sinh ngay khi Phòng Kế toán phát hành Bảng thanh toán đã ký hoàn tất."
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -1044,15 +1053,15 @@ export default function CustomerReceivablesPage() {
           </div>
         </Card>
 
-        {downloadError && <AlertBanner type="error" title={downloadError} />}
-
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <Card title="Danh sách đề nghị đối chiếu" subtitle={`${items.length} yêu cầu`} bodyClassName="p-0">
               {loading ? (
-                <p className="p-6 text-sm text-[#475569]">Đang tải danh sách đề nghị...</p>
+                <LoadingState message="Đang tải danh sách đề nghị…" />
+              ) : error ? (
+                <ErrorState title="Không tải được danh sách đề nghị" message={error} onRetry={loadReconciliationRequests} />
               ) : items.length === 0 ? (
-                <p className="p-6 text-sm text-[#475569]">Chưa có đề nghị đối chiếu công nợ nào.</p>
+                <EmptyState title="Chưa có đề nghị đối chiếu công nợ nào." />
               ) : (
                 <div className="divide-y divide-[#E2E8F0]">
                   {items.map((req) => {
@@ -1091,7 +1100,11 @@ export default function CustomerReceivablesPage() {
           <div className="lg:col-span-7">
             {loadingRequestDetail ? (
               <Card>
-                <p className="text-sm text-[#475569]">Đang tải chi tiết đề nghị...</p>
+                <LoadingState message="Đang tải chi tiết đề nghị…" />
+              </Card>
+            ) : requestDetailError ? (
+              <Card>
+                <ErrorState title="Không tải được tiến độ đề nghị đối chiếu" message={requestDetailError} onRetry={() => loadRequestDetail(selectedRequestId)} />
               </Card>
             ) : !requestDetail ? (
               <Card>
@@ -1312,9 +1325,6 @@ export default function CustomerReceivablesPage() {
           : 'Theo dõi các khoản phải thu, số đã thanh toán, số còn nợ, hạn thanh toán và gửi đề nghị đối chiếu tới Phòng Kế toán.'
       }
     >
-      {notice && <AlertBanner type="success" title={notice} className="mb-4" />}
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
-
       {notLinked ? (
         <AlertBanner
           type="warning"
@@ -1386,7 +1396,6 @@ export default function CustomerReceivablesPage() {
       >
         <form onSubmit={handleSubmitReconciliation} className="space-y-4">
           <FormDraftBanner formDraft={formDraft} />
-          {modalError && <AlertBanner type="error" title={modalError} />}
 
           <div>
             <label htmlFor="recon-receivable-select" className="block text-sm font-medium text-[#475569] mb-1.5">

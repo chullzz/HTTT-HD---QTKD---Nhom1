@@ -4,6 +4,8 @@ import { Download, Edit3, FileSpreadsheet, PackageCheck, RefreshCw, Save, Search
 import LockedVolumeAdjustmentModal from '../components/operations/LockedVolumeAdjustmentModal';
 import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
+import { showToast } from '../services/feedback';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
@@ -78,6 +80,7 @@ export default function ProductionVolumePage() {
   const [periodProblem, setPeriodProblem] = useState(null);
   const [checking, setChecking] = useState(false);
   const [volumes, setVolumes] = useState([]);
+  const [volumesState, setVolumesState] = useState('ready'); // loading | ready | error
   const [serviceFilter, setServiceFilter] = useState('');
   const [adjustingVolumeId, setAdjustingVolumeId] = useState(null);
 
@@ -85,14 +88,12 @@ export default function ProductionVolumePage() {
   const [validationRefreshToken, setValidationRefreshToken] = useState(0);
 
   const [tab, setTab] = useState('manual');
-  const [notice, setNotice] = useState(null);
 
   // Nhập tay.
   const [form, setForm] = useState(EMPTY_VOLUME);
   const [files, setFiles] = useState([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [formErrors, setFormErrors] = useState({});
-  const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const saveKey = useRef(null);
@@ -104,6 +105,7 @@ export default function ProductionVolumePage() {
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [skippedRows, setSkippedRows] = useState([]); // dòng lỗi bị bỏ qua ở lần import vừa xong
   const confirmingRef = useRef(false);
   const confirmKey = useRef(null);
   const [editingVolume, setEditingVolume] = useState(null);
@@ -139,10 +141,13 @@ export default function ProductionVolumePage() {
   }, [period.contractId, loadContractPeriods]);
 
   const loadVolumes = useCallback(async (contractId, start, end) => {
+    setVolumesState('loading');
     try {
       setVolumes(await apiFetch(`/api/v1/production-volumes?${buildPeriodQuery(contractId, start, end)}`));
+      setVolumesState('ready');
     } catch {
       setVolumes([]);
+      setVolumesState('error');
     }
   }, []);
 
@@ -156,7 +161,7 @@ export default function ProductionVolumePage() {
     setPreview(null);
     setExcel(null);
     setExcelInputKey((k) => k + 1);
-    setNotice(null);
+    setSkippedRows([]);
     saveKey.current = null;
     confirmKey.current = null;
   }
@@ -232,8 +237,7 @@ export default function ProductionVolumePage() {
     event.preventDefault();
     if (savingRef.current) return;
     setFormErrors({});
-    setFormError(null);
-    setNotice(null);
+    setSkippedRows([]);
 
     const local = {};
     if (!form.serviceId) local.serviceId = 'Vui lòng chọn dịch vụ.';
@@ -272,7 +276,7 @@ export default function ProductionVolumePage() {
       const result = await apiFetch('/api/v1/production-volumes', {
         method: 'POST', body, headers: { 'Idempotency-Key': saveKey.current.key },
       });
-      setNotice({ type: 'success', title: 'Đã ghi nhận sản lượng', message: showResult(result) });
+      showToast({ type: result.reconciliationReset ? 'warning' : 'success', title: 'Đã ghi nhận sản lượng', message: showResult(result) });
       setForm(EMPTY_VOLUME);
       setFiles([]);
       setFileInputKey((k) => k + 1);
@@ -292,9 +296,9 @@ export default function ProductionVolumePage() {
         setPeriodProblem(problem);
       } else if (err.status === 400 && Object.keys(err.errors ?? {}).length > 0) {
         setFormErrors(err.errors);
-        setFormError('Vui lòng kiểm tra lại các trường được đánh dấu.');
+        showToast({ type: 'error', title: 'Chưa lưu được sản lượng', message: 'Vui lòng kiểm tra lại các trường được đánh dấu.' });
       } else {
-        setFormError(err.message);
+        showToast({ type: 'error', title: 'Chưa lưu được sản lượng', message: err.message });
       }
     } finally {
       savingRef.current = false;
@@ -315,7 +319,7 @@ export default function ProductionVolumePage() {
 
     setPreviewing(true);
     setPreview(null);
-    setNotice(null);
+    setSkippedRows([]);
     confirmKey.current = null;
     try {
       setPreview(await apiFetch('/api/v1/production-volumes/import/preview', { method: 'POST', body }));
@@ -327,8 +331,10 @@ export default function ProductionVolumePage() {
       } else if (err.status === 422 && err.payload?.errorRows) {
         // Không có dòng hợp lệ nào: vẫn hiện toàn bộ dòng lỗi để người dùng sửa tệp.
         setPreview(err.payload);
+      } else if (err.errors?.file) {
+        setExcelError(err.errors.file);
       } else {
-        setExcelError(err.errors?.file ?? err.message);
+        showToast({ type: 'error', title: 'Chưa kiểm tra được tệp', message: err.message });
       }
     } finally {
       setPreviewing(false);
@@ -364,12 +370,12 @@ export default function ProductionVolumePage() {
         method: 'POST', body: JSON.stringify(payload), headers: { 'Idempotency-Key': confirmKey.current.key },
       });
       const skipped = result.skippedErrorCount > 0 ? `, bỏ qua ${result.skippedErrorCount} dòng lỗi` : '';
-      setNotice({
-        type: 'success',
+      showToast({
+        type: result.reconciliationReset ? 'warning' : 'success',
         title: `Đã lưu ${result.savedCount} dòng hợp lệ${skipped}`,
         message: showResult(result),
-        skippedRows: groupErrorsByRow([...(preview.errorRows ?? []), ...(result.errorRows ?? [])]),
       });
+      setSkippedRows(groupErrorsByRow([...(preview.errorRows ?? []), ...(result.errorRows ?? [])]));
       cancelPreview();
       await loadVolumes(period.contractId, periodIso.start, periodIso.end);
       await loadContractPeriods(period.contractId);
@@ -386,7 +392,7 @@ export default function ProductionVolumePage() {
         setPeriodProblem(problem);
         cancelPreview();
       } else {
-        setExcelError(err.message);
+        showToast({ type: 'error', title: 'Chưa lưu được sản lượng', message: err.message });
       }
     } finally {
       confirmingRef.current = false;
@@ -395,6 +401,7 @@ export default function ProductionVolumePage() {
   }
 
   const services = context?.services ?? [];
+  const visibleVolumes = serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes;
   const inList = services.filter((s) => s.inPriceList);
   const others = services.filter((s) => !s.inPriceList);
   const errorGroups = groupErrorsByRow(preview?.errorRows);
@@ -405,11 +412,12 @@ export default function ProductionVolumePage() {
   // Kỳ chưa khóa sửa qua AdjustVolumeModal (UC-34), kỳ đã khóa qua LockedVolumeAdjustmentModal (UC-46).
   const canAdjustOpen = Boolean(canImport && context && !context.isLocked);
   const canAdjustLocked = canAdjustLockedVolume(user, activeIsLocked);
+  const volumeColumns = canAdjustOpen || canAdjustLocked ? 8 : 7;
   const closeAdjustment = useCallback(() => setAdjustingVolumeId(null), []);
 
   async function handleLockedVolumeAdjusted(saved, adjusted) {
     setAdjustingVolumeId(null);
-    setNotice({
+    showToast({
       type: 'success',
       title: 'Đã điều chỉnh sản lượng của kỳ đã khóa',
       message: `Số lượng đổi từ ${formatQuantity(saved.previousQuantity)} thành ${formatQuantity(saved.quantity)} ${adjusted.unit}. Kỳ chuyển sang Chờ đối soát lại.`,
@@ -490,8 +498,12 @@ export default function ProductionVolumePage() {
         )}
       </Card>
 
-      {notice && <AlertBanner type={notice.type} title={notice.title} message={notice.message || undefined} />}
-      {notice?.skippedRows?.length > 0 && <RowErrorTable groups={notice.skippedRows} />}
+      {skippedRows.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-[#0F172A]">Các dòng lỗi đã bỏ qua</p>
+          <RowErrorTable groups={skippedRows} />
+        </div>
+      )}
 
       {context && canImport && (
         <Card title="2. Nhập sản lượng"
@@ -503,7 +515,6 @@ export default function ProductionVolumePage() {
           )}>
           {tab === 'manual' && (
             <form onSubmit={saveVolume} className="space-y-4" noValidate>
-              {formError && <AlertBanner type="error" title="Chưa lưu được" message={formError} />}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                 <div className="md:col-span-2">
                   <FieldLabel label="Dịch vụ" required error={formErrors.serviceId}>
@@ -538,7 +549,7 @@ export default function ProductionVolumePage() {
               <div className="flex gap-3">
                 <Button type="submit" icon={Save} disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu'}</Button>
                 <Button variant="secondary" icon={X} disabled={saving}
-                  onClick={() => { setForm(EMPTY_VOLUME); setFiles([]); setFileInputKey((k) => k + 1); setFormErrors({}); setFormError(null); saveKey.current = null; }}>Hủy</Button>
+                  onClick={() => { setForm(EMPTY_VOLUME); setFiles([]); setFileInputKey((k) => k + 1); setFormErrors({}); saveKey.current = null; }}>Hủy</Button>
               </div>
             </form>
           )}
@@ -552,7 +563,7 @@ export default function ProductionVolumePage() {
                 </FieldLabel>
                 <Button icon={Upload} onClick={checkExcel} disabled={previewing || confirming}>{previewing ? 'Đang kiểm tra...' : 'Kiểm tra tệp'}</Button>
                 <Button variant="secondary" icon={Download}
-                  onClick={() => apiDownload('/api/v1/production-volumes/import/template', 'mau-nhap-san-luong.xlsx').catch((err) => setExcelError(err.message))}>Tải tệp mẫu</Button>
+                  onClick={() => apiDownload('/api/v1/production-volumes/import/template', 'mau-nhap-san-luong.xlsx').catch((err) => showToast({ type: 'error', title: 'Không tải được tệp mẫu', message: err.message }))}>Tải tệp mẫu</Button>
               </div>
 
               {preview && (
@@ -651,9 +662,15 @@ export default function ProductionVolumePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {(serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes).length === 0 ? (
-                  <tr><td colSpan={canAdjustOpen || canAdjustLocked ? 8 : 7} className="p-8 text-center text-[#64748B]"><PackageCheck className="w-8 h-8 mx-auto mb-2" />{volumes.length === 0 ? 'Chưa có sản lượng nào trong kỳ này.' : 'Không có bản ghi nào khớp dịch vụ đã chọn.'}</td></tr>
-                ) : (serviceFilter ? volumes.filter((v) => v.serviceId === serviceFilter) : volumes).map((v) => (
+                {volumesState === 'loading' ? (
+                  <LoadingState colSpan={volumeColumns} message="Đang tải sản lượng…" />
+                ) : volumesState === 'error' ? (
+                  <ErrorState colSpan={volumeColumns} title="Không tải được sản lượng của kỳ này"
+                    onRetry={() => loadVolumes(period.contractId, periodIso.start, periodIso.end)} />
+                ) : visibleVolumes.length === 0 ? (
+                  <EmptyState colSpan={volumeColumns} icon={PackageCheck}
+                    title={volumes.length === 0 ? 'Chưa có sản lượng nào trong kỳ này.' : 'Không có bản ghi nào khớp dịch vụ đã chọn.'} />
+                ) : visibleVolumes.map((v) => (
                   <tr key={v.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3">
                       <div>{v.serviceCode} — {v.serviceName}</div>
@@ -707,7 +724,7 @@ export default function ProductionVolumePage() {
           setEditingVolume(null);
           setVolumes((prev) => prev.map((item) => (item.id === result.volume.id ? result.volume : item)));
           setContext((prev) => (prev ? { ...prev, reconciliationStatus: result.reconciliationStatus } : prev));
-          setNotice({
+          showToast({
             type: result.reconciliationReset ? 'warning' : 'success',
             title: result.reconciliationReset ? 'Đã điều chỉnh và hủy bản kê đối soát cũ' : 'Điều chỉnh sản lượng thành công',
             message: result.message,
@@ -731,7 +748,7 @@ export default function ProductionVolumePage() {
           }
           if (conflictReason === 'PeriodLocked') {
             setEditingVolume(null);
-            setNotice({
+            showToast({
               type: 'warning',
               title: 'Kỳ sản lượng đã khóa',
               message: 'Kỳ sản lượng vừa bị khóa. Trạng thái kỳ và danh sách đã được làm mới.',
