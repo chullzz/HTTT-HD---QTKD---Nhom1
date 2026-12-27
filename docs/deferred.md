@@ -100,6 +100,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
 - **Nhắc Khách hàng quá hạn đối soát sản lượng** (UC-36 A5c): `ReconciliationDueAt` đã lưu và hiển thị nhưng chưa có tác vụ nền tự gửi nhắc cho Khách hàng và báo Nhân viên Khai thác (phát hiện ở TASK-99, #294).
 - **[Nợ kỹ thuật] Dữ liệu mẫu ghi sai người khóa kỳ:** `OperationsDevSeed` ghi `LockedBy` là `minhhoang` (Nhân viên Khai thác, không có quyền `Volume.Lock`); đúng phải là `quanghuy` (phát hiện ở TASK-99, #294).
+- **[Lỗi] Gửi lại bản kê đối soát kèm hạn phản hồi trả 500** (UC-36; KB-SL-06, KB-SL-07): sau khi Khách hàng báo sai, giao diện điền sẵn hạn phản hồi theo giờ `+07:00`; `ProductionReconciliationOperations` lưu thẳng `request.DueAt` nên PostgreSQL từ chối vì cột `timestamp with time zone` chỉ nhận UTC. Cần đổi `DueAt` sang UTC trước khi lưu và thêm test. Cách tránh tạm: xóa trống hạn phản hồi trước khi gửi (phát hiện ở TASK-99, #294).
 
 ## Bảng thanh toán
 
@@ -119,6 +120,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Câu hỏi: Dòng thanh toán có số lượng 0 có được tính là đủ dịch vụ bắt buộc không (PAY-04)?** Sản lượng được điều chỉnh về 0 (UC-34, UC-46) để bỏ dòng nhập nhầm. Khi mọi dòng của một Dịch vụ trong kỳ đều về 0, `PaymentSheetOperations` vẫn sinh Dòng thanh toán số lượng 0, thành tiền 0. Tổng tiền không sai, nhưng sequence UC-40 chỉ kiểm Dịch vụ có mặt trong bảng, còn sequence UC-39 yêu cầu mỗi dòng `Quantity > 0`. Nhóm cần chốt trước khi TASK-90 (#285) làm kiểm tra PAY-04: tính dòng 0 là đủ, hay bỏ Dịch vụ có tổng sản lượng 0 khỏi bảng và khỏi danh sách bắt buộc (phát hiện ở TASK-99, #294).
 - **Phân hợp đồng cho Nhân viên Kế toán** (UC-65): có đặc tả nhưng chưa có PB, task và sequence. ADR 0018 đã đóng UC-50 (giao hồ sơ lập bảng) và lấy người lập (`CreatedBy`) làm Người phụ trách; cột `PaymentSheet.AssignedTo` chưa dùng. Nhóm cần chốt đóng UC-65 theo ADR 0018 hay lập PB riêng (phát hiện ở TASK-99, #294).
 - **[Nợ kỹ thuật] Dữ liệu mẫu Bảng thanh toán trái quy tắc nghiệp vụ** (`BillingDevSeed`): `TT-2025-0007` đến `TT-2025-0010` gắn Kỳ sản lượng chưa khóa (trái PAY-02); `TT-2025-0005`, `0007`, `0008` thiếu một Dịch vụ và `TT-2025-0009` thiếu hai Dịch vụ có sản lượng trong kỳ (trái PAY-04 theo sequence UC-40). Khi TASK-90 (#285) bật kiểm tra PAY-04, các bảng này không gửi đối soát hoặc gửi duyệt lại được (phát hiện ở TASK-99, #294).
+- **Bảng thanh toán bị trả về do ký không thành công chưa hiển thị lý do** (PAY-07; KB-TT-10): `OnSigningStoppedAsync` lưu lý do vào `EditReason` và nhật ký, tác vụ Outbox ghi thông báo kèm lý do cho người lập, nhưng API và trang chi tiết Bảng thanh toán chưa trả về lý do, giao diện cũng chưa có màn hình thông báo. Hiện chỉ xem được lý do ở trang Phiên ký và nhật ký (phát hiện ở TASK-99, #294).
 
 ## Ký điện tử
 
