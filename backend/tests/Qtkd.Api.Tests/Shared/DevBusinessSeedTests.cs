@@ -110,6 +110,12 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
                 Enum.GetValues<ContractStatus>().OrderBy(s => s),
                 contracts.Where(c => !c.IsAddendum).Select(c => c.Status).Distinct().OrderBy(s => s));
             Assert.Equal(4, contracts.Count(c => c.IsAddendum));
+            Assert.All(contracts.Where(c => c.IsAddendum), c =>
+            {
+                var changeTypes = AddendumRules.ParseChangeTypes(c.ChangeTypes);
+                Assert.NotEmpty(changeTypes);
+                Assert.All(changeTypes, t => Assert.Contains(t, ContractRules.AddendumChangeTypes));
+            });
             Assert.All(contracts, c =>
             {
                 var file = Assert.Single(StoredAttachments.FromJson(c.Attachments));
@@ -216,6 +222,17 @@ public sealed class DevBusinessSeedTests(ApiFactory sharedTestApi) : IAsyncLifet
             Assert.NotNull(pendingItems);
             Assert.Contains(pendingItems, i => i.DocumentId == ContractDevSeed.PendingApprovalContractId);
             Assert.Contains(pendingItems, i => i.DocumentId == ContractDevSeed.PendingLegalContract2Id);
+
+            // - Phụ lục HD-2025-0006-PL02 đánh dấu đúng phần thay đổi so với Hợp đồng gốc (UC-27)
+            var addendumItem = Assert.Single(pendingItems, i => i.DocumentId == ContractDevSeed.PendingAddendumId);
+            var addendumDetail = await legalClient.GetFromJsonAsync<ApprovalInstanceDetail>($"/api/v1/approvals/{addendumItem.InstanceId}");
+            Assert.NotNull(addendumDetail?.Comparison);
+            Assert.Equal(
+                ["Thời hạn", "Điều khoản thanh toán"],
+                addendumDetail.Comparison.Rows.Where(r => r.IsChanged).Select(r => r.Label));
+            var activeAddendum = Assert.Single(addendumDetail.Comparison.RelatedItems);
+            Assert.Equal("HD-2025-0006-PL01", activeAddendum.Label);
+            Assert.EndsWith("Đơn giá, Bổ sung dịch vụ", activeAddendum.Value);
         }
 
         using (var directorClient = factory.CreateClientAs(IdentitySeed.Users.DucHung.Id))
