@@ -5,15 +5,15 @@ Nguồn yêu cầu: [TASK-100 (#295)](https://github.com/chullzz/HTTT-HD---QTKD-
 ## Kết quả
 
 - **58 kịch bản** (47 kịch bản API + đối chiếu database, 11 kịch bản giao diện): **58 đạt**, 0 lỗi chặn nghiệm thu.
-- **56 ô nghiệm thu của 18 PB: 56 đạt.**
-- **Các business rule `PAY-01` đến `PAY-07`: 7/7 đạt** trên môi trường chạy thật (API + UI + ràng buộc database), có cả ca thuận và ca âm bắt buộc.
+- **55 ô nghiệm thu của 18 PB: 55 đạt.**
+- **Các business rule `PAY-01` đến `PAY-07`: 7/7 đạt** qua API, kiểm tra ràng buộc database, giao diện (những màn hình có trong `UI-01`–`UI-11`) và test tự động (cho hai ca không dựng được trực tiếp trên seed/UI như ghi rõ ở bảng bên dưới).
 - Bộ kiểm thử tự động nền trên `14218d6`:
   - Backend: `dotnet restore --locked-mode`, `dotnet build`, `dotnet format --verify-no-changes` xanh; `dotnet test` đạt **1086/1086** (0 lỗi, 0 bỏ qua).
   - Frontend: `npm ci`, `npm run build` xanh; `npm test` đạt **108/108** test Node và **116/116** test Vitest.
 
 | PB | Tên | Kịch bản nghiệm thu | API/UI đạt | Kết luận |
 |---|---|---|---:|---|
-| [PB-35](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/158) | Ghi nhận sản lượng thực tế | KB-SL-01, KB-SL-02, KB-SL-03 | 9/9 + UI-01 | ✅ Đạt |
+| [PB-35](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/158) | Ghi nhận sản lượng thực tế | KB-SL-01, KB-SL-02, KB-SL-03 | 10/10 + UI-01 | ✅ Đạt |
 | [PB-36](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/159) | Sửa sản lượng khi kỳ chưa khóa | KB-SL-04 | 2/2 | ✅ Đạt |
 | [PB-37](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/237) | Kiểm tra tính hợp lệ dữ liệu sản lượng | KB-SL-05 | 2/2 + UI-01 | ✅ Đạt |
 | [PB-38](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/160) | Xuất bảng kê sản lượng và ghi ý kiến khách hàng | KB-SL-06, KB-SL-07, KB-SL-08 | 4/4 + UI-02 | ✅ Đạt |
@@ -23,7 +23,7 @@ Nguồn yêu cầu: [TASK-100 (#295)](https://github.com/chullzz/HTTT-HD---QTKD-
 | [PB-42](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/240) | Xuất bảng thanh toán và đối soát khách hàng | KB-TT-05, KB-TT-06, KB-TT-07 | 3/3 + UI-04 | ✅ Đạt |
 | [PB-43](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/241) | Phê duyệt bảng thanh toán | KB-TT-08, KB-TT-09 | 3/3 + UI-05 | ✅ Đạt |
 | [PB-44](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/242) | Phát hành bảng thanh toán đã ký và tạo công nợ | KB-TT-10, KB-TT-11 | 3/3 + UI-06 | ✅ Đạt |
-| [PB-45](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/243) | Lập hồ sơ điều chỉnh / hủy bảng thanh toán đã duyệt hoặc đã ký | KB-TT-05, KB-TT-12 | 5/5 + UI-07 | ✅ Đạt |
+| [PB-45](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/243) | Lập hồ sơ điều chỉnh / hủy bảng thanh toán đã duyệt hoặc đã ký | KB-TT-05, KB-TT-12 | 6/6 + UI-07 | ✅ Đạt |
 | [PB-46](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/244) | Theo dõi công nợ phải thu theo khách hàng | KB-CN-01, KB-CN-02 | 2/2 + UI-08 | ✅ Đạt |
 | [PB-47](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/245) | Ghi nhận thanh toán từ khách hàng | KB-CN-03, KB-CN-04 | 2/2 + UI-08 | ✅ Đạt |
 | [PB-48](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/246) | Điều chỉnh sản lượng sau khóa kỳ | KB-SL-09 | 1/1 + UI-03 | ✅ Đạt |
@@ -32,6 +32,8 @@ Nguồn yêu cầu: [TASK-100 (#295)](https://github.com/chullzz/HTTT-HD---QTKD-
 | [PB-63](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/249) | Khách hàng xem công nợ và lịch sử thanh toán | KB-KH-03, KB-KH-05 | 3/3 + UI-11 | ✅ Đạt |
 | [PB-64](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/250) | Khách hàng gửi đề nghị đối chiếu công nợ / bổ sung chứng từ | KB-KH-04 | 1/1 + UI-10, UI-11 | ✅ Đạt |
 
+*Ghi chú:* tổng số lượt đếm theo từng PB lớn hơn 47 vì một số kịch bản dùng chung kiểm chứng nhiều PB cùng lúc (`SL07-01`, `SL08-01`, `TT02-01`, `TT05-01`, `TT08-01`, `TT09-01`, `TT11-01`, `KH05-01`).
+
 ## Kiểm chứng Business Rule `PAY-01` → `PAY-07`
 
 | Rule | Tóm tắt yêu cầu | Kịch bản API / DB / UI đã chạy | Test tự động liên quan | Kết luận |
@@ -39,10 +41,10 @@ Nguồn yêu cầu: [TASK-100 (#295)](https://github.com/chullzz/HTTT-HD---QTKD-
 | PAY-01 | Chỉ lập Bảng thanh toán khi Hợp đồng còn Hiệu lực và có Bảng giá phù hợp tại kỳ tính phí | `SL03-02`, `SL03-03`, `TT01-01`, `TT02-01`, `UI-01` | `PaymentSheetCreationTests` (`Rejects_non_active_contract`, `Rejects_missing_price_list_for_service_or_date_with_details`) | ✅ Đạt |
 | PAY-02 | Sản lượng tính phí thuộc kỳ thanh toán và đã được đối soát đồng ý, khóa kỳ | `SL06-02`, `SL07-01`, `SL08-01`, `SL09-01`, `TT02-01`, `UI-02`, `UI-03` | `ProductionReconciliationAndLockTests`, `PaymentSheetCreationTests`, `LockedVolumeAdjustmentTests` | ✅ Đạt |
 | PAY-03 | Lưu cứng đơn giá tại thời điểm tính phí, không đổi khi Bảng giá thay đổi hoặc tạo Hồ sơ điều chỉnh | `TT03-01`, `TT12-02`, `KH02-01`, `UI-04`, `UI-09` | `PriceListVersionTests`, `PaymentSheetCreationTests`, `PaymentSheetAdjustmentTests` | ✅ Đạt |
-| PAY-04 | Không cho gửi đối soát / gửi duyệt Bảng thanh toán nếu tổng tiền âm hoặc thiếu dòng dịch vụ bắt buộc | `TT05-01`, `TT07-01` (gồm cả ràng buộc database chặn `grand_total < 0`) | `PaymentSheetEditAndReconcileTests` | ✅ Đạt (xem O1) |
+| PAY-04 | Không cho gửi đối soát / gửi duyệt Bảng thanh toán nếu tổng tiền âm hoặc thiếu dòng dịch vụ bắt buộc | `TT05-01`, `TT07-01` (API + ràng buộc DB chặn `grand_total < 0`; chưa chụp riêng modal sửa) | `PaymentSheetEditAndReconcileTests` | ✅ Đạt (xem O1) |
 | PAY-05 | Sau khi Đã duyệt hoặc Ký hoàn tất, không cho sửa trực tiếp; sửa qua Hồ sơ điều chỉnh / hủy | `TT08-01`, `TT11-01`, `TT12-01`, `TT12-02`, `TT12-03`, `KH02-01`, `UI-07`, `UI-09` | `PaymentSheetEditAndReconcileTests`, `PaymentSheetAdjustmentTests`, `PaymentSheetPublishingTests` | ✅ Đạt |
 | PAY-06 | Chỉ gửi ký điện tử sau khi Đã duyệt nội bộ; phát hành chỉ sau khi Ký hoàn tất | `TT08-01`, `TT11-01`, `UI-05`, `UI-06` | `PaymentSheetSigningTests`, `PaymentSheetApprovalTests`, `PaymentSheetPublishingTests` | ✅ Đạt |
-| PAY-07 | Ký thất bại hoặc bị từ chối/hủy phản ánh rõ trạng thái để xử lý lại | `TT10-01` (lượt Giám đốc `Failed`), `TT10-02` (lượt Khách hàng `Declined`) | `SigningOutboxWorkerTests`, `InternalSigningApiTests`, `CustomerSigningApiTests`, `PaymentSheetSigningTests` | ✅ Đạt (xem O2) |
+| PAY-07 | Ký thất bại hoặc bị từ chối/hủy phản ánh rõ trạng thái để xử lý lại | `TT10-01` (lượt Giám đốc `Failed`), `TT10-02` (lượt Khách hàng `Declined`); chưa chụp riêng UI sau ký thất bại | `SigningOutboxWorkerTests`, `InternalSigningApiTests`, `CustomerSigningApiTests`, `PaymentSheetSigningTests` | ✅ Đạt (xem O2) |
 
 ## Lỗi
 
@@ -52,7 +54,7 @@ Không phát sinh lỗi chặn nghiệm thu ở lượt chạy trên commit `142
 
 - **O1. Thông báo lỗi thiếu dịch vụ bắt buộc (PAY-04, `TT07-01`):** `POST /api/v1/payment-sheets/{id}/send-reconciliation` và `/submit` đều chặn đúng với HTTP `400`, nhưng trả thông báo chung `"Bảng thanh toán còn thiếu dịch vụ phát sinh sản lượng bắt buộc của kỳ."` thay vì liệt kê tên từng Dịch vụ còn thiếu như kỳ vọng chi tiết trong hướng dẫn KB-TT-07. Hành vi chặn đúng điều kiện nghiệm thu PB-42 và PAY-04.
 - **O2. Hiển thị lý do khi Bảng thanh toán bị trả về do ký thất bại / từ chối (PAY-07, `TT10-01`, `TT10-02`):** kiểm chứng thực tế cho thấy `PaymentSheetDetail` đã trả trường `editReason` (ví dụ `'Khách hàng chưa thống nhất số thuế'`) và `PaymentSheetPage.jsx` hiển thị ngay dưới nhãn **"Lý do chỉnh sửa gần nhất:"**, đồng thời bảng ở `RevisionRequested` sửa lại được qua UC-39 (TASK-90). Đã cập nhật lại hai ghi chú cũ trong [docs/deferred.md](../../deferred.md).
-- **O3. Dữ liệu mẫu (`DevBusinessSeed`) trong môi trường Development:** các điểm đã ghi trước trong `docs/deferred.md` (`TT-2025-0007..0010` gắn kỳ chưa khóa, `TT-2025-0005/0007/0008/0009` thiếu dịch vụ, bảng `Published` mẫu chưa có tệp PDF đã ký hoặc phiên ký nên trên [UI-09](evidence/task-100/ui-09-cong-kh-san-luong-va-btt.png) hiển thị trạng thái ký là `Chưa gửi ký`, còn `LockedBy` trong `OperationsDevSeed` ghi `minhhoang`) không được tính là lỗi mới. Luồng phát hành thật từ `TT-2025-0011` ([UI-06](evidence/task-100/ui-06-phat-hanh-va-cong-no.png)) hiển thị đủ 2 lượt ký, liên kết Công nợ và tải PDF đã ký.
+- **O3. Dữ liệu mẫu (`DevBusinessSeed`) trong môi trường Development:** các điểm đã ghi trước trong `docs/deferred.md` (`TT-2025-0007..0010` gắn kỳ chưa khóa, `TT-2025-0005/0007/0008/0009` thiếu dịch vụ, bảng `Published` mẫu chưa có tệp PDF đã ký hoặc phiên ký nên trên [UI-09](evidence/task-100/ui-09-cong-kh-btt.png) hiển thị trạng thái ký là `Chưa gửi ký`, còn `LockedBy` trong `OperationsDevSeed` ghi `minhhoang`) không được tính là lỗi mới. Luồng phát hành thật từ `TT-2025-0011` ([UI-06](evidence/task-100/ui-06-phat-hanh-va-cong-no.png)) hiển thị đủ 2 lượt ký, liên kết Công nợ và tải PDF đã ký.
 - **O4. Phản hồi trùng `Idempotency-Key` trên đề nghị đối chiếu công nợ (`KH04-01`):** gửi lại cùng khóa và cùng nội dung trả HTTP `201` kèm đúng mã `YC-2026-0002` đã lưu (không tạo bản ghi mới, tương tự hành vi `PB55-03` ở Sprint 3).
 - **O5. Cảnh báo ngày phát sinh ngoài thời hạn Hợp đồng (`KB-SL-05`):** bị chặn ngay khi nhập ở UC-33 nên không dựng trực tiếp trên giao diện; đã xác nhận qua bộ test backend tự động (`ProductionVolumeValidationTests.Detects_occurrence_date_outside_contract_term_and_applies_active_addenda_per_adr_0014`).
 
@@ -83,7 +85,7 @@ npm run dev -- --port 3000
 
 ## Ma trận bao phủ điều kiện nghiệm thu
 
-Đủ 56/56 ô nghiệm thu của 18 PB trong [hướng dẫn nghiệm thu Sprint 4](huong-dan-nghiem-thu.md#đối-chiếu-ô-nghiệm-thu-của-pb):
+Đủ 55/55 ô nghiệm thu của 18 PB trong [hướng dẫn nghiệm thu Sprint 4](huong-dan-nghiem-thu.md#đối-chiếu-ô-nghiệm-thu-của-pb):
 
 | PB | Điều kiện nghiệm thu | Kịch bản đã chạy | Kết quả |
 |---|---|---|---|
@@ -197,7 +199,7 @@ npm run dev -- --port 3000
 |---|---|---|---|---|
 | CN01-01 | PB-46 | Lọc công nợ Tân Cảng (`TT-2025-0001`, `0002`, `0007`), kiểm `còn lại = phải thu - đã thu`, chặn 403/400/404 | ✅ | HTTP `200`; `mathOk=True`; `minhhoang=403`; khoảng ngày đảo `400`; ID lạ `404` |
 | CN02-01 | PB-46 | Đánh dấu quá hạn động theo giờ Việt Nam | ✅ | Seed `Overdue=['TT-2025-0004', 'TT-2025-0007']`; hạn hôm nay `Outstanding`; hạn hôm qua `Overdue` |
-| CN03-01 | PB-47 | Ghi nhận trả một phần rồi tất toán `TT-2025-0006`; chặn ghi thêm và trái quyền | ✅ | Đợt 1: `201` (`PartiallyPaid`); đợt 2: `201` (`Settled`, còn nợ `0`); ghi thêm `400`; `minhhoang=403` |
+| CN03-01 | PB-47 | Ghi nhận trả một phần rồi thanh toán đủ `TT-2025-0006`; chặn ghi thêm và trái quyền | ✅ | Đợt 1: `201` (`PartiallyPaid`); đợt 2: `201` (`Settled`, còn nợ `0`); ghi thêm `400`; `minhhoang=403` |
 | CN04-01 | PB-47 | Chặn số tiền 0/âm/vượt dư (kèm `remainingAmount`), thiếu trường/key; chống gửi trùng | ✅ | `0/neg/over/miss/nokey=400`; `ok1=201`; `ok2=200` (trừ đúng 1.000.000); khác nội dung `409` |
 
 ### KB-KH · Cổng khách hàng (`PB-59`, `PB-60`, `PB-63`, `PB-64`)
@@ -224,6 +226,6 @@ npm run dev -- --port 3000
 | UI-06 | PB-44 | `/bang-thanh-toan/{id}` (`baongoc`, `TT-2025-0011`) | Sau khi ký 2 lượt và phát hành: hiện trạng thái `Đã phát hành`, khối `Công nợ` liên kết sang chi tiết, nút `Tải bản PDF đã ký` và 2 lượt ký `Đã ký` | [ui-06](evidence/task-100/ui-06-phat-hanh-va-cong-no.png) |
 | UI-07 | PB-45 | `/bang-thanh-toan/{id}` (`baongoc`, `TT-2026-0002`) | Hồ sơ hủy hiển thị rõ liên kết về bảng gốc `TT-2026-0001`, lý do hủy, 0 dòng dịch vụ và tổng tiền `0,00 đ` | [ui-07](evidence/task-100/ui-07-ho-so-dieu-chinh.png) |
 | UI-08 | PB-46, PB-47 | `/cong-no` (`baongoc`) | Tổng hợp phải thu/đã thu/còn nợ/quá hạn theo Khách hàng và 8 khoản Công nợ (gồm `TT-2025-0011` mới phát hành), nhãn `Quá hạn` rõ ràng | [ui-08](evidence/task-100/ui-08-theo-doi-cong-no-va-thanh-toan.png) |
-| UI-09 | PB-60 | `/cong-khach-hang/bang-thanh-toan/{id}` (`portal@sotrans-demo.vn`, `TT-2025-0006`) | Chế độ chỉ đọc, hiển thị 3 trục trạng thái (đối soát, phê duyệt, ký), đơn giá tại thời điểm tính, không có nút sửa trực tiếp | [ui-09](evidence/task-100/ui-09-cong-kh-san-luong-va-btt.png) |
-| UI-10 | PB-64 | `/doi-chieu-cong-no` (`baongoc`) | Kế toán thấy đề nghị `YC-2026-0001` (`Chờ tiếp nhận`) của Hải An gắn `TT-2025-0004` kèm tệp đính kèm | [ui-10](evidence/task-100/ui-10-cong-kh-cong-no-va-doi-chieu.png) |
+| UI-09 | PB-60 | `/cong-khach-hang/bang-thanh-toan/{id}` (`portal@sotrans-demo.vn`, `TT-2025-0006`) | Chế độ chỉ đọc, hiển thị 3 trục trạng thái (đối soát, phê duyệt, ký), đơn giá tại thời điểm tính, không có nút sửa trực tiếp | [ui-09](evidence/task-100/ui-09-cong-kh-btt.png) |
+| UI-10 | PB-64 | `/doi-chieu-cong-no` (`baongoc`) | Kế toán thấy đề nghị `YC-2026-0001` (`Chờ tiếp nhận`) của Hải An gắn `TT-2025-0004` kèm tệp đính kèm | [ui-10](evidence/task-100/ui-10-doi-chieu-cong-no-noi-bo.png) |
 | UI-11 | PB-63, PB-64 | `/cong-khach-hang/cong-no` (`portal@haian-demo.vn`) | Hiển thị tổng hợp công nợ, trạng thái `Quá hạn` của `TT-2025-0004`, nhãn `1 đề nghị đối chiếu đang xử lý` và nút gửi đề nghị | [ui-11](evidence/task-100/ui-11-cong-kh-cong-no.png) |
