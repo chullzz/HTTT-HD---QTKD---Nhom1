@@ -11,6 +11,7 @@ import Modal from '../components/ui/Modal';
 import CustomerList from './CustomerList';
 import useAuthUser from '../hooks/useAuthUser';
 import { apiFetch, getDevUserId } from '../services/api';
+import { showToast } from '../services/feedback';
 import { PERMISSIONS } from '../services/permissions';
 
 const ENDPOINT = '/api/v1/customers';
@@ -69,9 +70,8 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   // Mở từ Yêu cầu đăng ký sử dụng dịch vụ (UC-51) thì điền sẵn thông tin khách hàng đã khai.
   const [formData, setFormData] = useState(() => ({ ...EMPTY_FORM, ...location.state?.prefill }));
   const [saved, setSaved] = useState(null);
-  const [createdId, setCreatedId] = useState(null);
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [existing, setExisting] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -79,7 +79,6 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   const [editing, setEditing] = useState(false);
   const [statusAction, setStatusAction] = useState(null);
   const [reason, setReason] = useState('');
-  const [notice, setNotice] = useState('');
   const [listRevision, setListRevision] = useState(0);
   const [readAttempt, setReadAttempt] = useState(0);
   const [devUserId, setDevUserId] = useState(getDevUserId);
@@ -98,9 +97,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       setEditing(false);
       setStatusAction(null);
       setCancelOpen(false);
-      setCreatedId(null);
       setExisting(null);
-      setNotice('');
       setDevUserId(getDevUserId());
     };
     window.addEventListener('dev-user-changed', userChanged);
@@ -114,7 +111,6 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     setEditing(false);
     setStatusAction(null);
     setCancelOpen(false);
-    setNotice('');
     setSaved(null);
     if (!customerId) {
       setSaved(null);
@@ -123,7 +119,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     }
     const controller = new AbortController();
     setLoading(true);
-    setMessage('');
+    setLoadError('');
     apiFetch(`${ENDPOINT}/${encodeURIComponent(customerId)}`, { signal: controller.signal })
       .then((customer) => {
         if (!controller.signal.aborted) {
@@ -134,7 +130,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setMessage(errorMessage(error, 'Không thể mở hồ sơ. Vui lòng thử lại.'));
+          setLoadError(errorMessage(error, 'Không thể mở hồ sơ. Vui lòng thử lại.'));
         }
       })
       .finally(() => {
@@ -155,9 +151,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     saving.current = true;
     setSubmitting(true);
     setErrors({});
-    setMessage('');
     setExisting(null);
-    setNotice('');
     const generation = requestGeneration.current;
     try {
       const customer = await apiFetch(editing ? `${ENDPOINT}/${saved.id}` : ENDPOINT, {
@@ -167,9 +161,10 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       const wasEditing = editing;
       setEditing(false);
       setListRevision(n => n + 1);
-      if (wasEditing) setNotice(customer.version === saved.version ? 'Không có thay đổi.' : 'Đã cập nhật thông tin khách hàng.');
+      showToast(!wasEditing
+        ? { title: 'Đã tạo hồ sơ khách hàng', message: 'Thông tin đã được lưu. Bạn có thể tạo hợp đồng cho khách hàng này.' }
+        : { title: customer.version === saved.version ? 'Không có thay đổi.' : 'Đã cập nhật thông tin khách hàng.' });
       setSaved(customer);
-      setCreatedId(wasEditing ? null : customer.id);
       if (!wasEditing) setSearchParams({ id: customer.id }, { replace: true });
     } catch (error) {
       if (generation !== requestGeneration.current) return;
@@ -179,12 +174,12 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
         const fieldErrors = Object.fromEntries(Object.entries(error.payload.errors ?? {})
           .map(([name, messages]) => [name, messages.join(' ')]));
         setErrors(fieldErrors);
-        setMessage('Vui lòng kiểm tra các thông tin được đánh dấu bên dưới.');
+        showToast({ type: 'error', title: 'Chưa thể lưu khách hàng', message: 'Vui lòng kiểm tra các thông tin được đánh dấu.' });
       } else if (error.status === 409 && error.payload?.code === 'customer.tax_code_exists') {
         setExisting(error.payload.existingCustomer);
         if (editing) setErrors({ taxCode: 'Mã số thuế đã thuộc khách hàng khác.' });
       } else {
-        setMessage(errorMessage(error, 'Không thể lưu khách hàng. Vui lòng thử lại.'));
+        showToast({ type: 'error', title: 'Chưa thể lưu khách hàng', message: errorMessage(error, 'Vui lòng thử lại.') });
       }
     } finally {
       if (generation === requestGeneration.current) {
@@ -195,7 +190,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   }
 
   async function reloadAfterConflict(error, generation) {
-    setMessage(error.payload.title);
+    showToast({ type: 'error', title: 'Chưa thể hoàn tất thao tác', message: error.payload.title });
     setEditing(false);
     setStatusAction(null);
     setErrors({});
@@ -205,7 +200,7 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     } catch {
       if (generation === requestGeneration.current) {
         setSaved(null);
-        setMessage('Không thể tải dữ liệu mới nhất. Vui lòng thử mở lại hồ sơ.');
+        setLoadError('Không thể tải dữ liệu mới nhất. Vui lòng thử mở lại hồ sơ.');
       }
     }
   }
@@ -215,18 +210,12 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     setEditing(true);
     setErrors({});
     setExisting(null);
-    setMessage('');
-    setNotice('');
-    setCreatedId(null);
   }
 
   function openStatusAction(action) {
     setStatusAction(action);
     setReason('');
     setErrors({});
-    setMessage('');
-    setNotice('');
-    setCreatedId(null);
   }
 
   async function changeStatus() {
@@ -235,7 +224,6 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
     saving.current = true;
     setSubmitting(true);
     setErrors({});
-    setMessage('');
     const generation = requestGeneration.current;
     try {
       const customer = await apiFetch(`${ENDPOINT}/${saved.id}/${statusAction}`, {
@@ -245,14 +233,14 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       setSaved(customer);
       setStatusAction(null);
       setListRevision(n => n + 1);
-      setNotice(statusAction === 'suspend' ? 'Đã tạm ngưng khách hàng.' : 'Đã kích hoạt lại khách hàng.');
+      showToast({ title: statusAction === 'suspend' ? 'Đã tạm ngưng khách hàng.' : 'Đã kích hoạt lại khách hàng.' });
     } catch (error) {
       if (generation !== requestGeneration.current) return;
       if (['customer.version_conflict', 'customer.status_changed'].includes(error.payload?.code)) {
         await reloadAfterConflict(error, generation);
       } else {
         if (error.payload?.errors) setErrors(Object.fromEntries(Object.entries(error.payload.errors).map(([key, messages]) => [key, messages.join(' ')])));
-        setMessage(errorMessage(error, 'Không thể đổi trạng thái khách hàng. Vui lòng thử lại.'));
+        showToast({ type: 'error', title: 'Chưa thể đổi trạng thái khách hàng', message: errorMessage(error, 'Vui lòng thử lại.') });
       }
     } finally {
       if (generation === requestGeneration.current) { saving.current = false; setSubmitting(false); }
@@ -262,13 +250,11 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
   function startNew() {
     setEditing(false);
     setStatusAction(null);
-    setNotice('');
     setFormData({ ...EMPTY_FORM });
     setSaved(null);
-    setCreatedId(null);
     setErrors({});
     setExisting(null);
-    setMessage('');
+    setLoadError('');
     setSearchParams({}, { replace: true });
   }
 
@@ -305,10 +291,10 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
       </div>
 
       <div aria-live="polite" className="space-y-4">
-        {loading && <p className="text-sm text-[#475569]" role="status">Đang mở hồ sơ khách hàng…</p>}
-        {message && (
+        {loading && <p className="text-sm text-[#475569]">Đang mở hồ sơ khách hàng…</p>}
+        {loadError && (
           <div role="alert">
-            <AlertBanner type="error" title="Chưa thể hoàn tất thao tác" message={message}>
+            <AlertBanner type="error" title="Chưa mở được hồ sơ khách hàng" message={loadError}>
               {customerId && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setReadAttempt((n) => n + 1)}>Thử mở lại</Button>}
             </AlertBanner>
           </div>
@@ -323,16 +309,11 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
                 {existing.status === 'Suspended' && <p className="mt-2 text-sm">Hồ sơ đang Tạm ngưng. Hãy dùng chức năng kích hoạt lại riêng khi cần sử dụng tiếp.</p>}
               </div>
               <Button icon={ExternalLink} disabled={busy} onClick={() => {
-                setCreatedId(null);
                 if (customerId === existing.id) setReadAttempt((n) => n + 1);
                 else setSearchParams({ id: existing.id }, { replace: true });
               }}>Mở hồ sơ cũ</Button>
             </div>
           </AlertBanner>
-        )}
-        {notice && <p role="status" className="rounded border border-teal-200 bg-teal-50 p-4 text-sm text-teal-800">{notice}</p>}
-        {viewing && createdId === saved.id && (
-          <AlertBanner type="success" title="Đã tạo hồ sơ khách hàng" message="Thông tin đã được lưu. Bạn có thể tạo hợp đồng cho khách hàng này." />
         )}
       </div>
 
@@ -438,7 +419,6 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
             <ul className="mt-3 text-sm space-y-2">{warningContracts.map(c => <li key={c.id}>{c.code} · {c.name} · {contractStatus[c.status]}</li>)}</ul>
           </AlertBanner>}
           <InputField label="Lý do" required value={reason} error={errors.reason} disabled={busy} onChange={e => { setReason(e.target.value); setErrors({}); }} />
-          {message && <p role="alert" className="text-sm text-[#BE123C]">{message}</p>}
         </div>
       </Modal>
 

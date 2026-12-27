@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Download } from 'lucide-react';
-import AlertBanner from '../ui/AlertBanner';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { isoToDmy } from '../ui/DateField';
@@ -11,6 +10,7 @@ import {
   SIGN_ROUND_STATUS_LABELS,
   SIGNING_PARTY_LABELS,
 } from '../../data/signingStatus';
+import { showToast } from '../../services/feedback';
 import { downloadSignedPaymentSheetPdf } from '../../services/paymentSheetApi';
 import { RECEIVABLE_STATUS_BADGES, RECEIVABLE_STATUS_LABELS } from '../../services/receivables';
 
@@ -29,16 +29,14 @@ function Figure({ label, children }) {
 /** Kết quả ký (UC-42 bước 2) và khoản Công nợ sau khi phát hành. */
 export default function PaymentSheetPublishingSection({ sheet, formatCurrency }) {
   const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState('');
   const { signing, receivable } = sheet;
 
   async function handleDownload() {
     setDownloading(true);
-    setDownloadError('');
     try {
       await downloadSignedPaymentSheetPdf(sheet);
     } catch (err) {
-      setDownloadError(err.message || 'Không tải được bản PDF đã ký.');
+      showToast({ type: 'error', title: 'Không tải được bản PDF đã ký', message: err.message });
     } finally {
       setDownloading(false);
     }
@@ -62,11 +60,6 @@ export default function PaymentSheetPublishingSection({ sheet, formatCurrency })
               </Button>
             )}
           </div>
-          {downloadError && (
-            <div role="alert" className="mt-3">
-              <AlertBanner type="error" title="Không tải được bản PDF đã ký" message={downloadError} />
-            </div>
-          )}
           <dl className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
             <Figure label="Số phải thu"><span className="font-mono">{formatCurrency(receivable.totalAmount)}</span></Figure>
             <Figure label="Đã thu"><span className="font-mono">{formatCurrency(receivable.paidAmount)}</span></Figure>

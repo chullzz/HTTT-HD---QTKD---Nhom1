@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
+import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -69,7 +71,7 @@ export default function CustomerProductionVolumesPage() {
   const [loading, setLoading] = useState(true);
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
-  const [downloadError, setDownloadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [downloadingKey, setDownloadingKey] = useState('');
 
   const updateFilter = (key, value) => {
@@ -120,7 +122,6 @@ export default function CustomerProductionVolumesPage() {
     async function load() {
       setLoading(true);
       setError('');
-      setDownloadError('');
       setNotLinked(false);
       if (periodId) {
         setDetail((prev) => (prev?.period?.periodId === periodId ? prev : null));
@@ -164,7 +165,7 @@ export default function CustomerProductionVolumesPage() {
     return () => {
       cancelled = true;
     };
-  }, [periodId, contractId, selectedPeriodFilter, serviceId, reconciliationStatus]);
+  }, [periodId, contractId, selectedPeriodFilter, serviceId, reconciliationStatus, reloadKey]);
 
   const detailServiceOptions = useMemo(() => {
     if (Array.isArray(detail?.availableServices) && detail.availableServices.length > 0) {
@@ -184,14 +185,13 @@ export default function CustomerProductionVolumesPage() {
   const handleDownloadVolumeAttachment = async (volumeId, attachment) => {
     const key = `vol-${volumeId}-${attachment.id}`;
     setDownloadingKey(key);
-    setDownloadError('');
     try {
       const result = await downloadCustomerProductionVolumeAttachment(periodId, volumeId, attachment.id);
       if (result?.blob) {
         triggerBlobDownload(result.blob, attachment.fileName);
       }
     } catch (err) {
-      setDownloadError(err?.message ?? 'Không thể tải chứng từ đính kèm.');
+      showToast({ type: 'error', title: 'Không thể tải chứng từ đính kèm', message: err?.message });
     } finally {
       setDownloadingKey('');
     }
@@ -200,7 +200,6 @@ export default function CustomerProductionVolumesPage() {
   const handleDownloadStatement = async (format) => {
     const key = `stmt-${format}`;
     setDownloadingKey(key);
-    setDownloadError('');
     try {
       const result = await downloadCustomerProductionStatement(periodId, { format });
       if (result?.blob) {
@@ -215,7 +214,7 @@ export default function CustomerProductionVolumesPage() {
         triggerBlobDownload(result.blob, matchedAttachment?.fileName || fallbackName);
       }
     } catch (err) {
-      setDownloadError(err?.message ?? 'Không thể tải bản kê sản lượng.');
+      showToast({ type: 'error', title: 'Không thể tải bản kê sản lượng', message: err?.message });
     } finally {
       setDownloadingKey('');
     }
@@ -225,7 +224,15 @@ export default function CustomerProductionVolumesPage() {
     if (loading) {
       return (
         <Card>
-          <p className="text-sm text-[#475569]">Đang tải chi tiết sản lượng theo kỳ...</p>
+          <LoadingState message="Đang tải chi tiết sản lượng theo kỳ…" />
+        </Card>
+      );
+    }
+
+    if (error) {
+      return (
+        <Card>
+          <ErrorState title="Không tải được chi tiết sản lượng" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </Card>
       );
     }
@@ -298,8 +305,6 @@ export default function CustomerProductionVolumesPage() {
             )}
           </div>
         </div>
-
-        {downloadError && <AlertBanner type="error" title={downloadError} />}
 
         <AlertBanner type={banner.tone} title={banner.label} message={banner.description}>
           {period.reconciliationDueAt && period.reconciliationStatus === 'PendingCustomerReconciliation' && (
@@ -585,15 +590,15 @@ export default function CustomerProductionVolumesPage() {
           bodyClassName="p-0"
         >
           {loading ? (
-            <p className="p-6 text-sm text-[#475569]">Đang tải danh sách kỳ sản lượng...</p>
+            <LoadingState message="Đang tải danh sách kỳ sản lượng…" />
+          ) : error ? (
+            <ErrorState title="Không tải được danh sách kỳ sản lượng" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
           ) : listData.items.length === 0 ? (
-            <div className="p-8 text-center">
-              <PackageCheck size={32} className="mx-auto text-[#94A3B8] mb-2" />
-              <p className="text-sm font-medium text-[#334155]">Không có dữ liệu sản lượng cho lựa chọn hiện tại.</p>
-              <p className="text-xs text-[#64748B] mt-1">
-                Thử thay đổi bộ lọc Hợp đồng, Kỳ sản lượng hoặc Dịch vụ để tra cứu lại.
-              </p>
-            </div>
+            <EmptyState
+              icon={PackageCheck}
+              title="Không có dữ liệu sản lượng cho lựa chọn hiện tại."
+              hint="Thử thay đổi bộ lọc Hợp đồng, Kỳ sản lượng hoặc Dịch vụ để tra cứu lại."
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -684,7 +689,6 @@ export default function CustomerProductionVolumesPage() {
       title={periodId ? 'Chi tiết sản lượng dịch vụ theo kỳ' : 'Sản lượng dịch vụ theo kỳ'}
       subtitle="Tra cứu số lượng dịch vụ đã thực hiện, trạng thái đối soát và chứng từ liên quan thuộc doanh nghiệp của Quý khách."
     >
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
       {notLinked ? (
         <AlertBanner
           type="warning"

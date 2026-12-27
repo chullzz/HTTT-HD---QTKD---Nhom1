@@ -3,7 +3,9 @@ import { Plus, RefreshCw } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { apiFetch } from '../services/api';
+import { showToast } from '../services/feedback';
 
 // UC-12, PB-14 (TASK-53): khai báo Loại hồ sơ và hành vi khi bị Từ chối (ADR 0016).
 const url = '/api/v1/document-types';
@@ -15,12 +17,9 @@ export default function DocumentTypePage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState('');
-  const [warning, setWarning] = useState('');
   const [editor, setEditor] = useState(null);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (signal) => {
@@ -40,7 +39,7 @@ export default function DocumentTypePage() {
   }, [load]);
 
   function open(row = null) {
-    setErrors({}); setFormError(''); setNotice(''); setWarning('');
+    setErrors({});
     setEditor(row ?? {});
     setForm(row
       ? { ...row, requiredFields: row.requiredFields.join('\n'), requiredAttachments: row.requiredAttachments.join('\n') }
@@ -50,7 +49,7 @@ export default function DocumentTypePage() {
   const change = (key, value) => setForm(previous => ({ ...previous, [key]: value }));
 
   async function save(event) {
-    event.preventDefault(); setBusy(true); setErrors({}); setFormError('');
+    event.preventDefault(); setBusy(true); setErrors({});
     const payload = {
       code: form.code, name: form.name, numberPrefix: form.numberPrefix,
       requiredFields: lines(form.requiredFields), requiredAttachments: lines(form.requiredAttachments),
@@ -59,17 +58,17 @@ export default function DocumentTypePage() {
     try {
       const saved = await apiFetch(editor.id ? `${url}/${editor.id}` : url, { method: editor.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEditor(null);
-      setNotice('Đã lưu Loại hồ sơ.');
-      setWarning(saved && !saved.activeWorkflow
-        ? 'Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này.'
-        : '');
+      showToast(saved && !saved.activeWorkflow
+        ? { type: 'warning', title: 'Đã lưu Loại hồ sơ.', message: 'Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này.' }
+        : { title: 'Đã lưu Loại hồ sơ.' });
       await load();
     } catch (err) {
-      setFormError(err.message); setErrors(err.errors ?? {});
+      showToast({ type: 'error', title: 'Chưa thể lưu Loại hồ sơ', message: err.message });
+      setErrors(err.errors ?? {});
       // Người khác vừa sửa: nạp lại cả editor lẫn form theo dữ liệu mới, tránh lưu đè bằng dữ liệu cũ.
       if (err.payload?.code === 'document_type.stale') {
         const fresh = (await load())?.find(row => row.id === editor.id);
-        if (fresh) { open(fresh); setFormError(err.message); }
+        if (fresh) open(fresh);
       }
     } finally { setBusy(false); }
   }
@@ -89,14 +88,13 @@ export default function DocumentTypePage() {
       <div><h1 className="text-2xl font-heading font-bold">Loại hồ sơ</h1><p className="mt-1 text-sm text-[#475569]">Khai báo thông tin, tệp bắt buộc và hành vi khi Hồ sơ bị Từ chối.</p></div>
       <div className="flex gap-3"><Button variant="secondary" icon={RefreshCw} disabled={loading || busy} onClick={() => load()}>Làm mới</Button><Button icon={Plus} disabled={loading || busy || !!error} onClick={() => open()}>Thêm Loại hồ sơ</Button></div>
     </div>
-    {error && <AlertBanner type="error" title="Không tải được Loại hồ sơ" message={error} />}
-    {notice && <p role="status" className="text-sm text-[#15803D]">{notice}</p>}
-    {warning && <AlertBanner type="warning" message={warning} />}
     <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-x-auto"><table className="w-full text-sm text-left">
       <thead className="bg-[#F8FAFC] border-b-2 border-[#CBD5E1] text-[#475569]"><tr>{['Mã / Tên', 'Tiền tố', 'Khi bị Từ chối', 'Quy trình đang áp dụng', 'Trạng thái', 'Thao tác'].map(label => <th className="px-4 py-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
       <tbody className="divide-y divide-[#E2E8F0]">
-        {(loading || rows.length === 0) && <tr><td colSpan={6} className="p-8 text-center text-[#475569]">{loading ? 'Đang tải…' : 'Chưa có Loại hồ sơ.'}</td></tr>}
-        {!loading && rows.map(row => <tr key={row.id} className="hover:bg-[#F8FAFC]">
+        {loading ? <LoadingState colSpan={6} />
+          : error ? <ErrorState colSpan={6} title="Không tải được Loại hồ sơ" message={error} onRetry={() => load()} />
+            : rows.length === 0 && <EmptyState colSpan={6} title="Chưa có Loại hồ sơ." />}
+        {!loading && !error && rows.map(row => <tr key={row.id} className="hover:bg-[#F8FAFC]">
           <td className="px-4 py-3"><p className="font-semibold">{row.code}</p><p className="mt-1 text-[#475569]">{row.name}</p></td>
           <td className="px-4 py-3">{row.numberPrefix}</td>
           <td className="px-4 py-3">{rejectionLabels[row.rejectionBehavior]}</td>
@@ -108,7 +106,6 @@ export default function DocumentTypePage() {
     </table></div>
     <Modal isOpen={!!editor} onClose={close} title={editor?.id ? 'Sửa Loại hồ sơ' : 'Thêm Loại hồ sơ'} footer={<><Button variant="secondary" onClick={close} disabled={busy}>Hủy</Button><Button type="submit" form="document-type-form" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu'}</Button></>}>
       <form id="document-type-form" onSubmit={save} className="space-y-4">
-        {formError && <p role="alert" className="text-sm text-[#BE123C]">{formError}</p>}
         {editor?.id && !editor.activeWorkflow && <AlertBanner type="warning" message="Loại hồ sơ chưa có Quy trình phê duyệt đang kích hoạt: chưa Gửi duyệt được Hồ sơ thuộc loại này." />}
         {field('code', 'Mã loại', { required: true, maxLength: 30, disabled: editor?.isCodeLocked })}
         {editor?.isCodeLocked && <p className="text-xs text-[#475569]">Loại hồ sơ đã được sử dụng: không thể đổi mã.</p>}

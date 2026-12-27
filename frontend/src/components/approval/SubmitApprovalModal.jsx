@@ -12,8 +12,7 @@ export default function SubmitApprovalModal({
   isOpen,
   onClose,
   onConfirm,
-  contract,
-  submitError
+  contract
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -28,10 +27,6 @@ export default function SubmitApprovalModal({
   const isValueValid = !errors.value;
   const isDatesValid = !errors.dates;
   const isAttachmentsValid = !errors.files;
-  const apiErrorDetails = Object.values(submitError?.errors || {});
-  const apiErrorMessage = apiErrorDetails.length > 0
-    ? apiErrorDetails.join(' ')
-    : submitError?.message;
 
   const handleConfirm = async () => {
     if (!isValid) return;
@@ -72,14 +67,6 @@ export default function SubmitApprovalModal({
       }
     >
       <div className="space-y-4">
-        {submitError && (
-          <AlertBanner
-            type="error"
-            title={`Không thể gửi duyệt ${subject}`}
-            message={apiErrorMessage}
-          />
-        )}
-
         {/* Cảnh báo nếu hồ sơ thiếu thông tin bắt buộc */}
         {!isValid && (
           <AlertBanner

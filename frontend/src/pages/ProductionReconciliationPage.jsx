@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import ProductionValidationPanel, { VolumeRowWarningBadges } from '../components/operations/ProductionValidationPanel';
 import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
+import { showToast } from '../services/feedback';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -102,6 +104,7 @@ export default function ProductionReconciliationPage() {
   const [periods, setPeriods] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState(null);
+  const [lookupsError, setLookupsError] = useState(null);
 
   const [selectedPeriodId, setSelectedPeriodId] = useState(initialPeriodId);
   const [statement, setStatement] = useState(null);
@@ -109,7 +112,6 @@ export default function ProductionReconciliationPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState(null);
 
-  const [notice, setNotice] = useState(null);
   const [exportingFormat, setExportingFormat] = useState(null);
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState(null);
 
@@ -127,13 +129,11 @@ export default function ProductionReconciliationPage() {
   const [manualNote, setManualNote] = useState('');
   const [manualFiles, setManualFiles] = useState([]);
   const [manualFieldErrors, setManualFieldErrors] = useState({});
-  const [manualError, setManualError] = useState(null);
   const [savingManual, setSavingManual] = useState(false);
   const manualKeyRef = useRef(null);
 
   // Hộp thoại xác nhận khóa kỳ sản lượng
   const [lockModalOpen, setLockModalOpen] = useState(false);
-  const [lockError, setLockError] = useState(null);
   const [locking, setLocking] = useState(false);
   const lockKeyRef = useRef(null);
 
@@ -146,7 +146,7 @@ export default function ProductionReconciliationPage() {
         });
       })
       .catch((err) => {
-        setListError(
+        setLookupsError(
           err.status === 403
             ? 'Bạn không có quyền xem dữ liệu kỳ sản lượng.'
             : 'Không tải được danh mục khách hàng và hợp đồng.'
@@ -227,7 +227,6 @@ export default function ProductionReconciliationPage() {
   const handleExport = async (format) => {
     if (!statement || exportingFormat) return;
     setExportingFormat(format);
-    setNotice(null);
     try {
       const isExcel = format === 'excel';
       const ext = isExcel ? '.xlsx' : '.pdf';
@@ -236,13 +235,12 @@ export default function ProductionReconciliationPage() {
         `/api/v1/production-periods/${statement.periodId}/${endpoint}`,
         buildStatementFileName(statement, ext)
       );
-      setNotice({
-        type: 'success',
+      showToast({
         title: isExcel ? 'Đã xuất bảng kê sản lượng ra tệp Excel' : 'Đã xuất bảng kê sản lượng ra tệp PDF',
         message: `Bảng kê của kỳ "${statement.periodName}" (${statement.customerName}) đã được tải xuống máy.`,
       });
     } catch (err) {
-      setNotice({
+      showToast({
         type: 'error',
         title: 'Không xuất được bảng kê sản lượng',
         message: err?.payload?.detail || err?.message || 'Vui lòng kiểm tra dữ liệu sản lượng và thử lại.',
@@ -261,7 +259,7 @@ export default function ProductionReconciliationPage() {
         attachment.fileName
       );
     } catch (err) {
-      setNotice({
+      showToast({
         type: 'error',
         title: 'Không tải được tệp đính kèm',
         message: err?.payload?.detail || err?.message || 'Tệp không khả dụng hoặc đã bị xóa.',
@@ -315,20 +313,17 @@ export default function ProductionReconciliationPage() {
       if (!result) return;
       setStatement(result.statement);
       setSendModalOpen(false);
-      setNotice({
-        type: 'success',
+      showToast({
         title: `Đã phát hành bản kê v${result.statement.statementVersion} và gửi đối soát`,
         message: 'Hệ thống đã lưu bản kê PDF & Excel của kỳ và gửi yêu cầu đối soát tới Khách hàng.',
       });
       loadPeriods(filters, statement.periodId);
     } catch (err) {
-      setSendError(
-        err?.errors?.dueAt
-        || err?.errors?.note
-        || err?.payload?.detail
-        || err?.message
-        || 'Không gửi được yêu cầu đối soát.'
-      );
+      showToast({
+        type: 'error',
+        title: 'Không gửi được yêu cầu đối soát',
+        message: err?.errors?.dueAt || err?.errors?.note || err?.payload?.detail || err?.message,
+      });
       if (err?.status === 409) {
         sendKeyRef.current = null;
         loadStatementDetail(statement.periodId);
@@ -344,7 +339,6 @@ export default function ProductionReconciliationPage() {
     setManualNote('');
     setManualFiles([]);
     setManualFieldErrors({});
-    setManualError(null);
     setManualModalOpen(true);
   };
 
@@ -390,7 +384,6 @@ export default function ProductionReconciliationPage() {
     }
 
     setManualFieldErrors({});
-    setManualError(null);
     setSavingManual(true);
     try {
       const key = manualKeyRef.current || makeIdempotencyKey();
@@ -416,7 +409,7 @@ export default function ProductionReconciliationPage() {
       if (!result) return;
       setStatement(result.statement);
       setManualModalOpen(false);
-      setNotice({
+      showToast({
         type: manualDecision === 'Agreed' ? 'success' : 'warning',
         title:
           manualDecision === 'Agreed'
@@ -432,7 +425,7 @@ export default function ProductionReconciliationPage() {
       if (err?.errors && Object.keys(err.errors).length > 0) {
         setManualFieldErrors(err.errors);
       }
-      setManualError(err?.payload?.detail || err?.message || 'Không ghi nhận được ý kiến khách hàng.');
+      showToast({ type: 'error', title: 'Không ghi nhận được ý kiến khách hàng', message: err?.payload?.detail || err?.message });
       if (err?.status === 409) {
         manualKeyRef.current = null;
         loadStatementDetail(statement.periodId);
@@ -444,14 +437,12 @@ export default function ProductionReconciliationPage() {
 
   const openLockModal = () => {
     lockKeyRef.current = makeIdempotencyKey();
-    setLockError(null);
     setLockModalOpen(true);
   };
 
   const handleConfirmLockPeriod = async () => {
     if (!statement || locking) return;
     setLocking(true);
-    setLockError(null);
     try {
       const key = lockKeyRef.current || makeIdempotencyKey();
       lockKeyRef.current = key;
@@ -462,14 +453,13 @@ export default function ProductionReconciliationPage() {
       if (!result) return;
       setStatement(result.statement);
       setLockModalOpen(false);
-      setNotice({
-        type: 'success',
+      showToast({
         title: 'Đã khóa kỳ sản lượng và thông báo cho Kế toán',
         message: `Kỳ "${result.statement.periodName}" đã chốt số liệu bất biến. Đã gửi thông báo tới bộ phận Kế toán để lập Bảng thanh toán.`,
       });
       loadPeriods(filters, statement.periodId);
     } catch (err) {
-      setLockError(err?.payload?.detail || err?.message || 'Không thể khóa kỳ sản lượng.');
+      showToast({ type: 'error', title: 'Không thể khóa kỳ sản lượng', message: err?.payload?.detail || err?.message });
       if (err?.status === 409) {
         lockKeyRef.current = null;
         loadStatementDetail(statement.periodId);
@@ -531,16 +521,7 @@ export default function ProductionReconciliationPage() {
         </Button>
       </div>
 
-      {notice && (
-        <AlertBanner
-          type={notice.type}
-          title={notice.title}
-          message={notice.message}
-          onClose={() => setNotice(null)}
-        />
-      )}
-
-      {listError && <AlertBanner type="error" title="Lỗi tải dữ liệu" message={listError} />}
+      {lookupsError && <AlertBanner type="error" title="Lỗi tải dữ liệu" message={lookupsError} />}
 
       {/* Bộ lọc Kỳ sản lượng */}
       <Card title="Tra cứu kỳ sản lượng" subtitle="Lọc theo Khách hàng, Hợp đồng, trạng thái đối soát và trạng thái khóa kỳ">
@@ -644,11 +625,11 @@ export default function ProductionReconciliationPage() {
         bodyClassName="p-0"
       >
         {loadingList ? (
-          <div className="p-6 text-sm text-[#475569]">Đang tải danh sách kỳ sản lượng...</div>
+          <LoadingState message="Đang tải danh sách kỳ sản lượng…" />
+        ) : listError ? (
+          <ErrorState title="Lỗi tải dữ liệu" message={listError} onRetry={() => loadPeriods(filters, selectedPeriodId)} />
         ) : periods.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#64748B]">
-            Không có kỳ sản lượng nào khớp với điều kiện lọc hiện tại.
-          </div>
+          <EmptyState title="Không có kỳ sản lượng nào khớp với điều kiện lọc hiện tại." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
@@ -1283,7 +1264,6 @@ export default function ProductionReconciliationPage() {
         }
       >
         <form id="manual-reconcile-form" onSubmit={handleSaveManualReconciliation} className="space-y-4 text-sm">
-          {manualError && <AlertBanner type="error" title={manualError} />}
 
           <div>
             <span className="block text-xs font-medium text-[#475569] mb-2">
@@ -1447,7 +1427,6 @@ export default function ProductionReconciliationPage() {
       >
         {statement && (
           <div className="space-y-4 text-sm">
-            {lockError && <AlertBanner type="error" title={lockError} />}
 
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs">
               <div>

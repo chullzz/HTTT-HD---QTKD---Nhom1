@@ -6,7 +6,9 @@ import InputField from '../components/ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
 import Modal from '../components/ui/Modal';
 import AlertBanner from '../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { apiFetch, apiDownload } from '../services/api';
+import { confirmDialog, showToast } from '../services/feedback';
 import useAuthUser from '../hooks/useAuthUser';
 import { PERMISSIONS } from '../services/permissions';
 import useDevUserId from '../hooks/useDevUserId';
@@ -55,7 +57,7 @@ function PriceListWorkspace({ id, creating }) {
   const [lookup, setLookup] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -92,7 +94,7 @@ function PriceListWorkspace({ id, creating }) {
         .catch(err => { if (err.name !== 'AbortError') setError({ message: err.message }); });
     }, 60_000) : null;
     return () => { controller.abort(); clearInterval(timer); };
-  }, [creating, id]);
+  }, [creating, id, reloadKey]);
 
   useEffect(() => {
     if (detail && search === '?renew=1') setRenewalOpen(true);
@@ -108,7 +110,14 @@ function PriceListWorkspace({ id, creating }) {
   const contractEnd = selectedContract?.expiryDate?.slice(0, 10);
   const trackSubmit = useInvalidField(errors, busy);
   const fieldError = name => errors[name]?.join(' ');
-  const report = err => { setError({ message: err.message, conflicts: err.payload?.conflicts }); setErrors(err.payload?.errors ?? {}); };
+  const reload = () => { setError(null); setLoading(true); setReloadKey(key => key + 1); };
+  // Danh sách Bảng giá trùng hiệu lực cần đối chiếu nên ở lại trang; lỗi khác báo bằng toast.
+  const report = err => {
+    const conflicts = err.payload?.conflicts;
+    if (conflicts?.length) setError({ message: err.message, conflicts });
+    else showToast({ type: 'error', title: 'Chưa thực hiện được', message: err.message });
+    setErrors(err.payload?.errors ?? {});
+  };
 
   async function renew(event) {
     event.preventDefault();
@@ -134,6 +143,7 @@ function PriceListWorkspace({ id, creating }) {
       const saved = await apiFetch(`/api/v1/pricelists/${id}/versions`, {
         method: 'POST', body: payload, headers: { 'Idempotency-Key': renewalReplay.current.key },
       });
+      showToast({ title: 'Đã tạo bản gia hạn ở trạng thái Nháp.' });
       navigate(`/bang-gia/${saved.id}`);
     } catch (err) {
       if (err.status === 409 && err.payload?.draftChildId) navigate(`/bang-gia/${err.payload.draftChildId}`);
@@ -151,7 +161,7 @@ function PriceListWorkspace({ id, creating }) {
       note: detail.note ?? '',
       lines: detail.lines.map(l => ({ key: crypto.randomUUID(), serviceId: l.serviceId, unitPrice: l.unitPrice, note: l.note ?? '' })),
     });
-    setErrors({}); setError(null); setNotice(''); setEditing(true);
+    setErrors({}); setError(null); setEditing(true);
   }
 
   async function startCreateVersion() {
@@ -177,7 +187,11 @@ function PriceListWorkspace({ id, creating }) {
       setVersioning(true);
     } catch (err) {
       if (err.status === 409 && err.payload?.draftChildId) {
-        if (window.confirm('Bảng giá này đã có phiên bản mới đang chờ xử lý. Mở phiên bản đó để tiếp tục?')) {
+        if (await confirmDialog({
+          title: 'Mở phiên bản đang xử lý?',
+          message: 'Bảng giá này đã có phiên bản mới đang chờ xử lý. Mở phiên bản đó để tiếp tục?',
+          confirmLabel: 'Mở phiên bản',
+        })) {
           navigate(`/bang-gia/${err.payload.draftChildId}`);
           return;
         }
@@ -228,6 +242,7 @@ function PriceListWorkspace({ id, creating }) {
         headers: { 'Idempotency-Key': versionReplay.current.key },
       });
       setVersioning(false);
+      showToast({ title: 'Đã lưu nháp phiên bản mới.' });
       navigate(`/bang-gia/${saved.id}`);
     } catch (err) {
       report(err);
@@ -270,6 +285,7 @@ function PriceListWorkspace({ id, creating }) {
     busyRef.current = true; setBusy(true);
     try {
       const saved = await apiFetch('/api/v1/pricelists', { method: 'POST', body: payload, headers: { 'Idempotency-Key': replay.current.key } });
+      showToast({ title: 'Đã lưu nháp bảng giá.' });
       navigate(`/bang-gia/${saved.id}`, { replace: true });
     } catch (err) { report(err); }
     finally { busyRef.current = false; setBusy(false); }
@@ -290,7 +306,7 @@ function PriceListWorkspace({ id, creating }) {
       });
       setDetail(await apiFetch(`/api/v1/pricelists/${id}`, { method: 'PUT', body }));
       setEditing(false);
-      setNotice('Đã lưu thay đổi. Bảng giá ở trạng thái Nháp, có thể Gửi duyệt.');
+      showToast({ title: 'Đã lưu thay đổi', message: 'Bảng giá ở trạng thái Nháp, có thể Gửi duyệt.' });
     } catch (err) {
       report(err);
       // A6: người khác đã cập nhật Bảng giá, tải lại dữ liệu mới nhất.
@@ -303,19 +319,20 @@ function PriceListWorkspace({ id, creating }) {
 
   async function submit() {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true); setErrors({}); setError(null); setNotice('');
-    try { setDetail(await apiFetch(`/api/v1/pricelists/${id}/submit`, { method: 'POST' })); setConfirm(false); }
+    busyRef.current = true; setBusy(true); setErrors({}); setError(null);
+    try { setDetail(await apiFetch(`/api/v1/pricelists/${id}/submit`, { method: 'POST' })); setConfirm(false); showToast({ title: 'Đã gửi duyệt bảng giá.' }); }
     catch (err) { report(err); setConfirm(false); }
     finally { busyRef.current = false; setBusy(false); }
   }
 
   function errorBanner() {
-    return <>{error && <AlertBanner type="error" title={error.message}>
-      {error.conflicts?.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {isoToDmy(c.effectiveFrom)} – {isoToDmy(c.effectiveTo) || 'Không giới hạn'}</p>)}
+    return <>{error && !error.conflicts && <div className="bg-white border border-slate-200 rounded-lg"><ErrorState message={error.message} onRetry={reload} /></div>}
+    {error?.conflicts && <AlertBanner type="error" title={error.message}>
+      {error.conflicts.map(c => <p key={c.id} className="mt-2 text-sm">{c.code} · {isoToDmy(c.effectiveFrom)} – {isoToDmy(c.effectiveTo) || 'Không giới hạn'}</p>)}
     </AlertBanner>}{!creating && !versioning && !editing && Object.keys(errors).length > 0 && <AlertBanner type="error" title="Điều kiện gửi duyệt chưa đạt"><ul className="list-disc pl-5">{Object.entries(errors).map(([key, messages]) => <li key={key}>{messages.join(' ')}</li>)}</ul></AlertBanner>}</>;
   }
 
-  if (loading) return <p role="status" className="p-6">Đang tải Bảng giá…</p>;
+  if (loading) return <LoadingState message="Đang tải Bảng giá…" />;
   return <div className="space-y-6 text-[#0F172A]">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -326,16 +343,15 @@ function PriceListWorkspace({ id, creating }) {
           {versioning ? `Kế thừa phạm vi từ ${detail?.code} (v${detail?.versionNumber}), điều chỉnh đơn giá và bảo toàn lịch sử bảng giá cũ` : 'Đơn giá dịch vụ theo Khách hàng và thời gian hiệu lực'}
         </p>
       </div>
-      {creating || id ? <Button variant="secondary" icon={ArrowLeft} disabled={busy} onClick={() => {
+      {creating || id ? <Button variant="secondary" icon={ArrowLeft} disabled={busy} onClick={async () => {
         if (versioning || editing) { setVersioning(false); setEditing(false); setErrors({}); setError(null); return; }
-        if (!creating || window.confirm('Bỏ dữ liệu đang nhập và về danh sách?')) navigate('/bang-gia');
+        if (!creating || await confirmDialog({ title: 'Bỏ dữ liệu đang nhập?', message: 'Dữ liệu chưa lưu sẽ mất khi về danh sách bảng giá.', confirmLabel: 'Bỏ và về danh sách', cancelLabel: 'Tiếp tục nhập', destructive: true })) navigate('/bang-gia');
       }}>
         {versioning ? 'Hủy tạo phiên bản' : editing ? 'Hủy chỉnh sửa' : 'Danh sách bảng giá'}
       </Button>
         : !error && canCreatePriceList && <Button icon={Plus} onClick={() => navigate('/bang-gia/tao-moi')}>Tạo bảng giá</Button>}
     </div>
     {errorBanner()}
-    {notice && <AlertBanner type="success" title={notice} />}
 
     {!creating && !id && expiryAlerts.length > 0 && <section aria-label="Thông báo Bảng giá hết hạn" className="space-y-3">
       <h2 className="font-semibold">Bảng giá cần gia hạn</h2>
@@ -711,7 +727,7 @@ function PriceListWorkspace({ id, creating }) {
           ))}
         </tbody>
       </table>
-      {!rows.length && <p className="p-6 text-sm text-slate-600">Chưa có Bảng giá. Chọn Tạo bảng giá để bắt đầu.</p>}
+      {!rows.length && <EmptyState title="Chưa có bảng giá nào" hint={canCreatePriceList ? 'Chọn Tạo bảng giá để bắt đầu.' : undefined} />}
     </div>}
   </div>;
 }

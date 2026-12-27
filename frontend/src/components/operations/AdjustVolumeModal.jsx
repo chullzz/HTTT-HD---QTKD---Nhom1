@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
-import AlertBanner from '../ui/AlertBanner';
 import InputField from '../ui/InputField';
 import DateField, { dmyToIso, isoToDmy } from '../ui/DateField';
 import { apiFetch } from '../../services/api';
+import { showToast } from '../../services/feedback';
 import { formatQuantity, parseQuantityInput } from '../../services/productionVolume';
 
 function readFieldError(value) {
   if (Array.isArray(value)) return value[0] ?? '';
   return typeof value === 'string' ? value : '';
 }
+
+const showError = (message) => showToast({ type: 'error', title: 'Không thể lưu điều chỉnh', message });
 
 export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted, onConflict }) {
   const [quantity, setQuantity] = useState('');
@@ -21,7 +23,6 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
   const [files, setFiles] = useState([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [activeVolume, setActiveVolume] = useState(volume);
 
@@ -34,7 +35,6 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
     setReason('');
     setFiles([]);
     setFileInputKey((k) => k + 1);
-    setError('');
     setFieldErrors({});
   }, [isOpen, volume]);
 
@@ -65,12 +65,10 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
 
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
-      setError('Vui lòng kiểm tra lại thông tin điều chỉnh.');
       return;
     }
 
     setSaving(true);
-    setError('');
     setFieldErrors({});
 
     try {
@@ -100,22 +98,22 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
             setQuantity(String(fresh.quantity ?? '').replace('.', ','));
             setDocumentNumber(fresh.documentNumber ?? '');
             setDocumentDate(fresh.documentDate ? isoToDmy(fresh.documentDate) : '');
-            setError('Bản ghi sản lượng vừa được cập nhật. Hệ thống đã tải lại số liệu mới nhất, vui lòng kiểm tra trước khi lưu.');
+            showError('Bản ghi sản lượng vừa được cập nhật. Hệ thống đã tải lại số liệu mới nhất, vui lòng kiểm tra trước khi lưu.');
             onConflict?.(fresh, conflictReason);
           } catch {
-            setError(err?.message ?? 'Bản ghi sản lượng vừa được cập nhật. Vui lòng đóng hộp thoại và làm mới danh sách.');
+            showError(err?.message ?? 'Bản ghi sản lượng vừa được cập nhật. Vui lòng đóng hộp thoại và làm mới danh sách.');
             onConflict?.(null, conflictReason);
           }
           return;
         }
         if (conflictReason === 'PeriodLocked') {
-          setError(err?.message ?? 'Kỳ sản lượng đã bị khóa.');
+          showError(err?.message ?? 'Kỳ sản lượng đã bị khóa.');
           onConflict?.(null, conflictReason);
           return;
         }
       }
 
-      setError(err?.message ?? 'Không thể lưu điều chỉnh sản lượng.');
+      showError(err?.message ?? 'Không thể lưu điều chỉnh sản lượng.');
       setFieldErrors(err?.errors ?? err?.payload?.errors ?? {});
     } finally {
       setSaving(false);
@@ -142,8 +140,6 @@ export default function AdjustVolumeModal({ isOpen, onClose, volume, onAdjusted,
     >
       {activeVolume && (
         <form id="adjust-volume-form" onSubmit={handleSubmit} className="space-y-4 text-sm">
-          {error && <AlertBanner type="error" title="Không thể lưu điều chỉnh" message={error} />}
-
           <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <div>
               <span className="text-[#64748B]">Dịch vụ: </span>

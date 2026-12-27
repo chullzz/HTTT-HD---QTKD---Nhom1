@@ -16,11 +16,13 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import PermissionModuleChecklist from '../components/roles/PermissionModuleChecklist';
 import RoleMatrixTable from '../components/roles/RoleMatrixTable';
 import { ApprovalImpactModal, CreateRoleModal } from '../components/roles/RoleModals';
 import useAuthUser from '../hooks/useAuthUser';
 import { apiFetch, refreshAuthSession } from '../services/api';
+import { showToast } from '../services/feedback';
 import {
   PERMISSIONS,
   buildPermissionMatrix,
@@ -54,17 +56,14 @@ export default function RolePermissionsPage() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [notice, setNotice] = useState(null);
 
   const [draft, setDraft] = useState({ name: '', description: '', permissionCodes: [] });
   const [editErrors, setEditErrors] = useState({});
-  const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM);
   const [createErrors, setCreateErrors] = useState({});
-  const [createErrorMessage, setCreateErrorMessage] = useState(null);
 
   const [impactConflict, setImpactConflict] = useState(null);
 
@@ -113,7 +112,6 @@ export default function RolePermissionsPage() {
     if (!selectedRole) return;
     setDraft(toRoleDraft(selectedRole));
     setEditErrors({});
-    setSaveError(null);
   }, [selectedRole]);
 
   const permissionMatrix = useMemo(
@@ -160,9 +158,7 @@ export default function RolePermissionsPage() {
     }
 
     setSaving(true);
-    setSaveError(null);
     setEditErrors({});
-    setNotice(null);
 
     try {
       const updated = await apiFetch(`/api/v1/roles/${selectedRole.id}`, {
@@ -178,13 +174,14 @@ export default function RolePermissionsPage() {
       setImpactConflict(null);
       if (user?.roleCode === updated.code) {
         const refreshed = await refreshAuthSession();
-        setNotice(
-          refreshed
+        showToast({
+          title: 'Cập nhật thành công',
+          message: refreshed
             ? `Đã lưu và cập nhật ngay quyền cho phiên đăng nhập hiện tại của vai trò "${updated.name}".`
             : `Đã lưu cấu hình phân quyền cho vai trò "${updated.name}". Vui lòng đăng nhập lại để áp dụng quyền mới.`,
-        );
+        });
       } else {
-        setNotice(`Đã lưu cấu hình phân quyền cho vai trò "${updated.name}".`);
+        showToast({ title: 'Cập nhật thành công', message: `Đã lưu cấu hình phân quyền cho vai trò "${updated.name}".` });
       }
     } catch (err) {
       if (err.status === 409 && Array.isArray(err.payload?.affectedDocuments)) {
@@ -193,7 +190,7 @@ export default function RolePermissionsPage() {
           affectedDocuments: err.payload.affectedDocuments,
         });
       } else {
-        setSaveError(err.payload?.detail || err.message || 'Không thể lưu thay đổi.');
+        showToast({ type: 'error', title: 'Không thể lưu cấu hình', message: err.payload?.detail || err.message });
         setEditErrors(normalizeServerErrors(err.payload?.errors));
       }
     } finally {
@@ -204,7 +201,6 @@ export default function RolePermissionsPage() {
   function openCreateModal() {
     setCreateForm(EMPTY_CREATE_FORM);
     setCreateErrors({});
-    setCreateErrorMessage(null);
     setCreateOpen(true);
   }
 
@@ -218,8 +214,6 @@ export default function RolePermissionsPage() {
 
     setSaving(true);
     setCreateErrors({});
-    setCreateErrorMessage(null);
-    setNotice(null);
 
     try {
       const created = await apiFetch('/api/v1/roles', {
@@ -235,9 +229,9 @@ export default function RolePermissionsPage() {
       setSelectedRoleId(created.id);
       setCreateOpen(false);
       setViewMode('editor');
-      setNotice(`Đã tạo vai trò mới "${created.name}" (${created.code}).`);
+      showToast({ title: 'Cập nhật thành công', message: `Đã tạo vai trò mới "${created.name}" (${created.code}).` });
     } catch (err) {
-      setCreateErrorMessage(err.payload?.detail || err.message || 'Không thể tạo vai trò mới.');
+      showToast({ type: 'error', title: 'Không thể tạo vai trò', message: err.payload?.detail || err.message });
       setCreateErrors(normalizeServerErrors(err.payload?.errors));
     } finally {
       setSaving(false);
@@ -316,18 +310,13 @@ export default function RolePermissionsPage() {
         />
       )}
 
-      {loadError && <AlertBanner type="error" title="Không thể tải dữ liệu" message={loadError} />}
-      {notice && (
-        <div role="status">
-          <AlertBanner type="success" title="Cập nhật thành công" message={notice} />
-        </div>
-      )}
-
       {loading ? (
         <Card>
-          <p role="status" className="text-sm text-[#475569] py-8 text-center">
-            Đang tải danh sách Vai trò và danh mục Quyền…
-          </p>
+          <LoadingState message="Đang tải danh sách Vai trò và danh mục Quyền…" />
+        </Card>
+      ) : loadError ? (
+        <Card>
+          <ErrorState title="Không thể tải dữ liệu" message={loadError} onRetry={loadData} />
         </Card>
       ) : viewMode === 'matrix' ? (
         <div id="panel-role-matrix" role="tabpanel" aria-labelledby="tab-role-matrix">
@@ -366,9 +355,7 @@ export default function RolePermissionsPage() {
 
             <div className="divide-y divide-[#E2E8F0] max-h-[680px] overflow-y-auto">
               {filteredDepartmentGroups.length === 0 ? (
-                <p className="p-5 text-sm text-[#64748B] text-center">
-                  Không tìm thấy vai trò phù hợp.
-                </p>
+                <EmptyState title="Không tìm thấy vai trò phù hợp." />
               ) : (
                 filteredDepartmentGroups.map((dept) => (
                   <div key={dept.code} className="py-2">
@@ -385,10 +372,7 @@ export default function RolePermissionsPage() {
                             <li key={role.id}>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedRoleId(role.id);
-                                  setNotice(null);
-                                }}
+                                onClick={() => setSelectedRoleId(role.id)}
                                 className={`w-full text-left px-3 py-2.5 rounded-md transition-colors border ${
                                   isSelected
                                     ? 'bg-[#F0FDFA] border-[#0F766E] text-[#0F172A]'
@@ -438,10 +422,6 @@ export default function RolePermissionsPage() {
                 }
               >
                 <div className="space-y-6">
-                  {saveError && (
-                    <AlertBanner type="error" title="Không thể lưu cấu hình" message={saveError} />
-                  )}
-
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <InputField
                       label="Tên vai trò"
@@ -519,7 +499,6 @@ export default function RolePermissionsPage() {
                           onClick={() => {
                             setDraft(toRoleDraft(selectedRole));
                             setEditErrors({});
-                            setSaveError(null);
                           }}
                         >
                           Khôi phục
@@ -547,7 +526,6 @@ export default function RolePermissionsPage() {
         form={createForm}
         onChangeForm={(field, value) => setCreateForm((prev) => ({ ...prev, [field]: value }))}
         errors={createErrors}
-        errorMessage={createErrorMessage}
         saving={saving}
         permissionMatrix={permissionMatrix}
         onToggleCode={(code) =>

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Outlet, useBlocker } from 'react-router';
 import { flushUnsavedDrafts, hasUnsavedChanges, isLeavingUnsavedForm } from '../../services/unsavedChanges';
-import Button from '../ui/Button';
-import Modal from '../ui/Modal';
+import ConfirmDialog from '../ui/ConfirmDialog';
 
 /** Bọc toàn bộ route: hỏi xác nhận khi rời trang hoặc đóng tab mà còn form chưa lưu (PB-69, TASK-112). */
 export default function UnsavedChangesGuard() {
@@ -36,24 +35,18 @@ export default function UnsavedChangesGuard() {
   return (
     <>
       <Outlet />
-      <Modal
+      <ConfirmDialog
         isOpen={isBlocked}
-        onClose={stay}
         title="Rời trang khi chưa lưu?"
-        maxWidth="max-w-md"
-        footer={(
-          <>
-            <Button variant="secondary" onClick={stay}>Ở lại</Button>
-            <Button variant="destructive" onClick={() => blocker.proceed?.()}>Rời trang</Button>
-          </>
-        )}
-      >
-        <p className="text-sm text-[#475569]">
-          {draftKept.current
-            ? 'Nội dung bạn nhập chưa được lưu vào hệ thống. Bản nháp được giữ trên trình duyệt này trong 7 ngày để bạn khôi phục khi mở lại form.'
-            : 'Nội dung bạn vừa nhập chưa được lưu và sẽ mất nếu rời trang.'}
-        </p>
-      </Modal>
+        message={draftKept.current
+          ? 'Nội dung bạn nhập chưa được lưu vào hệ thống. Bản nháp được giữ trên trình duyệt này trong 7 ngày để bạn khôi phục khi mở lại form.'
+          : 'Nội dung bạn vừa nhập chưa được lưu và sẽ mất nếu rời trang.'}
+        cancelLabel="Ở lại"
+        confirmLabel="Rời trang"
+        destructive
+        onConfirm={() => blocker.proceed?.()}
+        onCancel={stay}
+      />
     </>
   );
 }

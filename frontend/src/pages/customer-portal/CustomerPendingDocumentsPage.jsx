@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import AlertBanner from '../../components/ui/AlertBanner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ListState';
+import { showToast } from '../../services/feedback';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -148,7 +150,6 @@ function validateSelectedFiles(fileList) {
 function ConfirmModal({
   documentDetail,
   submitting,
-  error,
   onNoteChange,
   onCancel,
   onConfirm,
@@ -188,8 +189,6 @@ function ConfirmModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && <AlertBanner type="error" title={error} />}
-
           <div className="rounded-lg bg-[#F0FDFA] border border-[#99F6E4] p-4 text-sm text-[#115E59]">
             Quý khách xác nhận đã kiểm tra đầy đủ nội dung và tệp đính kèm của{' '}
             {isProductionPeriod ? 'bảng kê sản lượng' : 'hồ sơ'}{' '}
@@ -248,12 +247,10 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   const [unavailableMessage, setUnavailableMessage] = useState('');
   const [error, setError] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
-  const [downloadError, setDownloadError] = useState('');
 
   // Trạng thái xác nhận (UC-53)
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
-  const [confirmError, setConfirmError] = useState('');
   const [confirmSuccess, setConfirmSuccess] = useState(null);
   const confirmKeyRef = useRef(null);
 
@@ -264,7 +261,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   const [feedbackContent, setFeedbackContent] = useState('');
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [feedbackFieldErrors, setFeedbackFieldErrors] = useState({});
-  const [feedbackError, setFeedbackError] = useState('');
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState(null);
   const feedbackKeyRef = useRef(null);
@@ -302,7 +298,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
   }, [loadDetail]);
 
   const handleAttachmentAction = async (attachment, mode) => {
-    setDownloadError('');
     setDownloadingId(attachment.id);
     try {
       const result = await downloadCustomerPendingAttachment(documentType, documentId, attachment.id);
@@ -310,7 +305,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
         triggerBlobAction(result.blob, attachment.fileName, mode);
       }
     } catch (err) {
-      setDownloadError(err?.message || 'Không thể mở tệp đính kèm.');
+      showToast({ type: 'error', title: 'Không thể mở tệp đính kèm', message: err?.message });
     } finally {
       setDownloadingId(null);
     }
@@ -318,14 +313,12 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
 
   const handleOpenConfirmModal = () => {
     confirmKeyRef.current = createIdempotencyKey();
-    setConfirmError('');
     setShowConfirmModal(true);
   };
 
   const handleConfirmSubmit = async (note) => {
     if (!detail || confirmSubmitting) return;
     setConfirmSubmitting(true);
-    setConfirmError('');
     try {
       const key = confirmKeyRef.current || createIdempotencyKey();
       confirmKeyRef.current = key;
@@ -343,11 +336,11 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
       setShowConfirmModal(false);
     } catch (err) {
       if (err.status === 409) {
-        setConfirmError(err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận.');
+        showToast({ type: 'error', title: 'Chưa ghi nhận xác nhận', message: err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ xác nhận.' });
         confirmKeyRef.current = null;
         loadDetail();
       } else {
-        setConfirmError(err?.message || 'Không thể ghi nhận xác nhận. Vui lòng thử lại.');
+        showToast({ type: 'error', title: 'Chưa ghi nhận xác nhận', message: err?.message || 'Vui lòng thử lại.' });
       }
     } finally {
       setConfirmSubmitting(false);
@@ -408,7 +401,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
     }
 
     setFeedbackFieldErrors({});
-    setFeedbackError('');
     setFeedbackSubmitting(true);
 
     try {
@@ -440,11 +432,11 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
         setFeedbackFieldErrors(err.errors);
       }
       if (err.status === 409) {
-        setFeedbackError(err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ phản hồi.');
+        showToast({ type: 'error', title: 'Chưa gửi được phản hồi', message: err?.message || 'Hồ sơ đã thay đổi phiên bản hoặc không còn chờ phản hồi.' });
         feedbackKeyRef.current = null;
         loadDetail();
       } else {
-        setFeedbackError(err?.message || 'Không thể gửi phản hồi. Vui lòng thử lại.');
+        showToast({ type: 'error', title: 'Chưa gửi được phản hồi', message: err?.message || 'Vui lòng thử lại.' });
       }
     } finally {
       setFeedbackSubmitting(false);
@@ -506,7 +498,11 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
         </Card>
       )}
 
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
+      {error && (
+        <Card className="mb-4">
+          <ErrorState title="Không tải được chi tiết hồ sơ" message={error} onRetry={() => loadDetail()} />
+        </Card>
+      )}
 
       {confirmSuccess && (
         <Card className="mb-6 border-[#86EFAC] bg-[#F0FDF4]">
@@ -585,7 +581,7 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
 
       {loading && (
         <Card>
-          <p className="text-sm text-[#475569]">Đang tải chi tiết hồ sơ...</p>
+          <LoadingState message="Đang tải chi tiết hồ sơ…" />
         </Card>
       )}
 
@@ -768,7 +764,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
               subtitle="Vui lòng rà soát đầy đủ nội dung các tệp đính kèm trước khi xác nhận."
               headerAction={<Paperclip size={18} className="text-[#64748B]" />}
             >
-              {downloadError && <AlertBanner type="error" title={downloadError} className="mb-3" />}
               {!detail.attachments || detail.attachments.length === 0 ? (
                 <p className="text-sm text-[#64748B]">Hồ sơ chưa có tệp đính kèm.</p>
               ) : (
@@ -826,7 +821,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
                 headerAction={<MessageSquareWarning size={18} className="text-[#B45309]" />}
               >
                 <form onSubmit={handleFeedbackSubmit} className="space-y-4">
-                  {feedbackError && <AlertBanner type="error" title={feedbackError} />}
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
@@ -1064,7 +1058,6 @@ function CustomerPendingDocumentDetailView({ documentType, documentId }) {
         <ConfirmModal
           documentDetail={detail}
           submitting={confirmSubmitting}
-          error={confirmError}
           onNoteChange={() => {
             confirmKeyRef.current = null;
           }}
@@ -1091,6 +1084,7 @@ function CustomerPendingDocumentsOverview() {
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [downloadingId, setDownloadingId] = useState(null);
 
   useEffect(() => {
@@ -1127,7 +1121,7 @@ function CustomerPendingDocumentsOverview() {
 
     load();
     return () => controller.abort();
-  }, [docTypeFilter]);
+  }, [docTypeFilter, reloadKey]);
 
   const filteredPending = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
@@ -1167,7 +1161,7 @@ function CustomerPendingDocumentsOverview() {
         triggerBlobAction(result.blob, attachment.fileName, 'download');
       }
     } catch (err) {
-      setError(err?.message || 'Không tải được tệp minh chứng.');
+      showToast({ type: 'error', title: 'Không tải được tệp minh chứng', message: err?.message });
     } finally {
       setDownloadingId(null);
     }
@@ -1178,8 +1172,6 @@ function CustomerPendingDocumentsOverview() {
       title="Hồ sơ chờ xử lý"
       subtitle="Xem danh sách Hợp đồng, Phụ lục và Bản kê sản lượng đang chờ quý khách xác nhận hoặc phản hồi, cùng lịch sử phản hồi đã gửi."
     >
-      {error && <AlertBanner type="error" title={error} className="mb-4" />}
-
       {notLinked && (
         <AlertBanner
           type="warning"
@@ -1262,24 +1254,23 @@ function CustomerPendingDocumentsOverview() {
 
           {loading ? (
             <Card>
-              <p className="text-sm text-[#475569]">Đang tải danh sách...</p>
+              <LoadingState message="Đang tải danh sách…" />
+            </Card>
+          ) : error ? (
+            <Card>
+              <ErrorState title="Không tải được danh sách hồ sơ" message={error} onRetry={() => setReloadKey((key) => key + 1)} />
             </Card>
           ) : activeTab === 'pending' ? (
             filteredPending.length === 0 ? (
               <Card>
-                <div className="py-8 text-center">
-                  <Inbox size={30} className="mx-auto text-[#94A3B8]" />
-                  <p className="mt-2 text-sm font-semibold text-[#0F172A]">
-                    {searchText.trim() || docTypeFilter
-                      ? 'Không tìm thấy hồ sơ chờ xử lý phù hợp với bộ lọc'
-                      : 'Hiện không có hồ sơ nào đang chờ quý khách xử lý'}
-                  </p>
-                  <p className="mt-1 text-xs text-[#64748B]">
-                    {searchText.trim() || docTypeFilter
-                      ? 'Hãy thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.'
-                      : 'Khi bộ phận phụ trách gửi Hợp đồng, Phụ lục hoặc Bản kê sản lượng cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
-                  </p>
-                </div>
+                <EmptyState
+                  title={searchText.trim() || docTypeFilter
+                    ? 'Không tìm thấy hồ sơ chờ xử lý phù hợp với bộ lọc'
+                    : 'Hiện không có hồ sơ nào đang chờ quý khách xử lý'}
+                  hint={searchText.trim() || docTypeFilter
+                    ? 'Hãy thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.'
+                    : 'Khi bộ phận phụ trách gửi Hợp đồng, Phụ lục hoặc Bản kê sản lượng cần xác nhận, hồ sơ sẽ hiển thị tại đây.'}
+                />
               </Card>
             ) : (
               <Card bodyClassName="p-0">
@@ -1356,15 +1347,11 @@ function CustomerPendingDocumentsOverview() {
             )
           ) : filteredFeedbacks.length === 0 ? (
             <Card>
-              <div className="py-8 text-center">
-                <History size={30} className="mx-auto text-[#94A3B8]" />
-                <p className="mt-2 text-sm font-semibold text-[#0F172A]">
-                  Chưa có lịch sử phản hồi nào
-                </p>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Các phản hồi hoặc đề nghị chỉnh sửa hồ sơ quý khách đã gửi sẽ hiển thị tại đây.
-                </p>
-              </div>
+              <EmptyState
+                icon={History}
+                title="Chưa có lịch sử phản hồi nào"
+                hint="Các phản hồi hoặc đề nghị chỉnh sửa hồ sơ quý khách đã gửi sẽ hiển thị tại đây."
+              />
             </Card>
           ) : (
             <div className="space-y-4">

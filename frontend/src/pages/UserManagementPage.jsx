@@ -4,9 +4,11 @@ import AlertBanner from '../components/ui/AlertBanner';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import InputField from '../components/ui/InputField';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import Modal from '../components/ui/Modal';
 import useAuthUser from '../hooks/useAuthUser';
 import { apiFetch, getUserLockPrecheck, lockUser, resetUserPassword, unlockUser } from '../services/api';
+import { showToast } from '../services/feedback';
 import { PERMISSIONS } from '../services/permissions';
 import { ORGANIZATION_LABELS, STATUS_LABELS, STATUS_BADGES, JOB_TITLES } from '../data/userDirectory';
 
@@ -35,12 +37,10 @@ export default function UserManagementPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [status, setStatus] = useState('');
-  const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [errors, setErrors] = useState({});
-  const [formMessage, setFormMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [accountAction, setAccountAction] = useState(null); // { type: 'lock' | 'unlock' | 'reset', user }
   const requestId = useRef(0);
@@ -99,7 +99,6 @@ export default function UserManagementPage() {
     setEditing(null);
     setForm({ ...EMPTY_FORM });
     setErrors({});
-    setFormMessage('');
     setFormOpen(true);
   }
 
@@ -115,7 +114,6 @@ export default function UserManagementPage() {
       jobTitle: user.jobTitle ?? ''
     });
     setErrors({});
-    setFormMessage('');
     setFormOpen(true);
   }
 
@@ -128,7 +126,6 @@ export default function UserManagementPage() {
     event.preventDefault();
     setSubmitting(true);
     setErrors({});
-    setFormMessage('');
     const payload = {
       fullName: form.fullName,
       email: form.email,
@@ -140,29 +137,25 @@ export default function UserManagementPage() {
     try {
       if (editing) {
         await apiFetch(`${ENDPOINT}/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-        setNotice(`Đã cập nhật tài khoản ${form.fullName}.`);
+        showToast({ title: 'Đã lưu thay đổi', message: `Đã cập nhật tài khoản ${form.fullName}.` });
       } else {
         await apiFetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ ...payload, username: form.username }) });
-        setNotice(`Đã tạo tài khoản ${form.fullName}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu tiên.`);
+        showToast({ title: 'Đã lưu thay đổi', message: `Đã tạo tài khoản ${form.fullName}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu tiên.` });
       }
       setFormOpen(false);
       await loadUsers();
     } catch (err) {
+      let message = errorMessage(err);
       if (err.status === 400 && err.payload?.code === 'user.validation_failed') {
         setErrors(Object.fromEntries(Object.entries(err.payload.errors ?? {})
           .map(([name, messages]) => [name, messages.join(' ')])));
-        setFormMessage('Vui lòng kiểm tra các thông tin được đánh dấu.');
+        message = 'Vui lòng kiểm tra các thông tin được đánh dấu.';
       } else if (err.status === 409 && err.payload?.code === 'user.email_exists') {
-        const msg = errorMessage(err);
-        setErrors({ email: msg });
-        setFormMessage(msg);
+        setErrors({ email: message });
       } else if (err.status === 409 && err.payload?.code === 'user.username_exists') {
-        const msg = errorMessage(err);
-        setErrors({ username: msg });
-        setFormMessage(msg);
-      } else {
-        setFormMessage(errorMessage(err));
+        setErrors({ username: message });
       }
+      showToast({ type: 'error', title: 'Chưa thể lưu người dùng', message });
     } finally {
       setSubmitting(false);
     }
@@ -192,9 +185,7 @@ export default function UserManagementPage() {
         </div>
       </div>
 
-      {error && <AlertBanner type="error" title="Chưa thể xem danh sách người dùng" message={error} />}
       {!error && optionsError && <AlertBanner type="error" title="Chưa thể tải dữ liệu biểu mẫu" message={optionsError} />}
-      {notice && <AlertBanner type="success" title="Đã lưu thay đổi" message={notice} />}
 
       <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
         <label className="text-sm font-medium text-[#475569] md:col-span-2">
@@ -239,12 +230,11 @@ export default function UserManagementPage() {
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
               {loading ? (
-                <tr><td colSpan={6} className="p-10 text-center text-[#64748B]">Đang tải danh sách người dùng...</td></tr>
+                <LoadingState colSpan={6} message="Đang tải danh sách người dùng…" />
+              ) : error ? (
+                <ErrorState colSpan={6} title="Chưa thể xem danh sách người dùng" message={error} onRetry={loadUsers} />
               ) : users.length === 0 ? (
-                <tr><td colSpan={6} className="p-10 text-center text-[#64748B]">
-                  <Users className="w-8 h-8 mx-auto mb-2" />
-                  Không có người dùng khớp bộ lọc.
-                </td></tr>
+                <EmptyState colSpan={6} icon={Users} title="Không có người dùng khớp bộ lọc." />
               ) : users.map((user) => (
                 <tr key={user.id} className="hover:bg-[#F8FAFC]">
                   <td className="px-4 py-3 min-w-[220px]">
@@ -315,12 +305,12 @@ export default function UserManagementPage() {
       {accountAction && accountAction.type !== 'reset' && (
         <LockUnlockModal mode={accountAction.type} user={accountAction.user}
           onClose={() => setAccountAction(null)}
-          onDone={(message) => { setAccountAction(null); setNotice(message); loadUsers(); }} />
+          onDone={(message) => { setAccountAction(null); showToast({ title: 'Đã lưu thay đổi', message }); loadUsers(); }} />
       )}
       {accountAction?.type === 'reset' && (
         <ResetPasswordModal user={accountAction.user}
           onClose={() => setAccountAction(null)}
-          onDone={(message) => { setNotice(message); loadUsers(); }} />
+          onDone={(message) => { showToast({ title: 'Đã lưu thay đổi', message }); loadUsers(); }} />
       )}
 
       <Modal isOpen={formOpen} onClose={() => { if (!submitting) setFormOpen(false); }}
@@ -333,7 +323,6 @@ export default function UserManagementPage() {
           </Button>
         </>}>
         <form id="user-form" noValidate onSubmit={submit} className="space-y-4">
-          {formMessage && <AlertBanner type="error" title="Chưa thể lưu người dùng" message={formMessage} />}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <InputField label="Họ và tên" required name="fullName" value={form.fullName}
               error={errors.fullName} disabled={submitting} onChange={(event) => changeField('fullName', event.target.value)} />
@@ -398,7 +387,6 @@ function LockUnlockModal({ mode, user, onClose, onDone }) {
   const [precheckError, setPrecheckError] = useState('');
   const [precheckRun, setPrecheckRun] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
   const [reasonError, setReasonError] = useState('');
 
   useEffect(() => {
@@ -418,7 +406,6 @@ function LockUnlockModal({ mode, user, onClose, onDone }) {
   async function submit(event) {
     event.preventDefault();
     setSaving(true);
-    setMessage('');
     setReasonError('');
     try {
       await (locking ? lockUser : unlockUser)(user.id, reason);
@@ -427,7 +414,7 @@ function LockUnlockModal({ mode, user, onClose, onDone }) {
         : `Đã mở khóa tài khoản ${user.fullName}. Người này cần đăng nhập lại.`);
     } catch (err) {
       if (err.status === 400 && err.payload?.errors?.reason) setReasonError(err.payload.errors.reason.join(' '));
-      else setMessage(errorMessage(err));
+      else showToast({ type: 'error', title: 'Chưa thể thực hiện', message: errorMessage(err) });
       // Tình huống đổi sau precheck: kiểm tra lại để danh sách Hồ sơ chặn đầy đủ và nút xác nhận bị khóa.
       if (err.status === 409 && err.payload?.code === 'user.last_approver') setPrecheckRun((run) => run + 1);
       setSaving(false);
@@ -446,7 +433,6 @@ function LockUnlockModal({ mode, user, onClose, onDone }) {
         </Button>
       </>}>
       <form id="account-lock-form" noValidate onSubmit={submit} className="space-y-4">
-        {message && <AlertBanner type="error" title="Chưa thể thực hiện" message={message} />}
         {locking && precheckError && (
           <AlertBanner type="error" title="Không kiểm tra được hồ sơ đang chờ duyệt" message={precheckError}>
             <Button variant="secondary" className="mt-2" onClick={() => setPrecheckRun((run) => run + 1)}>Thử lại</Button>
@@ -485,18 +471,16 @@ function LockUnlockModal({ mode, user, onClose, onDone }) {
 function ResetPasswordModal({ user, onClose, onDone }) {
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
   const [copied, setCopied] = useState(false);
 
   async function confirm() {
     setSaving(true);
-    setMessage('');
     try {
       const result = await resetUserPassword(user.id);
       setTemporaryPassword(result.temporaryPassword);
       onDone(`Đã đặt lại mật khẩu cho ${user.fullName}.`);
     } catch (err) {
-      setMessage(errorMessage(err));
+      showToast({ type: 'error', title: 'Chưa thể thực hiện', message: errorMessage(err) });
     } finally {
       setSaving(false);
     }
@@ -507,7 +491,7 @@ function ResetPasswordModal({ user, onClose, onDone }) {
       await navigator.clipboard.writeText(temporaryPassword);
       setCopied(true);
     } catch {
-      setMessage('Không sao chép được. Hãy chọn và sao chép thủ công.');
+      showToast({ type: 'error', title: 'Không sao chép được', message: 'Hãy chọn và sao chép thủ công.' });
     }
   }
 
@@ -524,7 +508,6 @@ function ResetPasswordModal({ user, onClose, onDone }) {
           </Button>
         </>}>
       <div className="space-y-4">
-        {message && <AlertBanner type="error" title="Chưa thể thực hiện" message={message} />}
         {temporaryPassword ? (
           <>
             <div className="flex items-center gap-3">

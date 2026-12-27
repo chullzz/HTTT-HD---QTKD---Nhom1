@@ -4,6 +4,7 @@ import { Anchor, HelpCircle, KeyRound, LogOut } from 'lucide-react';
 import { routes } from '../../routes';
 import useAuthUser from '../../hooks/useAuthUser';
 import { logout } from '../../services/api';
+import { confirmDialog, showToast } from '../../services/feedback';
 import { getVisibleRoutes } from '../../services/permissions';
 
 function initials(fullName) {
@@ -20,9 +21,12 @@ export default function Sidebar() {
   const sections = [...new Set(visibleRoutes.map((route) => route.section))];
 
   const handleLogout = async () => {
-    if (window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?')) {
-      await logout();
-    }
+    const confirmed = await confirmDialog({
+      title: 'Đăng xuất?',
+      message: 'Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?',
+      confirmLabel: 'Đăng xuất',
+    });
+    if (confirmed) await logout();
   };
 
   return (
@@ -78,7 +82,7 @@ export default function Sidebar() {
       <div className="border-t border-[#E2E8F0] p-4 flex flex-col gap-3 bg-white">
         <button
           type="button"
-          onClick={() => alert('Trung tâm hỗ trợ nghiệp vụ Freight Settlement')}
+          onClick={() => showToast({ type: 'info', title: 'Trung tâm hỗ trợ nghiệp vụ Freight Settlement' })}
           className="flex items-center text-sm text-[#475569] hover:text-[#0F172A] px-2 py-1 rounded transition-colors"
         >
           <HelpCircle size={17} className="mr-2.5 text-[#64748B]" />

@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PaymentSheetPublishingSection from '../../src/components/payment-sheets/PaymentSheetPublishingSection';
 import PublishPaymentSheetModal from '../../src/components/payment-sheets/PublishPaymentSheetModal';
+import ToastHost from '../../src/components/ui/ToastHost';
+import { dismissToast } from '../../src/services/feedback';
 import { downloadSignedPaymentSheetPdf, publishPaymentSheet } from '../../src/services/paymentSheetApi';
 import { vietnamDay } from '../../src/services/receivables';
 
@@ -33,7 +35,10 @@ const sheet = {
 };
 const receivable = { id: 'r1', totalAmount: 1100, paidAmount: 100, remainingAmount: 1000, dueDate: '2027-01-25', status: 'Overdue' };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dismissToast();
+});
 
 describe('PublishPaymentSheetModal', () => {
   const onPublished = vi.fn();
@@ -149,7 +154,7 @@ describe('PaymentSheetPublishingSection', () => {
 
   it('shows the receivable and reports a failed download', async () => {
     downloadSignedPaymentSheetPdf.mockRejectedValue(new Error('Không còn bản PDF.'));
-    render(<PaymentSheetPublishingSection sheet={{ ...sheet, status: 'Published', receivable }} formatCurrency={formatCurrency} />);
+    render(<><PaymentSheetPublishingSection sheet={{ ...sheet, status: 'Published', receivable }} formatCurrency={formatCurrency} /><ToastHost /></>);
     for (const text of ['1100 ₫', '100 ₫', '1000 ₫', '25/01/2027', 'Quá hạn']) expect(screen.getByText(text)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tải bản PDF đã ký' }));

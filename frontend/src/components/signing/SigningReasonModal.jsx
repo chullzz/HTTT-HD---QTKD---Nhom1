@@ -19,7 +19,6 @@ export default function SigningReasonModal({
   documentType = 'Contract',
   documentCode = '',
   isSubmitting = false,
-  submitError = null,
 }) {
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
@@ -114,15 +113,6 @@ export default function SigningReasonModal({
           />
           {touched && validation.error && (
             <p className="text-xs text-[#BE123C] font-medium">{validation.error}</p>
-          )}
-          {submitError && (
-            <div
-              role="alert"
-              className="p-2.5 rounded border border-[#FECDD3] bg-[#FFF1F2] text-xs text-[#9F1239] flex items-start gap-2"
-            >
-              <AlertTriangle size={14} className="text-[#E11D48] shrink-0 mt-0.5" />
-              <span>{submitError}</span>
-            </div>
           )}
         </div>
 

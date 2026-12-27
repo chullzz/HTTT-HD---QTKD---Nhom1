@@ -38,7 +38,6 @@ export default function EsignWorkspace({
   refreshing = false,
   awaitingCallback = false,
   pendingSigningUrl = null,
-  actionFeedback = null, // { type: 'success' | 'error' | 'warning' | 'info', title, message }
   otpSent = false,
   otpCooldownSeconds = 0,
   otpSending = false,
@@ -51,7 +50,6 @@ export default function EsignWorkspace({
   onBack = null,
 }) {
   const [modalAction, setModalAction] = useState(null); // 'decline' | 'request_resend' | null
-  const [modalSubmitError, setModalSubmitError] = useState(null);
 
   const session = useMemo(() => normalizeEsignSession(rawSession), [rawSession]);
 
@@ -74,17 +72,14 @@ export default function EsignWorkspace({
   );
 
   const openModal = (action) => {
-    setModalSubmitError(null);
     setModalAction(action);
   };
 
   const closeModal = () => {
-    setModalSubmitError(null);
     setModalAction(null);
   };
 
   const handleModalConfirm = async (reason) => {
-    setModalSubmitError(null);
     try {
       if (modalAction === 'decline') {
         await onDecline?.({ reason });
@@ -92,9 +87,8 @@ export default function EsignWorkspace({
         await onRequestResend?.({ reason });
       }
       setModalAction(null);
-    } catch (err) {
-      // Hiển thị lỗi ngay trong modal và giữ modal mở để người dùng không mất nội dung đã nhập
-      setModalSubmitError(err?.message || 'Không thể gửi yêu cầu. Vui lòng thử lại.');
+    } catch {
+      // Trang gọi đã báo lỗi bằng toast; giữ modal mở để người dùng không mất nội dung đã nhập
     }
   };
 
@@ -151,14 +145,6 @@ export default function EsignWorkspace({
         onRefresh={onRefresh}
         refreshing={refreshing}
       />
-
-      {actionFeedback && (
-        <AlertBanner
-          type={actionFeedback.type}
-          title={actionFeedback.title}
-          message={actionFeedback.message}
-        />
-      )}
 
       {!capabilities.canView ? (
         <AlertBanner
@@ -230,7 +216,6 @@ export default function EsignWorkspace({
         documentType={session.documentType}
         documentCode={session.documentCode}
         isSubmitting={submitting}
-        submitError={modalSubmitError}
       />
     </div>
   );
