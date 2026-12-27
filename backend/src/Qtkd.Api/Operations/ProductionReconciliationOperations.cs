@@ -365,7 +365,8 @@ public sealed class ProductionReconciliationOperations(
         }
 
         var dueDays = ResolveConfiguredDueDays();
-        var dueAt = request.DueAt ?? now.AddDays(dueDays);
+        // Cột timestamptz chỉ nhận UTC, trong khi giao diện gửi hạn theo giờ Việt Nam (+07:00).
+        var dueAt = (request.DueAt ?? now.AddDays(dueDays)).ToUniversalTime();
         var hash = ComputeHash(new { Action = "SendReconciliation", periodId, request.DueAt, note });
 
         var newStatementAttachments = new List<StoredAttachment>();
