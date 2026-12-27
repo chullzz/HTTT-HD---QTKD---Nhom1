@@ -103,5 +103,4 @@ sequenceDiagram
 ## Ghi chú đối chiếu đặc tả
 
 - **Trả thừa hoặc trả trước**: đặc tả A6b chặn số tiền lớn hơn số còn nợ, nên hệ thống không giữ số dư trả trước.
-- **"Đã tất toán"** trong đặc tả A7 là trạng thái **Đã thanh toán** (`Settled`).
 - **Ghi nhầm khoản thanh toán**: đặc tả chưa có luồng hủy hoặc sửa khoản đã ghi (xem `docs/deferred.md`, mục Bảng thanh toán).

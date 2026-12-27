@@ -82,6 +82,6 @@ sequenceDiagram
 
 ## Ghi chú đối chiếu đặc tả
 
-- **Bộ lọc trạng thái**: đặc tả bước 3 ghi "còn nợ, quá hạn, đã tất toán". TASK-94 (#289) tách "còn nợ" thành Chưa thanh toán và Thanh toán một phần. "Đã tất toán" trong đặc tả là **Đã thanh toán** (`Settled`).
+- **Bộ lọc trạng thái**: đặc tả bước 3 ghi "còn nợ, quá hạn, đã thanh toán". TASK-94 (#289) tách "còn nợ" thành Chưa thanh toán và Thanh toán một phần. "Đã thanh toán" là `Settled`.
 - **`Receivable.Status` trong cơ sở dữ liệu** chỉ ghi `Outstanding`, `PartiallyPaid`, `Settled`. Dữ liệu mẫu cũ có giá trị `Overdue`; khi đọc, trạng thái luôn tính lại từ số tiền và hạn thanh toán.
 - **`PaymentRecords` của dữ liệu mẫu**: `BillingDevSeed.cs` chỉ ghi `paidAt`, `amount`, `method`, `note`, chưa có `id`, `documentNumber`, `attachments`, `recordedBy`, `recordedAt`, `idempotencyKey`, `requestHash` như [UC-45](uc-45-record-customer-payment.md). TASK-94 (#289) và TASK-95 (#290) phải coi các trường này là có thể vắng: hiển thị trống, không báo lỗi, và giữ nguyên phần tử cũ khi thêm khoản mới.

@@ -29,7 +29,7 @@
   - **Chỉ đọc & Ghi nhận lượt truy cập (UC-59 bước 6)**:
     - Truy vấn dữ liệu dùng `AsNoTracking`, tuyệt đối không làm thay đổi nội dung hay trạng thái `payment_sheets`. Nếu hệ thống bật ghi nhật ký truy cập (bước 6), ghi bản ghi chỉ-thêm vào `system_audit_logs` (`Action = 'ViewPaymentSheet'` / `'DownloadPaymentSheetAttachment'`, `CustomerAccountId = @customerAccountId`).
 - **Đặc tả & Schema**: [UC-59 trong docs/suc/suc49-66.md](../suc/suc49-66.md), [UC-38](uc-38-create-payment-sheet.md), [UC-52](uc-52-view-customer-pending-documents.md), [UC-53](uc-53-confirm-document.md), [UC-54](uc-54-submit-document-feedback.md), [UC-60](uc-60-customer-electronic-signing.md), [UC-61](uc-61-customer-decline-request-resend.md), [ADR 0010](../adr/0010-tai-khoan-khach-hang-tach-khoi-nguoi-dung-noi-bo.md), [ADR 0015 (đề xuất)](../adr/0015-shared-electronic-signing-session.md), [ADR 0018](../adr/0018-bang-thanh-toan-nhieu-bang-gia-va-dong-uc-50.md), PB-60 (#248), PAY-03, PAY-05, [PaymentSheet.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheet.cs), [PaymentSheetLine.cs](../../backend/src/Qtkd.Api/Billing/PaymentSheetLine.cs), [EsignSession.cs](../../backend/src/Qtkd.Api/System/EsignSession.cs), [StoredAttachment.cs](../../backend/src/Qtkd.Api/Attachments/StoredAttachment.cs).
-- **Triển khai**: Các endpoint `/api/v1/customer-portal/payment-sheets...` là thiết kế dự kiến cho Sprint 4, thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
+- **Triển khai**: Các endpoint `/api/v1/customer-portal/payment-sheets...` đã triển khai ở TASK-96 (#291), thống nhất prefix với `CustomerAccountsController.cs` và `CustomerPortalDocumentsController.cs`.
 
 ---
 
