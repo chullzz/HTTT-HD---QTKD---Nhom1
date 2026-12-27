@@ -188,7 +188,7 @@ describe('ReceivablesPage', () => {
   it('retries after a loading error', async () => {
     listReceivables.mockRejectedValueOnce(new Error('GET /api/v1/receivables thất bại (500)'));
     open('/cong-no');
-    expect(await screen.findByText('Không tải được danh sách công nợ. Vui lòng thử lại.')).toBeTruthy();
+    expect(await screen.findByText('Không tải được danh sách công nợ')).toBeTruthy();
     expect(screen.queryByText(/api/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByRole('link', { name: 'TT-2026-0001' })).toBeTruthy();
@@ -246,8 +246,8 @@ describe('ReceivableDetailPage', () => {
   });
 
   it.each([
-    [404, 'Không tìm thấy khoản Công nợ.', false],
-    [500, 'Không tải được khoản Công nợ. Vui lòng thử lại.', true],
+    [404, 'Không tìm thấy khoản Công nợ', false],
+    [500, 'Không tải được khoản Công nợ', true],
   ])('reports a receivable that cannot be loaded (%i)', async (status, message, canRetry) => {
     getReceivable.mockRejectedValueOnce(Object.assign(new Error(`GET /api/v1/receivables/x thất bại (${status})`), { status }));
     open('/cong-no/x');

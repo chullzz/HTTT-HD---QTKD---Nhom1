@@ -5,15 +5,12 @@ import AlertBanner from '../components/ui/AlertBanner';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import DateField, { dmyToIso, isoToDmy } from '../components/ui/DateField';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { formatCurrencyAmount } from '../services/customerPortalBilling';
 import { listReceivables } from '../services/receivableApi';
 import { RECEIVABLE_STATUS_LABELS } from '../services/receivables';
 
 const FILTER_KEYS = ['customerId', 'status', 'dueFrom', 'dueTo'];
-const FAILURE_MESSAGES = {
-  load: 'Không tải được danh sách công nợ. Vui lòng thử lại.',
-  filter: 'Bộ lọc chưa hợp lệ. Hãy sửa các ô được báo lỗi rồi bấm Lọc.',
-};
 const HEAD_ROW = 'whitespace-nowrap border-b border-[#CBD5E1] bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569]';
 const SELECT = 'h-10 w-full rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#0284C7]';
 
@@ -158,25 +155,24 @@ export default function ReceivablesPage() {
         </div>
       </form>
 
-      {failure && (
+      {failure === 'filter' && (
         <div role="alert">
-          <AlertBanner type="error" title="Chưa xem được công nợ" message={FAILURE_MESSAGES[failure]}>
-            {failure === 'load' && <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Thử lại</Button>}
-          </AlertBanner>
+          <AlertBanner type="error" title="Chưa xem được công nợ" message="Bộ lọc chưa hợp lệ. Hãy sửa các ô được báo lỗi rồi bấm Lọc." />
         </div>
       )}
+      {failure === 'load' && <Card><ErrorState title="Không tải được danh sách công nợ" onRetry={reload} /></Card>}
 
-      {loading && <p className="text-sm text-[#475569]">Đang tải công nợ…</p>}
+      {loading && <Card><LoadingState message="Đang tải công nợ…" /></Card>}
 
       {!loading && !failure && data && data.items.length === 0 && (
-        <div className="rounded-lg border border-[#E2E8F0] bg-white p-8 text-center">
-          <p className="text-sm font-semibold text-[#0F172A]">{hasAnyReceivable ? 'Không có khoản phù hợp' : 'Chưa có công nợ'}</p>
-          <p className="mt-1 text-sm text-[#475569]">
-            {hasAnyReceivable
+        <Card>
+          <EmptyState
+            title={hasAnyReceivable ? 'Không có khoản phù hợp' : 'Chưa có công nợ'}
+            hint={hasAnyReceivable
               ? 'Hãy đổi hoặc xóa bộ lọc để xem các khoản khác.'
               : 'Khoản Công nợ được tạo khi phát hành Bảng thanh toán đã Ký hoàn tất.'}
-          </p>
-        </div>
+          />
+        </Card>
       )}
 
       {!loading && !failure && data && data.items.length > 0 && (

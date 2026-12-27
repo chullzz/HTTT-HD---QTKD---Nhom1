@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ReceivableMetricStrip, ReceivableStatusBadge } from '../components/payment-sheets/ReceivableFigures';
-import AlertBanner from '../components/ui/AlertBanner';
-import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { isoToDmy } from '../components/ui/DateField';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/ListState';
 import { formatCurrencyAmount } from '../services/customerPortalBilling';
 import { getReceivable } from '../services/receivableApi';
 import { PAYMENT_METHOD_LABELS } from '../services/receivables';
@@ -75,19 +74,14 @@ export default function ReceivableDetailPage() {
       </Link>
 
       {failure && (
-        <div role="alert">
-          <AlertBanner
-            type="error"
-            title="Chưa xem được khoản Công nợ"
-            message={failure === 'missing' ? 'Không tìm thấy khoản Công nợ.' : 'Không tải được khoản Công nợ. Vui lòng thử lại.'}
-          >
-            {failure === 'load' && (
-              <Button variant="secondary" size="sm" className="mt-3" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
-            )}
-          </AlertBanner>
-        </div>
+        <Card>
+          <ErrorState
+            title={failure === 'missing' ? 'Không tìm thấy khoản Công nợ' : 'Không tải được khoản Công nợ'}
+            onRetry={failure === 'load' ? () => setAttempt((n) => n + 1) : undefined}
+          />
+        </Card>
       )}
-      {!failure && !receivable && <p className="text-sm text-[#475569]">Đang tải khoản Công nợ…</p>}
+      {!failure && !receivable && <Card><LoadingState message="Đang tải khoản Công nợ…" /></Card>}
 
       {receivable && (
         <>
@@ -128,7 +122,7 @@ export default function ReceivableDetailPage() {
 
           <Card title="Lịch sử thanh toán" subtitle="Lần thanh toán mới nhất ở trên cùng. Số tiền tính bằng VND." headerClassName="p-4" bodyClassName="overflow-x-auto">
             {receivable.payments.length === 0 ? (
-              <p className="p-4 text-sm text-[#475569]">Chưa có lần thanh toán nào</p>
+              <EmptyState title="Chưa có lần thanh toán nào" />
             ) : (
               <table aria-label="Lịch sử thanh toán" className="w-full text-sm text-[#0F172A]">
                 <thead className="whitespace-nowrap border-b border-[#CBD5E1] bg-[#F8FAFC] text-left text-xs font-semibold text-[#475569]">
