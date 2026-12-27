@@ -6,6 +6,7 @@ import DateField, { dmyToIso, isoToDmy } from '../ui/DateField';
 import InputField from '../ui/InputField';
 import Modal from '../ui/Modal';
 import TextareaField from '../ui/TextareaField';
+import useInvalidField from '../../hooks/useInvalidField';
 import { ApiError } from '../../services/api';
 import { takePickedFiles } from '../../services/attachmentPicker';
 import { formatCurrencyAmount } from '../../services/customerPortalBilling';
@@ -58,6 +59,7 @@ export default function RecordReceivablePaymentModal({ receivable, isOpen, onClo
   // Giữ qua cả lần đóng rồi mở lại: gửi lại đúng nội dung chưa rõ kết quả thì dùng lại khóa cũ để không ghi trùng.
   const pending = useRef(null);
   const methodId = useId();
+  const trackSubmit = useInvalidField(errors, saving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,15 +86,17 @@ export default function RecordReceivablePaymentModal({ receivable, isOpen, onClo
   async function handleSubmit(event) {
     event.preventDefault();
     if (saving) return;
+    trackSubmit(event);
     const found = {
       amount: findAmountError(form.amount, receivable.remainingAmount),
       paidAt: findPaidAtError(form.paidAt),
       documentNumber: form.documentNumber.trim() ? '' : 'Vui lòng nhập số chứng từ.',
       files: findFilesError(files),
     };
-    setErrors(found);
+    const invalid = Object.fromEntries(Object.entries(found).filter(([, message]) => message));
+    setErrors(invalid);
     setError('');
-    if (Object.values(found).some(Boolean)) return;
+    if (Object.keys(invalid).length > 0) return;
 
     const payment = {
       amount: parseMoney(form.amount),

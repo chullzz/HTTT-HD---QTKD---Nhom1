@@ -47,11 +47,15 @@ public sealed record ReceivablePaymentReceipt(
         record.Method,
         record.DocumentNumber,
         record.Note,
-        [.. (record.Attachments ?? []).Select(a => new ReceivablePaymentFile(a.Id, a.FileName, a.SizeBytes))],
+        ReceivablePaymentFile.ListFrom(record),
         record.RecordedAt);
 }
 
-public sealed record ReceivablePaymentFile(Guid Id, string FileName, long SizeBytes);
+public sealed record ReceivablePaymentFile(Guid Id, string FileName, long SizeBytes)
+{
+    public static IReadOnlyList<ReceivablePaymentFile> ListFrom(ReceivablePaymentRecord record) =>
+        [.. (record.Attachments ?? []).Select(a => new ReceivablePaymentFile(a.Id, a.FileName, a.SizeBytes))];
+}
 
 public sealed record RecordReceivablePaymentResult(
     int StatusCode,

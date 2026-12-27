@@ -4,9 +4,14 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReceivableDetailPage from '../../src/pages/ReceivableDetailPage';
 import ReceivablesPage from '../../src/pages/ReceivablesPage';
+import { getCurrentUser } from '../../src/services/api';
+import { dismissToast, getFeedback } from '../../src/services/feedback';
 import { getReceivable, listReceivables } from '../../src/services/receivableApi';
+import { downloadReceivablePaymentAttachment, recordReceivablePayment } from '../../src/services/receivablePaymentApi';
 
 vi.mock('../../src/services/receivableApi');
+vi.mock('../../src/services/receivablePaymentApi');
+vi.mock('../../src/services/api', async (importOriginal) => ({ ...(await importOriginal()), getCurrentUser: vi.fn() }));
 
 const customerOptions = [
   { id: 'c1', code: 'KH-1', name: 'Công ty Tân Cảng' },
@@ -52,6 +57,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   listReceivables.mockResolvedValue(list);
   getReceivable.mockResolvedValue(detail);
+  getCurrentUser.mockReturnValue({ id: 'u1', permissions: ['Settlement.View', 'Settlement.Create'] });
+  dismissToast();
 });
 afterEach(cleanup);
 
@@ -233,8 +240,8 @@ describe('ReceivableDetailPage', () => {
     getReceivable.mockResolvedValue({
       ...detail,
       payments: [
-        { paidOn: '2026-12-10', amount: 200000, method: 'Cash', documentNumber: 'PT-02', note: null, attachmentNames: ['phieu-thu.pdf'], recordedByName: 'Kế toán A', recordedAt: '2026-12-10T18:00:00Z' },
-        { paidOn: '2026-12-01', amount: 300000, method: 'BankTransfer', documentNumber: null, note: 'UNC-01', attachmentNames: [], recordedByName: null, recordedAt: null },
+        { paidOn: '2026-12-10', amount: 200000, method: 'Cash', documentNumber: 'PT-02', note: null, attachments: [{ id: 'f1', fileName: 'phieu-thu.pdf' }], recordedByName: 'Kế toán A', recordedAt: '2026-12-10T18:00:00Z' },
+        { paidOn: '2026-12-01', amount: 300000, method: 'BankTransfer', documentNumber: null, note: 'UNC-01', attachments: [], recordedByName: null, recordedAt: null },
       ],
     });
     open('/cong-no/r1');
@@ -267,11 +274,77 @@ describe('ReceivableDetailPage', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     getReceivable.mockResolvedValue({
       ...detail,
-      payments: [{ paidOn: '2026-12-10', amount: 1, method: 'Cash', documentNumber: null, note: null, attachmentNames: ['unc.pdf', 'unc.pdf'], recordedByName: null, recordedAt: null }],
+      payments: [{ paidOn: '2026-12-10', amount: 1, method: 'Cash', documentNumber: null, note: null, attachments: [{ id: 'f1', fileName: 'unc.pdf' }, { id: 'f2', fileName: 'unc.pdf' }], recordedByName: null, recordedAt: null }],
     });
     open('/cong-no/r1');
     expect(await screen.findAllByText('unc.pdf')).toHaveLength(2);
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it('downloads a payment document and reports a failed download', async () => {
+    const file = { id: 'f1', fileName: 'unc.pdf' };
+    getReceivable.mockResolvedValue({
+      ...detail,
+      payments: [{ paidOn: '2026-12-10', amount: 1, method: 'Cash', documentNumber: 'PT-01', note: null, attachments: [file], recordedByName: null, recordedAt: null }],
+    });
+    downloadReceivablePaymentAttachment.mockRejectedValue(new Error('Không tìm thấy tệp chứng từ.'));
+    open('/cong-no/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải tệp unc.pdf' }));
+    expect(downloadReceivablePaymentAttachment).toHaveBeenCalledWith('r1', file);
+    await waitFor(() => expect(getFeedback().toast).toMatchObject({ type: 'error', message: 'Không tìm thấy tệp chứng từ.' }));
+  });
+
+  describe('recording a payment', () => {
+    const recordButton = () => screen.queryByRole('button', { name: 'Ghi nhận thanh toán' });
+    const fillAndSave = async () => {
+      await screen.findByText('Chưa có lần thanh toán nào');
+      fireEvent.click(recordButton());
+      fireEvent.change(screen.getByLabelText(/^Số tiền \(VND\)/), { target: { value: '1.000.000' } });
+      fireEvent.change(screen.getByLabelText(/^Số chứng từ/), { target: { value: 'UNC-01' } });
+      fireEvent.submit(document.querySelector('form'));
+    };
+    const settled = { id: 'r1', totalAmount: 1500000, paidAmount: 1500000, remainingAmount: 0, dueDate: '2026-12-20', status: 'Settled' };
+
+    it('shows the new debt and history at once and hides the button when settled', async () => {
+      recordReceivablePayment.mockResolvedValue({ payment: { id: 'p1', amount: 1000000 }, receivable: settled });
+      open('/cong-no/r1');
+      await screen.findByText('Chưa có lần thanh toán nào');
+      getReceivable.mockResolvedValue({
+        ...detail, ...settled,
+        payments: [{ paidOn: '2026-12-10', amount: 1000000, method: 'BankTransfer', documentNumber: 'UNC-01', note: null, attachments: [], recordedByName: 'Kế toán A', recordedAt: '2026-12-10T18:00:00Z' }],
+      });
+      await fillAndSave();
+
+      expect(await screen.findByText('Đã thanh toán')).toBeTruthy();
+      expect(await screen.findByText('UNC-01')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(recordButton()).toBeNull();
+      expect(getFeedback().toast.title).toBe('Đã ghi nhận 1.000.000 VND.');
+    });
+
+    it('refreshes the debt behind the dialog after a lost connection and resends the same key', async () => {
+      recordReceivablePayment.mockRejectedValue(new TypeError('Failed to fetch'));
+      open('/cong-no/r1');
+      await fillAndSave();
+      await screen.findByText(/chưa rõ kết quả/);
+      await waitFor(() => expect(getReceivable).toHaveBeenCalledTimes(2));
+      expect(screen.getByLabelText(/^Số chứng từ/).value).toBe('UNC-01');
+
+      fireEvent.submit(document.querySelector('form'));
+      await waitFor(() => expect(recordReceivablePayment).toHaveBeenCalledTimes(2));
+      expect(recordReceivablePayment.mock.calls[1][3]).toBe(recordReceivablePayment.mock.calls[0][3]);
+    });
+
+    it.each([
+      ['the user may only view', ['Settlement.View'], {}],
+      ['nothing is owed', ['Settlement.View', 'Settlement.Create'], settled],
+    ])('is not offered when %s', async (_, permissions, figures) => {
+      getCurrentUser.mockReturnValue({ id: 'u1', permissions });
+      getReceivable.mockResolvedValue({ ...detail, ...figures });
+      open('/cong-no/r1');
+      await screen.findByText('Chưa có lần thanh toán nào');
+      expect(recordButton()).toBeNull();
+    });
   });
 });

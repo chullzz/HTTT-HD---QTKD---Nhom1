@@ -225,7 +225,7 @@ public sealed class ReceivableQueriesTests(RealContractApiFactory api)
             payments.Select(p => (Text(p, "paidOn"), p.GetProperty("amount").GetDecimal())));
         Assert.Equal((200m, "Cash", "PT-02", recordedBy.FullName),
             (payments[0].GetProperty("amount").GetDecimal(), Text(payments[0], "method"), Text(payments[0], "documentNumber"), Text(payments[0], "recordedByName")));
-        Assert.Equal("phieu-thu.pdf", Assert.Single(payments[0].GetProperty("attachmentNames").EnumerateArray()).GetString());
+        Assert.Equal("phieu-thu.pdf", Assert.Single(payments[0].GetProperty("attachments").EnumerateArray()).GetProperty("fileName").GetString());
         Assert.Equal((300m, "BankTransfer", null, null, "UNC-01"),
             (payments[2].GetProperty("amount").GetDecimal(), Text(payments[2], "method"), Text(payments[2], "documentNumber"), Text(payments[2], "recordedByName"), Text(payments[2], "note")));
         Assert.DoesNotContain("secret", json);
