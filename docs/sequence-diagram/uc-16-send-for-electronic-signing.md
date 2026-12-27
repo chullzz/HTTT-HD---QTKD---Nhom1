@@ -49,7 +49,8 @@ sequenceDiagram
     end
 ```
 
-Nếu thiếu thông tin người ký phía Khách hàng, Nhân viên Kinh doanh cập nhật thông tin liên hệ qua UC-11. Phiên giữ `Chờ gửi ký` khi còn lịch thử lại. Khi hết lượt thử, [Outbox Background Worker](signing-outbox-worker.md) ghi `Ký thất bại` và thông báo để người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Kết quả phê duyệt đã lưu được giữ trong cả hai trường hợp.
+Nếu thiếu thông tin người ký phía Khách hàng, Nhân viên Kinh doanh cập nhật thông tin liên hệ qua UC-11. Phiên giữ `Chờ gửi ký` khi còn lịch thử lại. Khi hết lượt thử, [Outbox Background Worker](signing-outbox-worker.md) ghi `Ký thất bại` và thông báo để người phụ trách xử lý qua [UC-18](uc-18-cancel-resend-signing-session.md). Hợp đồng và Phụ lục giữ kết quả duyệt. Khi hết lượt thử, Bảng thanh toán chuyển Yêu cầu sửa trong cùng giao dịch, không được gửi lại trực tiếp.
+
 
 ## Nhánh Bảng thanh toán
 
