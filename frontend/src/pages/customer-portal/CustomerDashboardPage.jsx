@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ArrowRight, BadgeCheck, Building2, FileText, Inbox, PackageCheck, Receipt } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, FileText, Inbox, PackageCheck, Receipt, Wallet } from 'lucide-react';
 import CustomerPortalLayout from '../../components/customer-portal/CustomerPortalLayout';
 import Card from '../../components/ui/Card';
 import AlertBanner from '../../components/ui/AlertBanner';
@@ -298,7 +298,7 @@ export default function CustomerDashboardPage() {
             )}
           </Card>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Card
               title="Sản lượng dịch vụ theo kỳ"
               subtitle="Tra cứu số lượng dịch vụ, trạng thái đối soát và chứng từ liên quan."
@@ -323,6 +323,20 @@ export default function CustomerDashboardPage() {
               >
                 <Receipt size={16} />
                 Mở Bảng thanh toán
+                <ArrowRight size={14} />
+              </Link>
+            </Card>
+
+            <Card
+              title="Công nợ & thanh toán"
+              subtitle="Theo dõi số phải thu, đã thanh toán, còn nợ, hạn trả và đối chiếu công nợ."
+            >
+              <Link
+                to="/cong-khach-hang/cong-no"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:text-[#115E59]"
+              >
+                <Wallet size={16} />
+                Mở Công nợ
                 <ArrowRight size={14} />
               </Link>
             </Card>

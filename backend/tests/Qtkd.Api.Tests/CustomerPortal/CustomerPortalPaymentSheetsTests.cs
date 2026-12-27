@@ -567,7 +567,7 @@ public class CustomerPortalPaymentSheetsTests(ApiFactory api)
         var customer = new Customer
         {
             Id = Guid.NewGuid(),
-            Code = $"KH-2026-{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
+            Code = $"KH-{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
             Name = "Khách hàng Thanh toán " + taxCode,
             TaxCode = taxCode,
             Address = "TP. Hồ Chí Minh",
