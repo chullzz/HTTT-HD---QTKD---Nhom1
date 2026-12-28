@@ -130,6 +130,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 ## Ký điện tử
 
 - **Giao diện nội bộ thiếu lối vào ký cho Ban Giám đốc và nút Hủy phiên ký** (PB-19, PB-20): API và màn hình ký đã có. Phát hiện ở TASK-73 ([L3](testing/sprint-3/task-73-ket-qua.md)).
+- **Câu hỏi: Gửi ký Hợp đồng đã sang Hiệu lực** (PB-18, ADR 0013): lần gửi ký đầu chỉ nhận trạng thái Đã duyệt, nên Hợp đồng duyệt vào hoặc sau ngày hiệu lực sẽ hết gửi ký được khi tác vụ nền chạy. Cần chốt: cho gửi ký cả khi Hiệu lực, hoặc ký xong mới Hiệu lực. Phát hiện ở TASK-101 ([L5](testing/sprint-4/task-101-ket-qua.md)).
 
 ## Tài liệu thiết kế cần xem lại
 
