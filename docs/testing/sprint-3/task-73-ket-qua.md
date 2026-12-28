@@ -2,7 +2,7 @@
 
 [TASK-73 (#197)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/197) chạy chuỗi Cấu hình quy trình → Tạo Phụ lục → Nhập sản lượng → Khóa kỳ → Duyệt → Ban Giám đốc ký → Khách hàng ký trên Cổng khách hàng. Chạy ngày 28/12/2026 trên `main` tại `7f13ad9`. Task này không sửa mã nguồn ứng dụng.
 
-Kiểm thử chức năng từng PB nằm ở TASK-72 ([PR #322](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/pull/322)). Kịch bản demo: [demo.md](demo.md).
+Kiểm thử chức năng từng PB nằm ở [kết quả TASK-72](task-72-ket-qua.md). Kịch bản demo: [demo.md](demo.md).
 
 ## Kết quả
 
