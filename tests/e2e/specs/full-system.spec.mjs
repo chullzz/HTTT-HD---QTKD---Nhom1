@@ -1,17 +1,14 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { call, decide, findPending, login, portalLogin, send } from '../support/api.mjs';
-import { openDesk, responseOf } from '../support/desk.mjs';
+import { openDesk, pdfFile, responseOf, textareaAfter, toDmy } from '../support/desk.mjs';
 
 const portalPassword = 'Khach@123';
 // Thao tác không tìm thấy nút hay ô thì dừng sớm, thay vì chờ hết thời gian của cả chuỗi.
 test.use({ actionTimeout: 20_000 });
 
-const pdf = { name: 'chung-tu.pdf', mimeType: 'application/pdf', buffer: readFileSync(new URL('../fixtures/contract.pdf', import.meta.url)) };
 
 const isoDay = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-const toDmy = (iso) => iso.split('-').reverse().join('/');
 const statuses = (responses) => responses.map((res) => res.status).sort();
 
 // Một Khách hàng mới đi hết vòng đời: Hợp đồng → Phụ lục → Bảng giá → Duyệt và Ký → Sản lượng → Bảng thanh toán → Công nợ → Thu tiền.
@@ -88,11 +85,9 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
       await salesPage.getByRole('textbox', { name: /^Ngày bắt đầu/ }).fill(toDmy(startDate));
       await salesPage.getByRole('textbox', { name: /^Ngày kết thúc/ }).fill(toDmy(endDate));
       await salesPage.getByRole('textbox', { name: /^Giá trị hợp đồng/ }).fill('1.800.000.000');
-      // Nhãn của ô nhiều dòng chưa gắn với ô nhập (không có htmlFor), nên chọn ô đứng ngay sau nhãn.
-      const textarea = (label) => salesPage.locator('label').filter({ hasText: label }).locator('xpath=following::textarea[1]');
-      await textarea(/^Điều khoản thanh toán/).fill('Thanh toán trong 30 ngày.');
-      await textarea(/^Điều khoản dịch vụ/).fill('Bốc xếp container tại cầu cảng.');
-      await salesPage.locator('input[type=file]').setInputFiles({ ...pdf, name: 'hop-dong.pdf' });
+      await textareaAfter(salesPage, /^Điều khoản thanh toán/).fill('Thanh toán trong 30 ngày.');
+      await textareaAfter(salesPage, /^Điều khoản dịch vụ/).fill('Bốc xếp container tại cầu cảng.');
+      await salesPage.locator('input[type=file]').setInputFiles(pdfFile('hop-dong.pdf'));
       const saved = await responseOf(salesPage, 'POST', '/contracts', () => salesPage.locator('button[type=submit]').click());
       expect(saved.status()).toBe(201);
       return saved.json();
@@ -155,15 +150,24 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
     });
 
     const addendum = await test.step('5. Phụ lục: change the payment terms and add a service', async () => {
+      const mistake = await call(request, 'POST', `${contractPath}/addenda`, 201, {
+        token: sales, multipart: { changeTypes: 'AddService', content: 'Lập nhầm.', effectiveDate: isoDay(-30), files: pdfFile('phu-luc.pdf') },
+      });
+      await salesPage.goto(`/hop-dong/${mistake.id}`);
+      await salesPage.getByRole('button', { name: 'Hủy phụ lục', exact: true }).click();
+      await textareaAfter(salesPage, /^Lý do hủy/).fill('Lập nhầm nội dung');
+      const cancelled = await responseOf(salesPage, 'POST', `/contracts/${mistake.id}/cancel`,
+        () => salesPage.getByRole('button', { name: 'Xác nhận hủy phụ lục', exact: true }).click());
+      expect((await cancelled.json()).status).toBe('Cancelled');
+
       await salesPage.goto(`/hop-dong/${contract.id}`);
       await salesPage.getByRole('button', { name: 'Tạo phụ lục', exact: true }).click();
       await salesPage.getByRole('checkbox', { name: 'Bổ sung dịch vụ' }).check();
       await salesPage.getByRole('checkbox', { name: 'Điều khoản thanh toán' }).check();
-      const textarea = (label) => salesPage.locator('label').filter({ hasText: label }).locator('xpath=following::textarea[1]');
-      await textarea(/^Nội dung thay đổi/).fill('Bổ sung dịch vụ vận chuyển container và rút ngắn thời hạn thanh toán.');
-      await textarea(/^Điều khoản thanh toán mới/).fill(newPaymentTerms);
+      await textareaAfter(salesPage, /^Nội dung thay đổi/).fill('Bổ sung dịch vụ vận chuyển container và rút ngắn thời hạn thanh toán.');
+      await textareaAfter(salesPage, /^Điều khoản thanh toán mới/).fill(newPaymentTerms);
       await salesPage.getByRole('textbox', { name: /^Ngày hiệu lực/ }).fill(toDmy(isoDay(-30)));
-      await salesPage.locator('input[type=file]').setInputFiles({ ...pdf, name: 'phu-luc.pdf' });
+      await salesPage.locator('input[type=file]').setInputFiles(pdfFile('phu-luc.pdf'));
       const saved = await responseOf(salesPage, 'POST', `${contractPath}/addenda`, () => salesPage.getByRole('button', { name: 'Lưu nháp', exact: true }).click());
       expect(saved.status()).toBe(201);
       const result = await saved.json();
@@ -341,7 +345,7 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
       const form = accountantPage.getByRole('dialog');
       await form.locator('[name=amount]').fill('15.000.000');
       await form.locator('[name=documentNumber]').fill(`UNC-${taxCode}-1`);
-      await form.locator('input[type=file]').setInputFiles({ ...pdf, name: 'uy-nhiem-chi.pdf' });
+      await form.locator('input[type=file]').setInputFiles(pdfFile('uy-nhiem-chi.pdf'));
       const partial = await responseOf(accountantPage, 'POST', `${receivablePath}/payments`, () => form.getByRole('button', { name: 'Lưu', exact: true }).click());
       expect(partial.status()).toBe(201);
       expect((await partial.json()).receivable).toMatchObject({ paidAmount: 15_000_000, remainingAmount: 25_100_000, status: 'PartiallyPaid' });
@@ -352,7 +356,7 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
       await desk.attachPage(page, '06-cong-no-tren-cong-khach-hang');
       await call(request, 'GET', `/customer-portal/receivables/${receivable.id}`, 404, { token: otherPortal });
       const query = await call(request, 'POST', '/customer-portal/receivables/reconciliation-requests', 201, {
-        token: portal, multipart: { receivableId: receivable.id, content: 'Đề nghị xác nhận đã nhận khoản 15.000.000 đồng.', files: pdf },
+        token: portal, multipart: { receivableId: receivable.id, content: 'Đề nghị xác nhận đã nhận khoản 15.000.000 đồng.', files: pdfFile('chung-tu.pdf') },
       });
       expect(query.requestCode).toMatch(/^YC-\d{4}-\d{4}$/);
       await call(request, 'POST', `/receivable-reconciliations/${query.id}/respond`, 200, {
@@ -380,7 +384,14 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
       }
       const own = await call(request, 'GET', `/customer-portal/payment-sheets/${sheet.id}`, 200, { token: portal });
       expect(own.lines.map((line) => line.unitPrice).sort()).toEqual([1_250_000, 2_000_000]);
-      const { items } = await call(request, 'GET', '/audit-logs', 200, { token: admin, params: { entityCode: sheet.code, pageSize: 100 } });
+      const portalContract = await call(request, 'GET', `/customer-portal/contracts/${contract.id}`, 200, { token: portal });
+      expect(portalContract.addenda.map((item) => item.code)).toContain(addendum.code);
+
+      const logsOf = async (entityCode) => (await call(request, 'GET', '/audit-logs', 200, { token: admin, params: { entityCode, pageSize: 100 } })).items;
+      // Hai lượt ký không có dòng nào trên Hợp đồng: ký xong không đổi trạng thái Hợp đồng (ADR 0003, ADR 0013).
+      const contractLogs = (await logsOf(contract.code)).filter((item) => item.entityId === contract.id && item.entityType === 'Contract');
+      expect(contractLogs.map((item) => item.action).sort()).toEqual(['ActivateContract', 'ApplyAddendum', 'CreateContract']);
+      const items = await logsOf(sheet.code);
       // Mỗi mốc chỉ ghi một lần, kể cả các thao tác đã gửi trùng ở trên.
       const count = (action) => items.filter((item) => item.action === action).length;
       expect(['CreatePaymentSheet', 'InitiateElectronicSigning', 'PublishPaymentSheet', 'RecordCustomerPayment'].map(count)).toEqual([1, 1, 1, 2]);

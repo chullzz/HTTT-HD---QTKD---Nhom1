@@ -1,5 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { password } from './api.mjs';
+
+const samplePdf = readFileSync(new URL('../fixtures/contract.pdf', import.meta.url));
+
+/** Tệp PDF mẫu để đính kèm, dùng được cho cả form trên trình duyệt và multipart của API. */
+export const pdfFile = (name) => ({ name, mimeType: 'application/pdf', buffer: samplePdf });
+
+/** Đổi `2026-12-28` thành `28/12/2026` như ô nhập ngày trên giao diện. */
+export const toDmy = (iso) => iso.split('-').reverse().join('/');
+
+/** Nhãn của ô nhiều dòng chưa gắn với ô nhập (không có htmlFor), nên chọn ô đứng ngay sau nhãn. */
+export const textareaAfter = (page, label) => page.locator('label').filter({ hasText: label }).locator('xpath=following::textarea[1]');
 
 /** Thao tác trên giao diện rồi trả về phản hồi API mà thao tác đó gây ra. */
 export async function responseOf(page, method, path, action) {

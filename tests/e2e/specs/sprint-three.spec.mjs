@@ -1,18 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { call, decide, findPending, login, portalLogin } from '../support/api.mjs';
-import { openDesk } from '../support/desk.mjs';
+import { openDesk, pdfFile, textareaAfter, toDmy } from '../support/desk.mjs';
 
 const portalPassword = 'Khachhang@123';
 const customerEmail = 'portal@tancang-demo.vn';
 const contractCode = 'HD-2025-0006';
-const contractPdf = readFileSync(new URL('../fixtures/contract.pdf', import.meta.url));
-const pdfFile = { name: 'phu-luc.pdf', mimeType: 'application/pdf', buffer: contractPdf };
+const attachment = pdfFile('phu-luc.pdf');
 
 const DAY = 86_400_000;
 const isoDay = (time) => new Date(time).toISOString().slice(0, 10);
 const addDays = (iso, days) => isoDay(Date.parse(iso) + days * DAY);
-const toDmy = (iso) => iso.split('-').reverse().join('/');
 const parentTerms = ({ status, startDate, endDate, value, paymentTerms, serviceTerms, version, contentVersion }) =>
   ({ status, startDate, endDate, value, paymentTerms, serviceTerms, version, contentVersion });
 
@@ -43,7 +40,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
     // Phụ lục này gửi duyệt trước khi đổi quy trình, dùng để kiểm tra Hồ sơ đang duyệt giữ phiên bản cũ.
     const earlier = await test.step('PB-27: submit an addendum under the workflow version in use', async () => {
       const created = await call(request, 'POST', `${parentPath}/addenda`, 201, {
-        token: sales, multipart: { changeTypes: 'PaymentTerms', content: 'Phụ lục gửi trước khi đổi quy trình', effectiveDate, newPaymentTerms, files: pdfFile },
+        token: sales, multipart: { changeTypes: 'PaymentTerms', content: 'Phụ lục gửi trước khi đổi quy trình', effectiveDate, newPaymentTerms, files: attachment },
       });
       await call(request, 'POST', `/contracts/${created.id}/submit`, 200, { token: sales });
       const { instanceId } = await findPending(request, legal, created.id);
@@ -114,13 +111,11 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       await page.getByRole('button', { name: 'Tạo phụ lục', exact: true }).click();
       await page.getByRole('checkbox', { name: 'Thời hạn' }).check();
       await page.getByRole('checkbox', { name: 'Điều khoản thanh toán' }).check();
-      // Nhãn của ô nhiều dòng chưa gắn với ô nhập (không có htmlFor), nên chọn ô đứng ngay sau nhãn.
-      const textarea = (label) => page.locator('label').filter({ hasText: label }).locator('xpath=following::textarea[1]');
-      await textarea(/^Nội dung thay đổi/).fill('Gia hạn một năm và rút ngắn thời hạn thanh toán.');
-      await textarea(/^Điều khoản thanh toán mới/).fill(newPaymentTerms);
+      await textareaAfter(page, /^Nội dung thay đổi/).fill('Gia hạn một năm và rút ngắn thời hạn thanh toán.');
+      await textareaAfter(page, /^Điều khoản thanh toán mới/).fill(newPaymentTerms);
       await page.getByRole('textbox', { name: /^Ngày hiệu lực/ }).fill(toDmy(effectiveDate));
       await page.getByRole('textbox', { name: /^Ngày kết thúc mới/ }).fill(toDmy(newEndDate));
-      await page.locator('input[type=file]').setInputFiles(pdfFile);
+      await page.locator('input[type=file]').setInputFiles(attachment);
       const saved = page.waitForResponse((res) => res.url().endsWith(`${parentPath}/addenda`) && res.request().method() === 'POST');
       await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
       const response = await saved;
@@ -153,7 +148,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
         token: operator, multipart: { ...volume, periodStart: beforeContract, periodEnd: beforeContract, occurrenceDate: beforeContract },
       });
       const recorded = await call(request, 'POST', '/production-volumes', 201, {
-        token: operator, multipart: { ...volume, files: { ...pdfFile, name: 'phieu-xuat-kho.pdf' } },
+        token: operator, multipart: { ...volume, files: pdfFile('phieu-xuat-kho.pdf') },
       });
       const { periodId } = await call(request, 'GET', '/production-periods/context', 200, {
         token: operator, params: { contractId: seedContract.id, periodStart: day, periodEnd: day },
