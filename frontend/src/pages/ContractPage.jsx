@@ -1035,10 +1035,7 @@ export default function ContractPage({
                     <Button
                       variant="destructive"
                       icon={Ban}
-                      onClick={() => {
-                        setCancelError(null);
-                        setIsCancelModalOpen(true);
-                      }}
+                      onClick={() => setIsCancelModalOpen(true)}
                     >
                       {contract.isAddendum ? 'Hủy phụ lục' : 'Hủy hợp đồng'}
                     </Button>
@@ -1053,10 +1050,7 @@ export default function ContractPage({
                   {!contract.isAddendum && canSubmitContract && contract.owner.id === userId && <Button
                     variant="primary"
                     icon={SendHorizontal}
-                    onClick={() => {
-                      setSubmitError(null);
-                      setIsSubmitModalOpen(true);
-                    }}
+                    onClick={() => setIsSubmitModalOpen(true)}
                     disabled={!isEditableStatus(contract.status)}
                   >
                       Gửi duyệt
@@ -1067,10 +1061,7 @@ export default function ContractPage({
                     <Button
                       variant="primary"
                       icon={SendHorizontal}
-                      onClick={() => {
-                        setSubmitError(null);
-                        setIsSubmitModalOpen(true);
-                      }}
+                      onClick={() => setIsSubmitModalOpen(true)}
                     >
                       Gửi duyệt
                     </Button>
