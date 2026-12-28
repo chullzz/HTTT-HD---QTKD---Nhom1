@@ -1,32 +1,10 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { call, decide, login, password } from '../support/api.mjs';
 
-const password = 'Admin@123';
 const portalPassword = 'Khach@123';
 const contractPdf = readFileSync(new URL('../fixtures/contract.pdf', import.meta.url));
-
-async function call(request, method, path, status, { token, ...options } = {}) {
-  const headers = { 'Idempotency-Key': randomUUID() };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await request.fetch(`/api/v1${path}`, { method, headers, ...options });
-  expect(response.status(), `${method} ${path}`).toBe(status);
-  const body = await response.text();
-  return body ? JSON.parse(body) : undefined;
-}
-
-async function login(request, usernameOrEmail) {
-  return (await call(request, 'POST', '/auth/login', 200, { data: { usernameOrEmail, password } })).accessToken;
-}
-
-async function decide(request, token, documentId, decision, reason) {
-  const pending = await call(request, 'GET', '/approvals/pending', 200, { token });
-  const item = pending.find((entry) => entry.documentId === documentId);
-  expect(item, `Pending approval for ${documentId}`).toBeDefined();
-  await call(request, 'POST', `/approvals/${item.instanceId}/decision`, 204, {
-    token, data: { decision, reason },
-  });
-}
 
 test('Sprint 2: service registration, role access, contract revision, price approval and audit trail', async ({ page, request, browser }, testInfo) => {
   const taxCode = String(randomInt(1_000_000_000, 10_000_000_000));
