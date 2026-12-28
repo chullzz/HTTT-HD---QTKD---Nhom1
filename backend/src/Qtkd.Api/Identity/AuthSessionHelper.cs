@@ -53,6 +53,34 @@ public static class AuthSessionHelper
         return session;
     }
 
+    public static (string AccessToken, string RefreshToken, int ExpiresInSeconds) IssueInternalSession(
+        AppDbContext db,
+        ITokenService tokenService,
+        User user,
+        string? ipAddress,
+        DateTimeOffset now,
+        bool rememberMe = false)
+    {
+        var sessionId = Guid.NewGuid();
+        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, sessionId);
+        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(rememberMe);
+
+        return AddSession(
+            db,
+            tokenService,
+            sessionId,
+            UserTypes.InternalUser,
+            userId: user.Id,
+            customerAccountId: null,
+            accessToken,
+            accessExpiresAt,
+            refreshToken,
+            refreshExpiresAt,
+            ipAddress,
+            now,
+            rememberMe);
+    }
+
     public static (string AccessToken, string RefreshToken, int ExpiresInSeconds) IssueSession(
         AppDbContext db,
         ITokenService tokenService,
@@ -61,14 +89,46 @@ public static class AuthSessionHelper
         Guid? userId,
         Guid? customerAccountId,
         string? ipAddress,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool rememberMe = false)
     {
         var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(claims);
-        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken();
+        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(rememberMe);
 
+        return AddSession(
+            db,
+            tokenService,
+            Guid.NewGuid(),
+            userType,
+            userId,
+            customerAccountId,
+            accessToken,
+            accessExpiresAt,
+            refreshToken,
+            refreshExpiresAt,
+            ipAddress,
+            now,
+            rememberMe);
+    }
+
+    private static (string AccessToken, string RefreshToken, int ExpiresInSeconds) AddSession(
+        AppDbContext db,
+        ITokenService tokenService,
+        Guid sessionId,
+        string userType,
+        Guid? userId,
+        Guid? customerAccountId,
+        string accessToken,
+        DateTimeOffset accessExpiresAt,
+        string refreshToken,
+        DateTimeOffset refreshExpiresAt,
+        string? ipAddress,
+        DateTimeOffset now,
+        bool rememberMe)
+    {
         db.Add(new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserType = userType,
             UserId = userId,
             CustomerAccountId = customerAccountId,
@@ -76,6 +136,7 @@ public static class AuthSessionHelper
             RefreshTokenHash = tokenService.HashToken(refreshToken),
             IpAddress = ipAddress,
             IsRevoked = false,
+            RememberMe = rememberMe,
             ExpiresAt = refreshExpiresAt,
             CreatedAt = now
         });

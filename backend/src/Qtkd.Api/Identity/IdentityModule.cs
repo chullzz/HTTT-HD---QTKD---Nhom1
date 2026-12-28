@@ -41,6 +41,16 @@ public static class IdentityModule
         configuration.GetSection(JwtOptions.SectionName).Bind(jwtOptions);
         jwtOptions.Key = ResolveSigningKey(jwtOptions.Key, environment);
 
+        if (jwtOptions.RefreshTokenLifetimeDays <= 0)
+        {
+            throw new InvalidOperationException("Jwt:RefreshTokenLifetimeDays phải lớn hơn 0.");
+        }
+
+        if (jwtOptions.RememberMeRefreshTokenLifetimeDays <= 0)
+        {
+            throw new InvalidOperationException("Jwt:RememberMeRefreshTokenLifetimeDays phải lớn hơn 0.");
+        }
+
         services.Configure<JwtOptions>(opt =>
         {
             opt.Issuer = jwtOptions.Issuer;
@@ -48,6 +58,7 @@ public static class IdentityModule
             opt.Key = jwtOptions.Key;
             opt.AccessTokenLifetimeMinutes = jwtOptions.AccessTokenLifetimeMinutes;
             opt.RefreshTokenLifetimeDays = jwtOptions.RefreshTokenLifetimeDays;
+            opt.RememberMeRefreshTokenLifetimeDays = jwtOptions.RememberMeRefreshTokenLifetimeDays;
         });
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

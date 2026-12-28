@@ -21,5 +21,7 @@ public class JwtOptions
 
     public int RefreshTokenLifetimeDays { get; set; } = 7;
 
+    public int RememberMeRefreshTokenLifetimeDays { get; set; } = 30;
+
     public SymmetricSecurityKey SecurityKey => new(Encoding.UTF8.GetBytes(Key));
 }

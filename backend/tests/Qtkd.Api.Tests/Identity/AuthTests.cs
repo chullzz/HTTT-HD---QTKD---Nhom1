@@ -2,8 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Qtkd.Api.Identity;
@@ -80,6 +83,61 @@ public class AuthTokenUnitTests
 
         Assert.Equal(hash1, hash2);
         Assert.Equal(64, hash1.Length); // Hex SHA-256
+    }
+
+    [Fact]
+    public void Refresh_token_lifetime_matches_remember_me_and_custom_jwt_options()
+    {
+        var defaultBefore = DateTimeOffset.UtcNow;
+        var (_, nonRememberedExpires) = _tokenService.GenerateRefreshToken(rememberMe: false);
+        var (_, rememberedExpires) = _tokenService.GenerateRefreshToken(rememberMe: true);
+
+        Assert.InRange((nonRememberedExpires - defaultBefore).TotalDays, 6.99, 7.01);
+        Assert.InRange((rememberedExpires - defaultBefore).TotalDays, 29.99, 30.01);
+
+        var customService = new TokenService(Options.Create(new JwtOptions
+        {
+            Key = TestAuth.JwtKey,
+            RefreshTokenLifetimeDays = 14,
+            RememberMeRefreshTokenLifetimeDays = 45
+        }));
+
+        var customBefore = DateTimeOffset.UtcNow;
+        var (_, customNonRememberedExpires) = customService.GenerateRefreshToken(rememberMe: false);
+        var (_, customRememberedExpires) = customService.GenerateRefreshToken(rememberMe: true);
+
+        Assert.InRange((customNonRememberedExpires - customBefore).TotalDays, 13.99, 14.01);
+        Assert.InRange((customRememberedExpires - customBefore).TotalDays, 44.99, 45.01);
+    }
+
+    [Theory]
+    [InlineData("Jwt:RefreshTokenLifetimeDays", "0")]
+    [InlineData("Jwt:RefreshTokenLifetimeDays", "-1")]
+    [InlineData("Jwt:RememberMeRefreshTokenLifetimeDays", "0")]
+    [InlineData("Jwt:RememberMeRefreshTokenLifetimeDays", "-5")]
+    public void Invalid_refresh_token_lifetime_configuration_throws_on_startup(string key, string value)
+    {
+        var services = new ServiceCollection();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Key"] = TestAuth.JwtKey,
+                [key] = value
+            })
+            .Build();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddIdentityModule(new StubWebHostEnvironment(), config));
+    }
+
+    private sealed class StubWebHostEnvironment : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Testing";
+        public string ApplicationName { get; set; } = "Qtkd.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+        public string WebRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
 

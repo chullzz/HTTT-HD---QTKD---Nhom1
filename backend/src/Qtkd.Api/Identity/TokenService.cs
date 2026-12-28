@@ -15,7 +15,7 @@ public interface ITokenService
     /// <summary>Ký access token từ danh sách claim do module gọi tự dựng (ADR 0001).</summary>
     (string Token, DateTimeOffset ExpiresAt) GenerateAccessToken(IEnumerable<Claim> claims);
 
-    (string Token, DateTimeOffset ExpiresAt) GenerateRefreshToken();
+    (string Token, DateTimeOffset ExpiresAt) GenerateRefreshToken(bool rememberMe = false);
 
     string HashToken(string token);
 }
@@ -85,11 +85,14 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
         return (handler.WriteToken(token), expiresAt);
     }
 
-    public (string Token, DateTimeOffset ExpiresAt) GenerateRefreshToken()
+    public (string Token, DateTimeOffset ExpiresAt) GenerateRefreshToken(bool rememberMe = false)
     {
         var randomBytes = RandomNumberGenerator.GetBytes(64);
         var token = Convert.ToBase64String(randomBytes);
-        var expiresAt = DateTimeOffset.UtcNow.AddDays(_jwtOptions.RefreshTokenLifetimeDays);
+        var lifetimeDays = rememberMe
+            ? _jwtOptions.RememberMeRefreshTokenLifetimeDays
+            : _jwtOptions.RefreshTokenLifetimeDays;
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(lifetimeDays);
         return (token, expiresAt);
     }
 

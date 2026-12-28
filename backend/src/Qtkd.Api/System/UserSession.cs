@@ -10,6 +10,7 @@ public class UserSession
     public required string RefreshTokenHash { get; set; }
     public string? IpAddress { get; set; }
     public bool IsRevoked { get; set; }
+    public bool RememberMe { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

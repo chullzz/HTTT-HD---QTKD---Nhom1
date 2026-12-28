@@ -75,6 +75,7 @@ public class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
         builder.Property(us => us.AccessTokenHash).HasMaxLength(255).IsRequired();
         builder.Property(us => us.RefreshTokenHash).HasMaxLength(255).IsRequired();
         builder.Property(us => us.IpAddress).HasMaxLength(45);
+        builder.Property(us => us.RememberMe).HasDefaultValue(false);
 
         builder.HasOne<User>()
             .WithMany()
