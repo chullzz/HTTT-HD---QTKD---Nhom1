@@ -19,10 +19,12 @@ import {
   Search,
   Send,
 } from 'lucide-react';
+import { PAYMENT_SHEET_STATUS_LABELS } from '../data/documentStatus';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import EditPaymentSheetModal from '../components/payment-sheets/EditPaymentSheetModal';
 import CustomerFeedbackSection from '../components/payment-sheets/CustomerFeedbackSection';
 import PaymentSheetAdjustmentModal from '../components/payment-sheets/PaymentSheetAdjustmentModal';
+import SigningSessionCard from '../components/signing/SigningSessionCard';
 import PaymentSheetPublishingSection from '../components/payment-sheets/PaymentSheetPublishingSection';
 import PublishPaymentSheetModal from '../components/payment-sheets/PublishPaymentSheetModal';
 import ReconcilePaymentSheetModal from '../components/payment-sheets/ReconcilePaymentSheetModal';
@@ -45,19 +47,19 @@ import {
 } from '../services/paymentSheetApi';
 
 const STATUS_META = {
-  Draft: { label: 'Nháp', className: 'bg-slate-100 text-slate-700 border-slate-200' },
-  WaitingCustomer: { label: 'Chờ khách hàng', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  CustomerAgreed: { label: 'Khách hàng đồng ý', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  CustomerDisputed: { label: 'Khách hàng báo sai', className: 'bg-rose-50 text-rose-800 border-rose-200' },
-  Reconciled: { label: 'Đã đối soát', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  PendingApproval: { label: 'Chờ duyệt', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  RevisionRequested: { label: 'Yêu cầu sửa', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  Rejected: { label: 'Từ chối', className: 'bg-rose-50 text-rose-800 border-rose-200' },
-  Approved: { label: 'Đã duyệt', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  Signing: { label: 'Đang ký', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  SigningComplete: { label: 'Ký hoàn tất', className: 'bg-teal-50 text-teal-800 border-teal-200' },
-  Published: { label: 'Đã phát hành', className: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-  Expired: { label: 'Hết hiệu lực', className: 'bg-slate-200 text-slate-700 border-slate-300' },
+  Draft: { label: PAYMENT_SHEET_STATUS_LABELS.Draft, className: 'bg-slate-100 text-slate-700 border-slate-200' },
+  WaitingCustomer: { label: PAYMENT_SHEET_STATUS_LABELS.WaitingCustomer, className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  CustomerAgreed: { label: PAYMENT_SHEET_STATUS_LABELS.CustomerAgreed, className: 'bg-sky-50 text-sky-800 border-sky-200' },
+  CustomerDisputed: { label: PAYMENT_SHEET_STATUS_LABELS.CustomerDisputed, className: 'bg-rose-50 text-rose-800 border-rose-200' },
+  Reconciled: { label: PAYMENT_SHEET_STATUS_LABELS.Reconciled, className: 'bg-sky-50 text-sky-800 border-sky-200' },
+  PendingApproval: { label: PAYMENT_SHEET_STATUS_LABELS.PendingApproval, className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  RevisionRequested: { label: PAYMENT_SHEET_STATUS_LABELS.RevisionRequested, className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  Rejected: { label: PAYMENT_SHEET_STATUS_LABELS.Rejected, className: 'bg-rose-50 text-rose-800 border-rose-200' },
+  Approved: { label: PAYMENT_SHEET_STATUS_LABELS.Approved, className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  Signing: { label: PAYMENT_SHEET_STATUS_LABELS.Signing, className: 'bg-sky-50 text-sky-800 border-sky-200' },
+  SigningComplete: { label: PAYMENT_SHEET_STATUS_LABELS.SigningComplete, className: 'bg-teal-50 text-teal-800 border-teal-200' },
+  Published: { label: PAYMENT_SHEET_STATUS_LABELS.Published, className: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  Expired: { label: PAYMENT_SHEET_STATUS_LABELS.Expired, className: 'bg-slate-200 text-slate-700 border-slate-300' },
 };
 
 const CONTRACT_STATUS_LABELS = {
@@ -831,6 +833,12 @@ export default function PaymentSheetPage() {
             <CustomerFeedbackSection sheet={detail} />
 
             <PaymentSheetPublishingSection key={detail.id} sheet={detail} formatCurrency={formatMoney} />
+
+            {/* Bảng Lượt ký đã có ở phần Kết quả ký điện tử phía trên. */}
+            {detail.signing && (
+              <SigningSessionCard documentType="PaymentSheet" documentId={detail.id} refreshKey={`${detail.status}-${detail.signing.status}`}
+                showRounds={false} onChanged={reloadDetail} />
+            )}
 
             <LinesTable
               lines={detail.lines}

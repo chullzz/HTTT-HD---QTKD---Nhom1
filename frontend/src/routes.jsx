@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck, MessageSquareMore, Wallet } from 'lucide-react';
+import { Building2, FileText, FileCog, ClipboardCheck, ListTree, Tags, Inbox, History, KeyRound, Users, Workflow, Receipt, PackageCheck, MessageSquareMore, Wallet, FolderSearch, PenTool } from 'lucide-react';
 import CustomerPage from './pages/CustomerPage';
 import ServiceCatalogPage from './pages/ServiceCatalogPage';
 import DocumentTypePage from './pages/DocumentTypePage';
@@ -24,6 +24,9 @@ import RolePermissionsPage from './pages/RolePermissionsPage';
 import UserManagementPage from './pages/UserManagementPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
 import SigningSessionPage from './pages/SigningSessionPage';
+import PendingSigningPage from './pages/PendingSigningPage';
+import NotificationsPage from './pages/NotificationsPage';
+import CustomerDocumentsPage from './pages/CustomerDocumentsPage';
 import { PERMISSIONS } from './services/permissions';
 import CustomerPortalLayout from './components/customer-portal/CustomerPortalLayout';
 import CustomerLoginPage from './pages/customer-portal/CustomerLoginPage';
@@ -135,6 +138,9 @@ export const routes = [
   { path: '/ho-so-cho-duyet', label: 'Hồ sơ chờ duyệt', section: 'Phê duyệt', icon: ClipboardCheck, requiredPermissions: [PERMISSIONS.ApprovalView], element: <ApprovalInboxPage /> },
   { path: '/ho-so-cho-duyet/:instanceId', label: 'Chi tiết hồ sơ', section: 'Phê duyệt', hidden: true, anyRequiredPermissions: [PERMISSIONS.ApprovalView, PERMISSIONS.ContractView, PERMISSIONS.PriceListView, PERMISSIONS.SettlementView], element: <ApprovalDetailPage /> },
 
+  // Lối vào ký của Ban Giám đốc (UC-17 bước 1)
+  { path: '/ky-dien-tu', label: 'Hồ sơ chờ ký', section: 'Phê duyệt', icon: PenTool, requiredPermissions: [PERMISSIONS.ApprovalApprove], element: <PendingSigningPage /> },
+
   // Khối Quản trị hệ thống (PB-09, PB-10, PB-19)
   { path: '/danh-muc-dich-vu', label: 'Danh mục dịch vụ', section: 'Quản trị hệ thống', icon: ListTree, requiredPermissions: [PERMISSIONS.ServiceCatalogView], element: <ServiceCatalogPage /> },
   { path: '/loai-ho-so', label: 'Loại hồ sơ', section: 'Quản trị hệ thống', icon: FileCog, requiredPermissions: [PERMISSIONS.SystemManage], element: <DocumentTypePage /> },
@@ -146,8 +152,15 @@ export const routes = [
   // Đăng ký sử dụng dịch vụ (PB-52): trang tiếp nhận cho Kinh doanh
   { path: '/yeu-cau-dang-ky', label: 'Yêu cầu đăng ký dịch vụ', section: 'Kinh doanh', icon: Inbox, requiredPermissions: [PERMISSIONS.CustomerView], element: <ServiceRegistrationListPage /> },
 
+  // Tra cứu hồ sơ theo Khách hàng (đề bài mục 4.1): backend tự ẩn nhóm hồ sơ mà người xem không có quyền.
+  // Đặt sau các trang nghiệp vụ để không thành trang mặc định sau đăng nhập của Pháp chế, Kế toán, Ban Giám đốc.
+  { path: '/ho-so-khach-hang', label: 'Hồ sơ theo khách hàng', section: 'Kinh doanh', icon: FolderSearch, anyRequiredPermissions: [PERMISSIONS.CustomerView, PERMISSIONS.ContractView, PERMISSIONS.SettlementView], element: <CustomerDocumentsPage /> },
+
   // Tài khoản cá nhân (PB-26, UC-24): mọi Người dùng đã đăng nhập đều đổi được mật khẩu của mình.
   { path: '/doi-mat-khau', label: 'Đổi mật khẩu', section: 'Tài khoản', hidden: true, icon: KeyRound, element: <ChangePasswordPage /> },
+
+  // Thông báo (đề bài mục 4.9): mở từ chuông trên Header, mọi Người dùng xem thông báo của mình.
+  { path: '/thong-bao', label: 'Thông báo', section: 'Tài khoản', hidden: true, element: <NotificationsPage /> },
 
   // Ký điện tử nội bộ (PB-19, UC-17, TASK-65): màn hình dùng chung Trình xem & Ký điện tử PDF.
   {

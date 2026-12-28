@@ -1,7 +1,7 @@
 import useInvalidField from '../hooks/useInvalidField';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { AlertCircle, ExternalLink, Plus, Save, Pencil } from 'lucide-react';
+import { AlertCircle, ExternalLink, FolderSearch, Plus, Save, Pencil } from 'lucide-react';
 import Card from '../components/ui/Card';
 import InputField from '../components/ui/InputField';
 import Button from '../components/ui/Button';
@@ -360,7 +360,9 @@ export default function CustomerPage({ onCreateContractForCustomer }) {
                   </dl>
                 </Card>
               ))}
-              <Card title="Hợp đồng của khách hàng">
+              <Card title="Hợp đồng của khách hàng" headerAction={
+                <Button variant="secondary" size="sm" icon={FolderSearch} disabled={busy}
+                  onClick={() => navigate(`/ho-so-khach-hang?id=${encodeURIComponent(saved.id)}`)}>Tra cứu hồ sơ</Button>}>
                 {saved.contracts?.length ? <ul className="divide-y divide-[#E2E8F0] text-sm">{saved.contracts.map(c =>
                   <li key={c.id} className="py-3 flex justify-between gap-4"><span>{c.code} · {c.name}</span><span className="shrink-0 text-[#475569]">{contractStatus[c.status] ?? c.status}</span></li>
                 )}</ul> : <p className="text-sm text-[#64748B]">Chưa có hợp đồng.</p>}

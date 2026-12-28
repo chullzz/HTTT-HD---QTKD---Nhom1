@@ -304,6 +304,9 @@ Một lần gửi Hồ sơ Đã duyệt sang dịch vụ ký điện tử, gồm
 Phiên ký có trạng thái riêng (`EsignSessionStatuses`): Chờ gửi ký (`PendingSend`), Đang ký (`Signing`), Ký thành công (`Signed`), Ký thất bại (`Failed`), Hủy ký (`Cancelled`). Kết quả ký không làm đổi trạng thái phê duyệt của Hợp đồng (ADR 0003, ADR 0015).
 _Avoid_: Giao dịch ký, hồ sơ ký
 
+**Hồ sơ chờ ký**:
+Danh sách Phiên ký Đang ký mà Lượt ký hiện tại thuộc về thành viên Ban Giám đốc đang đăng nhập (UC-17). Khác với Hồ sơ chờ duyệt, là việc của Người duyệt trong Lượt duyệt.
+
 **Lượt ký** (`EsignSession.SignRounds`):
 Phần ký của một người trong Phiên ký, theo thứ tự đã định. Khi Dịch vụ ký điện tử xác nhận, Lượt ký lưu thời điểm ký (`SignedAt`) và mã sự kiện đã ghi nhận (`CallbackEventId`). Sau khi xác nhận lượt hiện tại, hệ thống mới mở lượt kế tiếp.
 _Avoid_: Bước duyệt (thuộc Lượt duyệt)
@@ -314,7 +317,7 @@ Yêu cầu do người ký phía Khách hàng gửi khi Phiên ký đang ở lư
 ## Thông báo
 
 **Thông báo** (`Notification`):
-Tin gửi tới một Người dùng hoặc một Tài khoản khách hàng về Hồ sơ hay sự kiện liên quan, có trạng thái đã đọc.
+Tin gửi tới một Người dùng hoặc một Tài khoản khách hàng về Hồ sơ hay sự kiện liên quan, có trạng thái đã đọc. Người dùng chỉ xem và đánh dấu đã đọc Thông báo gửi cho mình.
 
 **Sự kiện chờ gửi** (`OutboxEvent`):
 Sự kiện lưu cùng transaction với thao tác nghiệp vụ để tác vụ nền gửi đi sau, nhờ vậy dịch vụ ngoài lỗi không làm hỏng dữ liệu đã lưu (APR-07, ADR 0005). Module Ký điện tử chạy `SigningOutboxWorker` để xử lý các sự kiện `EsignSession.CreateTransaction`, `EsignSession.CancelTransaction`, `EsignSession.SendNotification` theo cơ chế giữ khóa có thời hạn (`LockedUntil`), thử lại giãn cách lũy thừa (`NextAttemptAt`, `LastError`), và tra cứu trạng thái gửi qua `GET /api/v1/esign/sessions/{id}/dispatch-status` (PAY-07).

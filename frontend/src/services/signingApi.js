@@ -98,6 +98,32 @@ export async function declineDirectorSign(sessionId, payload, { idempotencyKey }
   });
 }
 
+/** Các Phiên ký đang tới Lượt ký của Người dùng đang đăng nhập (UC-17 bước 1). */
+export async function fetchPendingSigningSessions() {
+  return apiFetch('/api/v1/signing-sessions/pending');
+}
+
+export async function fetchDocumentSigningSessions(documentType, documentId) {
+  return apiFetch(`/api/v1/signing-sessions?${new URLSearchParams({ documentType, documentId })}`);
+}
+
+/** Hủy Phiên ký đang chờ (UC-18): chỉ Người phụ trách, bắt buộc có lý do. */
+export async function cancelSigningSession(sessionId, reason) {
+  return apiFetch(`/api/v1/signing-sessions/${encodeURIComponent(sessionId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+/** Tạo Phiên ký mới với đúng người ký của phiên trước (UC-18). */
+export async function resendSigningSession(sessionId, { idempotencyKey } = {}) {
+  return apiFetch(`/api/v1/signing-sessions/${encodeURIComponent(sessionId)}/resend`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey() },
+    body: JSON.stringify({}),
+  });
+}
+
 // --- API Cổng khách hàng / Liên kết ký an toàn (UC-60, UC-61) ---
 
 export async function fetchCustomerSigningSession(sessionId, { linkToken = null, signal } = {}) {

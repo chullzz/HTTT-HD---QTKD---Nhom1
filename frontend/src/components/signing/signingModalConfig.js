@@ -1,4 +1,4 @@
-// Cấu hình nội dung modal Từ chối ký và Đề nghị gửi lại phiên ký.
+// Cấu hình nội dung modal Từ chối ký, Hủy phiên ký và Đề nghị gửi lại phiên ký.
 // Tách khỏi JSX để kiểm thử tự động các quy tắc hiển thị theo vai trò và loại hồ sơ.
 
 export function getSigningReasonModalConfig({
@@ -24,6 +24,27 @@ export function getSigningReasonModalConfig({
         'Phiên ký đã hết hạn trước khi hoàn tất xác thực OTP, đề nghị gửi lại phiên mới.',
         'Người đại diện ký thay đổi, đề nghị cập nhật thông tin người ký và gửi lại.',
         'Chưa nhận được mã xác thực từ dịch vụ ký điện tử, đề nghị cấp lại phiên ký.',
+      ],
+    };
+  }
+
+  if (actionType === 'cancel') {
+    return {
+      title: 'Hủy phiên ký điện tử',
+      subtitle,
+      bannerTone: 'error',
+      bannerTitle: 'Lưu ý khi hủy phiên ký',
+      bannerMessage:
+        documentType === 'PaymentSheet'
+          ? 'Người ký không ký được phiên này nữa. Bảng thanh toán chuyển sang Yêu cầu sửa, phải gửi duyệt lại trước khi gửi ký mới.'
+          : 'Người ký không ký được phiên này nữa. Kết quả phê duyệt nội bộ của hồ sơ vẫn được giữ nguyên.',
+      confirmLabel: 'Xác nhận hủy phiên ký',
+      confirmVariant: 'destructive',
+      placeholder: 'Nhập lý do hủy phiên ký...',
+      quickTemplates: [
+        'Cần đổi người ký phía Khách hàng.',
+        'Cần đổi người ký phía Ban Giám đốc.',
+        'Gửi ký nhầm hồ sơ hoặc nhầm thời điểm.',
       ],
     };
   }
