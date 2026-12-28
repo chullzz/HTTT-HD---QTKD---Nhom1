@@ -229,7 +229,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Include_history_returns_active_superseded_and_expired_ordered_and_ignores_spoofed_customer_id()
+    public async Task Include_history_returns_active_approved_superseded_and_expired_ordered_and_ignores_spoofed_customer_id()
     {
         var ownTaxCode = NextTaxCode();
         var ownCustomer = SeedCustomer(ownTaxCode);
@@ -263,7 +263,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         SeedPriceList(ownCustomer.Id, "PendingApproval", lines: [(service.Id, "Ngày", 700_000m, null)]);
         SeedPriceList(ownCustomer.Id, "RevisionRequested", lines: [(service.Id, "Ngày", 700_000m, null)]);
         SeedPriceList(ownCustomer.Id, "Rejected", lines: [(service.Id, "Ngày", 700_000m, null)]);
-        SeedPriceList(ownCustomer.Id, "Approved", effectiveFrom: DateTimeOffset.UtcNow.AddDays(50), effectiveTo: DateTimeOffset.UtcNow.AddDays(90), lines: [(service.Id, "Ngày", 700_000m, null)]);
+        var approved = SeedPriceList(ownCustomer.Id, "Approved", effectiveFrom: DateTimeOffset.UtcNow.AddDays(50), effectiveTo: DateTimeOffset.UtcNow.AddDays(90), lines: [(service.Id, "Ngày", 700_000m, null)]);
         SeedPriceList(otherCustomer.Id, "Active", lines: [(service.Id, "Ngày", 999_000m, null)]);
 
         var (email, _) = await CreateActiveAccountAsync(ownTaxCode);
@@ -275,14 +275,9 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
 
         var list = await response.Content.ReadFromJsonAsync<List<PortalPriceListItemDto>>();
         Assert.NotNull(list);
-        Assert.Equal(3, list.Count);
-        Assert.Equal([active.Id, superseded.Id, expired.Id], list.Select(x => x.Id).ToArray());
-        Assert.True(list[0].IsCurrent);
-        Assert.Equal("Active", list[0].Status);
-        Assert.False(list[1].IsCurrent);
-        Assert.Equal("Superseded", list[1].Status);
-        Assert.False(list[2].IsCurrent);
-        Assert.Equal("Expired", list[2].Status);
+        Assert.Equal([active.Id, approved.Id, superseded.Id, expired.Id], list.Select(x => x.Id).ToArray());
+        Assert.Equal(["Active", "Approved", "Superseded", "Expired"], list.Select(x => x.Status).ToArray());
+        Assert.Equal([true, false, false, false], list.Select(x => x.IsCurrent).ToArray());
     }
 
     [Fact]
@@ -542,7 +537,7 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
         var login = await LoginPortalAsync(email);
         var portal = PortalClient(login.AccessToken);
 
-        foreach (var hiddenId in new[] { otherActive.Id, ownDraft.Id, ownPending.Id, ownRevisionRequested.Id, ownRejected.Id, ownApproved.Id, Guid.NewGuid() })
+        foreach (var hiddenId in new[] { otherActive.Id, ownDraft.Id, ownPending.Id, ownRevisionRequested.Id, ownRejected.Id, Guid.NewGuid() })
         {
             var detailRes = await portal.GetAsync($"/api/v1/customer-portal/price-lists/{hiddenId}");
             Assert.Equal(HttpStatusCode.NotFound, detailRes.StatusCode);
@@ -554,6 +549,13 @@ public class CustomerPortalPriceListsTests(ApiFactory api)
             var versionsError = await versionsRes.Content.ReadFromJsonAsync<ErrorResponse>();
             Assert.Equal("customer_portal.price_list_not_found", versionsError?.Code);
         }
+
+        // Bảng giá Đã duyệt xem được ngay, chưa phải bảng giá hiện hành.
+        var approvedRes = await portal.GetAsync($"/api/v1/customer-portal/price-lists/{ownApproved.Id}");
+        Assert.Equal(HttpStatusCode.OK, approvedRes.StatusCode);
+        var approvedDetail = await approvedRes.Content.ReadFromJsonAsync<PortalPriceListDetailDto>();
+        Assert.Equal("Approved", approvedDetail?.Status);
+        Assert.False(approvedDetail?.IsCurrent);
     }
 
     [Fact]

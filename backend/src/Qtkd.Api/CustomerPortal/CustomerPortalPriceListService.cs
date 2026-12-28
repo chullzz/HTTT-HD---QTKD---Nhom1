@@ -73,13 +73,14 @@ public record CustomerPortalPriceListVersionsDto(
     IReadOnlyList<CustomerPortalPriceListVersionEntryDto> Versions);
 
 /// <summary>
-/// Truy vấn chỉ đọc Bảng giá đang áp dụng và lịch sử phiên bản cho Cổng khách hàng (TASK-36, PB-58, UC-57).
+/// Truy vấn chỉ đọc Bảng giá đang áp dụng, đã duyệt chờ áp dụng và lịch sử phiên bản cho Cổng khách hàng (TASK-36, PB-58, UC-57).
 /// Mọi truy vấn đều lọc cứng theo <c>customerId</c> từ phiên đăng nhập (<see cref="ICurrentCustomer"/>)
-/// và chỉ hiển thị các trạng thái đã có hiệu lực thực tế với khách hàng (<c>Active</c>, <c>Superseded</c>, <c>Expired</c>).
+/// và chỉ hiển thị Bảng giá đã qua phê duyệt (<c>Approved</c>, <c>Active</c>, <c>Superseded</c>, <c>Expired</c>).
+/// <c>Approved</c> hiện ngay sau khi duyệt nhưng chưa phải bảng giá hiện hành (<c>IsCurrent = false</c>).
 /// </summary>
 public sealed class CustomerPortalPriceListService(AppDbContext db)
 {
-    private static readonly string[] VisibleDbStatuses = ["Active", "Superseded", "Expired"];
+    private static readonly string[] VisibleDbStatuses = ["Approved", "Active", "Superseded", "Expired"];
 
     public async Task<IReadOnlyList<CustomerPortalPriceListItemDto>> ListAsync(
         Guid customerId,
@@ -420,7 +421,7 @@ public sealed class CustomerPortalPriceListService(AppDbContext db)
         !contractId.HasValue || row.ContractId == contractId.Value || row.ContractId is null;
 
     private static string ResolveEffectiveStatus(string dbStatus, DateTimeOffset? effectiveTo, DateOnly todayUtc) =>
-        dbStatus == "Active"
+        dbStatus is "Active" or "Approved"
         && effectiveTo.HasValue
         && DateOnly.FromDateTime(effectiveTo.Value.UtcDateTime) < todayUtc
             ? "Expired"

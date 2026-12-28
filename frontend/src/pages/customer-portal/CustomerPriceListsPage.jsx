@@ -26,6 +26,11 @@ import {
 import { formatMoney } from '../../services/priceFormatting';
 
 const STATUS_META = {
+  Approved: {
+    badge: 'pending',
+    shortLabel: 'Chờ áp dụng',
+    detailLabel: 'Đã duyệt – chờ áp dụng',
+  },
   Active: {
     badge: 'active',
     shortLabel: 'Đang áp dụng',
@@ -214,7 +219,9 @@ function CustomerPriceListDetailView({ priceListId }) {
               <AlertBanner
                 type="info"
                 title={`Đang xem ${meta.detailLabel}`}
-                message={`Phiên bản này có hiệu lực từ ${formatDateRange(detail.effectiveFrom, detail.effectiveTo)} và không còn là bảng giá đang áp dụng hiện hành.`}
+                message={detail.status === 'Approved'
+                  ? `Phiên bản này đã được phê duyệt, thời gian hiệu lực ${formatDateRange(detail.effectiveFrom, detail.effectiveTo)}, và chưa phải là bảng giá đang áp dụng.`
+                  : `Phiên bản này có hiệu lực từ ${formatDateRange(detail.effectiveFrom, detail.effectiveTo)} và không còn là bảng giá đang áp dụng hiện hành.`}
               />
             )}
 
@@ -330,12 +337,70 @@ function CustomerPriceListDetailView({ priceListId }) {
   );
 }
 
+function PriceListCard({ priceList }) {
+  const { isCurrent } = priceList;
+  const meta = getStatusMeta(priceList.status);
+  return (
+    <Card
+      className={isCurrent ? 'border-[#99F6E4]' : 'border-[#FDE68A]'}
+      bodyClassName="p-0"
+    >
+      <div className={`px-6 py-4 flex flex-wrap items-start justify-between gap-4 border-b ${
+        isCurrent ? 'bg-[#F0FDFA]/60 border-[#CCFBF1]' : 'bg-[#FFFBEB]/60 border-[#FDE68A]'
+      }`}>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={`/cong-khach-hang/bang-gia/${priceList.id}`}
+              className="text-base font-heading font-bold text-[#0F172A] hover:text-[#0F766E]"
+            >
+              {priceList.code}
+            </Link>
+            <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155]">
+              Phiên bản v{priceList.versionNumber}
+            </span>
+            <Badge status={meta.badge} text={meta.detailLabel} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#475569]">
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <CalendarRange size={13} className="text-[#0F766E]" />
+              Hiệu lực: {formatDateRange(priceList.effectiveFrom, priceList.effectiveTo)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <FileText size={13} className="text-[#64748B]" />
+              {priceList.contractCode ? `Hợp đồng ${priceList.contractCode}` : 'Áp dụng chung theo Khách hàng'}
+            </span>
+            {priceList.serviceGroupName && (
+              <span className="inline-flex items-center gap-1">
+                <Layers size={13} className="text-[#64748B]" />
+                {priceList.serviceGroupName}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link
+            to={`/cong-khach-hang/bang-gia/${priceList.id}`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
+          >
+            <History size={14} className="text-[#0F766E]" />
+            {priceList.hasHistory ? 'Xem lịch sử phiên bản' : 'Xem chi tiết'}
+          </Link>
+        </div>
+      </div>
+
+      <PriceLinesTable lines={priceList.lines} />
+    </Card>
+  );
+}
+
 function CustomerPriceListOverview() {
   const [allItems, setAllItems] = useState([]);
   const [items, setItems] = useState([]);
   const [contractFilter, setContractFilter] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
-  const [viewMode, setViewMode] = useState('all'); // 'all' | 'active' | 'history'
+  const [viewMode, setViewMode] = useState('all'); // 'all' | 'active' | 'upcoming' | 'history'
   const [searchText, setSearchText] = useState('');
   const [notLinked, setNotLinked] = useState(false);
   const [error, setError] = useState('');
@@ -434,8 +499,13 @@ function CustomerPriceListOverview() {
     [filteredItems]
   );
 
+  const upcomingItems = useMemo(
+    () => filteredItems.filter((item) => item.status === 'Approved'),
+    [filteredItems]
+  );
+
   const historyItems = useMemo(
-    () => filteredItems.filter((item) => !item.isCurrent),
+    () => filteredItems.filter((item) => !item.isCurrent && item.status !== 'Approved'),
     [filteredItems]
   );
 
@@ -444,7 +514,7 @@ function CustomerPriceListOverview() {
   return (
     <CustomerPortalLayout
       title="Bảng giá dịch vụ"
-      subtitle="Tra cứu bảng giá đang áp dụng và lịch sử phiên bản giá theo từng thời kỳ."
+      subtitle="Tra cứu bảng giá đang áp dụng, chờ áp dụng và lịch sử phiên bản giá theo từng thời kỳ."
     >
       {notLinked && (
         <AlertBanner
@@ -534,6 +604,15 @@ function CustomerPriceListOverview() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setViewMode('upcoming')}
+                  className={`px-3 py-1.5 rounded-md transition-colors ${
+                    viewMode === 'upcoming' ? 'bg-white text-[#B45309] shadow-xs font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Chờ áp dụng ({upcomingItems.length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setViewMode('history')}
                   className={`px-3 py-1.5 rounded-md transition-colors ${
                     viewMode === 'history' ? 'bg-white text-[#475569] shadow-xs font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
@@ -576,7 +655,7 @@ function CustomerPriceListOverview() {
                   : 'Chưa có bảng giá áp dụng cho quý khách'}
                 hint={hasActiveFilters
                   ? 'Hãy thử đổi điều kiện lọc hoặc xóa từ khóa tìm kiếm.'
-                  : 'Khi bảng giá dịch vụ của quý khách được phê duyệt và đến ngày hiệu lực, thông tin sẽ hiển thị tại đây.'}
+                  : 'Khi bảng giá dịch vụ của quý khách được phê duyệt, thông tin sẽ hiển thị tại đây.'}
               />
             </Card>
           ) : (
@@ -599,56 +678,31 @@ function CustomerPriceListOverview() {
                     </Card>
                   ) : (
                     activeItems.map((priceList) => (
-                      <Card
-                        key={priceList.id}
-                        className="border-[#99F6E4]"
-                        bodyClassName="p-0"
-                      >
-                        <div className="px-6 py-4 flex flex-wrap items-start justify-between gap-4 bg-[#F0FDFA]/60 border-b border-[#CCFBF1]">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link
-                                to={`/cong-khach-hang/bang-gia/${priceList.id}`}
-                                className="text-base font-heading font-bold text-[#0F172A] hover:text-[#0F766E]"
-                              >
-                                {priceList.code}
-                              </Link>
-                              <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-xs font-semibold text-[#334155]">
-                                Phiên bản v{priceList.versionNumber}
-                              </span>
-                              <Badge status="active" text="Đang áp dụng" />
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#475569]">
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <CalendarRange size={13} className="text-[#0F766E]" />
-                                Hiệu lực: {formatDateRange(priceList.effectiveFrom, priceList.effectiveTo)}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <FileText size={13} className="text-[#64748B]" />
-                                {priceList.contractCode ? `Hợp đồng ${priceList.contractCode}` : 'Áp dụng chung theo Khách hàng'}
-                              </span>
-                              {priceList.serviceGroupName && (
-                                <span className="inline-flex items-center gap-1">
-                                  <Layers size={13} className="text-[#64748B]" />
-                                  {priceList.serviceGroupName}
-                                </span>
-                              )}
-                            </div>
-                          </div>
+                      <PriceListCard key={priceList.id} priceList={priceList} />
+                    ))
+                  )}
+                </section>
+              )}
 
-                          <div className="flex items-center gap-2">
-                            <Link
-                              to={`/cong-khach-hang/bang-gia/${priceList.id}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
-                            >
-                              <History size={14} className="text-[#0F766E]" />
-                              {priceList.hasHistory ? 'Xem lịch sử phiên bản' : 'Xem chi tiết'}
-                            </Link>
-                          </div>
-                        </div>
+              {(viewMode === 'upcoming' || (viewMode === 'all' && upcomingItems.length > 0)) && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-heading font-semibold text-[#0F172A] flex items-center gap-2">
+                      <CalendarRange size={18} className="text-[#B45309]" />
+                      Bảng giá đã duyệt, chờ áp dụng
+                    </h2>
+                    <span className="text-xs text-[#64748B]">{upcomingItems.length} bảng giá</span>
+                  </div>
 
-                        <PriceLinesTable lines={priceList.lines} />
-                      </Card>
+                  {upcomingItems.length === 0 ? (
+                    <Card>
+                      <p className="text-sm text-[#64748B]">
+                        Hiện không có bảng giá nào chờ áp dụng.
+                      </p>
+                    </Card>
+                  ) : (
+                    upcomingItems.map((priceList) => (
+                      <PriceListCard key={priceList.id} priceList={priceList} />
                     ))
                   )}
                 </section>
