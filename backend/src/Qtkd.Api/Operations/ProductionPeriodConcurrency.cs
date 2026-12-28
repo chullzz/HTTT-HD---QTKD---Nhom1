@@ -16,10 +16,22 @@ public static class ProductionPeriodConcurrency
         Guid periodId,
         CancellationToken ct)
     {
-        DetachTracked(db, p => p.Id == periodId);
+        db.DetachTracked<ProductionPeriod>(p => p.Id == periodId);
 
         return await db.Set<ProductionPeriod>()
             .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+    }
+
+    public static async Task<ProductionVolume?> LockVolumeForUpdateAsync(
+        AppDbContext db,
+        Guid volumeId,
+        CancellationToken ct)
+    {
+        db.DetachTracked<ProductionVolume>(v => v.Id == volumeId);
+
+        return await db.Set<ProductionVolume>()
+            .FromSqlInterpolated($"SELECT * FROM production_volumes WHERE id = {volumeId} FOR UPDATE")
             .SingleOrDefaultAsync(ct);
     }
 
@@ -39,19 +51,11 @@ public static class ProductionPeriodConcurrency
             $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
             ct);
 
-        DetachTracked(db, p => p.ContractId == contractId && p.PeriodStart <= end && p.PeriodEnd >= start);
+        db.DetachTracked<ProductionPeriod>(p => p.ContractId == contractId && p.PeriodStart <= end && p.PeriodEnd >= start);
 
         return await db.Set<ProductionPeriod>()
             .FromSqlInterpolated(
                 $"SELECT * FROM production_periods WHERE contract_id = {contractId} AND period_start <= {end} AND period_end >= {start} FOR UPDATE")
             .ToListAsync(ct);
-    }
-
-    private static void DetachTracked(AppDbContext db, Func<ProductionPeriod, bool> predicate)
-    {
-        foreach (var entry in db.ChangeTracker.Entries<ProductionPeriod>().Where(e => predicate(e.Entity)).ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
     }
 }

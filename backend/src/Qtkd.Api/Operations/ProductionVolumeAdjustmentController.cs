@@ -177,17 +177,7 @@ public sealed class ProductionVolumeAdjustmentController(
                 });
             }
 
-            foreach (var trackedVolume in db.ChangeTracker.Entries<ProductionVolume>().Where(e => e.Entity.Id == volumeId).ToList())
-            {
-                trackedVolume.State = EntityState.Detached;
-            }
-
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM production_volumes WHERE id = {volumeId} FOR UPDATE",
-                cancellationToken);
-
-            var volume = await db.Set<ProductionVolume>()
-                .SingleOrDefaultAsync(v => v.Id == volumeId, cancellationToken);
+            var volume = await ProductionPeriodConcurrency.LockVolumeForUpdateAsync(db, volumeId, cancellationToken);
 
             if (volume is null)
             {

@@ -98,13 +98,8 @@ public sealed class LockedVolumeAdjustmentController(AppDbContext db, ICurrentUs
         if (period is null) return VolumeNotFound();
         if (!period.IsLocked) return PeriodNotLocked(period);
 
-        foreach (var trackedVolume in db.ChangeTracker.Entries<ProductionVolume>().Where(e => e.Entity.Id == volumeId).ToList())
-        {
-            trackedVolume.State = EntityState.Detached;
-        }
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM production_volumes WHERE id = {volumeId} FOR UPDATE", ct);
-        var volume = await db.Set<ProductionVolume>().SingleAsync(v => v.Id == volumeId, ct);
+        var volume = await ProductionPeriodConcurrency.LockVolumeForUpdateAsync(db, volumeId, ct);
+        if (volume is null) return VolumeNotFound();
         if (volume.Quantity != request.ExpectedQuantity)
         {
             return ConflictProblem(

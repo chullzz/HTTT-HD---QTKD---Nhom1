@@ -807,13 +807,6 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("CustomerId", "DueDate")
                         .HasDatabaseName("ix_receivables_customer_id_due_date");
 
-                    b.HasIndex("Status", "DueDate")
-                        .HasDatabaseName("ix_receivables_status_due_date");
-
-                    b.HasIndex(new[] { "DueDate" }, "UnpaidReceivablesByDueDate")
-                        .HasDatabaseName("ix_receivables_unpaid_due_date")
-                        .HasFilter("remaining_amount > 0");
-
                     b.ToTable("receivables", null, t =>
                         {
                             t.HasCheckConstraint("chk_receivables_amounts", "total_amount >= 0 AND paid_amount >= 0 AND remaining_amount >= 0");
@@ -1928,10 +1921,6 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_production_volumes_created_by");
-
-                    b.HasIndex("DocumentNumber")
-                        .HasDatabaseName("ix_production_volumes_document_number")
-                        .HasFilter("document_number IS NOT NULL");
 
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_production_volumes_service_id");

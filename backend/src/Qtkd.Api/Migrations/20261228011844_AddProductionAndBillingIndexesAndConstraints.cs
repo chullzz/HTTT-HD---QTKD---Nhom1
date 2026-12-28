@@ -35,27 +35,10 @@ namespace Qtkd.Api.Migrations
                 table: "receivables",
                 columns: new[] { "customer_id", "due_date" });
 
-            migrationBuilder.CreateIndex(
-                name: "ix_receivables_status_due_date",
-                table: "receivables",
-                columns: new[] { "status", "due_date" });
-
-            migrationBuilder.CreateIndex(
-                name: "ix_receivables_unpaid_due_date",
-                table: "receivables",
-                column: "due_date",
-                filter: "remaining_amount > 0");
-
             migrationBuilder.AddCheckConstraint(
                 name: "chk_receivables_balance",
                 table: "receivables",
                 sql: "total_amount = paid_amount + remaining_amount");
-
-            migrationBuilder.CreateIndex(
-                name: "ix_production_volumes_document_number",
-                table: "production_volumes",
-                column: "document_number",
-                filter: "document_number IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "ix_production_volumes_period_id_occurrence_date_created_at",
@@ -112,21 +95,9 @@ namespace Qtkd.Api.Migrations
                 name: "ix_receivables_customer_id_due_date",
                 table: "receivables");
 
-            migrationBuilder.DropIndex(
-                name: "ix_receivables_status_due_date",
-                table: "receivables");
-
-            migrationBuilder.DropIndex(
-                name: "ix_receivables_unpaid_due_date",
-                table: "receivables");
-
             migrationBuilder.DropCheckConstraint(
                 name: "chk_receivables_balance",
                 table: "receivables");
-
-            migrationBuilder.DropIndex(
-                name: "ix_production_volumes_document_number",
-                table: "production_volumes");
 
             migrationBuilder.DropIndex(
                 name: "ix_production_volumes_period_id_occurrence_date_created_at",

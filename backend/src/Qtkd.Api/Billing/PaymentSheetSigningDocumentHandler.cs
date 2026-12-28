@@ -95,10 +95,7 @@ public sealed class PaymentSheetSigningDocumentHandler(AppDbContext db) : ISigni
 
     public Task LockDocumentAsync(Guid documentId, CancellationToken cancellationToken)
     {
-        foreach (var entry in db.ChangeTracker.Entries<PaymentSheet>().Where(e => e.Entity.Id == documentId).ToList())
-        {
-            entry.State = EntityState.Detached;
-        }
+        db.DetachTracked<PaymentSheet>(e => e.Id == documentId);
 
         return db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT 1 FROM payment_sheets WHERE id = {documentId} FOR UPDATE",

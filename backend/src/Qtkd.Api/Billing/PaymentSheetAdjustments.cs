@@ -37,6 +37,13 @@ public sealed class PaymentSheetAdjustments(AppDbContext db, PaymentSheetOperati
         PaymentSheetApprovalHandler.RejectedStatus,
     ];
 
+    /// <summary>
+    /// Điều kiện SQL cho partial unique index <c>ix_payment_sheets_open_adjustment_per_original</c>,
+    /// dựng trực tiếp từ <see cref="ClosedStatuses"/> để không lệch danh sách trạng thái kết thúc.
+    /// </summary>
+    public static readonly string OpenAdjustmentSqlFilter =
+        $"is_adjustment = true AND original_payment_sheet_id IS NOT NULL AND status NOT IN ({string.Join(", ", ClosedStatuses.Select(s => $"'{s}'"))})";
+
     /// <summary>Hồ sơ điều chỉnh / hủy chưa kết thúc của bảng gốc; mỗi bảng gốc có tối đa một.</summary>
     public Task<OpenPaymentSheetAdjustment?> FindOpenAsync(Guid originalId, CancellationToken ct) =>
         db.Set<PaymentSheet>().AsNoTracking()

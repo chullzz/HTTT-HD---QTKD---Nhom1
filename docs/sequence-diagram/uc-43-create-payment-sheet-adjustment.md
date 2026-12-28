@@ -107,7 +107,7 @@ sequenceDiagram
         else Đầu vào hợp lệ
             rect rgb(240, 248, 255)
                 Note over API,DB: Transaction: Chống double submit + Kiểm tra lại + Tính lại từ nguồn + Lưu Nháp + Nhật ký
-                API->>DB: BeginTransaction & SELECT bảng gốc FOR UPDATE
+                API->>DB: BeginTransaction, giữ khóa lập bảng, SELECT bảng gốc FOR UPDATE<br/>& SELECT production_periods của bảng gốc FOR UPDATE
                 API->>DB: Kiểm tra Idempotency-Key, trạng thái bảng gốc,<br/>bảng điều chỉnh đang xử lý và Hợp đồng Active
                 alt Trùng Idempotency-Key cùng nội dung (Double submit - mục 5.5)
                     API->>DB: Rollback

@@ -93,6 +93,5 @@ public class ProductionVolumeConfiguration : IEntityTypeConfiguration<Production
 
         builder.HasIndex(pv => new { pv.PeriodId, pv.OccurrenceDate, pv.CreatedAt });
         builder.HasIndex(pv => new { pv.PeriodId, pv.ServiceId });
-        builder.HasIndex(pv => pv.DocumentNumber).HasFilter("document_number IS NOT NULL");
     }
 }

@@ -1,10 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Billing;
 using Qtkd.Api.Contracts;
+using Qtkd.Api.CustomerPortal;
 using Qtkd.Api.Customers;
 using Qtkd.Api.Identity;
 using Qtkd.Api.Operations;
@@ -16,18 +18,21 @@ namespace Qtkd.Api.Tests.Operations;
 
 /// <summary>
 /// Kiểm thử tích hợp đồng thời (concurrency test) trên PostgreSQL thật cho phân hệ Sản lượng
-/// (TASK-98, PB-39, UC-33, UC-34, UC-37, UC-46):
+/// (TASK-98, PB-39, UC-33, UC-34, UC-36, UC-37, UC-46):
 /// - Hai hoặc nhiều yêu cầu đồng thời khóa cùng một Kỳ sản lượng.
 /// - Vừa khóa Kỳ sản lượng vừa ghi nhận sản lượng mới hoặc sửa dòng sản lượng của chính kỳ đó qua API thật.
 /// - Vừa điều chỉnh sản lượng sau khóa kỳ (UC-46) vừa lập Bảng thanh toán (UC-38) trên cùng kỳ đó.
+/// - Nhiều yêu cầu xác nhận bản kê sản lượng đồng thời trên Cổng khách hàng với cùng <c>Idempotency-Key</c>.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class ProductionConcurrencyTests(ApiFactory api)
 {
+    private const string PortalPassword = "KhachHang@123";
     private static long _taxSeq = (DateTimeOffset.UtcNow.Ticks + 410_000) % 1_000_000_000;
 
     private sealed record SeededPeriodFixture(
         Guid CustomerId,
+        string CustomerTaxCode,
         Guid ContractId,
         string ContractCode,
         Guid ServiceId,
@@ -35,25 +40,33 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
         Guid VolumeId,
         string DocumentNumber);
 
+    private sealed record PortalRegisterResponse(Guid Id, string Status, bool EmailSent, string? ActivationUrl);
+
     [Fact]
     public async Task Concurrent_lock_requests_on_same_period_allow_exactly_one_winner_and_reject_others_with_conflict()
     {
         var fx = await SeedPeriodAsync("Kỳ 04/2027 Khóa đồng thời", isLocked: false);
+        var clients = Enumerable.Range(0, 5)
+            .Select(i => api.CreateClientAs(i % 2 == 0 ? IdentitySeed.Users.QuangHuy.Id : IdentitySeed.Users.Admin.Id))
+            .ToArray();
 
-        var lockTasks = Enumerable.Range(0, 5).Select(async i =>
+        try
         {
-            var actorId = i % 2 == 0 ? IdentitySeed.Users.QuangHuy.Id : IdentitySeed.Users.Admin.Id;
-            using var client = api.CreateClientAs(actorId);
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/production-periods/{fx.PeriodId}/lock");
-            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-            using var response = await client.SendAsync(request);
-            return response.StatusCode;
-        });
+            var statuses = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/production-periods/{fx.PeriodId}/lock");
+                request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(request);
+                return response.StatusCode;
+            });
 
-        var statuses = await Task.WhenAll(lockTasks);
-
-        Assert.Equal(1, statuses.Count(s => s == HttpStatusCode.OK));
-        Assert.Equal(4, statuses.Count(s => s == HttpStatusCode.Conflict));
+            Assert.Equal(1, statuses.Count(s => s == HttpStatusCode.OK));
+            Assert.Equal(4, statuses.Count(s => s == HttpStatusCode.Conflict));
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -77,19 +90,26 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
     {
         var fx = await SeedPeriodAsync("Kỳ 04/2027 Idempotent Lock", isLocked: false);
         var sharedKey = Guid.NewGuid().ToString();
+        var clients = Enumerable.Range(0, 4)
+            .Select(_ => api.CreateClientAs(IdentitySeed.Users.QuangHuy.Id))
+            .ToArray();
 
-        var tasks = Enumerable.Range(0, 3).Select(async _ =>
+        try
         {
-            using var client = api.CreateClientAs(IdentitySeed.Users.QuangHuy.Id);
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/production-periods/{fx.PeriodId}/lock");
-            request.Headers.Add("Idempotency-Key", sharedKey);
-            using var response = await client.SendAsync(request);
-            return response.StatusCode;
-        });
+            var statuses = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/production-periods/{fx.PeriodId}/lock");
+                request.Headers.Add("Idempotency-Key", sharedKey);
+                using var response = await client.SendAsync(request);
+                return response.StatusCode;
+            });
 
-        var statuses = await Task.WhenAll(tasks);
-
-        Assert.All(statuses, s => Assert.Equal(HttpStatusCode.OK, s));
+            Assert.All(statuses, s => Assert.Equal(HttpStatusCode.OK, s));
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -129,29 +149,34 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
             };
             recordMsg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
-            var lockTask = managerClient.SendAsync(lockMsg);
-            var recordTask = staffClient.SendAsync(recordMsg);
-
-            await Task.WhenAll(lockTask, recordTask);
-            using var lockResponse = await lockTask;
-            using var recordResponse = await recordTask;
+            var (lockStatus, recordStatus) = await ConcurrencyTestBarrier.RunPairAsync(
+                async () =>
+                {
+                    using var res = await managerClient.SendAsync(lockMsg);
+                    return res.StatusCode;
+                },
+                async () =>
+                {
+                    using var res = await staffClient.SendAsync(recordMsg);
+                    return res.StatusCode;
+                });
 
             await using var scope = api.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var period = await db.Set<ProductionPeriod>().AsNoTracking().SingleAsync(p => p.Id == fx.PeriodId);
             var volumeCount = await db.Set<ProductionVolume>().AsNoTracking().CountAsync(v => v.PeriodId == fx.PeriodId);
 
-            if (lockResponse.StatusCode == HttpStatusCode.OK)
+            if (lockStatus == HttpStatusCode.OK)
             {
-                Assert.Equal(HttpStatusCode.Conflict, recordResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.Conflict, recordStatus);
                 Assert.True(period.IsLocked);
                 Assert.Equal(ReconciliationStatuses.Agreed, period.ReconciliationStatus);
                 Assert.Equal(1, volumeCount);
             }
             else
             {
-                Assert.Equal(HttpStatusCode.Created, recordResponse.StatusCode);
-                Assert.Equal(HttpStatusCode.Conflict, lockResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.Created, recordStatus);
+                Assert.Equal(HttpStatusCode.Conflict, lockStatus);
                 Assert.False(period.IsLocked);
                 Assert.Equal(ReconciliationStatuses.PendingReReconciliation, period.ReconciliationStatus);
                 Assert.Equal(2, volumeCount);
@@ -180,22 +205,27 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
                 { new StringContent("Điều chỉnh sản lượng theo biên bản đối chiếu hiện trường."), "adjustmentReason" },
             };
 
-            var lockTask = managerClient.SendAsync(lockMsg);
-            var adjustTask = staffClient.PutAsync($"/api/v1/production-volumes/{fx.VolumeId}", adjustForm);
-
-            await Task.WhenAll(lockTask, adjustTask);
-            using var lockResponse = await lockTask;
-            using var adjustResponse = await adjustTask;
+            var (lockStatus, adjustStatus) = await ConcurrencyTestBarrier.RunPairAsync(
+                async () =>
+                {
+                    using var res = await managerClient.SendAsync(lockMsg);
+                    return res.StatusCode;
+                },
+                async () =>
+                {
+                    using var res = await staffClient.PutAsync($"/api/v1/production-volumes/{fx.VolumeId}", adjustForm);
+                    return res.StatusCode;
+                });
 
             await using var verifyScope = api.Services.CreateAsyncScope();
             var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var period = await verifyDb.Set<ProductionPeriod>().AsNoTracking().SingleAsync(p => p.Id == fx.PeriodId);
             var volume = await verifyDb.Set<ProductionVolume>().AsNoTracking().SingleAsync(v => v.Id == fx.VolumeId);
 
-            if (lockResponse.StatusCode == HttpStatusCode.OK)
+            if (lockStatus == HttpStatusCode.OK)
             {
                 // Khóa kỳ thắng trước -> PUT điều chỉnh sản lượng kỳ chưa khóa bắt buộc bị chặn 409 PeriodLocked.
-                Assert.Equal(HttpStatusCode.Conflict, adjustResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.Conflict, adjustStatus);
                 Assert.True(period.IsLocked);
                 Assert.Equal(ReconciliationStatuses.Agreed, period.ReconciliationStatus);
                 Assert.Equal(15.5m, volume.Quantity);
@@ -204,8 +234,8 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
             else
             {
                 // PUT điều chỉnh thắng trước -> kỳ chuyển PendingReReconciliation -> Khóa kỳ bắt buộc bị chặn 409.
-                Assert.Equal(HttpStatusCode.OK, adjustResponse.StatusCode);
-                Assert.Equal(HttpStatusCode.Conflict, lockResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, adjustStatus);
+                Assert.Equal(HttpStatusCode.Conflict, lockStatus);
                 Assert.False(period.IsLocked);
                 Assert.Equal(ReconciliationStatuses.PendingReReconciliation, period.ReconciliationStatus);
                 Assert.Equal(40m, volume.Quantity);
@@ -237,37 +267,141 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
             };
             createSheetMsg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
-            var adjustTask = managerClient.PutAsJsonAsync($"/api/v1/production-volumes/{fx.VolumeId}/adjust-locked", adjustPayload);
-            var createSheetTask = accountantClient.SendAsync(createSheetMsg);
-
-            await Task.WhenAll(adjustTask, createSheetTask);
-            using var adjustResponse = await adjustTask;
-            using var createSheetResponse = await createSheetTask;
+            var (adjustStatus, createSheetStatus) = await ConcurrencyTestBarrier.RunPairAsync(
+                async () =>
+                {
+                    using var res = await managerClient.PutAsJsonAsync($"/api/v1/production-volumes/{fx.VolumeId}/adjust-locked", adjustPayload);
+                    return res.StatusCode;
+                },
+                async () =>
+                {
+                    using var res = await accountantClient.SendAsync(createSheetMsg);
+                    return res.StatusCode;
+                });
 
             await using var verifyScope = api.Services.CreateAsyncScope();
             var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var period = await verifyDb.Set<ProductionPeriod>().AsNoTracking().SingleAsync(p => p.Id == fx.PeriodId);
             var sheetCount = await verifyDb.Set<PaymentSheet>().AsNoTracking().CountAsync(ps => ps.PeriodId == fx.PeriodId);
 
-            if (createSheetResponse.StatusCode == HttpStatusCode.Created)
+            if (createSheetStatus == HttpStatusCode.Created)
             {
                 // Lập Bảng thanh toán thắng trước -> UC-46 chưa xác nhận cảnh báo (AcknowledgePaymentSheets = false) phải nhận 409 PaymentSheetsAffected.
-                Assert.Equal(HttpStatusCode.Conflict, adjustResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.Conflict, adjustStatus);
                 Assert.Equal(1, sheetCount);
                 Assert.Equal(ReconciliationStatuses.Agreed, period.ReconciliationStatus);
             }
             else
             {
                 // UC-46 điều chỉnh thắng trước -> kỳ chuyển PendingReReconciliation -> Lập Bảng thanh toán phải bị chặn 400 PAY-02.
-                Assert.Equal(HttpStatusCode.OK, adjustResponse.StatusCode);
-                Assert.Equal(HttpStatusCode.BadRequest, createSheetResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, adjustStatus);
+                Assert.Equal(HttpStatusCode.BadRequest, createSheetStatus);
                 Assert.Equal(0, sheetCount);
                 Assert.Equal(ReconciliationStatuses.PendingReReconciliation, period.ReconciliationStatus);
             }
         }
     }
 
-    private async Task<SeededPeriodFixture> SeedPeriodAsync(string periodName, bool isLocked)
+    [Fact]
+    public async Task Concurrent_customer_portal_period_confirmations_with_same_idempotency_key_replay_without_conflict()
+    {
+        var fx = await SeedPeriodAsync(
+            "Kỳ 08/2027 Cổng KH xác nhận đồng thời",
+            isLocked: false,
+            reconciliationStatus: ReconciliationStatuses.PendingCustomerReconciliation);
+
+        var accessToken = await CreateAndLoginPortalAccountAsync(fx.CustomerTaxCode);
+        var sharedKey = Guid.NewGuid().ToString();
+        var confirmInput = new ConfirmPortalDocumentRequest(
+            ExpectedVersion: 1,
+            ContentVersion: 1,
+            Note: "Khách hàng đồng ý bảng kê sản lượng tháng 03/2027.");
+
+        var clients = Enumerable.Range(0, 4).Select(_ =>
+        {
+            var client = api.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            return client;
+        }).ToArray();
+
+        try
+        {
+            var outcomes = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
+            {
+                using var msg = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    $"/api/v1/customer-portal/pending-documents/ProductionPeriod/{fx.PeriodId}/confirm")
+                {
+                    Content = JsonContent.Create(confirmInput),
+                };
+                msg.Headers.Add("Idempotency-Key", sharedKey);
+                using var response = await client.SendAsync(msg);
+                var body = await response.Content.ReadFromJsonAsync<ConfirmDocumentResponse>();
+                return (response.StatusCode, Body: body);
+            });
+
+            Assert.All(outcomes, o =>
+            {
+                Assert.Equal(HttpStatusCode.OK, o.StatusCode);
+                Assert.NotNull(o.Body);
+                Assert.Equal(fx.PeriodId, o.Body!.DocumentId);
+                Assert.Equal("Confirmed", o.Body.Result);
+            });
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
+
+        await using var verifyScope = api.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var period = await verifyDb.Set<ProductionPeriod>().AsNoTracking().SingleAsync(p => p.Id == fx.PeriodId);
+        Assert.Equal(ReconciliationStatuses.Agreed, period.ReconciliationStatus);
+
+        var auditCount = await verifyDb.Set<SystemAuditLog>().AsNoTracking()
+            .CountAsync(a => a.EntityId == fx.PeriodId && a.Action == "ConfirmDocument");
+        Assert.Equal(1, auditCount);
+    }
+
+    private async Task<string> CreateAndLoginPortalAccountAsync(string taxCode)
+    {
+        using var client = api.CreateClient();
+        var email = $"portal-conc-{Guid.NewGuid():N}@customer.example.com";
+        using var registerRes = await client.PostAsJsonAsync(
+            "/api/v1/customer-portal/accounts",
+            new RegisterCustomerAccountInput(
+                Email: email,
+                Password: PortalPassword,
+                ConfirmPassword: PortalPassword,
+                CompanyName: "Công ty Khách hàng Kiểm thử Đồng Thời",
+                TaxCode: taxCode,
+                Phone: "0901234567",
+                ContactName: "Nguyễn Văn Khách"));
+        registerRes.EnsureSuccessStatusCode();
+        var registered = (await registerRes.Content.ReadFromJsonAsync<PortalRegisterResponse>())!;
+
+        const string marker = "token=";
+        var idx = registered.ActivationUrl!.IndexOf(marker, StringComparison.Ordinal);
+        var token = Uri.UnescapeDataString(registered.ActivationUrl[(idx + marker.Length)..]);
+
+        using var activateRes = await client.PostAsJsonAsync(
+            "/api/v1/customer-portal/accounts/activate",
+            new ActivateCustomerAccountRequest(token));
+        activateRes.EnsureSuccessStatusCode();
+
+        using var loginRes = await client.PostAsJsonAsync(
+            "/api/v1/customer-portal/auth/login",
+            new CustomerLoginRequest(email, PortalPassword));
+        loginRes.EnsureSuccessStatusCode();
+        var login = (await loginRes.Content.ReadFromJsonAsync<CustomerLoginResponse>())!;
+        return login.AccessToken;
+    }
+
+    private async Task<SeededPeriodFixture> SeedPeriodAsync(
+        string periodName,
+        bool isLocked,
+        string reconciliationStatus = ReconciliationStatuses.Agreed)
     {
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -355,7 +489,13 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
             IsLocked = isLocked,
             LockedBy = isLocked ? IdentitySeed.Users.QuangHuy.Id : null,
             LockedAt = isLocked ? DateTimeOffset.UtcNow : null,
-            ReconciliationStatus = ReconciliationStatuses.Agreed,
+            ReconciliationStatus = reconciliationStatus,
+            ReconciliationSentAt = reconciliationStatus == ReconciliationStatuses.PendingCustomerReconciliation
+                ? DateTimeOffset.UtcNow.AddHours(-1)
+                : null,
+            ReconciliationDueAt = reconciliationStatus == ReconciliationStatuses.PendingCustomerReconciliation
+                ? DateTimeOffset.UtcNow.AddDays(5)
+                : null,
             StatementVersion = 1,
         };
 
@@ -376,7 +516,15 @@ public sealed class ProductionConcurrencyTests(ApiFactory api)
         db.AddRange(tax, customer, service, contract, priceList, priceLine, period, volume);
         await db.SaveChangesAsync();
 
-        return new SeededPeriodFixture(customer.Id, contract.Id, contract.Code, service.Id, period.Id, volume.Id, docNumber);
+        return new SeededPeriodFixture(
+            customer.Id,
+            customer.TaxCode,
+            contract.Id,
+            contract.Code,
+            service.Id,
+            period.Id,
+            volume.Id,
+            docNumber);
     }
 
     private static string NextTaxCode()

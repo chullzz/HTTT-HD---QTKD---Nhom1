@@ -54,22 +54,29 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
     {
         var fx = await SeedBillingReadyScenarioAsync();
         var payload = new PaymentSheetCalculationRequest(fx.CustomerId, fx.ContractId, fx.PeriodId);
+        var clients = Enumerable.Range(0, 5)
+            .Select(i => api.CreateClientAs(i % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id))
+            .ToArray();
 
-        var tasks = Enumerable.Range(0, 5).Select(async i =>
+        (HttpStatusCode StatusCode, string Raw)[] results;
+        try
         {
-            var actorId = i % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id;
-            using var client = api.CreateClientAs(actorId);
-            using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payment-sheets")
+            results = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
             {
-                Content = JsonContent.Create(payload),
-            };
-            msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-            using var response = await client.SendAsync(msg);
-            var raw = await response.Content.ReadAsStringAsync();
-            return (response.StatusCode, Raw: raw);
-        });
-
-        var results = await Task.WhenAll(tasks);
+                using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payment-sheets")
+                {
+                    Content = JsonContent.Create(payload),
+                };
+                msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(msg);
+                var raw = await response.Content.ReadAsStringAsync();
+                return (response.StatusCode, Raw: raw);
+            });
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         var created = Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
         var createdDetail = JsonSerializer.Deserialize<PaymentSheetDetail>(created.Raw, JsonOptions)!;
@@ -108,24 +115,32 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
         var fx = await SeedBillingReadyScenarioAsync();
         var payload = new PaymentSheetCalculationRequest(fx.CustomerId, fx.ContractId, fx.PeriodId);
         var sharedKey = Guid.NewGuid().ToString();
+        var clients = Enumerable.Range(0, 4)
+            .Select(_ => api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id))
+            .ToArray();
 
-        var tasks = Enumerable.Range(0, 3).Select(async _ =>
+        (HttpStatusCode StatusCode, PaymentSheetDetail? Detail)[] results;
+        try
         {
-            using var client = api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id);
-            using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payment-sheets")
+            results = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
             {
-                Content = JsonContent.Create(payload),
-            };
-            msg.Headers.Add("Idempotency-Key", sharedKey);
-            using var response = await client.SendAsync(msg);
-            var detail = await response.Content.ReadFromJsonAsync<PaymentSheetDetail>(JsonOptions);
-            return (response.StatusCode, Detail: detail);
-        });
-
-        var results = await Task.WhenAll(tasks);
+                using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payment-sheets")
+                {
+                    Content = JsonContent.Create(payload),
+                };
+                msg.Headers.Add("Idempotency-Key", sharedKey);
+                using var response = await client.SendAsync(msg);
+                var detail = await response.Content.ReadFromJsonAsync<PaymentSheetDetail>(JsonOptions);
+                return (response.StatusCode, Detail: detail);
+            });
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
-        Assert.Equal(2, results.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(3, results.Count(r => r.StatusCode == HttpStatusCode.OK));
 
         var distinctIds = results.Select(r => r.Detail!.Id).Distinct().ToList();
         var sheetId = Assert.Single(distinctIds);
@@ -140,24 +155,31 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
     public async Task Concurrent_create_adjustments_on_same_original_sheet_allow_at_most_one_open_adjustment()
     {
         var original = await PaymentSheetScenario.SeedSheetAsync(api, PaymentSheetSigningDocumentHandler.ApprovedStatus);
+        var clients = Enumerable.Range(0, 4)
+            .Select(i => api.CreateClientAs(i % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id))
+            .ToArray();
 
-        var tasks = Enumerable.Range(0, 4).Select(async i =>
+        (HttpStatusCode StatusCode, string Raw)[] results;
+        try
         {
-            var actorId = i % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id;
-            using var client = api.CreateClientAs(actorId);
-            using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payment-sheets/{original.Id}/adjustments")
+            results = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
             {
-                Content = JsonContent.Create(new PaymentSheetAdjustmentRequest(
-                    PaymentSheetAdjustmentKinds.Cancellation,
-                    "Hủy bảng thanh toán gốc do sai đối tượng lập bảng.")),
-            };
-            msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-            using var response = await client.SendAsync(msg);
-            var raw = await response.Content.ReadAsStringAsync();
-            return (response.StatusCode, Raw: raw);
-        });
-
-        var results = await Task.WhenAll(tasks);
+                using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payment-sheets/{original.Id}/adjustments")
+                {
+                    Content = JsonContent.Create(new PaymentSheetAdjustmentRequest(
+                        PaymentSheetAdjustmentKinds.Cancellation,
+                        "Hủy bảng thanh toán gốc do sai đối tượng lập bảng.")),
+                };
+                msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(msg);
+                var raw = await response.Content.ReadAsStringAsync();
+                return (response.StatusCode, Raw: raw);
+            });
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         var created = Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
         var createdAdjustment = JsonSerializer.Deserialize<PaymentSheetDetail>(created.Raw, JsonOptions)!;
@@ -184,24 +206,31 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
         var receivable = await SeedReceivableAsync(totalAmount: 10_000_000m);
         var paidDate = ReceivableStatuses.TodayInVietnam(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var amounts = new[] { 2_500_000m, 3_000_000m, 1_500_000m, 3_000_000m };
+        var prepared = amounts.Select((amount, idx) => (
+            Client: api.CreateClientAs(idx % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id),
+            Amount: amount,
+            Index: idx)).ToArray();
 
-        var paymentTasks = amounts.Select(async (amount, idx) =>
+        try
         {
-            var actorId = idx % 2 == 0 ? IdentitySeed.Users.ThuHuong.Id : IdentitySeed.Users.BaoNgoc.Id;
-            using var client = api.CreateClientAs(actorId);
-            using var form = BuildPaymentForm(amount, paidDate, $"UNC-CONC-{idx + 1:D3}", $"Thanh toán đợt {idx + 1}");
-            using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
+            var statuses = await ConcurrencyTestBarrier.RunSynchronizedAsync(prepared, async item =>
             {
-                Content = form,
-            };
-            msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-            using var response = await client.SendAsync(msg);
-            return response.StatusCode;
-        });
+                using var form = BuildPaymentForm(item.Amount, paidDate, $"UNC-CONC-{item.Index + 1:D3}", $"Thanh toán đợt {item.Index + 1}");
+                using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
+                {
+                    Content = form,
+                };
+                msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await item.Client.SendAsync(msg);
+                return response.StatusCode;
+            });
 
-        var statuses = await Task.WhenAll(paymentTasks);
-
-        Assert.All(statuses, s => Assert.Equal(HttpStatusCode.Created, s));
+            Assert.All(statuses, s => Assert.Equal(HttpStatusCode.Created, s));
+        }
+        finally
+        {
+            foreach (var item in prepared) item.Client.Dispose();
+        }
 
         await using var verifyScope = api.Services.CreateAsyncScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -233,21 +262,30 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
 
         // 3 yêu cầu HTTP đồng thời, mỗi yêu cầu 7.000.000 <= 10.000.000 nhưng tổng 21.000.000 > 10.000.000:
         // đúng 1 yêu cầu 201 Created, 2 yêu cầu còn lại 400 Bad Request kèm remainingAmount = 3.000.000.
-        var paymentTasks = Enumerable.Range(0, 3).Select(async idx =>
-        {
-            using var client = api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id);
-            using var form = BuildPaymentForm(7_000_000m, paidDate, $"UNC-OVER-{idx + 1:D2}", "Thanh toán vượt dư nợ khi đua đồng thời");
-            using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
-            {
-                Content = form,
-            };
-            msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-            using var response = await client.SendAsync(msg);
-            var raw = await response.Content.ReadAsStringAsync();
-            return (response.StatusCode, Raw: raw);
-        });
+        var prepared = Enumerable.Range(0, 3)
+            .Select(idx => (Client: api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id), Index: idx))
+            .ToArray();
 
-        var outcomes = await Task.WhenAll(paymentTasks);
+        (HttpStatusCode StatusCode, string Raw)[] outcomes;
+        try
+        {
+            outcomes = await ConcurrencyTestBarrier.RunSynchronizedAsync(prepared, async item =>
+            {
+                using var form = BuildPaymentForm(7_000_000m, paidDate, $"UNC-OVER-{item.Index + 1:D2}", "Thanh toán vượt dư nợ khi đua đồng thời");
+                using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
+                {
+                    Content = form,
+                };
+                msg.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await item.Client.SendAsync(msg);
+                var raw = await response.Content.ReadAsStringAsync();
+                return (response.StatusCode, Raw: raw);
+            });
+        }
+        finally
+        {
+            foreach (var item in prepared) item.Client.Dispose();
+        }
 
         var winner = Assert.Single(outcomes, o => o.StatusCode == HttpStatusCode.Created);
         var winnerBody = JsonSerializer.Deserialize<RecordedReceivablePayment>(winner.Raw, JsonOptions)!;
@@ -277,24 +315,31 @@ public sealed class BillingConcurrencyTests(RealContractApiFactory api)
         var receivable = await SeedReceivableAsync(totalAmount: 10_000_000m);
         var paidDate = ReceivableStatuses.TodayInVietnam(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sharedKey = Guid.NewGuid().ToString();
+        var clients = Enumerable.Range(0, 4)
+            .Select(_ => api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id))
+            .ToArray();
 
-        var tasks = Enumerable.Range(0, 3).Select(async _ =>
+        try
         {
-            using var client = api.CreateClientAs(IdentitySeed.Users.ThuHuong.Id);
-            using var form = BuildPaymentForm(4_000_000m, paidDate, "UNC-IDEM-001", "Thu đợt 1");
-            using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
+            var statuses = await ConcurrencyTestBarrier.RunSynchronizedAsync(clients, async client =>
             {
-                Content = form,
-            };
-            msg.Headers.Add("Idempotency-Key", sharedKey);
-            using var response = await client.SendAsync(msg);
-            return response.StatusCode;
-        });
+                using var form = BuildPaymentForm(4_000_000m, paidDate, "UNC-IDEM-001", "Thu đợt 1");
+                using var msg = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/receivables/{receivable.Id}/payments")
+                {
+                    Content = form,
+                };
+                msg.Headers.Add("Idempotency-Key", sharedKey);
+                using var response = await client.SendAsync(msg);
+                return response.StatusCode;
+            });
 
-        var statuses = await Task.WhenAll(tasks);
-
-        Assert.Single(statuses, s => s == HttpStatusCode.Created);
-        Assert.Equal(2, statuses.Count(s => s == HttpStatusCode.OK));
+            Assert.Single(statuses, s => s == HttpStatusCode.Created);
+            Assert.Equal(3, statuses.Count(s => s == HttpStatusCode.OK));
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
 
         await using var verifyScope = api.Services.CreateAsyncScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();

@@ -38,7 +38,7 @@ public class PaymentSheetConfiguration : IEntityTypeConfiguration<PaymentSheet>
         builder.HasIndex(ps => ps.OriginalPaymentSheetId, "OpenAdjustmentPerOriginal")
             .HasDatabaseName("ix_payment_sheets_open_adjustment_per_original")
             .IsUnique()
-            .HasFilter("is_adjustment = true AND original_payment_sheet_id IS NOT NULL AND status NOT IN ('SigningComplete', 'Published', 'Expired', 'Rejected')");
+            .HasFilter(PaymentSheetAdjustments.OpenAdjustmentSqlFilter);
         builder.HasIndex(ps => new { ps.CustomerId, ps.Status, ps.CreatedAt });
         builder.HasIndex(ps => new { ps.ContractId, ps.Status });
         builder.HasIndex(ps => ps.CreatedAt);
@@ -145,9 +145,5 @@ public class ReceivableConfiguration : IEntityTypeConfiguration<Receivable>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(r => new { r.CustomerId, r.DueDate });
-        builder.HasIndex(r => new { r.Status, r.DueDate });
-        builder.HasIndex(r => r.DueDate, "UnpaidReceivablesByDueDate")
-            .HasDatabaseName("ix_receivables_unpaid_due_date")
-            .HasFilter("remaining_amount > 0");
     }
 }

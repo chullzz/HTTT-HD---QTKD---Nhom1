@@ -12,7 +12,7 @@ using Qtkd.Api.Shared;
 namespace Qtkd.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261227164020_AddProductionAndBillingIndexesAndConstraints")]
+    [Migration("20261228011844_AddProductionAndBillingIndexesAndConstraints")]
     partial class AddProductionAndBillingIndexesAndConstraints
     {
         /// <inheritdoc />
@@ -809,13 +809,6 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("CustomerId", "DueDate")
                         .HasDatabaseName("ix_receivables_customer_id_due_date");
-
-                    b.HasIndex("Status", "DueDate")
-                        .HasDatabaseName("ix_receivables_status_due_date");
-
-                    b.HasIndex(new[] { "DueDate" }, "UnpaidReceivablesByDueDate")
-                        .HasDatabaseName("ix_receivables_unpaid_due_date")
-                        .HasFilter("remaining_amount > 0");
 
                     b.ToTable("receivables", null, t =>
                         {
@@ -1932,10 +1925,6 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_production_volumes_created_by");
 
-                    b.HasIndex("DocumentNumber")
-                        .HasDatabaseName("ix_production_volumes_document_number")
-                        .HasFilter("document_number IS NOT NULL");
-
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_production_volumes_service_id");
 
@@ -2468,6 +2457,15 @@ namespace Qtkd.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content");
 
+                    b.Property<Guid?>("CreateKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("create_key");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("create_request_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -2554,6 +2552,10 @@ namespace Qtkd.Api.Migrations
 
                     b.HasIndex("AssignedTo")
                         .HasDatabaseName("ix_customer_requests_assigned_to");
+
+                    b.HasIndex("CreateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_requests_create_key");
 
                     b.HasIndex("CustomerAccountId")
                         .HasDatabaseName("ix_customer_requests_customer_account_id");
