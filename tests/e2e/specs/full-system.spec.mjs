@@ -320,7 +320,7 @@ test('Full system: from a new customer to a settled receivable', async ({ reques
       await desk.directorSigns(session.id);
       const page = await desk.signInPortal(email, portalPassword);
       await page.goto(`/cong-khach-hang/bang-thanh-toan/${sheet.id}`);
-      await page.getByRole('link', { name: 'Ký điện tử bảng thanh toán' }).click();
+      await page.getByRole('link', { name: 'Xem & ký / từ chối ký' }).click();
       await customerSigns(page, session.id);
       expect((await sheetDetail()).status).toBe('SigningComplete');
 
