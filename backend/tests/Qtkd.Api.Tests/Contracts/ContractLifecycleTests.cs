@@ -589,6 +589,25 @@ public class ContractLifecycleTests(ApiFactory api)
         Assert.All(logs, l => Assert.Null(l.UserId));
     }
 
+    [Fact]
+    public async Task Contract_job_interval_is_configurable_and_picks_up_contracts_approved_after_startup()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Contracts:LifecycleJobIntervalSeconds"] = "1",
+        }).Build();
+        var scopes = api.Services.GetRequiredService<IServiceScopeFactory>();
+        using var job = new ContractLifecycleJob(scopes, config, NullLogger<ContractLifecycleJob>.Instance, new FixedClock(Day("2019-11-05")));
+        await job.StartAsync(default);
+        await Task.Delay(500);
+
+        var contract = await AddContract(ContractStatus.Approved, "2019-10-01", "2019-12-31");
+        for (var i = 0; i < 40 && await Status(contract) != ContractStatus.Active; i++) await Task.Delay(250);
+        await job.StopAsync(default);
+
+        Assert.Equal(ContractStatus.Active, await Status(contract));
+    }
+
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

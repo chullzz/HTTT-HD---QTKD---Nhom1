@@ -52,6 +52,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **Tệp đính kèm dùng cột JSONB hay bảng riêng:** hiện lưu ở cột `attachments` của từng Hồ sơ; đề xuất bảng riêng `ATTACHMENTS` chưa được chốt.
 - **[Nợ kỹ thuật] Phân tách `EntityType` của Phụ lục trong Nhật ký hệ thống:** `ApprovalService` ghi `EntityType = "Addendum"` (từ mã Loại hồ sơ) cho các bước phê duyệt, trong khi `ContractsController` và `ContractLifecycle` ghi `EntityType = "Contract"` cho `CreateAddendum`, `UpdateAddendum`, `CancelAddendum`, `ActivateContract`, `ExpireContract`, `ApplyAddendum`; cần chuẩn hóa về một `EntityType` thống nhất khi rà soát màn hình tra cứu nhật ký để lọc theo `Addendum` không bỏ sót thao tác ngoài luồng phê duyệt.
 - **[Nợ kỹ thuật] Phụ lục gia hạn có `EffectiveDate` sau ngày kết thúc hiện tại của Hợp đồng gốc:** `AddendumRules.ValidateTerms` (TASK-58, có test trong `AddendumRulesTests` và `CreateAddendumTests`) đang cho phép `EffectiveDate` nằm trong khoảng `(parent.ExpiryDate, newEndDate]`, nhưng `ContractLifecycle` sẽ chuyển Hợp đồng gốc sang `Expired` vào ngày `parent.ExpiryDate + 1` trước khi Phụ lục gia hạn kịp tới ngày hiệu lực và kéo Phụ lục `Expired` theo. Cần tách issue riêng để nhóm chốt: hoặc cấm `EffectiveDate > parent.ExpiryDate`, hoặc hoãn hết hạn Hợp đồng gốc khi đã có Phụ lục gia hạn `Approved`.
+- **[Nợ kỹ thuật] Nhãn ô nhiều dòng chưa gắn với ô nhập:** `TextareaField.jsx` thiếu `htmlFor`/`id`, nên bấm vào nhãn không vào ô và trình đọc màn hình không đọc được tên ô. Phát hiện ở TASK-101.
 
 ## Bảng giá
 
@@ -130,6 +131,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 ## Ký điện tử
 
 - **Giao diện nội bộ thiếu lối vào ký cho Ban Giám đốc và nút Hủy phiên ký** (PB-19, PB-20): API và màn hình ký đã có. Phát hiện ở TASK-73 ([L3](testing/sprint-3/task-73-ket-qua.md)).
+- **Câu hỏi: Gửi ký Hợp đồng đã sang Hiệu lực** (PB-18, ADR 0013): lần gửi ký đầu chỉ nhận trạng thái Đã duyệt, nên Hợp đồng duyệt vào hoặc sau ngày hiệu lực sẽ hết gửi ký được khi tác vụ nền chạy. Cần chốt: cho gửi ký cả khi Hiệu lực, hoặc ký xong mới Hiệu lực. Phát hiện ở TASK-101 ([L5](testing/sprint-4/task-101-ket-qua.md)).
 
 ## Tài liệu thiết kế cần xem lại
 

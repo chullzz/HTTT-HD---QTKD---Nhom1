@@ -1,56 +1,28 @@
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { call, decide, findPending, login, password } from '../support/api.mjs';
+import { call, decide, findPending, login, portalLogin } from '../support/api.mjs';
+import { openDesk, pdfFile, textareaAfter, toDmy } from '../support/desk.mjs';
 
 const portalPassword = 'Khachhang@123';
 const customerEmail = 'portal@tancang-demo.vn';
 const contractCode = 'HD-2025-0006';
-const contractPdf = readFileSync(new URL('../fixtures/contract.pdf', import.meta.url));
-const pdfFile = { name: 'phu-luc.pdf', mimeType: 'application/pdf', buffer: contractPdf };
+const attachment = pdfFile('phu-luc.pdf');
 
 const DAY = 86_400_000;
 const isoDay = (time) => new Date(time).toISOString().slice(0, 10);
 const addDays = (iso, days) => isoDay(Date.parse(iso) + days * DAY);
-const toDmy = (iso) => iso.split('-').reverse().join('/');
 const parentTerms = ({ status, startDate, endDate, value, paymentTerms, serviceTerms, version, contentVersion }) =>
   ({ status, startDate, endDate, value, paymentTerms, serviceTerms, version, contentVersion });
 
-async function portalLogin(request, email) {
-  return (await call(request, 'POST', '/customer-portal/auth/login', 200, { data: { email, password: portalPassword } })).accessToken;
-}
-
 test('Sprint 3: workflow version, addendum, production period, approval engine and two-party signing', async ({ request, browser }, testInfo) => {
   test.setTimeout(240_000);
-  const contexts = [];
-  const attachPage = async (page, name) => testInfo.attach(name, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
-  const openPage = async () => {
-    const context = await browser.newContext();
-    contexts.push(context);
-    return context.newPage();
-  };
-  const signIn = async (username) => {
-    const page = await openPage();
-    await page.goto('/');
-    await page.getByPlaceholder('admin hoặc minhanh@abc.local').fill(username);
-    await page.locator('input[type=password]').fill(password);
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await expect(page.getByPlaceholder('admin hoặc minhanh@abc.local')).toHaveCount(0);
-    return page;
-  };
-  const signInPortal = async () => {
-    const page = await openPage();
-    await page.goto('/cong-khach-hang/dang-nhap');
-    await page.getByPlaceholder('doanh-nghiep@example.com').fill(customerEmail);
-    await page.locator('input[type=password]').fill(portalPassword);
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await expect(page).not.toHaveURL(/dang-nhap/);
-    return page;
-  };
+  const desk = openDesk(browser, testInfo);
+  const { attachPage, signIn } = desk;
+  const signInPortal = () => desk.signInPortal(customerEmail, portalPassword);
 
   const [admin, sales, otherSales, salesHead, legal, legalPeer, riskApproverToken, director, operator, operationsHead, accountant] = await Promise.all(
     ['admin', 'minhanh', 'vanbinh', 'thuha', 'quocminh', 'thitrang', 'hainam', 'duchung', 'minhhoang', 'quanghuy', 'thuhuong'].map((user) => login(request, user)));
   const [customer, otherCustomer] = await Promise.all(
-    [customerEmail, 'portal@haian-demo.vn'].map((email) => portalLogin(request, email)));
+    [customerEmail, 'portal@haian-demo.vn'].map((email) => portalLogin(request, email, portalPassword)));
 
   const { contracts } = await call(request, 'GET', '/production-volumes/lookups', 200, { token: operator });
   const seedContract = contracts.find((item) => item.code === contractCode);
@@ -68,7 +40,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
     // Phụ lục này gửi duyệt trước khi đổi quy trình, dùng để kiểm tra Hồ sơ đang duyệt giữ phiên bản cũ.
     const earlier = await test.step('PB-27: submit an addendum under the workflow version in use', async () => {
       const created = await call(request, 'POST', `${parentPath}/addenda`, 201, {
-        token: sales, multipart: { changeTypes: 'PaymentTerms', content: 'Phụ lục gửi trước khi đổi quy trình', effectiveDate, newPaymentTerms, files: pdfFile },
+        token: sales, multipart: { changeTypes: 'PaymentTerms', content: 'Phụ lục gửi trước khi đổi quy trình', effectiveDate, newPaymentTerms, files: attachment },
       });
       await call(request, 'POST', `/contracts/${created.id}/submit`, 200, { token: sales });
       const { instanceId } = await findPending(request, legal, created.id);
@@ -139,13 +111,11 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       await page.getByRole('button', { name: 'Tạo phụ lục', exact: true }).click();
       await page.getByRole('checkbox', { name: 'Thời hạn' }).check();
       await page.getByRole('checkbox', { name: 'Điều khoản thanh toán' }).check();
-      // Nhãn của ô nhiều dòng chưa gắn với ô nhập (không có htmlFor), nên chọn ô đứng ngay sau nhãn.
-      const textarea = (label) => page.locator('label').filter({ hasText: label }).locator('xpath=following::textarea[1]');
-      await textarea(/^Nội dung thay đổi/).fill('Gia hạn một năm và rút ngắn thời hạn thanh toán.');
-      await textarea(/^Điều khoản thanh toán mới/).fill(newPaymentTerms);
+      await textareaAfter(page, /^Nội dung thay đổi/).fill('Gia hạn một năm và rút ngắn thời hạn thanh toán.');
+      await textareaAfter(page, /^Điều khoản thanh toán mới/).fill(newPaymentTerms);
       await page.getByRole('textbox', { name: /^Ngày hiệu lực/ }).fill(toDmy(effectiveDate));
       await page.getByRole('textbox', { name: /^Ngày kết thúc mới/ }).fill(toDmy(newEndDate));
-      await page.locator('input[type=file]').setInputFiles(pdfFile);
+      await page.locator('input[type=file]').setInputFiles(attachment);
       const saved = page.waitForResponse((res) => res.url().endsWith(`${parentPath}/addenda`) && res.request().method() === 'POST');
       await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
       const response = await saved;
@@ -178,7 +148,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
         token: operator, multipart: { ...volume, periodStart: beforeContract, periodEnd: beforeContract, occurrenceDate: beforeContract },
       });
       const recorded = await call(request, 'POST', '/production-volumes', 201, {
-        token: operator, multipart: { ...volume, files: { ...pdfFile, name: 'phieu-xuat-kho.pdf' } },
+        token: operator, multipart: { ...volume, files: pdfFile('phieu-xuat-kho.pdf') },
       });
       const { periodId } = await call(request, 'GET', '/production-periods/context', 200, {
         token: operator, params: { contractId: seedContract.id, periodStart: day, periodEnd: day },
@@ -267,19 +237,8 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
     const addendumStatus = async () => (await call(request, 'GET', addendumPath, 200, { token: sales })).status;
     const sessionOf = (id) => call(request, 'GET', `/signing-sessions/${id}`, 200, { token: sales });
     const waitUntilSigning = (id) => expect.poll(async () => (await sessionOf(id)).status, { timeout: 40_000 }).toBe('Signing');
-    // Dịch vụ ký mô phỏng mở ở tab riêng; Ban Giám đốc xác thực ở đó rồi kết quả về qua callback.
     const directorSigns = async (sessionId, screenshot) => {
-      const page = await signIn('duchung');
-      const pdf = page.waitForResponse((res) => res.url().endsWith(`/signing-sessions/${sessionId}/pdf`));
-      await page.goto(`/ky-dien-tu/${sessionId}`);
-      expect((await pdf).status()).toBe(200);
-      await page.getByRole('checkbox').check();
-      if (screenshot) await attachPage(page, screenshot);
-      const popupEvent = page.waitForEvent('popup');
-      await page.getByRole('button', { name: 'Xác nhận và chuyển sang ký điện tử' }).click();
-      const popup = await popupEvent;
-      await popup.getByRole('button', { name: /^Xác thực chữ ký số/ }).click();
-      await expect(popup.getByText('Đã gửi callback kết quả', { exact: false })).toBeVisible();
+      await desk.directorSigns(sessionId, screenshot);
       const { signRounds } = await sessionOf(sessionId);
       expect(signRounds[0]).toMatchObject({ party: 'Director', status: 'Signed', signedAtUtc: expect.any(String) });
     };
@@ -396,6 +355,6 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       await call(request, 'POST', `/contracts/${expired.id}/cancel`, 409, { token: sales, data: { reason: 'Thử hủy', version } });
     });
   } finally {
-    await Promise.all(contexts.map((context) => context.close()));
+    await desk.close();
   }
 });

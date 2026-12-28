@@ -1,0 +1,6 @@
+Kiểm Outbox khi backend bị tắt, 28/12/2026 (giờ UTC). Cột: thời điểm | Phiên ký | sự kiện Outbox | Hợp đồng.
+Tắt tiến trình backend bằng taskkill /F ngay sau khi API gửi ký trả về, đợi 8 giây, rồi bật lại.
+
+03:43:14  backend vừa bị tắt  Signing | SendNotification Pending;   CreateTransaction Processed | Approved
+03:43:22  backend đang tắt    Signing | SendNotification Pending;   CreateTransaction Processed | Approved
+03:43:31  backend vừa bật lại Signing | SendNotification Processed; CreateTransaction Processed | Approved

@@ -1,5 +1,15 @@
 # Kiểm thử E2E (Playwright)
 
+## Toàn hệ thống
+
+`full-system.spec.mjs` đưa một Khách hàng mới đi từ Hợp đồng đến khi trả hết nợ, và kiểm sáu ràng buộc kỹ thuật mục 5.5 ngay trên các hồ sơ đó ([kết quả TASK-101](../../docs/testing/sprint-4/task-101-ket-qua.md)). Cách chạy giống [Sprint 3](#sprint-3), thêm một biến trước khi chạy backend để Hợp đồng sang Hiệu lực trong 30 giây thay vì một giờ:
+
+```powershell
+$env:Contracts__LifecycleJobIntervalSeconds = "30"
+```
+
+Sau đó chạy `npm test -- full-system.spec.mjs`. Mỗi lượt tạo Khách hàng với Mã số thuế ngẫu nhiên nên chạy lại được trên cùng database.
+
 ## Sprint 3
 
 `sprint-three.spec.mjs` chạy chuỗi Cấu hình quy trình → Phụ lục → Sản lượng → Khóa kỳ → Duyệt → Ban Giám đốc ký → Khách hàng ký ([kết quả TASK-73](../../docs/testing/sprint-3/task-73-ket-qua.md)). Spec cần database có bộ dữ liệu mẫu Development và Dịch vụ ký mô phỏng, cả hai bật sẵn khi chạy backend ở `Development`.
@@ -24,7 +34,7 @@
 
 Mỗi lượt tạo thêm Phụ lục, một phiên bản quy trình Phụ lục và một kỳ sản lượng một ngày trên `HD-2025-0006`. Chạy lại được khoảng 30 lượt trên cùng database; hết ngày trống thì đổi tên database.
 
-Hàm gọi API dùng chung nằm ở `support/api.mjs`.
+Hàm gọi API dùng chung nằm ở `support/api.mjs`, đăng nhập và ký trên trình duyệt ở `support/desk.mjs`.
 
 ## Sprint 2
 
