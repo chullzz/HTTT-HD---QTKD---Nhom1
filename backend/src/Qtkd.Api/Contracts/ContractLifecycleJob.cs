@@ -10,7 +10,8 @@ public sealed class ContractLifecycleJob(IServiceScopeFactory scopes, IConfigura
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!config.GetValue("Contracts:LifecycleJobEnabled", true)) return;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(config.GetValue("Contracts:LifecycleJobIntervalSeconds", 3600)));
+        var intervalSeconds = Math.Max(1, config.GetValue("Contracts:LifecycleJobIntervalSeconds", 3600));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(intervalSeconds));
         do
         {
             try
