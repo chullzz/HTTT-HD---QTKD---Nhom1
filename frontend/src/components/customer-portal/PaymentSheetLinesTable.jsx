@@ -1,10 +1,12 @@
 import React from 'react';
 import { formatCurrencyAmount, formatQuantity, formatTaxRatePercent } from '../../services/customerPortalBilling';
 
+const DEFAULT_EMPTY_MESSAGE = 'Bảng thanh toán này không có dòng dịch vụ nào.';
+
 /** Bảng Dòng thanh toán chỉ đọc, dùng chung cho trang Bảng thanh toán (UC-59) và Hồ sơ chờ xử lý (UC-52). */
-export default function PaymentSheetLinesTable({ lines }) {
+export default function PaymentSheetLinesTable({ lines, emptyMessage = DEFAULT_EMPTY_MESSAGE }) {
   if (lines.length === 0) {
-    return <p className="p-6 text-sm text-[#475569]">Bảng thanh toán này không có dòng dịch vụ nào.</p>;
+    return <p className="p-6 text-sm text-[#475569]">{emptyMessage || DEFAULT_EMPTY_MESSAGE}</p>;
   }
 
   return (

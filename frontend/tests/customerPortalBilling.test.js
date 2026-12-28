@@ -4,6 +4,7 @@ import {
   buildProductionPeriodQuery,
   buildPaymentSheetQuery,
   getProductionConfirmationBanner,
+  getPaymentSheetAdjustmentMeta,
   getPaymentSheetStatusSummary,
   formatCurrencyAmount,
   formatQuantity,
@@ -116,6 +117,16 @@ test('getPaymentSheetStatusSummary maps all three axes and non-effective states'
   assert.equal(disputed.isEffective, false);
   assert.equal(disputed.reconciliation.badge, 'error');
   assert.equal(disputed.esign.label, 'Chưa gửi ký');
+
+  const pendingCustomer = getPaymentSheetStatusSummary({
+    status: 'WaitingCustomer',
+    reconciliationStatus: 'PendingCustomerReconciliation',
+    approvalStatus: 'NotSubmitted',
+    esignStatus: null,
+    isEffective: true,
+  });
+  assert.equal(pendingCustomer.reconciliation.badge, 'warning');
+  assert.equal(pendingCustomer.reconciliation.label, 'Chờ khách hàng đối soát');
 });
 
 test('date, currency, quantity, and tax rate formatters produce readable Vietnamese output', () => {
@@ -133,4 +144,41 @@ test('date, currency, quantity, and tax rate formatters produce readable Vietnam
   assert.equal(formatTaxRatePercent(0.1), '10%');
   assert.equal(formatTaxRatePercent(0), '0%');
   assert.equal(formatTaxRatePercent(null), '—');
+});
+
+test('getPaymentSheetAdjustmentMeta distinguishes regular, adjustment, and cancellation sheets', () => {
+  assert.equal(getPaymentSheetAdjustmentMeta(null), null);
+  assert.equal(getPaymentSheetAdjustmentMeta({ isAdjustment: false }), null);
+
+  const adjustment = getPaymentSheetAdjustmentMeta({
+    isAdjustment: true,
+    adjustmentKind: 'Adjustment',
+  });
+  assert.equal(adjustment.kind, 'Adjustment');
+  assert.equal(adjustment.shortLabel, 'Điều chỉnh');
+  assert.equal(adjustment.fullLabel, 'Hồ sơ điều chỉnh');
+  assert.equal(adjustment.badge, 'warning');
+  assert.match(adjustment.originalPrefix, /Điều chỉnh/);
+  assert.match(adjustment.linkLabelPrefix, /Hồ sơ điều chỉnh/);
+  assert.doesNotMatch(adjustment.replacedOriginalMessage, /UC-\d+|PAY-\d+|PB-\d+/i);
+
+  const legacyAdjustment = getPaymentSheetAdjustmentMeta({
+    isAdjustment: true,
+    adjustmentKind: null,
+  });
+  assert.equal(legacyAdjustment.kind, 'Adjustment');
+  assert.equal(legacyAdjustment.shortLabel, 'Điều chỉnh');
+
+  const cancellation = getPaymentSheetAdjustmentMeta({
+    isAdjustment: true,
+    adjustmentKind: 'Cancellation',
+  });
+  assert.equal(cancellation.kind, 'Cancellation');
+  assert.equal(cancellation.shortLabel, 'Bảng hủy');
+  assert.equal(cancellation.fullLabel, 'Bảng hủy bảng thanh toán');
+  assert.equal(cancellation.badge, 'error');
+  assert.match(cancellation.originalPrefix, /Hủy/);
+  assert.match(cancellation.linkLabelPrefix, /Bảng hủy/);
+  assert.match(cancellation.emptyLinesMessage, /Bảng hủy/);
+  assert.doesNotMatch(cancellation.replacedOriginalMessage, /UC-\d+|PAY-\d+|PB-\d+/i);
 });

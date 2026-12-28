@@ -89,7 +89,6 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Liên kết do nhân viên Kinh doanh xác nhận** (UC-07.1 A5.3): TASK-24.1 tự liên kết 1:1 theo Mã số thuế khi kích hoạt nếu Hồ sơ Khách hàng đã có và chưa gắn tài khoản khác; chưa có màn hình xác nhận liên kết cho nhân viên Kinh doanh.
 - **Lưu token ở `localStorage`**: chấp nhận cho giai đoạn phát triển; cân nhắc cookie HttpOnly khi triển khai thật.
 - **[Nợ kỹ thuật] Bộ E2E Sprint 1 (`tests/e2e`)** còn dùng header `X-Dev-User` và ô "Đang đóng vai", cần chuyển sang đăng nhập bằng token khi chạy lại nghiệm thu.
-- **Phân loại phạm vi hiển thị Tệp đính kèm trên Cổng khách hàng** (UC-58, UC-59): TASK-69 đã bổ sung `StoredAttachment.Visibility` (`Customer` | `Internal`); tiếp tục áp dụng nhất quán cho `production_volumes.attachments` (UC-58) và `payment_sheets.attachments` (UC-59) khi triển khai Sprint 4.
 - **Hiển thị Hợp đồng Đã hủy (`Cancelled`) trên Cổng khách hàng** (UC-55): TASK-70 đã xong nhưng câu hỏi chưa chốt; `CustomerPortalContractsService` hiện chỉ trả `Approved`, `Active`, `Expired`. Nhóm cần chốt có hiển thị thêm `Cancelled` hay không.
 - **Thời hạn đối soát (`dueDate`) cho Bảng thanh toán** (UC-40, UC-52): Hợp đồng, Phụ lục và Kỳ sản lượng đã có hạn phản hồi; gửi đối soát Bảng thanh toán (TASK-90) chưa có tham số này nên Hồ sơ chờ xử lý hiện "Không giới hạn".
 - **[Nợ kỹ thuật] Kế toán ghi nhận đồng ý thủ công khi kỳ đang đối soát lại** (UC-40): `reconcile-manual` chưa chặn kỳ `PendingReReconciliation` như Cổng khách hàng (TASK-90.1); bước gửi duyệt vẫn chặn.

@@ -14,7 +14,8 @@ public record PortalPaymentSheetLinkDto(
     Guid Id,
     string Code,
     string Status,
-    bool IsAdjustment);
+    bool IsAdjustment,
+    string? AdjustmentKind);
 
 public record PortalPaymentSheetLineDto(
     Guid Id,
@@ -59,6 +60,7 @@ public record PortalPaymentSheetListItemDto(
     DateTimeOffset PeriodStart,
     DateTimeOffset PeriodEnd,
     bool IsAdjustment,
+    string? AdjustmentKind,
     Guid? OriginalPaymentSheetId,
     decimal Subtotal,
     decimal TotalTax,
@@ -84,6 +86,8 @@ public record PortalPaymentSheetDetailDto(
     DateTimeOffset PeriodStart,
     DateTimeOffset PeriodEnd,
     bool IsAdjustment,
+    string? AdjustmentKind,
+    string? AdjustmentReason,
     PortalPaymentSheetLinkDto? OriginalPaymentSheet,
     PortalPaymentSheetLinkDto? AdjustmentPaymentSheet,
     bool IsEffective,
@@ -156,6 +160,7 @@ public sealed class CustomerPortalPaymentSheetsService(
                 pp.PeriodStart,
                 pp.PeriodEnd,
                 ps.IsAdjustment,
+                ps.AdjustmentKind,
                 ps.OriginalPaymentSheetId,
                 ps.Subtotal,
                 ps.TotalTax,
@@ -237,6 +242,7 @@ public sealed class CustomerPortalPaymentSheetsService(
             PeriodStart: x.PeriodStart,
             PeriodEnd: x.PeriodEnd,
             IsAdjustment: x.IsAdjustment,
+            AdjustmentKind: x.AdjustmentKind,
             OriginalPaymentSheetId: x.OriginalPaymentSheetId,
             Subtotal: x.Subtotal,
             TotalTax: x.TotalTax,
@@ -295,7 +301,7 @@ public sealed class CustomerPortalPaymentSheetsService(
         {
             originalLink = await db.Set<PaymentSheet>().AsNoTracking()
                 .Where(ps => ps.Id == originalId && ps.CustomerId == customerId && VisibleStatuses.Contains(ps.Status))
-                .Select(ps => new PortalPaymentSheetLinkDto(ps.Id, ps.Code, ps.Status, ps.IsAdjustment))
+                .Select(ps => new PortalPaymentSheetLinkDto(ps.Id, ps.Code, ps.Status, ps.IsAdjustment, ps.AdjustmentKind))
                 .SingleOrDefaultAsync(cancellationToken);
         }
 
@@ -305,7 +311,8 @@ public sealed class CustomerPortalPaymentSheetsService(
                 && ps.IsAdjustment
                 && VisibleStatuses.Contains(ps.Status))
             .OrderByDescending(ps => ps.CreatedAt)
-            .Select(ps => new PortalPaymentSheetLinkDto(ps.Id, ps.Code, ps.Status, ps.IsAdjustment))
+            .ThenByDescending(ps => ps.Id)
+            .Select(ps => new PortalPaymentSheetLinkDto(ps.Id, ps.Code, ps.Status, ps.IsAdjustment, ps.AdjustmentKind))
             .FirstOrDefaultAsync(cancellationToken);
 
         var latestSession = await db.Set<EsignSession>().AsNoTracking()
@@ -371,6 +378,8 @@ public sealed class CustomerPortalPaymentSheetsService(
             PeriodStart: row.PeriodStart,
             PeriodEnd: row.PeriodEnd,
             IsAdjustment: row.Sheet.IsAdjustment,
+            AdjustmentKind: row.Sheet.AdjustmentKind,
+            AdjustmentReason: row.Sheet.AdjustmentReason,
             OriginalPaymentSheet: originalLink,
             AdjustmentPaymentSheet: adjustmentLink,
             IsEffective: isEffective,
@@ -535,9 +544,9 @@ public sealed class CustomerPortalPaymentSheetsService(
         {
             return reconciliationStatus.Trim() switch
             {
-                "Agreed" or "CustomerAgreed" => "CustomerAgreed",
-                "Disputed" or "CustomerDisputed" => "CustomerDisputed",
-                "WaitingCustomer" => "WaitingCustomer",
+                ReconciliationStatuses.Agreed or "CustomerAgreed" => "CustomerAgreed",
+                ReconciliationStatuses.Disputed or "CustomerDisputed" => "CustomerDisputed",
+                "WaitingCustomer" or ReconciliationStatuses.PendingCustomerReconciliation => "WaitingCustomer",
                 var other => other,
             };
         }
@@ -588,12 +597,13 @@ public sealed class CustomerPortalPaymentSheetsService(
             .OrderBy(r => r.Order)
             .FirstOrDefault(r => string.Equals(r.Status, EsignSignRoundStatuses.InProgress, StringComparison.OrdinalIgnoreCase));
 
+        var normalizedCustomerEmail = customerEmail?.Trim();
         var canCustomerSign = string.Equals(session.Status, EsignSessionStatuses.Signing, StringComparison.Ordinal)
             && currentRound is not null
             && string.Equals(currentRound.Party, EsignSignerParties.Customer, StringComparison.OrdinalIgnoreCase)
             && (currentRound.SignerUserId == customerAccountId
-                || (!string.IsNullOrWhiteSpace(customerEmail)
-                    && string.Equals(currentRound.SignerEmail, customerEmail, StringComparison.OrdinalIgnoreCase)));
+                || (!string.IsNullOrWhiteSpace(normalizedCustomerEmail)
+                    && string.Equals(currentRound.SignerEmail?.Trim(), normalizedCustomerEmail, StringComparison.OrdinalIgnoreCase)));
 
         return new PortalPaymentSheetEsignSummaryDto(
             SessionId: session.Id,
