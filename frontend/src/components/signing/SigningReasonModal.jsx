@@ -8,13 +8,14 @@ import { getSigningReasonModalConfig } from './signingModalConfig';
 /**
  * Modal nhập lý do bắt buộc cho:
  * - Từ chối ký (Ban Giám đốc / Khách hàng)
+ * - Hủy phiên ký (Người phụ trách Hồ sơ)
  * - Đề nghị gửi lại phiên ký (Khách hàng)
  */
 export default function SigningReasonModal({
   isOpen,
   onClose,
   onConfirm,
-  actionType = 'decline', // 'decline' | 'request_resend'
+  actionType = 'decline', // 'decline' | 'cancel' | 'request_resend'
   actorMode = 'director', // 'director' | 'customer'
   documentType = 'Contract',
   documentCode = '',

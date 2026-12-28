@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { PRICE_LIST_STATUS_LABELS as statusNames } from '../data/documentStatus';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Plus, Trash2, Send, ArrowLeft, Copy, Pencil, FileDown } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -16,7 +17,6 @@ import useInvalidField from '../hooks/useInvalidField';
 import { formatMoney, parseMoney } from '../services/priceFormatting';
 
 const inputClass = 'w-full h-10 px-3 border border-[#CBD5E1] rounded bg-white focus:outline-[#0284C7] disabled:bg-slate-100';
-const statusNames = { Draft: 'Nháp', PendingApproval: 'Chờ duyệt', Approved: 'Đã duyệt', Active: 'Đang áp dụng', Rejected: 'Từ chối', RevisionRequested: 'Yêu cầu sửa', Superseded: 'Bị thay thế', Expired: 'Hết hiệu lực' };
 const EDITABLE_STATUSES = ['Draft', 'RevisionRequested', 'Rejected'];
 function appendPriceLine(payload, line, index) {
   for (const field of ['serviceId', 'unitPrice', 'note']) {

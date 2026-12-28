@@ -593,6 +593,40 @@ public sealed class InternalSigningApiTests : IAsyncLifetime
         Assert.Equal(ContractStatus.Approved, contract.Status);
     }
 
+    [Fact]
+    public async Task Pending_list_only_returns_sessions_waiting_for_the_current_director()
+    {
+        await using var factory = CreateAppFactory();
+        using var director = factory.CreateClientAs(IdentitySeed.Users.DucHung.Id);
+        using var owner = factory.CreateClientAs(IdentitySeed.Users.MinhAnh.Id);
+
+        var (_, contractId, contractSessionId, _) = await SeedApprovedContractWithSigningSessionAsync(factory,
+            EsignSessionStatuses.Signing, EsignSignRoundStatuses.InProgress, EsignSignRoundStatuses.Pending);
+        var (_, paymentSessionId) = await SeedApprovedPaymentSheetWithSigningSessionAsync(factory);
+        // Không được liệt kê: Giám đốc đã ký, đang chờ gửi, đã hủy, hoặc Hợp đồng không còn Đã duyệt.
+        await SeedApprovedContractWithSigningSessionAsync(factory,
+            EsignSessionStatuses.Signing, EsignSignRoundStatuses.Signed, EsignSignRoundStatuses.InProgress);
+        await SeedApprovedContractWithSigningSessionAsync(factory,
+            EsignSessionStatuses.PendingSend, EsignSignRoundStatuses.InProgress, EsignSignRoundStatuses.Pending);
+        await SeedApprovedContractWithSigningSessionAsync(factory,
+            EsignSessionStatuses.Cancelled, EsignSignRoundStatuses.InProgress, EsignSignRoundStatuses.Pending);
+        var (_, cancelledContractId, _, _) = await SeedApprovedContractWithSigningSessionAsync(factory,
+            EsignSessionStatuses.Signing, EsignSignRoundStatuses.InProgress, EsignSignRoundStatuses.Pending);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Set<Contract>()
+                .Where(c => c.Id == cancelledContractId)
+                .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, ContractStatus.Cancelled));
+        }
+
+        var pending = await director.GetFromJsonAsync<List<PendingSigningSessionDto>>("/api/v1/signing-sessions/pending");
+
+        Assert.Equal(new[] { contractSessionId, paymentSessionId }.Order(), pending!.Select(item => item.Id).Order());
+        var contract = pending!.Single(item => item.Id == contractSessionId);
+        Assert.Equal((contractId, 1, 2), (contract.DocumentId, contract.RoundOrder, contract.RoundCount));
+        Assert.Empty((await owner.GetFromJsonAsync<List<PendingSigningSessionDto>>("/api/v1/signing-sessions/pending"))!);
+    }
+
     private async Task<(Guid CustomerId, Guid ContractId, Guid SessionId, string PdfHash)> SeedApprovedContractWithSigningSessionAsync(
         WebApplicationFactory<Program> factory,
         string sessionStatus,

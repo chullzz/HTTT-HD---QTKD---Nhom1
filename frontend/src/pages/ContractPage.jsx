@@ -26,6 +26,7 @@ import Badge from '../components/ui/Badge';
 import AlertBanner from '../components/ui/AlertBanner';
 import SubmitApprovalModal from '../components/approval/SubmitApprovalModal';
 import CancelContractModal from '../components/contracts/CancelContractModal';
+import SigningSessionCard from '../components/signing/SigningSessionCard';
 import SendForSigningModal from '../components/contracts/SendForSigningModal';
 import { apiFetch, ApiError } from '../services/api';
 import { newIdempotencyKey } from '../services/idempotencyKey';
@@ -136,6 +137,7 @@ export default function ContractPage({
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
+  const [signingRevision, setSigningRevision] = useState(0);
 
   // Danh sách khách hàng ĐANG HOẠT ĐỘNG lấy từ API (khách hàng tạm ngưng không được chọn).
   const [customers, setCustomers] = useState([]);
@@ -996,6 +998,15 @@ export default function ContractPage({
                 )}
               </Card>
 
+              {/* Hồ sơ chưa duyệt chưa thể có Phiên ký. */}
+              {['Approved', 'Active', 'Expired', 'Cancelled'].includes(contract.status) && (
+                <SigningSessionCard
+                  documentType={contract.isAddendum ? 'Addendum' : 'Contract'}
+                  documentId={contract.id}
+                  refreshKey={`${contract.status}-${signingRevision}`}
+                />
+              )}
+
               {/* Action Footer Bar */}
               <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                 <div className="flex items-center text-sm text-[#15803D]">
@@ -1172,6 +1183,7 @@ export default function ContractPage({
         isOpen={isSignModalOpen}
         onClose={() => setIsSignModalOpen(false)}
         contract={contract}
+        onSent={() => setSigningRevision((n) => n + 1)}
       />
     </div>
   );

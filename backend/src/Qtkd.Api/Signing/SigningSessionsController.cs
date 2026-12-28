@@ -39,6 +39,11 @@ public sealed class SigningSessionsController(InternalSigningService signingSess
         }
     }
 
+    /// <summary>Các Phiên ký đang tới Lượt ký của Người dùng đang đăng nhập (UC-17 bước 1); không phải người ký thì danh sách rỗng.</summary>
+    [HttpGet("pending")]
+    public async Task<IActionResult> GetPending(CancellationToken cancellationToken) =>
+        Ok(await signingSessions.GetPendingForCurrentUserAsync(cancellationToken));
+
     [HttpGet("{sessionId:guid}")]
     public async Task<IActionResult> GetById(Guid sessionId, CancellationToken cancellationToken)
     {

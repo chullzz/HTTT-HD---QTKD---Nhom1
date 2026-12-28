@@ -88,6 +88,19 @@ public sealed record DocumentSigningSessionsDto(
     IReadOnlyList<SigningSessionSummaryDto> History,
     IReadOnlyList<DirectorCandidateDto> CandidateDirectors);
 
+public sealed record PendingSigningSessionDto(
+    Guid Id,
+    string Code,
+    string DocumentType,
+    string DocumentTypeName,
+    Guid DocumentId,
+    string DocumentCode,
+    string DocumentName,
+    string CustomerName,
+    int RoundOrder,
+    int RoundCount,
+    DateTimeOffset CreatedAtUtc);
+
 public sealed record InitiateDirectorSignRequest(
     string? DocumentHash,
     int? DocumentVersion = null,
@@ -212,6 +225,52 @@ public sealed class InternalSigningService(
             CurrentSession: currentDto,
             History: history,
             CandidateDirectors: candidateDirectors);
+    }
+
+    public async Task<IReadOnlyList<PendingSigningSessionDto>> GetPendingForCurrentUserAsync(CancellationToken cancellationToken)
+    {
+        var signerFilter = JsonSerializer.Serialize(
+            new[] { new { signerUserId = currentUser.Id, status = EsignSignRoundStatuses.InProgress } }, JsonOptions);
+        var sessions = await db.Set<EsignSession>().AsNoTracking()
+            .Where(item => item.Status == EsignSessionStatuses.Signing
+                && EF.Functions.JsonContains(item.SignRounds, signerFilter))
+            .OrderBy(item => item.CreatedAt)
+            .ThenBy(item => item.Id)
+            .ToListAsync(cancellationToken);
+
+        var pending = new List<PendingSigningSessionDto>();
+        foreach (var session in sessions)
+        {
+            var rounds = ReadRounds(session);
+            var activeRound = FindActiveRound(rounds);
+            if (activeRound is null || !IsCurrentDirectorSigner(activeRound, currentUser)
+                || FindHandler(session.DocumentType) is not { } handler)
+            {
+                continue;
+            }
+
+            // Bỏ Hồ sơ đã thu hồi hoặc không còn ở trạng thái ký được, giống điều kiện CanSign.
+            var document = await handler.GetDocumentAsync(session.DocumentId, cancellationToken);
+            if (document is null || !document.IsApprovedForSigning || document.IsRevoked)
+            {
+                continue;
+            }
+
+            pending.Add(new PendingSigningSessionDto(
+                Id: session.Id,
+                Code: FormatSessionCode(session),
+                DocumentType: document.DocumentType,
+                DocumentTypeName: document.DocumentTypeName,
+                DocumentId: document.DocumentId,
+                DocumentCode: document.DocumentCodeOrFallback(),
+                DocumentName: document.Name,
+                CustomerName: document.CustomerName,
+                RoundOrder: activeRound.Order,
+                RoundCount: rounds.Count,
+                CreatedAtUtc: session.CreatedAt));
+        }
+
+        return pending;
     }
 
     public async Task<SigningSessionDetailDto> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken)

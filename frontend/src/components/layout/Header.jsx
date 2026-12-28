@@ -1,8 +1,9 @@
 import React from 'react';
 import { matchPath, useLocation } from 'react-router';
-import { Bell, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { routes } from '../../routes';
 import { showToast } from '../../services/feedback';
+import NotificationBell from './NotificationBell';
 
 export default function Header() {
   const { pathname } = useLocation();
@@ -32,14 +33,7 @@ export default function Header() {
           Tiếng Việt
         </button>
 
-        <button
-          type="button"
-          title="Thông báo"
-          className="text-[#475569] hover:text-[#0F172A] relative p-1 transition-colors"
-          onClick={() => showToast({ type: 'info', title: 'Chưa có màn hình thông báo' })}
-        >
-          <Bell size={19} />
-        </button>
+        <NotificationBell />
       </div>
     </header>
   );
