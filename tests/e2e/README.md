@@ -1,8 +1,34 @@
 # Kiểm thử E2E (Playwright)
 
+## Sprint 3
+
+`sprint-three.spec.mjs` chạy chuỗi Cấu hình quy trình → Phụ lục → Sản lượng → Khóa kỳ → Duyệt → Ban Giám đốc ký → Khách hàng ký ([kết quả TASK-73](../../docs/testing/sprint-3/task-73-ket-qua.md)). Spec cần database có bộ dữ liệu mẫu Development và Dịch vụ ký mô phỏng, cả hai bật sẵn khi chạy backend ở `Development`.
+
+1. Chạy backend với database riêng. Biến đặt trong terminal được ưu tiên hơn `backend/.env`:
+
+   ```powershell
+   $env:ConnectionStrings__Default = "Host=localhost;Port=5432;Database=qtkd_e2e_s3;Username=postgres;Password=<mật khẩu>"
+   cd backend/src/Qtkd.Api
+   dotnet run
+   ```
+
+2. Chạy frontend theo [README](../../README.md#chạy-ứng-dụng).
+3. Chạy spec:
+
+   ```powershell
+   cd tests/e2e
+   npm ci
+   $env:E2E_BASE_URL = "http://localhost:3000"
+   npm test -- sprint-three.spec.mjs
+   ```
+
+Mỗi lượt tạo thêm Phụ lục, một phiên bản quy trình Phụ lục và một kỳ sản lượng một ngày trên `HD-2025-0006`. Chạy lại được khoảng 30 lượt trên cùng database; hết ngày trống thì đổi tên database.
+
+Hàm gọi API dùng chung nằm ở `support/api.mjs`.
+
 ## Sprint 2
 
-Chạy riêng `npm test -- sprint-two.spec.mjs` sau khi khởi động ứng dụng và nạp dữ liệu thử theo [hướng dẫn TASK-43](../../docs/testing/sprint-2/README.md#chạy-e2e-trước-sprint-review). Bài kiểm thử dùng phiên đăng nhập JWT hiện tại.
+Chạy riêng `npm test -- sprint-two.spec.mjs` trên database không nạp dữ liệu nghiệp vụ mẫu (`Seed__BusinessDataEnabled=false`), sau khi khởi động ứng dụng và nạp dữ liệu thử theo [hướng dẫn TASK-43](../../docs/testing/sprint-2/README.md#chạy-e2e-trước-sprint-review). Bài kiểm thử dùng phiên đăng nhập JWT hiện tại.
 
 Luồng hiện tại kiểm tra thêm cảnh báo Bảng giá sắp hết hạn, chọn Hợp đồng sẵn từ cảnh báo, tạo bản gia hạn giữ nguyên đơn giá, gửi duyệt và dừng cảnh báo sau khi giá kế tiếp được duyệt. Mọi Bảng giá mới cần Hợp đồng đã duyệt và thời hạn nằm trong Hợp đồng theo [ADR 0012](../../docs/adr/0012-bang-gia-bat-buoc-hop-dong-va-gia-han.md).
 

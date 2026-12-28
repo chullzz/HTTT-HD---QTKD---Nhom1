@@ -33,6 +33,7 @@ Sơ đồ [UC-51](sequence-diagram/uc-51-submit-service-registration.md) mô t�
 - **Đặc tả UC-27 A4.3 lệch APR-03 và `CONTEXT.md`:** UC-27 A4.3 bắt buộc nhập nhận xét cả khi Đồng ý, trong khi `CONTEXT.md` (Đồng ý) và code (`ApprovalService`) chỉ bắt buộc lý do khi Yêu cầu sửa hoặc Từ chối (đã ghi chú trong [sequence UC-27](sequence-diagram/uc-27-review-addendum.md); nhóm cần sửa UC-27 cho khớp, phát hiện ở TASK-71.3, #229).
 - **Outbox, Notification:** TASK-64 đã bổ sung tác vụ nền `SigningOutboxWorker` cho 3 sự kiện ký điện tử (`CreateTransaction`, `CancelTransaction`, `SendNotification`) và ghi thông báo ký vào `notifications` chống trùng theo sự kiện/người nhận. Tác vụ nền gửi email/sự kiện của các module khác và màn hình đọc thông báo vẫn còn hoãn.
 - **[Nợ kỹ thuật] Nhật ký Gửi duyệt luôn ghi trạng thái trước là Nháp:** `ApprovalService.SubmitAsync` ghi cứng `StatusBefore = "Draft"`, kể cả khi gửi lại từ Yêu cầu sửa. Engine không đọc trạng thái Hồ sơ; muốn ghi đúng cần thêm vào `IDocumentApprovalHandler`, chạm mọi Loại hồ sơ. Phát hiện ở TASK-58.1.
+- **[Lỗi] Quyết định duyệt gửi trễ được tính cho bước kế tiếp** (PB-12, APR-02): xảy ra khi một người duyệt hai bước liền nhau, vì `POST /approvals/{instanceId}/decision` không nhận bước đang xem. Phát hiện ở TASK-73 ([L1](testing/sprint-3/task-73-ket-qua.md)).
 
 ## Hợp đồng
 
@@ -92,7 +93,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Thời hạn đối soát (`dueDate`) cho Bảng thanh toán** (UC-40, UC-52): Hợp đồng, Phụ lục và Kỳ sản lượng đã có hạn phản hồi; gửi đối soát Bảng thanh toán (TASK-90) chưa có tham số này nên Hồ sơ chờ xử lý hiện "Không giới hạn".
 - **[Nợ kỹ thuật] Kế toán ghi nhận đồng ý thủ công khi kỳ đang đối soát lại** (UC-40): `reconcile-manual` chưa chặn kỳ `PendingReReconciliation` như Cổng khách hàng (TASK-90.1); bước gửi duyệt vẫn chặn.
 - **Bảng thanh toán đang ở lượt Khách hàng ký chưa có trong Hồ sơ chờ xử lý** (UC-52, UC-54): TASK-90.1 (#324) chỉ làm bước đối soát (`WaitingCustomer`). Khách hàng đang mở trang ký từ màn hình Bảng thanh toán; phản hồi ở bước ký chưa có.
-- **Quan hệ giữa bước Khách hàng xác nhận trước khi ký (UC-53) và Gửi ký điện tử (UC-16)**: Hiện UC-16 và [ADR 0015 (đề xuất)](adr/0015-shared-electronic-signing-session.md) chỉ kiểm Hợp đồng/Phụ lục ở trạng thái `Approved` mà chưa kiểm `CustomerConfirmationStatus = Confirmed`. Nhóm cần chốt trước khi triển khai TASK-63 / TASK-66 / TASK-70 xem xác nhận trước ký là điều kiện bắt buộc để gửi ký hay là bước phối hợp tùy chọn/cảnh báo. Ảnh hưởng nghiệm thu PB-18 (phát hiện ở TASK-71.3, #229): nếu chốt bắt buộc thì cần cập nhật UC-16, ADR 0015 và bổ sung điều kiện/ca âm vào [kịch bản KB-DP](testing/sprint-3/huong-dan-nghiem-thu.md#kb-dp-duyệt-phụ-lục-gửi-ký); nếu giữ là bước phối hợp tùy chọn thì không ảnh hưởng PB-18.
+- **Quan hệ giữa bước Khách hàng xác nhận trước khi ký (UC-53) và Gửi ký điện tử (UC-16)**: Hiện UC-16 và [ADR 0015 (đề xuất)](adr/0015-shared-electronic-signing-session.md) chỉ kiểm Hợp đồng/Phụ lục ở trạng thái `Approved` mà chưa kiểm `CustomerConfirmationStatus = Confirmed`. TASK-63, TASK-66 và TASK-70 đã xong mà câu hỏi chưa chốt; E2E TASK-73 gửi ký được Phụ lục khi Khách hàng chưa xác nhận. Nhóm cần chốt xác nhận trước ký là điều kiện bắt buộc để gửi ký hay là bước phối hợp tùy chọn/cảnh báo. Ảnh hưởng nghiệm thu PB-18 (phát hiện ở TASK-71.3, #229): nếu chốt bắt buộc thì cần cập nhật UC-16, ADR 0015 và bổ sung điều kiện/ca âm vào [kịch bản KB-DP](testing/sprint-3/huong-dan-nghiem-thu.md#kb-dp-duyệt-phụ-lục-gửi-ký); nếu giữ là bước phối hợp tùy chọn thì không ảnh hưởng PB-18.
 - **[Nợ kỹ thuật] Nhãn "Chờ xác nhận" còn hiện sau khi Khách hàng đã xác nhận** (UC-53): trang chi tiết Hồ sơ chờ xử lý báo xác nhận thành công nhưng thẻ hồ sơ bên dưới giữ nhãn cũ, kể cả Bảng thanh toán (phát hiện ở TASK-72, #196).
 - **Màn hình nội bộ đọc phản hồi và đề nghị thay đổi của Khách hàng** (PB-55, PB-57): yêu cầu `DocumentFeedback` (Hợp đồng, Phụ lục) và `ContractChange` được lưu, giao Người phụ trách và sinh thông báo, nhưng Nhân viên Kinh doanh chưa có màn hình hay API để đọc (phát hiện ở TASK-72, #196).
 
@@ -104,6 +105,7 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **[Nợ kỹ thuật] Dọn bản ghi chống gửi trùng:** bảng `production_entry_requests` chưa có tác vụ nền xóa bản ghi cũ; cần quy định thời hạn giữ khi dữ liệu lớn.
 - **Nhắc Khách hàng quá hạn đối soát sản lượng** (UC-36 A5c): `ReconciliationDueAt` đã lưu và hiển thị nhưng chưa có tác vụ nền tự gửi nhắc cho Khách hàng và báo Nhân viên Khai thác (phát hiện ở TASK-99, #294).
 - **[Nợ kỹ thuật] Dữ liệu mẫu ghi sai người khóa kỳ:** `OperationsDevSeed` ghi `LockedBy` là `minhhoang` (Nhân viên Khai thác, không có quyền `Volume.Lock`); đúng phải là `quanghuy` (phát hiện ở TASK-99, #294).
+- **[Lỗi] Khung kiểm tra số liệu hiện số của kỳ khác** (PB-37): `ProductionValidationPanel.jsx` và `ProductionReconciliationPage.jsx` không bỏ phản hồi cũ khi đổi kỳ. Phát hiện ở TASK-73 ([L2](testing/sprint-3/task-73-ket-qua.md)).
 
 ## Bảng thanh toán
 
@@ -124,6 +126,10 @@ Quy ước và bản đồ code nằm ở [thiết kế Bảng giá](design/task
 - **Phân hợp đồng cho Nhân viên Kế toán** (UC-65): có đặc tả nhưng chưa có PB, task và sequence. ADR 0018 đã đóng UC-50 (giao hồ sơ lập bảng) và lấy người lập (`CreatedBy`) làm Người phụ trách; cột `PaymentSheet.AssignedTo` chưa dùng. Nhóm cần chốt đóng UC-65 theo ADR 0018 hay lập PB riêng (phát hiện ở TASK-99, #294).
 - **[Nợ kỹ thuật] Dữ liệu mẫu Bảng thanh toán trái quy tắc nghiệp vụ** (`BillingDevSeed`): `TT-2025-0007` đến `TT-2025-0010` gắn Kỳ sản lượng chưa khóa (trái PAY-02); `TT-2025-0005`, `0007`, `0008` thiếu một Dịch vụ và `TT-2025-0009` thiếu hai Dịch vụ có sản lượng trong kỳ (trái PAY-04 theo sequence UC-40). Khi TASK-90 (#285) bật kiểm tra PAY-04, các bảng này không gửi đối soát hoặc gửi duyệt lại được (phát hiện ở TASK-99, #294).
 - **Hiển thị thông báo lý do ký không thành công của Bảng thanh toán** (PAY-07; KB-TT-10): API `PaymentSheetDetail` đã trả `editReason` và `PaymentSheetPage.jsx` đã hiển thị dưới nhãn `"Lý do chỉnh sửa gần nhất:"` (xác nhận ở TASK-100, #295). Nhãn riêng cho lý do ký không thành công và màn hình xem thông báo vẫn chờ cùng mục Outbox, Notification ở phần Phê duyệt.
+
+## Ký điện tử
+
+- **Giao diện nội bộ thiếu lối vào ký cho Ban Giám đốc và nút Hủy phiên ký** (PB-19, PB-20): API và màn hình ký đã có. Phát hiện ở TASK-73 ([L3](testing/sprint-3/task-73-ket-qua.md)).
 
 ## Tài liệu thiết kế cần xem lại
 
