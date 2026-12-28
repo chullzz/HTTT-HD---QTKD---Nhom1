@@ -286,7 +286,7 @@ export default function CustomerPaymentSheetsPage() {
           <AlertBanner
             type="info"
             title="Bảng thanh toán đang chờ Quý khách đối soát"
-            message="Vui lòng kiểm tra chi tiết dịch vụ, sản lượng tính phí, đơn giá và số tiền. Nếu phát hiện sai lệch, vui lòng liên hệ Bộ phận Kế toán để rà soát và cập nhật lại trước khi trình duyệt."
+            message='Vui lòng kiểm tra chi tiết dịch vụ, sản lượng tính phí, đơn giá và số tiền, sau đó chọn nút "Xác nhận / Phản hồi bảng thanh toán" để xác nhận đồng ý hoặc gửi phản hồi sai lệch trực tiếp trên Cổng khách hàng.'
           />
         )}
 

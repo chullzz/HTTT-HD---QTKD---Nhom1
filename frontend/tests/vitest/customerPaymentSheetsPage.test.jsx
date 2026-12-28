@@ -224,7 +224,11 @@ describe('CustomerPaymentSheetsPage', () => {
     renderPage('/cong-khach-hang/bang-thanh-toan/ps-wait');
 
     await waitFor(() => expect(screen.getByText('Bảng thanh toán đang chờ Quý khách đối soát')).toBeTruthy());
-    expect(screen.getByText(/liên hệ Bộ phận Kế toán/)).toBeTruthy();
+    expect(screen.getByText(/chọn nút "Xác nhận \/ Phản hồi bảng thanh toán"/)).toBeTruthy();
+    expect(screen.queryByText(/liên hệ Bộ phận Kế toán/)).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /Xác nhận \/ Phản hồi bảng thanh toán/i }).getAttribute('href')
+    ).toBe('/cong-khach-hang/ho-so-cho-xu-ly/PaymentSheet/ps-wait');
 
     cleanup();
 
