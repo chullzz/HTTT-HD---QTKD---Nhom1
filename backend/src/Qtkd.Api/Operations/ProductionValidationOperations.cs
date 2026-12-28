@@ -364,12 +364,18 @@ public sealed class ProductionValidationOperations(
                 now));
         }
 
-        var otherContractVolumes = await (
-            from v in db.Set<ProductionVolume>().AsNoTracking()
-            join p in db.Set<ProductionPeriod>().AsNoTracking() on v.PeriodId equals p.Id
-            where p.ContractId == rootContract.Id && p.Id != period.Id
-            select new OtherPeriodVolumeRef(v.Id, p.Id, p.PeriodName, v.DocumentNumber))
-            .ToListAsync(ct);
+        var hasAnyDocumentNumber = periodVolumes.Any(v => !string.IsNullOrWhiteSpace(v.DocumentNumber));
+        var otherContractVolumes = hasAnyDocumentNumber
+            ? await (
+                from v in db.Set<ProductionVolume>().AsNoTracking()
+                join p in db.Set<ProductionPeriod>().AsNoTracking() on v.PeriodId equals p.Id
+                where p.ContractId == rootContract.Id
+                    && p.Id != period.Id
+                    && v.DocumentNumber != null
+                    && v.DocumentNumber != ""
+                select new OtherPeriodVolumeRef(v.Id, p.Id, p.PeriodName, v.DocumentNumber))
+                .ToListAsync(ct)
+            : [];
 
         var serviceIds = periodVolumes.Select(v => v.ServiceId).Distinct().ToList();
         var allServices = await db.Set<Service>().AsNoTracking()
@@ -585,9 +591,7 @@ public sealed class ProductionValidationOperations(
         || currentUser.HasPermission(Permissions.VolumeReconcile);
 
     private Task<ProductionPeriod?> LockPeriodRowAsync(Guid periodId, CancellationToken ct) =>
-        db.Set<ProductionPeriod>()
-            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
-            .SingleOrDefaultAsync(ct);
+        ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId, ct);
 
     private static NotFoundObjectResult NotFoundProblem(string title, string detail) =>
         new(new ProblemDetails

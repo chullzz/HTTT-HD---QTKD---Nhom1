@@ -687,12 +687,12 @@ public class ProductionVolumesController(
     {
         var start = ToUtcMidnight(input.Start);
         var end = ToUtcMidnight(input.End);
-        var lockKey = $"production-period:{input.ContractId}";
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
-
-        var intersecting = await db.Set<ProductionPeriod>()
-            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE contract_id = {input.ContractId} AND period_start <= {end} AND period_end >= {start} FOR UPDATE")
-            .ToListAsync(cancellationToken);
+        var intersecting = await ProductionPeriodConcurrency.LockContractPeriodsForUpdateAsync(
+            db,
+            input.ContractId,
+            start,
+            end,
+            cancellationToken);
         var (existing, failure) = ResolvePeriod(intersecting, start, end);
         if (failure is not null)
         {

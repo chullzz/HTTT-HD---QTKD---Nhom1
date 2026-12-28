@@ -1924,9 +1924,14 @@ public sealed partial class CustomerPortalDocumentService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            var period = await db.Set<ProductionPeriod>()
-                .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
-                .SingleOrDefaultAsync(cancellationToken);
+            var period = await ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId, cancellationToken);
+
+            var racedIdempotency = await FindIdempotencyKeyAsync(customerAccountId, idempotencyKey, cancellationToken);
+            if (racedIdempotency is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return ResolveExistingIdempotency<ConfirmDocumentResponse>(racedIdempotency, requestHash);
+            }
 
             if (period is null)
             {
@@ -2194,9 +2199,15 @@ public sealed partial class CustomerPortalDocumentService(
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             try
             {
-                var period = await db.Set<ProductionPeriod>()
-                    .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
-                    .SingleOrDefaultAsync(cancellationToken);
+                var period = await ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId, cancellationToken);
+
+                var racedIdempotency = await FindIdempotencyKeyAsync(customerAccountId, idempotencyKey, cancellationToken);
+                if (racedIdempotency is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    DeleteFiles(savedAttachments);
+                    return ResolveExistingIdempotency<SubmitFeedbackResponse>(racedIdempotency, requestHash);
+                }
 
                 if (period is null)
                 {

@@ -113,153 +113,131 @@ public sealed class CustomerPortalProductionService(
         string? reconciliationStatus,
         CancellationToken cancellationToken)
     {
-        var basePeriods =
+        var allPeriods = await (
             from pp in db.Set<ProductionPeriod>().AsNoTracking()
             join c in db.Set<Contract>().AsNoTracking() on pp.ContractId equals c.Id
             where c.CustomerId == customerId
                 && !c.IsAddendum
                 && VisibleContractStatuses.Contains(c.Status)
                 && db.Set<ProductionVolume>().Any(pv => pv.PeriodId == pp.Id)
+            orderby pp.PeriodStart descending, pp.CreatedAt descending
             select new
             {
-                Period = pp,
+                pp.Id,
+                pp.ContractId,
                 ContractCode = c.Code,
                 ContractName = c.Name,
-            };
+                pp.PeriodName,
+                pp.PeriodStart,
+                pp.PeriodEnd,
+                pp.ReconciliationStatus,
+                pp.ReconciliationDueAt,
+                pp.IsLocked,
+                pp.StatementVersion,
+                pp.CreatedAt,
+            }).ToListAsync(cancellationToken);
 
-        var contractOptionRows = await basePeriods
-            .Select(x => new
+        var contractOptions = allPeriods
+            .GroupBy(x => x.ContractId)
+            .Select(g =>
             {
-                Id = x.Period.ContractId,
-                Code = x.ContractCode,
-                Name = x.ContractName,
+                var first = g.First();
+                return new PortalProductionFilterOptionContractDto(first.ContractId, first.ContractCode, first.ContractName);
             })
-            .Distinct()
-            .OrderBy(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        var contractOptions = contractOptionRows
-            .Select(x => new PortalProductionFilterOptionContractDto(x.Id, x.Code, x.Name))
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
             .ToList();
 
-        var customerPeriodIds = await basePeriods
-            .Select(x => x.Period.Id)
-            .ToListAsync(cancellationToken);
-
-        List<PortalProductionFilterOptionServiceDto> serviceOptions = [];
-        if (customerPeriodIds.Count > 0)
-        {
-            var serviceOptionRows = await (
+        var customerPeriodIds = allPeriods.Select(x => x.Id).ToList();
+        var groupedVolumeSummaries = customerPeriodIds.Count == 0
+            ? []
+            : await (
                 from pv in db.Set<ProductionVolume>().AsNoTracking()
                 join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
                 where customerPeriodIds.Contains(pv.PeriodId)
-                select new { s.Id, s.Code, s.Name })
-                .Distinct()
-                .OrderBy(x => x.Code)
-                .ToListAsync(cancellationToken);
-
-            serviceOptions = serviceOptionRows
-                .Select(x => new PortalProductionFilterOptionServiceDto(x.Id, x.Code, x.Name))
-                .ToList();
-        }
-
-        var filteredQuery = basePeriods;
-        if (contractId.HasValue)
-        {
-            filteredQuery = filteredQuery.Where(x => x.Period.ContractId == contractId.Value);
-        }
-
-        if (periodId.HasValue)
-        {
-            filteredQuery = filteredQuery.Where(x => x.Period.Id == periodId.Value);
-        }
-
-        if (serviceId.HasValue)
-        {
-            filteredQuery = filteredQuery.Where(x =>
-                db.Set<ProductionVolume>().Any(pv => pv.PeriodId == x.Period.Id && pv.ServiceId == serviceId.Value));
-        }
-
-        if (!string.IsNullOrWhiteSpace(reconciliationStatus))
-        {
-            var status = NormalizeReconciliationStatus(reconciliationStatus.Trim());
-            if (status == ReconciliationStatuses.Agreed)
-            {
-                filteredQuery = filteredQuery.Where(x =>
-                    x.Period.ReconciliationStatus == ReconciliationStatuses.Agreed
-                    || x.Period.ReconciliationStatus == LegacyReconciledStatus);
-            }
-            else
-            {
-                filteredQuery = filteredQuery.Where(x => x.Period.ReconciliationStatus == status);
-            }
-        }
-
-        var rows = await filteredQuery
-            .OrderByDescending(x => x.Period.PeriodStart)
-            .ThenByDescending(x => x.Period.CreatedAt)
-            .ToListAsync(cancellationToken);
-
-        var matchedPeriodIds = rows.Select(x => x.Period.Id).ToList();
-        var summaryLookup = new Dictionary<Guid, List<PortalProductionServiceSummaryDto>>();
-
-        if (matchedPeriodIds.Count > 0)
-        {
-            var volumeQuery =
-                from pv in db.Set<ProductionVolume>().AsNoTracking()
-                join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
-                where matchedPeriodIds.Contains(pv.PeriodId)
-                select new
+                group pv by new
                 {
                     pv.PeriodId,
                     pv.ServiceId,
                     ServiceCode = s.Code,
                     ServiceName = s.Name,
                     pv.Unit,
-                    pv.Quantity,
-                };
+                }
+                into g
+                select new
+                {
+                    g.Key.PeriodId,
+                    g.Key.ServiceId,
+                    g.Key.ServiceCode,
+                    g.Key.ServiceName,
+                    g.Key.Unit,
+                    TotalQuantity = g.Sum(x => x.Quantity),
+                    EntryCount = g.Count(),
+                }).ToListAsync(cancellationToken);
 
-            if (serviceId.HasValue)
+        var serviceOptions = groupedVolumeSummaries
+            .GroupBy(x => x.ServiceId)
+            .Select(g =>
             {
-                volumeQuery = volumeQuery.Where(v => v.ServiceId == serviceId.Value);
-            }
+                var first = g.First();
+                return new PortalProductionFilterOptionServiceDto(first.ServiceId, first.ServiceCode, first.ServiceName);
+            })
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToList();
 
-            var volumeRows = await volumeQuery.ToListAsync(cancellationToken);
-            foreach (var periodGroup in volumeRows.GroupBy(v => v.PeriodId))
-            {
-                var summaries = periodGroup
-                    .GroupBy(v => new { v.ServiceId, v.ServiceCode, v.ServiceName, v.Unit })
-                    .Select(g => new PortalProductionServiceSummaryDto(
-                        g.Key.ServiceId,
-                        g.Key.ServiceCode,
-                        g.Key.ServiceName,
-                        g.Key.Unit,
-                        g.Sum(x => x.Quantity),
-                        g.Count()))
-                    .OrderBy(x => x.ServiceCode)
-                    .ToList();
+        IEnumerable<Guid>? periodsContainingFilteredService = serviceId.HasValue
+            ? groupedVolumeSummaries
+                .Where(x => x.ServiceId == serviceId.Value)
+                .Select(x => x.PeriodId)
+                .ToHashSet()
+            : null;
 
-                summaryLookup[periodGroup.Key] = summaries;
-            }
-        }
+        var normalizedStatusFilter = string.IsNullOrWhiteSpace(reconciliationStatus)
+            ? null
+            : NormalizeReconciliationStatus(reconciliationStatus.Trim());
+
+        var rows = allPeriods
+            .Where(x => (!contractId.HasValue || x.ContractId == contractId.Value)
+                && (!periodId.HasValue || x.Id == periodId.Value)
+                && (periodsContainingFilteredService is null || periodsContainingFilteredService.Contains(x.Id))
+                && (normalizedStatusFilter is null
+                    || (normalizedStatusFilter == ReconciliationStatuses.Agreed
+                        ? x.ReconciliationStatus == ReconciliationStatuses.Agreed || x.ReconciliationStatus == LegacyReconciledStatus
+                        : x.ReconciliationStatus == normalizedStatusFilter)))
+            .ToList();
+
+        var matchedPeriodSet = rows.Select(x => x.Id).ToHashSet();
+        var summaryLookup = groupedVolumeSummaries
+            .Where(v => matchedPeriodSet.Contains(v.PeriodId) && (!serviceId.HasValue || v.ServiceId == serviceId.Value))
+            .GroupBy(v => v.PeriodId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(v => new PortalProductionServiceSummaryDto(
+                        v.ServiceId,
+                        v.ServiceCode,
+                        v.ServiceName,
+                        v.Unit,
+                        v.TotalQuantity,
+                        v.EntryCount))
+                    .OrderBy(x => x.ServiceCode, StringComparer.Ordinal)
+                    .ToList());
 
         var items = rows.Select(x =>
         {
-            var normalizedStatus = NormalizeReconciliationStatus(x.Period.ReconciliationStatus);
+            var normalizedStatus = NormalizeReconciliationStatus(x.ReconciliationStatus);
             return new PortalProductionPeriodListItemDto(
-                PeriodId: x.Period.Id,
-                ContractId: x.Period.ContractId,
+                PeriodId: x.Id,
+                ContractId: x.ContractId,
                 ContractCode: x.ContractCode,
                 ContractName: x.ContractName,
-                PeriodName: x.Period.PeriodName,
-                PeriodStart: x.Period.PeriodStart,
-                PeriodEnd: x.Period.PeriodEnd,
+                PeriodName: x.PeriodName,
+                PeriodStart: x.PeriodStart,
+                PeriodEnd: x.PeriodEnd,
                 ReconciliationStatus: normalizedStatus,
-                ReconciliationDueAt: x.Period.ReconciliationDueAt,
-                IsLocked: x.Period.IsLocked,
+                ReconciliationDueAt: x.ReconciliationDueAt,
+                IsLocked: x.IsLocked,
                 ConfirmationState: MapConfirmationState(normalizedStatus),
-                StatementVersion: x.Period.StatementVersion,
-                ServiceSummaries: summaryLookup.TryGetValue(x.Period.Id, out var list) ? list : []);
+                StatementVersion: x.StatementVersion,
+                ServiceSummaries: summaryLookup.TryGetValue(x.Id, out var list) ? list : []);
         }).ToList();
 
         return new PortalProductionPeriodListResponse(
@@ -296,19 +274,6 @@ public sealed class CustomerPortalProductionService(
                 ErrorMessage: "Kỳ sản lượng không tồn tại hoặc không thuộc quyền truy cập.");
         }
 
-        var availableServiceRows = await (
-            from pv in db.Set<ProductionVolume>().AsNoTracking()
-            join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
-            where pv.PeriodId == periodId
-            select new { s.Id, s.Code, s.Name })
-            .Distinct()
-            .OrderBy(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        var availableServices = availableServiceRows
-            .Select(x => new PortalProductionFilterOptionServiceDto(x.Id, x.Code, x.Name))
-            .ToList();
-
         var volumeQuery =
             from pv in db.Set<ProductionVolume>().AsNoTracking()
             join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
@@ -329,6 +294,35 @@ public sealed class CustomerPortalProductionService(
             .OrderBy(x => x.Volume.OccurrenceDate)
             .ThenBy(x => x.ServiceCode)
             .ToListAsync(cancellationToken);
+
+        List<PortalProductionFilterOptionServiceDto> availableServices;
+        if (!serviceId.HasValue)
+        {
+            availableServices = volumeRows
+                .GroupBy(x => x.Volume.ServiceId)
+                .Select(g =>
+                {
+                    var first = g.First();
+                    return new PortalProductionFilterOptionServiceDto(first.Volume.ServiceId, first.ServiceCode, first.ServiceName);
+                })
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .ToList();
+        }
+        else
+        {
+            var availableServiceRows = await (
+                from pv in db.Set<ProductionVolume>().AsNoTracking()
+                join s in db.Set<Service>().AsNoTracking() on pv.ServiceId equals s.Id
+                where pv.PeriodId == periodId
+                select new { s.Id, s.Code, s.Name })
+                .Distinct()
+                .OrderBy(x => x.Code)
+                .ToListAsync(cancellationToken);
+
+            availableServices = availableServiceRows
+                .Select(x => new PortalProductionFilterOptionServiceDto(x.Id, x.Code, x.Name))
+                .ToList();
+        }
 
         var volumes = volumeRows.Select(x => new PortalProductionVolumeItemDto(
             Id: x.Volume.Id,

@@ -626,11 +626,8 @@ namespace Qtkd.Api.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_payment_sheets_code");
 
-                    b.HasIndex("ContractId")
-                        .HasDatabaseName("ix_payment_sheets_contract_id");
-
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("ix_payment_sheets_customer_id");
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_payment_sheets_created_at");
 
                     b.HasIndex("DocumentTypeId")
                         .HasDatabaseName("ix_payment_sheets_document_type_id");
@@ -643,9 +640,20 @@ namespace Qtkd.Api.Migrations
                         .HasDatabaseName("ix_payment_sheets_period_id")
                         .HasFilter("is_adjustment = false");
 
+                    b.HasIndex("ContractId", "Status")
+                        .HasDatabaseName("ix_payment_sheets_contract_id_status");
+
                     b.HasIndex("CreatedBy", "CreateKey")
                         .IsUnique()
                         .HasDatabaseName("ix_payment_sheets_created_by_create_key");
+
+                    b.HasIndex("CustomerId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_payment_sheets_customer_id_status_created_at");
+
+                    b.HasIndex(new[] { "OriginalPaymentSheetId" }, "OpenAdjustmentPerOriginal")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_sheets_open_adjustment_per_original")
+                        .HasFilter("is_adjustment = true AND original_payment_sheet_id IS NOT NULL AND status NOT IN ('SigningComplete', 'Published', 'Expired', 'Rejected')");
 
                     b.ToTable("payment_sheets", null, t =>
                         {
@@ -716,11 +724,11 @@ namespace Qtkd.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_payment_sheet_lines");
 
-                    b.HasIndex("PriceListId")
-                        .HasDatabaseName("ix_payment_sheet_lines_price_list_id");
-
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_payment_sheet_lines_service_id");
+
+                    b.HasIndex("PriceListId", "ServiceId")
+                        .HasDatabaseName("ix_payment_sheet_lines_price_list_id_service_id");
 
                     b.HasIndex("PaymentSheetId", "ServiceId", "PriceListId")
                         .IsUnique()
@@ -792,16 +800,18 @@ namespace Qtkd.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_receivables");
 
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("ix_receivables_customer_id");
-
                     b.HasIndex("PaymentSheetId")
                         .IsUnique()
                         .HasDatabaseName("ix_receivables_payment_sheet_id");
 
+                    b.HasIndex("CustomerId", "DueDate")
+                        .HasDatabaseName("ix_receivables_customer_id_due_date");
+
                     b.ToTable("receivables", null, t =>
                         {
                             t.HasCheckConstraint("chk_receivables_amounts", "total_amount >= 0 AND paid_amount >= 0 AND remaining_amount >= 0");
+
+                            t.HasCheckConstraint("chk_receivables_balance", "total_amount = paid_amount + remaining_amount");
                         });
                 });
 
@@ -1819,6 +1829,12 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("LockedBy")
                         .HasDatabaseName("ix_production_periods_locked_by");
 
+                    b.HasIndex("ReconciliationStatus", "IsLocked")
+                        .HasDatabaseName("ix_production_periods_reconciliation_status_is_locked");
+
+                    b.HasIndex("ContractId", "IsLocked", "ReconciliationStatus")
+                        .HasDatabaseName("ix_production_periods_contract_id_is_locked_reconciliation_sta");
+
                     b.HasIndex("ContractId", "PeriodStart", "PeriodEnd")
                         .IsUnique()
                         .HasDatabaseName("ix_production_periods_contract_id_period_start_period_end");
@@ -1906,11 +1922,14 @@ namespace Qtkd.Api.Migrations
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_production_volumes_created_by");
 
-                    b.HasIndex("PeriodId")
-                        .HasDatabaseName("ix_production_volumes_period_id");
-
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("ix_production_volumes_service_id");
+
+                    b.HasIndex("PeriodId", "ServiceId")
+                        .HasDatabaseName("ix_production_volumes_period_id_service_id");
+
+                    b.HasIndex("PeriodId", "OccurrenceDate", "CreatedAt")
+                        .HasDatabaseName("ix_production_volumes_period_id_occurrence_date_created_at");
 
                     b.ToTable("production_volumes", null, t =>
                         {

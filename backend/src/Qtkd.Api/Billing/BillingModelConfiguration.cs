@@ -34,6 +34,14 @@ public class PaymentSheetConfiguration : IEntityTypeConfiguration<PaymentSheet>
         builder.Property(ps => ps.CreateRequestHash).HasMaxLength(64);
         builder.HasIndex(ps => new { ps.CreatedBy, ps.CreateKey }).IsUnique();
         builder.HasIndex(ps => ps.PeriodId).IsUnique().HasFilter("is_adjustment = false");
+        builder.HasIndex(ps => ps.OriginalPaymentSheetId);
+        builder.HasIndex(ps => ps.OriginalPaymentSheetId, "OpenAdjustmentPerOriginal")
+            .HasDatabaseName("ix_payment_sheets_open_adjustment_per_original")
+            .IsUnique()
+            .HasFilter(PaymentSheetAdjustments.OpenAdjustmentSqlFilter);
+        builder.HasIndex(ps => new { ps.CustomerId, ps.Status, ps.CreatedAt });
+        builder.HasIndex(ps => new { ps.ContractId, ps.Status });
+        builder.HasIndex(ps => ps.CreatedAt);
 
         builder.HasOne<Customer>()
             .WithMany()
@@ -105,6 +113,7 @@ public class PaymentSheetLineConfiguration : IEntityTypeConfiguration<PaymentShe
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(psl => new { psl.PaymentSheetId, psl.ServiceId, psl.PriceListId }).IsUnique();
+        builder.HasIndex(psl => new { psl.PriceListId, psl.ServiceId });
     }
 }
 
@@ -115,6 +124,7 @@ public class ReceivableConfiguration : IEntityTypeConfiguration<Receivable>
         builder.ToTable("receivables", t =>
         {
             t.HasCheckConstraint("chk_receivables_amounts", "total_amount >= 0 AND paid_amount >= 0 AND remaining_amount >= 0");
+            t.HasCheckConstraint("chk_receivables_balance", "total_amount = paid_amount + remaining_amount");
         });
 
         builder.HasKey(r => r.Id);
@@ -133,5 +143,7 @@ public class ReceivableConfiguration : IEntityTypeConfiguration<Receivable>
             .WithMany()
             .HasForeignKey(r => r.CustomerId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => new { r.CustomerId, r.DueDate });
     }
 }

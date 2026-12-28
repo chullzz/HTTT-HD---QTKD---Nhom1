@@ -100,7 +100,21 @@ public sealed class ProductionReconciliationOperations(
             where !c.IsAddendum
             select new
             {
-                Period = p,
+                p.Id,
+                p.ContractId,
+                p.PeriodName,
+                p.PeriodStart,
+                p.PeriodEnd,
+                p.IsLocked,
+                p.LockedBy,
+                p.LockedAt,
+                p.ReconciliationStatus,
+                p.StatementVersion,
+                p.ReconciliationSentAt,
+                p.ReconciliationDueAt,
+                p.Warnings,
+                p.CreatedAt,
+                p.UpdatedAt,
                 ContractCode = c.Code,
                 ContractName = c.Name,
                 CustomerId = cust.Id,
@@ -116,25 +130,25 @@ public sealed class ProductionReconciliationOperations(
 
         if (contractId.HasValue && contractId.Value != Guid.Empty)
         {
-            periodsQuery = periodsQuery.Where(x => x.Period.ContractId == contractId.Value);
+            periodsQuery = periodsQuery.Where(x => x.ContractId == contractId.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(reconciliationStatus))
         {
             var status = reconciliationStatus.Trim();
-            periodsQuery = periodsQuery.Where(x => x.Period.ReconciliationStatus == status);
+            periodsQuery = periodsQuery.Where(x => x.ReconciliationStatus == status);
         }
 
         if (isLocked.HasValue)
         {
-            periodsQuery = periodsQuery.Where(x => x.Period.IsLocked == isLocked.Value);
+            periodsQuery = periodsQuery.Where(x => x.IsLocked == isLocked.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(query))
         {
             var keyword = $"%{query.Trim()}%";
             periodsQuery = periodsQuery.Where(x =>
-                EF.Functions.ILike(x.Period.PeriodName, keyword)
+                EF.Functions.ILike(x.PeriodName, keyword)
                 || EF.Functions.ILike(x.ContractCode, keyword)
                 || EF.Functions.ILike(x.ContractName, keyword)
                 || EF.Functions.ILike(x.CustomerName, keyword)
@@ -142,8 +156,8 @@ public sealed class ProductionReconciliationOperations(
         }
 
         var rows = await periodsQuery
-            .OrderByDescending(x => x.Period.PeriodStart)
-            .ThenByDescending(x => x.Period.CreatedAt)
+            .OrderByDescending(x => x.PeriodStart)
+            .ThenByDescending(x => x.CreatedAt)
             .ThenBy(x => x.ContractCode)
             .ToListAsync(ct);
 
@@ -152,7 +166,7 @@ public sealed class ProductionReconciliationOperations(
             return [];
         }
 
-        var periodIds = rows.Select(r => r.Period.Id).ToList();
+        var periodIds = rows.Select(r => r.Id).ToList();
         var aggregates = await db.Set<ProductionVolume>().AsNoTracking()
             .Where(v => periodIds.Contains(v.PeriodId))
             .GroupBy(v => v.PeriodId)
@@ -167,33 +181,33 @@ public sealed class ProductionReconciliationOperations(
 
         return rows.Select(r =>
         {
-            var agg = aggregates.GetValueOrDefault(r.Period.Id);
-            var parsedWarnings = ProductionValidationOperations.ParseStoredWarnings(r.Period.Warnings);
+            var agg = aggregates.GetValueOrDefault(r.Id);
+            var parsedWarnings = ProductionValidationOperations.ParseStoredWarnings(r.Warnings);
             var openWarnings = parsedWarnings.Count(w => w.Status == ProductionWarningStatuses.Open);
             return new ProductionPeriodListItem(
-                r.Period.Id,
-                r.Period.ContractId,
+                r.Id,
+                r.ContractId,
                 r.ContractCode,
                 r.ContractName,
                 r.CustomerId,
                 r.CustomerCode,
                 r.CustomerName,
-                r.Period.PeriodName,
-                FormatDate(r.Period.PeriodStart),
-                FormatDate(r.Period.PeriodEnd),
-                r.Period.IsLocked,
-                r.Period.LockedBy,
+                r.PeriodName,
+                FormatDate(r.PeriodStart),
+                FormatDate(r.PeriodEnd),
+                r.IsLocked,
+                r.LockedBy,
                 r.LockedByName,
-                r.Period.LockedAt,
-                r.Period.ReconciliationStatus,
-                r.Period.StatementVersion,
-                r.Period.ReconciliationSentAt,
-                r.Period.ReconciliationDueAt,
+                r.LockedAt,
+                r.ReconciliationStatus,
+                r.StatementVersion,
+                r.ReconciliationSentAt,
+                r.ReconciliationDueAt,
                 agg?.VolumeCount ?? 0,
                 agg?.ServiceCount ?? 0,
                 agg?.TotalQuantity ?? 0m,
-                r.Period.CreatedAt,
-                r.Period.UpdatedAt,
+                r.CreatedAt,
+                r.UpdatedAt,
                 openWarnings,
                 parsedWarnings.Count);
         }).ToList();
@@ -1259,9 +1273,7 @@ public sealed class ProductionReconciliationOperations(
     }
 
     private Task<ProductionPeriod?> LockPeriodRowAsync(Guid periodId, CancellationToken ct) =>
-        db.Set<ProductionPeriod>()
-            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
-            .SingleOrDefaultAsync(ct);
+        ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId, ct);
 
     private async Task<(Contract Contract, Customer Customer)?> LoadContractAndCustomerAsync(Guid contractId, CancellationToken ct)
     {
@@ -1295,14 +1307,19 @@ public sealed class ProductionReconciliationOperations(
     private async Task<List<Guid>> LoadActiveOperationsManagerIdsAsync(CancellationToken ct)
     {
         var opsUsers = await db.Set<User>().AsNoTracking()
-            .Include(u => u.Role)
             .Where(u => u.Status == UserStatuses.Active
                 && (u.Role.Code == RoleCodes.TruongPhongKhaiThac || u.DepartmentId == IdentitySeed.Departments.KhaiThac.Id))
+            .Select(u => new
+            {
+                u.Id,
+                RoleCode = u.Role.Code,
+                u.Role.Permissions,
+            })
             .ToListAsync(ct);
 
         return opsUsers
-            .Where(u => u.Role.Code == RoleCodes.TruongPhongKhaiThac
-                || (u.Role.Permissions?.Contains(Permissions.VolumeLock, StringComparer.Ordinal) ?? false))
+            .Where(u => u.RoleCode == RoleCodes.TruongPhongKhaiThac
+                || (u.Permissions?.Contains(Permissions.VolumeLock, StringComparer.Ordinal) ?? false))
             .Select(u => u.Id)
             .Distinct()
             .ToList();

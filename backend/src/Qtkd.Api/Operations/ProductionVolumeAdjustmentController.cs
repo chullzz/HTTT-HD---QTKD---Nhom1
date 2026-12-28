@@ -164,13 +164,20 @@ public sealed class ProductionVolumeAdjustmentController(
                 });
             }
 
-            // Khóa hàng production_periods trước khi đọc volume để chặn race condition giữa 2 request sửa đồng thời hoặc Khóa kỳ (UC-37).
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM production_periods WHERE id = {periodId.Value} FOR UPDATE",
-                cancellationToken);
+            // Khóa hàng production_periods trước khi khóa và đọc volume để chặn race condition giữa 2 request sửa đồng thời hoặc Khóa kỳ (UC-37).
+            var period = await ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId.Value, cancellationToken);
+            if (period is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                DeleteFiles(newlySavedAttachments);
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Không tìm thấy bản ghi sản lượng",
+                    Detail = "Bản ghi sản lượng không còn tồn tại."
+                });
+            }
 
-            var volume = await db.Set<ProductionVolume>()
-                .SingleOrDefaultAsync(v => v.Id == volumeId, cancellationToken);
+            var volume = await ProductionPeriodConcurrency.LockVolumeForUpdateAsync(db, volumeId, cancellationToken);
 
             if (volume is null)
             {
@@ -182,9 +189,6 @@ public sealed class ProductionVolumeAdjustmentController(
                     Detail = "Bản ghi sản lượng không còn tồn tại."
                 });
             }
-
-            var period = await db.Set<ProductionPeriod>()
-                .SingleAsync(p => p.Id == volume.PeriodId, cancellationToken);
 
             if (period.IsLocked)
             {

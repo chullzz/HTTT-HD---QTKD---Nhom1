@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Qtkd.Api.Approvals;
 using Qtkd.Api.Identity;
+using Qtkd.Api.Operations;
 using Qtkd.Api.Shared;
 using Qtkd.Api.System;
 
@@ -69,8 +71,15 @@ public sealed class PaymentSheetsController(
         var now = clock.GetUtcNow();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Serialize creation, idempotency check, and code allocation across concurrent requests.
+        // Serialize creation, idempotency check, and code allocation across concurrent requests,
+        // and lock the production_periods row so concurrent period unlock/re-reconciliation cannot slip in.
         await PaymentSheetCreationLock.AcquireAsync(db, ct);
+        if (request.PeriodId != Guid.Empty)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM production_periods WHERE id = {request.PeriodId} FOR UPDATE",
+                ct);
+        }
 
         var existingByKey = await db.Set<PaymentSheet>().AsNoTracking()
             .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
@@ -124,8 +133,41 @@ public sealed class PaymentSheetsController(
             CreatedAt = now,
         });
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            await transaction.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+
+            var racedByKey = await db.Set<PaymentSheet>().AsNoTracking()
+                .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
+            if (racedByKey is not null)
+            {
+                return string.Equals(racedByKey.CreateRequestHash, requestHash, StringComparison.Ordinal)
+                    ? Ok(await operations.DetailAsync(racedByKey.Id, ct))
+                    : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
+            }
+
+            var racedByPeriod = await db.Set<PaymentSheet>().AsNoTracking()
+                .Where(ps => ps.PeriodId == preview.PeriodId && !ps.IsAdjustment)
+                .Select(ps => new { ps.Id, ps.Code })
+                .FirstOrDefaultAsync(ct);
+            if (racedByPeriod is not null)
+            {
+                return Conflict(new
+                {
+                    title = $"Kỳ sản lượng \"{preview.PeriodName}\" đã có Bảng thanh toán ({racedByPeriod.Code}).",
+                    existingPaymentSheetId = racedByPeriod.Id,
+                    existingPaymentSheetCode = racedByPeriod.Code,
+                });
+            }
+
+            throw;
+        }
 
         var detail = await operations.DetailAsync(sheet.Id, ct);
         return CreatedAtAction(nameof(Get), new { id = sheet.Id }, detail);
@@ -223,9 +265,12 @@ public sealed class PaymentSheetsController(
         var now = clock.GetUtcNow();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Cùng khóa với Create vì dùng chung dãy mã; khóa thêm bảng gốc để không chạy song song với gửi ký.
+        // Cùng khóa với Create vì dùng chung dãy mã; khóa thêm bảng gốc và kỳ sản lượng tương ứng để không chạy song song với gửi ký / đối soát lại.
         await PaymentSheetCreationLock.AcquireAsync(db, ct);
         await sheets.LockDocumentAsync(id, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM production_periods WHERE id = (SELECT period_id FROM payment_sheets WHERE id = {id}) FOR UPDATE",
+            ct);
 
         var existingByKey = await db.Set<PaymentSheet>().AsNoTracking()
             .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
@@ -277,8 +322,37 @@ public sealed class PaymentSheetsController(
             CreatedAt = now,
         });
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            await transaction.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+
+            var racedByKey = await db.Set<PaymentSheet>().AsNoTracking()
+                .SingleOrDefaultAsync(ps => ps.CreatedBy == user.Id && ps.CreateKey == key, ct);
+            if (racedByKey is not null)
+            {
+                return racedByKey.CreateRequestHash == requestHash
+                    ? Ok(await operations.DetailAsync(racedByKey.Id, ct))
+                    : Conflict(new { title = "Khóa lưu đã được dùng cho nội dung khác. Hãy bắt đầu lần lưu mới." });
+            }
+
+            if (await adjustments.FindOpenAsync(id, ct) is { } openAdjustment)
+            {
+                return Conflict(new
+                {
+                    title = $"Bảng thanh toán {original.Code} đang có hồ sơ điều chỉnh / hủy {openAdjustment.Code} chưa xử lý xong.",
+                    existingAdjustmentId = openAdjustment.Id,
+                    existingAdjustmentCode = openAdjustment.Code,
+                });
+            }
+
+            throw;
+        }
 
         return CreatedAtAction(nameof(Get), new { id = sheet.Id }, await operations.DetailAsync(sheet.Id, ct));
     }
@@ -381,4 +455,7 @@ public sealed class PaymentSheetsController(
             existingAdjustmentId = result.Existing?.Id,
             existingAdjustmentCode = result.Existing?.Code,
         });
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

@@ -94,12 +94,12 @@ public sealed class LockedVolumeAdjustmentController(AppDbContext db, ICurrentUs
         if (periodId is null) return VolumeNotFound();
 
         // Khóa dòng kỳ trước khi đọc sản lượng để hai lần sửa đồng thời không ghi đè số cũ của nhau.
-        var period = await db.Set<ProductionPeriod>()
-            .FromSqlInterpolated($"SELECT * FROM production_periods WHERE id = {periodId} FOR UPDATE")
-            .SingleAsync(ct);
+        var period = await ProductionPeriodConcurrency.LockPeriodForUpdateAsync(db, periodId.Value, ct);
+        if (period is null) return VolumeNotFound();
         if (!period.IsLocked) return PeriodNotLocked(period);
 
-        var volume = await db.Set<ProductionVolume>().SingleAsync(v => v.Id == volumeId, ct);
+        var volume = await ProductionPeriodConcurrency.LockVolumeForUpdateAsync(db, volumeId, ct);
+        if (volume is null) return VolumeNotFound();
         if (volume.Quantity != request.ExpectedQuantity)
         {
             return ConflictProblem(

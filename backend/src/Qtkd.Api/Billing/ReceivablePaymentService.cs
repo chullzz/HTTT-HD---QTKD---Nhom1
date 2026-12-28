@@ -41,6 +41,7 @@ public sealed class ReceivablePaymentService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Khóa dòng trước khi đọc để hai lần ghi đồng thời không cùng dựa trên một số còn nợ, và khóa trùng luôn được thấy.
+        db.DetachTracked<Receivable>(r => r.Id == receivableId);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM receivables WHERE id = {receivableId} FOR UPDATE", ct);
         var receivable = await db.Set<Receivable>().SingleOrDefaultAsync(r => r.Id == receivableId, ct);
         if (receivable is null) return new(StatusCodes.Status404NotFound, ErrorTitle: "Không tìm thấy khoản Công nợ.");
