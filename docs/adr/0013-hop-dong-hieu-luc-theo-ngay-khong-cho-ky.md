@@ -2,7 +2,7 @@
 
 CTR-05: Hợp đồng Đã duyệt chỉ chuyển Hiệu lực khi đến ngày hiệu lực. Nhóm chọn **chỉ xét ngày**, không chờ ký điện tử. Lý do: Phiên ký (TASK-63, TASK-66, TASK-67) chưa có. Ngoài ra ADR 0003 đã tách trạng thái ký khỏi trạng thái Hợp đồng ("Đã ký" không phải trạng thái Hợp đồng).
 
-Một tác vụ nền (TASK-103) chạy lúc khởi động rồi mỗi giờ. Chạy lại không đổi gì thêm. Tác vụ làm các việc sau:
+Một tác vụ nền (TASK-103) chạy lúc khởi động rồi mỗi giờ (`Contracts:LifecycleJobIntervalSeconds`, mặc định 3600; E2E đặt ngắn hơn). Chạy lại không đổi gì thêm. Tác vụ làm các việc sau:
 
 - Hợp đồng và Phụ lục **Đã duyệt** có ngày hiệu lực ≤ thời điểm chạy thì chuyển **Hiệu lực**.
 - Hợp đồng **Đã duyệt** hoặc **Hiệu lực** đã qua ngày kết thúc thì chuyển **Hết hạn**. Ngày kết thúc vẫn còn hiệu lực. Hợp đồng duyệt muộn, đã qua hạn, sẽ đi qua Hiệu lực rồi Hết hạn trong cùng lần chạy.

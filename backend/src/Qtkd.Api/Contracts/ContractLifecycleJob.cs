@@ -1,13 +1,16 @@
 namespace Qtkd.Api.Contracts;
 
-/// <summary>Chạy <see cref="ContractLifecycle"/> khi khởi động rồi mỗi giờ (ADR 0013). Tắt bằng <c>Contracts:LifecycleJobEnabled=false</c>.</summary>
+/// <summary>
+/// Chạy <see cref="ContractLifecycle"/> khi khởi động rồi mỗi giờ (ADR 0013). Tắt bằng <c>Contracts:LifecycleJobEnabled=false</c>.
+/// Đổi chu kỳ bằng <c>Contracts:LifecycleJobIntervalSeconds</c>, ví dụ khi demo hoặc chạy E2E để không phải chờ một giờ.
+/// </summary>
 public sealed class ContractLifecycleJob(IServiceScopeFactory scopes, IConfiguration config, ILogger<ContractLifecycleJob> logger,
     TimeProvider clock) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!config.GetValue("Contracts:LifecycleJobEnabled", true)) return;
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(config.GetValue("Contracts:LifecycleJobIntervalSeconds", 3600)));
         do
         {
             try
