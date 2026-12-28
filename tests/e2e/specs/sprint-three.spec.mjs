@@ -47,7 +47,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
     return page;
   };
 
-  const [admin, sales, otherSales, salesHead, legal, legalPeer, riskReviewer, director, operator, operationsHead, accountant] = await Promise.all(
+  const [admin, sales, otherSales, salesHead, legal, legalPeer, riskApproverToken, director, operator, operationsHead, accountant] = await Promise.all(
     ['admin', 'minhanh', 'vanbinh', 'thuha', 'quocminh', 'thitrang', 'hainam', 'duchung', 'minhhoang', 'quanghuy', 'thuhuong'].map((user) => login(request, user)));
   const [customer, otherCustomer] = await Promise.all(
     [customerEmail, 'portal@haian-demo.vn'].map((email) => portalLogin(request, email)));
@@ -91,13 +91,14 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       const created = await response.json();
 
       const { users } = await call(request, 'GET', '/workflows/approver-options', 200, { token: admin });
-      const reviewer = users.find((user) => user.fullName === 'Đỗ Hải Nam');
+      const riskApprover = users.find((user) => user.fullName === 'Đỗ Hải Nam');
+      expect(riskApprover, 'Seeded risk approver').toBeDefined();
       // Người rà soát ở bước 2 không được nằm trong bước 1: API quyết định không nhận mã bước nên thao tác trễ sẽ tính cho bước kế tiếp
       // (lỗi L1 trong docs/testing/sprint-3/task-73-ket-qua.md).
       let version = created.version;
       for (const step of [
         { name: 'Pháp chế', approverRoleCode: 'NV_PHAP_CHE' },
-        { name: 'Rà soát rủi ro', approverUserId: reviewer.id },
+        { name: 'Rà soát rủi ro', approverUserId: riskApprover.id },
         { name: 'Ban Giám đốc', approverRoleCode: 'GIAM_DOC' },
       ]) {
         version = (await call(request, 'POST', `/workflows/${created.id}/steps`, 200, { token: admin, data: { ...step, version } })).version;
@@ -203,6 +204,8 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       await call(request, 'POST', `${periodPath}/lock`, 403, { token: operator });
       const operationsPage = await signIn('quanghuy');
       await operationsPage.goto('/doi-soat-san-luong');
+      // Trang tự chọn kỳ đầu danh sách; phản hồi về muộn của kỳ đó sẽ ghi đè kỳ vừa chọn (lỗi L2).
+      await operationsPage.waitForLoadState('networkidle');
       await operationsPage.getByText(period.name, { exact: true }).first().click();
       await operationsPage.getByRole('button', { name: 'Khóa kỳ sản lượng', exact: true }).click();
       const locked = operationsPage.waitForResponse((res) => res.url().endsWith(`${periodPath}/lock`));
@@ -249,7 +252,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       expect((await late.json()).detail).toMatch(/đã được xử lý/);
 
       await call(request, 'POST', decision, 409, { token: legal, data: approve });
-      await decide(request, riskReviewer, addendum.id, 'Approve', 'Rủi ro chấp nhận được');
+      await decide(request, riskApproverToken, addendum.id, 'Approve', 'Rủi ro chấp nhận được');
 
       const directorPage = await signIn('duchung');
       await directorPage.goto(`/ho-so-cho-duyet/${instanceId}`);
@@ -267,7 +270,9 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
     // Dịch vụ ký mô phỏng mở ở tab riêng; Ban Giám đốc xác thực ở đó rồi kết quả về qua callback.
     const directorSigns = async (sessionId, screenshot) => {
       const page = await signIn('duchung');
+      const pdf = page.waitForResponse((res) => res.url().endsWith(`/signing-sessions/${sessionId}/pdf`));
       await page.goto(`/ky-dien-tu/${sessionId}`);
+      expect((await pdf).status()).toBe(200);
       await page.getByRole('checkbox').check();
       if (screenshot) await attachPage(page, screenshot);
       const popupEvent = page.waitForEvent('popup');
@@ -342,7 +347,9 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
 
       const page = await signInPortal();
       await page.goto(`/cong-khach-hang/ho-so-cho-xu-ly/Addendum/${addendum.id}`);
+      const pdf = page.waitForResponse((res) => res.url().endsWith(`/signing-sessions/${resent.id}/pdf`));
       await page.getByRole('button', { name: 'Mở trang ký điện tử' }).click();
+      expect((await pdf).status()).toBe(200);
       const otpResponse = page.waitForResponse((res) => res.url().endsWith(`/${resent.id}/otp`));
       await page.getByRole('button', { name: 'Gửi mã OTP', exact: true }).click();
       const { devOtpCode } = await (await otpResponse).json();
@@ -371,12 +378,12 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
 
     await test.step('PB-56, PB-57: the customer sees the addendum under its contract and requests another change', async () => {
       const detail = await call(request, 'GET', `/customer-portal${parentPath}`, 200, { token: customer });
-      expect(JSON.stringify(detail)).toContain(addendum.code);
+      expect(detail.addenda.map((item) => item.code)).toContain(addendum.code);
       await call(request, 'GET', `/customer-portal${parentPath}`, 404, { token: otherCustomer });
       const change = await call(request, 'POST', `/customer-portal${parentPath}/change-requests`, 201, {
         token: customer, data: { content: 'Bổ sung dịch vụ lưu kho lạnh', reason: 'Tăng sản lượng hàng đông lạnh' },
       });
-      expect(JSON.stringify(change)).toMatch(/YC-\d{4}-\d{4}/);
+      expect(change.requestCode).toMatch(/^YC-\d{4}-\d{4}$/);
       await expectParentUnchanged();
     });
 
@@ -384,6 +391,7 @@ test('Sprint 3: workflow version, addendum, production period, approval engine a
       await call(request, 'DELETE', parentPath, 405, { token: sales });
       await call(request, 'POST', `${parentPath}/cancel`, 400, { token: sales, data: { reason: '', version: parentBefore.version } });
       const expired = (await call(request, 'GET', '/contracts', 200, { token: sales })).find((item) => item.code === 'HD-2025-0007');
+      expect(expired, 'Seeded expired contract').toBeDefined();
       const { version } = await call(request, 'GET', `/contracts/${expired.id}`, 200, { token: sales });
       await call(request, 'POST', `/contracts/${expired.id}/cancel`, 409, { token: sales, data: { reason: 'Thử hủy', version } });
     });
