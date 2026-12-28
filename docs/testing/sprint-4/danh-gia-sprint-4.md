@@ -57,7 +57,7 @@ Việc còn lại của từng US nằm trong [deferred.md](../../deferred.md). 
 | [PB-31](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/69) | Tạo bảng giá | 4 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 6 | ✅ Đạt |
 | [PB-32](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/70) | Sửa bảng giá chưa duyệt | 2 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-33](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/71) | Tạo phiên bản mới của bảng giá | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 9 | ✅ Đạt |
-| [PB-34](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/72) | Ban Giám đốc phê duyệt bảng giá | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 6, 9 | ✅ Đạt; lỗi kích hoạt sớm đã sửa: `PriceListApprovalTests` |
+| [PB-34](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/72) | Ban Giám đốc phê duyệt bảng giá | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 6, 9 | ✅ Đạt; lỗi kích hoạt sớm đã sửa: `PriceListActivationClockTests` |
 | [PB-35](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/158) | Ghi nhận sản lượng thực tế | 3 | [TASK-100](task-100-ket-qua.md) | Bước 7 | ✅ Đạt |
 | [PB-36](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/159) | Sửa sản lượng khi kỳ chưa khóa | 3 | [TASK-100](task-100-ket-qua.md) |  | ✅ Đạt |
 | [PB-37](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/237) | Kiểm tra số liệu sản lượng | 1 | [TASK-100](task-100-ket-qua.md) |  | ✅ Đạt; có lỗi hiển thị L2, không sai điều kiện nghiệm thu |
