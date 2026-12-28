@@ -93,8 +93,8 @@ public class CustomerAccountsController(
             request.Email,
             request.Password,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
-            cancellationToken,
-            request.RememberMe);
+            request.RememberMe,
+            cancellationToken);
 
         if (result.Response is null)
         {

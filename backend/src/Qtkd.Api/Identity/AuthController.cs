@@ -185,24 +185,8 @@ public class AuthController(
         user.LockedUntil = null;
         user.UpdatedAt = now;
 
-        var sessionId = Guid.NewGuid();
-        var (accessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, sessionId);
-        var (refreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(request.RememberMe);
-
-        var session = new UserSession
-        {
-            Id = sessionId,
-            UserType = UserTypes.InternalUser,
-            UserId = user.Id,
-            AccessTokenHash = tokenService.HashToken(accessToken),
-            RefreshTokenHash = tokenService.HashToken(refreshToken),
-            IpAddress = clientIp,
-            IsRevoked = false,
-            RememberMe = request.RememberMe,
-            ExpiresAt = refreshExpiresAt,
-            CreatedAt = now
-        };
-        db.Add(session);
+        var (accessToken, refreshToken, expiresIn) = AuthSessionHelper.IssueInternalSession(
+            db, tokenService, user, clientIp, now, request.RememberMe);
 
         // Ghi log kiểm toán khi Quản trị hệ thống (Admin) đăng nhập
         var isAdmin = string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase)
@@ -242,7 +226,7 @@ public class AuthController(
         return Ok(new LoginResponse(
             accessToken,
             refreshToken,
-            (int)(accessExpiresAt - now).TotalSeconds,
+            expiresIn,
             user.MustChangePassword,
             userSummary,
             request.RememberMe
@@ -449,24 +433,8 @@ public class AuthController(
         session.IsRevoked = true;
         var rememberMe = session.RememberMe;
 
-        var newSessionId = Guid.NewGuid();
-        var (newAccessToken, accessExpiresAt) = tokenService.GenerateAccessToken(user, newSessionId);
-        var (newRefreshToken, refreshExpiresAt) = tokenService.GenerateRefreshToken(rememberMe);
-
-        var newSession = new UserSession
-        {
-            Id = newSessionId,
-            UserType = UserTypes.InternalUser,
-            UserId = user.Id,
-            AccessTokenHash = tokenService.HashToken(newAccessToken),
-            RefreshTokenHash = tokenService.HashToken(newRefreshToken),
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
-            IsRevoked = false,
-            RememberMe = rememberMe,
-            ExpiresAt = refreshExpiresAt,
-            CreatedAt = now
-        };
-        db.Add(newSession);
+        var (newAccessToken, newRefreshToken, expiresIn) = AuthSessionHelper.IssueInternalSession(
+            db, tokenService, user, HttpContext.Connection.RemoteIpAddress?.ToString(), now, rememberMe);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -474,7 +442,7 @@ public class AuthController(
         return Ok(new RefreshTokenResponse(
             newAccessToken,
             newRefreshToken,
-            (int)(accessExpiresAt - now).TotalSeconds,
+            expiresIn,
             rememberMe
         ));
     }

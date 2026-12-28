@@ -147,15 +147,10 @@ public class RememberMeSessionTests(ApiFactory api)
         Assert.NotNull(portalStandard);
         Assert.NotNull(portalRemembered);
 
-        var s1 = await FindSessionByAccessTokenAsync(internalStandard.AccessToken);
-        var s2 = await FindSessionByAccessTokenAsync(internalRemembered.AccessToken);
-        var s3 = await FindSessionByAccessTokenAsync(portalStandard.AccessToken);
-        var s4 = await FindSessionByAccessTokenAsync(portalRemembered.AccessToken);
-
-        Assert.InRange((s1.ExpiresAt - s1.CreatedAt).TotalDays, 9.99, 10.01);
-        Assert.InRange((s2.ExpiresAt - s2.CreatedAt).TotalDays, 44.99, 45.01);
-        Assert.InRange((s3.ExpiresAt - s3.CreatedAt).TotalDays, 9.99, 10.01);
-        Assert.InRange((s4.ExpiresAt - s4.CreatedAt).TotalDays, 44.99, 45.01);
+        await AssertSessionLifetimeAsync(internalStandard.AccessToken, false, 10, UserTypes.InternalUser);
+        await AssertSessionLifetimeAsync(internalRemembered.AccessToken, true, 45, UserTypes.InternalUser);
+        await AssertSessionLifetimeAsync(portalStandard.AccessToken, false, 10, UserTypes.CustomerPortal);
+        await AssertSessionLifetimeAsync(portalRemembered.AccessToken, true, 45, UserTypes.CustomerPortal);
     }
 
     [Theory]
@@ -307,6 +302,32 @@ public class RememberMeSessionTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/v1/customer-portal/auth/refresh-token",
                 new CustomerRefreshRequest(remembered.RefreshToken))).StatusCode);
+
+        Assert.True((await FindSessionByAccessTokenAsync(standard.AccessToken)).IsRevoked);
+        Assert.True((await FindSessionByAccessTokenAsync(remembered.AccessToken)).IsRevoked);
+    }
+
+    [Fact]
+    public async Task Resetting_internal_password_revokes_both_remembered_and_standard_sessions()
+    {
+        var user = await CreateInternalUserWithPasswordAsync();
+        var client = api.CreateClient();
+
+        var standard = await LoginInternalAsync(client, user.Username!, InternalNewPassword, rememberMe: false);
+        var remembered = await LoginInternalAsync(client, user.Username!, InternalNewPassword, rememberMe: true);
+
+        var admin = api.CreateClientAs(IdentitySeed.Users.Admin.Id);
+        var resetRes = await admin.PostAsync($"/api/v1/users/{user.Id}/reset-password", null);
+        Assert.Equal(HttpStatusCode.OK, resetRes.StatusCode);
+
+        Assert.True((await FindSessionByAccessTokenAsync(standard.AccessToken)).IsRevoked);
+        Assert.True((await FindSessionByAccessTokenAsync(remembered.AccessToken)).IsRevoked);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetWithBearerAsync("/api/me", standard.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetWithBearerAsync("/api/me", remembered.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/refresh-token",
+            new RefreshTokenRequest(standard.RefreshToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/refresh-token",
+            new RefreshTokenRequest(remembered.RefreshToken))).StatusCode);
     }
 
     [Fact]
@@ -445,6 +466,23 @@ public class RememberMeSessionTests(ApiFactory api)
         var client = api.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         return client.GetAsync(path);
+    }
+
+    private async Task AssertSessionLifetimeAsync(
+        string accessToken,
+        bool expectedRememberMe,
+        int expectedDays,
+        string? expectedUserType = null)
+    {
+        var session = await FindSessionByAccessTokenAsync(accessToken);
+        if (expectedUserType is not null)
+        {
+            Assert.Equal(expectedUserType, session.UserType);
+        }
+
+        Assert.Equal(expectedRememberMe, session.RememberMe);
+        Assert.False(session.IsRevoked);
+        Assert.InRange((session.ExpiresAt - session.CreatedAt).TotalDays, expectedDays - 0.01, expectedDays + 0.01);
     }
 
     private async Task<UserSession> FindSessionByAccessTokenAsync(string accessToken)

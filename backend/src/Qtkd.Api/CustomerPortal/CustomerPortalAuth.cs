@@ -36,8 +36,8 @@ public class CustomerPortalAuthService(
         string? rawEmail,
         string? password,
         string? ipAddress,
-        CancellationToken cancellationToken,
-        bool rememberMe = false)
+        bool rememberMe = false,
+        CancellationToken cancellationToken = default)
     {
         var email = rawEmail?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
