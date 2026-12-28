@@ -56,14 +56,14 @@ flowchart LR
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 5 | Kinh doanh | Hợp đồng → `HD-2025-0006` → **Tạo phụ lục**. Chọn Thời hạn và Điều khoản thanh toán, ngày hiệu lực sau hôm nay 7 ngày, ngày kết thúc mới muộn hơn một năm, đính kèm PDF → **Lưu nháp** | Phụ lục `HD-2025-0006-PL03` ở Nháp; Hợp đồng gốc không đổi |
+| 5 | Kinh doanh | Hợp đồng → `HD-2025-0006` → **Tạo phụ lục**. Chọn Thời hạn và Điều khoản thanh toán, nhập nội dung thay đổi và điều khoản thanh toán mới, ngày hiệu lực sau hôm nay 7 ngày, ngày kết thúc mới muộn hơn một năm, đính kèm PDF → **Lưu nháp** | Phụ lục `HD-2025-0006-PL03` ở Nháp; Hợp đồng gốc không đổi |
 
 ### Màn 3. Sản lượng và khóa kỳ (PB-35, PB-38, PB-39, PB-54)
 
 | # | Vai | Thao tác | Kết quả phải thấy |
 |---|---|---|---|
-| 6 | Nhân viên Khai thác | Ghi nhận sản lượng → `HD-2025-0006`, từ ngày và đến ngày đều là ngày bắt đầu Hợp đồng → **Kiểm tra kỳ** → nhập DV-BX-01, số lượng 24, số chứng từ → **Lưu** | Dòng sản lượng vừa nhập |
-| 7 | Nhân viên Khai thác | Đối soát và khóa kỳ → chọn kỳ vừa nhập → **Gửi yêu cầu đối soát** | Chờ khách hàng đối soát |
+| 6 | Nhân viên Khai thác | Ghi nhận sản lượng → `HD-2025-0006`, từ ngày và đến ngày đều là ngày bắt đầu Hợp đồng → **Kiểm tra kỳ** → nhập DV-BX-01, ngày phát sinh là ngày của kỳ, số lượng 24, số chứng từ → **Lưu** | Dòng sản lượng vừa nhập |
+| 7 | Nhân viên Khai thác | Đối soát và khóa kỳ → chọn kỳ vừa nhập → **Gửi yêu cầu đối soát** → **Phát hành & Gửi đối soát** | Chờ khách hàng đối soát |
 | 8 | Khách hàng | Hồ sơ chờ xử lý → mở bảng kê → **Xác nhận bảng kê** | Báo xác nhận thành công |
 | 9 | Trưởng phòng Khai thác | Đối soát và khóa kỳ → đợi trang tải xong → chọn kỳ → **Khóa kỳ sản lượng** → **Xác nhận khóa kỳ** | Đã khóa kỳ, báo đã gửi thông báo cho Kế toán |
 
@@ -99,7 +99,7 @@ $session = (Invoke-RestMethod "$api/signing-sessions?documentType=Addendum&docum
 
 ### Màn 6. Từ chối ký và gửi lại (PB-20, PB-62), làm nếu còn thời gian
 
-Diễn trên một Phụ lục khác đã duyệt, sau khi Giám đốc ký: Khách hàng **Từ chối ký** kèm lý do. Phiên ký thành Hủy ký, còn Phụ lục vẫn Đã duyệt.
+Lặp lại bước 5 và 10–14 để có Phụ lục `HD-2025-0006-PL04` đã được Giám đốc ký (đổi mã trong lệnh lấy địa chỉ). Sau đó Khách hàng **Từ chối ký** kèm lý do. Phiên ký thành Hủy ký, còn Phụ lục vẫn Đã duyệt.
 Kinh doanh mở lại Phụ lục, bấm **Gửi ký điện tử**, đổi người ký phía Khách hàng rồi gửi lại.
 
 ## Tránh khi demo
