@@ -1,6 +1,6 @@
 # Đánh giá cuối Sprint 4: ma trận nghiệm thu PB-01 → PB-64
 
-Lập ở [TASK-101 (#296)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/296), ngày 28/12/2026, theo `main` tại `ff8840a` cộng bản sửa L4. Backlog không có PB-51 nên có 63 User Story, 194 ô nghiệm thu.
+Lập ở [TASK-101 (#296)](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/296), ngày 28/12/2026, theo `main` tại `ff8840a` cộng các thay đổi của nhánh TASK-101. Backlog không có PB-51 nên có 63 User Story, 194 ô nghiệm thu.
 
 ## Kết quả
 
@@ -20,7 +20,7 @@ Việc còn lại của từng US nằm trong [deferred.md](../../deferred.md). 
 ## Ma trận
 
 - **Kiểm từng ô** là báo cáo đã đối chiếu từng ô nghiệm thu của US đó. TASK-101 không chạy lại các ca này.
-- **Chạy lại ở TASK-101** là số bước trong [chuỗi E2E toàn hệ thống](task-101-ket-qua.md#chuỗi-đã-chạy) có dùng chức năng đó. Để trống là chuỗi không đi qua.
+- **Chạy lại ở TASK-101** là số bước trong [chuỗi E2E toàn hệ thống](task-101-ket-qua.md#chuỗi-đã-chạy) có dùng chức năng đó, qua giao diện hoặc API; không có nghĩa là mọi ô của US được kiểm lại. Để trống là chuỗi không đi qua.
 
 | US | Tên | Số ô | Kiểm từng ô | Chạy lại ở TASK-101 | Kết luận |
 |---|---|---:|---|---|---|
@@ -30,7 +30,7 @@ Việc còn lại của từng US nằm trong [deferred.md](../../deferred.md). 
 | [PB-04](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/6) | Xem danh sách hồ sơ chờ tôi xử lý | 3 | [Sprint 1](../sprint-1/README.md) | Bước 3, 10 | ✅ Đạt |
 | [PB-05](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/7) | Pháp chế kiểm tra hợp đồng | 4 | [Sprint 1](../sprint-1/README.md) | Bước 3, 5 | ✅ Đạt |
 | [PB-06](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/8) | Ban Giám đốc phê duyệt hợp đồng | 4 | [Sprint 1](../sprint-1/README.md) | Bước 3, 5 | ✅ Đạt |
-| [PB-07](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/58) | Đăng nhập | 5 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
+| [PB-07](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/58) | Đăng nhập | 5 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Mọi bước UI | ✅ Đạt |
 | [PB-08](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/59) | Tạo và sửa tài khoản nhân viên | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-09](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/60) | Phân quyền theo vai trò | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ⚠️ Chưa đủ |
 | [PB-10](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/61) | Quản lý danh mục dịch vụ và đơn vị tính | 2 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
@@ -51,7 +51,7 @@ Việc còn lại của từng US nằm trong [deferred.md](../../deferred.md). 
 | [PB-25](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/67) | Đặt lại mật khẩu cho nhân viên | 2 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-26](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/68) | Đổi mật khẩu cá nhân | 3 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-27](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/147) | Tạo phụ lục hợp đồng | 4 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) | Bước 5 | ✅ Đạt |
-| [PB-28](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/148) | Sửa / hủy phụ lục chưa duyệt | 2 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) |  | ✅ Đạt; nút Hủy và Gửi duyệt Phụ lục hỏng do L4, đã sửa |
+| [PB-28](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/148) | Sửa / hủy phụ lục chưa duyệt | 2 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) | Bước 5 | ✅ Đạt; nút Hủy và Gửi duyệt Phụ lục hỏng do L4, đã sửa |
 | [PB-29](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/149) | Pháp chế kiểm tra phụ lục | 3 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) | Bước 5 | ✅ Đạt |
 | [PB-30](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/150) | Ban Giám đốc phê duyệt phụ lục | 3 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) | Bước 5 | ✅ Đạt |
 | [PB-31](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/69) | Tạo bảng giá | 4 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 6 | ✅ Đạt |
@@ -72,7 +72,7 @@ Việc còn lại của từng US nằm trong [deferred.md](../../deferred.md). 
 | [PB-46](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/244) | Theo dõi công nợ khách hàng | 2 | [TASK-100](task-100-ket-qua.md) | Bước 12 | ✅ Đạt |
 | [PB-47](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/245) | Ghi nhận tiền khách hàng đã trả | 3 | [TASK-100](task-100-ket-qua.md) | Bước 12 | ✅ Đạt |
 | [PB-48](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/246) | Sửa sản lượng kỳ đã khóa | 3 | [TASK-100](task-100-ket-qua.md) |  | ✅ Đạt |
-| [PB-49](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/73) | Tra cứu nhật ký hệ thống | 2 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
+| [PB-49](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/73) | Tra cứu nhật ký hệ thống | 2 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) | Bước 13 | ✅ Đạt |
 | [PB-50](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/74) | Xuất bảng giá đang áp dụng | 1 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-52](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/75) | Gửi yêu cầu đăng ký sử dụng dịch vụ | 4 | [Sprint 2](../sprint-2/danh-gia-sprint-2.md) |  | ✅ Đạt |
 | [PB-53](https://github.com/chullzz/HTTT-HD---QTKD---Nhom1/issues/151) | Khách hàng xem hồ sơ chờ xử lý | 4 | [TASK-72](../sprint-3/task-72-ket-qua.md), [TASK-73](../sprint-3/task-73-ket-qua.md) | Bước 7, 10 | ✅ Đạt |

@@ -33,7 +33,7 @@ flowchart LR
 | Vai | Tài khoản | Mật khẩu |
 |---|---|---|
 | Nhân viên Kinh doanh | `minhanh` | `Admin@123` |
-| Nhân viên Pháp chế | `quocminh` | `Admin@123` |
+| Nhân viên Pháp chế | `quocminh`, và `thitrang` nếu trình bày race condition | `Admin@123` |
 | Giám đốc | `duchung` | `Admin@123` |
 | Nhân viên Khai thác | `minhhoang` | `Admin@123` |
 | Trưởng phòng Khai thác | `quanghuy` | `Admin@123` |
